@@ -132,11 +132,11 @@ button:focus-visible {
 }
 
 @keyframes rose-pop {
-  0% { transform: scale(0.1); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
-  10% { transform: scale(0.34); animation-timing-function: cubic-bezier(0.25, 0.65, 0.35, 1); }
-  25% { transform: scale(0.9); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
-  46% { transform: scale(1.09); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
-  70% { transform: scale(1.01); animation-timing-function: ease-out; }
+  0% { transform: scale(0.08); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
+  10% { transform: scale(0.42); animation-timing-function: cubic-bezier(0.25, 0.65, 0.35, 1); }
+  25% { transform: scale(1.04); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
+  42% { transform: scale(1.17); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  68% { transform: scale(0.97); animation-timing-function: ease-out; }
   100% { transform: scale(1); }
 }
 
@@ -152,35 +152,36 @@ button:focus-visible {
   to { opacity: 1; }
 }
 
-/* Disappearance is birth run backwards inside about 150ms: the
-   flower shrinks to its bud, leaves fold to their attachment,
-   stems retract toward their base, contours go first. No fade
-   to transparent as the main effect, no droop, fall or stagger.
+/* Disappearance pops, never fades: the flower itself bursts off
+   as a falling rose with drops (simulation in life.ts), while
+   leaves fold and stems retract here in about half a second.
    Letter and recentring are already instant. */
 .flower-ungrow {
   transform-box: fill-box;
-  animation: flower-ungrow 2000ms ease-in both;
+  animation: flower-ungrow 520ms ease-in both;
 }
 
 @keyframes flower-ungrow {
-  from { transform: scale(1); }
-  to { transform: scale(0.08); }
+  0% { transform: scale(1); }
+  22% { transform: scale(1.24); }
+  100% { transform: scale(0.05); }
 }
 
 .leaf-ungrow {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: leaf-ungrow 2000ms ease-in both;
+  animation: leaf-ungrow 520ms ease-in both;
 }
 
 @keyframes leaf-ungrow {
-  from { transform: scale(1); }
-  to { transform: scale(0.1); }
+  0% { transform: scale(1); }
+  20% { transform: scale(1.1); }
+  100% { transform: scale(0.08); }
 }
 
 .stem-retract {
   stroke-dasharray: 1;
-  animation: stem-retract 2000ms ease-in both;
+  animation: stem-retract 520ms ease-in both;
 }
 
 @keyframes stem-retract {
@@ -211,12 +212,8 @@ button:focus-visible {
 }
 
 .orphan-roses {
-  animation: orphan-roses 2000ms ease-in both;
-}
-
-@keyframes orphan-roses {
-  0%, 72% { opacity: 1; }
-  100% { opacity: 0; }
+  /* No fade: parts pop and shrink, then the layer is removed. */
+  opacity: 1;
 }
 
 .plant-sway {

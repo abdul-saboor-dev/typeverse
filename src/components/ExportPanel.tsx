@@ -351,6 +351,7 @@ export function ExportPanel({
                 ambientPhase="idle"
                 ambientCycle={0}
                 perchIndex={0}
+                butterflyPoses={[]}
                 hideCaret
               />
             </div>

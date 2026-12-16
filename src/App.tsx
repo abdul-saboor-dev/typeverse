@@ -8,10 +8,12 @@ import {
   type StyleMode, type StyleParams,
 } from './engine/styleModes';
 import {
-  initialButterfly, makeFallingRose, stepButterfly, stepFallingRoses,
-  type ButterflyPose, type ButterflyState, type FallingKind, type FallingRose,
+  duoPoses, initialButterflyDuo, makeFallingRose, makePopDrops,
+  stepButterflyDuo, stepFallingRoses, stepPopDrops,
+  type ButterflyBounds, type ButterflyDuoState, type ButterflyPose,
+  type FallingKind, type FallingRose, type PopDrop,
 } from './engine/life';
-import { ambientTiming, BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, growthIds, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
+import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, growthIds, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -121,7 +123,7 @@ export default function App() {
   // Ambient idle bloom cycle. Any interaction resets the wait.
   const [ambientPhase] = useState<AmbientPhase>('idle');
   const [ambientCycle] = useState(0);
-  const [perchIndex, setPerchIndex] = useState(0);
+  const [perchIndex] = useState(0);
   const [, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
   const [mode, setMode] = useState<'type' | 'poster'>('type');
@@ -132,11 +134,14 @@ export default function App() {
       ? clampStyleParams({})
       : parseStyleUrl(window.location.search).params);
   const [exportOpen, setExportOpen] = useState(false);
-  const [butterflyPose, setButterflyPose] = useState<ButterflyPose | null>(null);
+  const [butterflyPoses, setButterflyPoses] = useState<ButterflyPose[]>([]);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
+  const [popDrops, setPopDrops] = useState<PopDrop[]>([]);
   const [caretDim, setCaretDim] = useState(false);
   const [birthStartIndex, setBirthStartIndex] = useState(0);
-  const butterflyRef = useRef<ButterflyState | null>(null);
+  const duoRef = useRef<ButterflyDuoState | null>(null);
+  const perchesRef = useRef<Point[]>([]);
+  const boundsRef = useRef<ButterflyBounds>({ minX: -600, maxX: 1600, minY: -600, maxY: 500 });
   // Bumps when the display font finishes loading, so glyph widths
   // and the x-height cap re-measure against the real serif.
   const [glyphVersion, setGlyphVersion] = useState(0);
@@ -193,6 +198,13 @@ export default function App() {
     );
   }, [scene, displayText, naturalWidth, fitInfo]);
   sceneRef.current = scene;
+  if (scene.butterfly) perchesRef.current = scene.butterfly.perches;
+  boundsRef.current = {
+    minX: (viewBox.x - fit.tx) / fit.scale,
+    maxX: (viewBox.x + viewBox.width - fit.tx) / fit.scale,
+    minY: (viewBox.y - fit.ty) / fit.scale,
+    maxY: (viewBox.y + viewBox.height - fit.ty) / fit.scale,
+  };
 
   // Palette and style parameters live in the URL like the
   // reference, updating immediately and preserving other params.
@@ -210,6 +222,31 @@ export default function App() {
     setCaretDim(false);
   }, [state.text, preloader]);
 
+  const spawnDrops = useCallback((drops: PopDrop[]) => {
+    if (drops.length === 0) return;
+    setPopDrops((current) => [...current, ...drops].slice(-48));
+  }, []);
+
+  const detachHead = useCallback((
+    plantBase: Point,
+    head: Scene['plants'][number]['extraHeads'][number],
+    fromFit: SceneFit,
+    kind: FallingKind,
+    dropCount = 4,
+  ) => {
+    const x = plantBase.x + head.x;
+    const y = plantBase.y + head.y;
+    const fitArg = { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty };
+    const rose = makeFallingRose(head, x, y, Math.random, fitArg, kind);
+    setFallingRoses((current) => (kind === 'edit'
+      ? [...current.filter((item) => item.kind === 'edit'), rose].slice(-16)
+      : [...current.filter((item) => item.kind === 'ambient').slice(-1),
+        ...current.filter((item) => item.kind === 'edit'), rose].slice(-18)));
+    spawnDrops(makePopDrops(x, y, dropCount, Math.random, fitArg));
+  }, [spawnDrops]);
+
+  /** Flowers pop off with a few drops, on backspace, Enter,
+   * pruning and ambient shedding alike. No plain fade. */
   const detachRoses = useCallback((
     fromScene: Scene,
     ids: string[],
@@ -217,36 +254,20 @@ export default function App() {
     kind: FallingKind = 'edit',
   ) => {
     const idSet = new Set(ids);
-    const detached: FallingRose[] = [];
+    let heads = 0;
     for (const plant of fromScene.plants) {
       if (!idSet.has(plant.id)) continue;
-      const heads = [
+      const plantHeads = [
         ...(plant.flower ? [plant.flower] : []),
         ...plant.extraHeads,
       ];
-      for (const head of heads) {
-        detached.push(makeFallingRose(
-          head,
-          plant.base.x + head.x,
-          plant.base.y + head.y,
-          Math.random,
-          { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty },
-          kind,
-        ));
+      for (const head of plantHeads) {
+        heads += 1;
+        if (heads > 16) break;
+        detachHead(plant.base, head, fromFit, kind, kind === 'edit' ? 4 : 5);
       }
     }
-    if (detached.length > 0) {
-      setFallingRoses((current) => {
-        if (kind === 'edit') {
-          // Edit detachments replace anything already falling, so
-          // backspace and Enter stay clean and bounded.
-          return detached.slice(-12);
-        }
-        const ambient = current.filter((rose) => rose.kind === 'ambient');
-        return [...ambient.slice(-1), ...detached.slice(-1)];
-      });
-    }
-  }, []);
+  }, [detachHead]);
 
   const addGhost = useCallback((ghostScene: Scene, ids: string[], ghostFit: SceneFit) => {
     if (ids.length === 0) return;
@@ -282,9 +303,39 @@ export default function App() {
       .filter((id) => !prunedSet.has(id));
     if (removed.length === 0) return;
     addGhost(previous.scene, removed, previous.fit);
-    // Backspace leaves no orphan roses: the removed plant only
-    // un-grows in place for about 150ms, nothing detaches.
+    // Backspace pops: flowers burst off with drops and fall
+    // while stem and leaves un-grow in the ghost layer.
+    detachRoses(previous.scene, removed, previous.fit);
   }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost, detachRoses, preloader]);
+
+  // Birth pops too: a few drops jump off each new rose as it
+  // blooms open, timed to the rose delay rather than the key.
+  const previousBirthRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
+  useEffect(() => {
+    const previous = previousBirthRef.current;
+    previousBirthRef.current = { scene, fit, seed: state.seed };
+    if (!previous || reducedMotion || previous.seed !== state.seed) return;
+    const before = previous.scene.text;
+    const after = scene.text;
+    if (after.length <= before.length || !after.startsWith(before)) return;
+    const beforeIds = new Set(previous.scene.plants.map((plant) => plant.id));
+    const fresh = scene.plants.filter(
+      (plant) => !beforeIds.has(plant.id) && !stillIds.has(plant.id) && plant.flower,
+    ).slice(0, 5);
+    if (fresh.length === 0) return;
+    const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
+    const timer = window.setTimeout(() => {
+      spawnDrops(fresh.flatMap((plant) => makePopDrops(
+        plant.base.x + plant.flower!.x,
+        plant.base.y + plant.flower!.y,
+        3,
+        Math.random,
+        fitArg,
+        0.72,
+      )));
+    }, 980);
+    return () => window.clearTimeout(timer);
+  }, [scene, fit, state.seed, reducedMotion, stillIds, spawnDrops]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -417,84 +468,99 @@ export default function App() {
     setInteractionNonce((current) => current + 1);
   }, []);
 
-  // Idle garden stays static: no ambient bloom cycle, no
-  // shedding, no rearrangement. The butterfly alone keeps its
-  // organic flight, by Pink's choice.
-
-  // The butterfly relocates between rose tops every so often.
+  // Idle garden stays put apart from the butterflies and an
+  // occasional rose popping a few drops off. The lonely
+  // butterfly flies in from an edge, perches, hops, sometimes
+  // leaves the screen and returns, and sometimes a second one
+  // joins so the two play around the roses before the visitor
+  // flies out and the lonely one settles again. Reduced motion
+  // keeps one static perched butterfly and no visitor.
+  const hasButterflyGarden = Boolean(scene.butterfly);
   useEffect(() => {
-    if (reducedMotion || preloader || !state.text.trim()) return;
-    let timer = 0;
-    const schedule = () => {
-      timer = window.setTimeout(() => {
-        setPerchIndex((current) => current + 1);
-        schedule();
-      }, ambientTiming().perchMs);
-    };
-    schedule();
-    return () => window.clearTimeout(timer);
-  }, [reducedMotion, preloader, state.text]);
-
-  // Organic butterfly: curved wandering flight between rose
-  // perches, banking into turns, flap rate by climb and glide,
-  // lazy wing open-close while perched. Reduced motion perches.
-  useEffect(() => {
-    if (preloader || mode !== 'type' || !scene.butterfly) {
-      // Keep the last pose and simulation. Clearing them here made
-      // the butterfly vanish and restart on idle scene changes.
-      return;
-    }
-    const perches = scene.butterfly.perches;
-    if (!butterflyRef.current) {
-      butterflyRef.current = initialButterfly(perches, state.seed % 97);
-    } else if (butterflyRef.current.pose.mode === 'perch') {
-      const perch = perches[butterflyRef.current.perchIndex % perches.length];
-      butterflyRef.current = {
-        ...butterflyRef.current,
-        pose: { ...butterflyRef.current.pose, x: perch.x, y: perch.y },
-        target: perch,
-      };
-    }
-    setButterflyPose(butterflyRef.current.pose);
+    if (preloader || mode !== 'type') return;
     if (reducedMotion) {
-      setButterflyPose(butterflyRef.current.pose);
+      duoRef.current = null;
+      const perch = perchesRef.current[0];
+      setButterflyPoses(hasButterflyGarden && perch ? [{
+        x: perch.x, y: perch.y, angle: -90, bank: 0, wingOpen: 0.3,
+        flapHz: 0, mode: 'perch', speed: 0, role: 'lonely', visible: true,
+      }] : []);
       return;
     }
+    if (!hasButterflyGarden && !duoRef.current) return;
+    if (!duoRef.current) {
+      duoRef.current = initialButterflyDuo(
+        perchesRef.current, boundsRef.current, state.seed % 97,
+      );
+    }
+    setButterflyPoses(duoPoses(duoRef.current));
     let raf = 0;
     let last = performance.now();
     const startedAt = last;
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      if (butterflyRef.current) {
-        butterflyRef.current = stepButterfly(
-          butterflyRef.current, perches, dt, (now - startedAt) / 1000,
+      if (duoRef.current) {
+        duoRef.current = stepButterflyDuo(
+          duoRef.current,
+          hasButterflyGarden ? perchesRef.current : [],
+          boundsRef.current,
+          dt,
+          (now - startedAt) / 1000,
         );
-        setButterflyPose(butterflyRef.current.pose);
+        setButterflyPoses(duoPoses(duoRef.current));
+        // Both away with no garden: stop until words regrow.
+        if (!hasButterflyGarden && duoPoses(duoRef.current).length === 0) {
+          duoRef.current = null;
+          return;
+        }
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [scene.butterfly, preloader, mode, reducedMotion, state.seed]);
+    // Seed only picks the first entry side; the duo then lives
+    // across scene changes so nobody teleports.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasButterflyGarden, preloader, mode, reducedMotion]);
 
-  // Falling roses drift down at 5 to 10px per second and persist
-  // for tens of seconds.
+  // Popped roses and drops fall under gravity, then clear.
   useEffect(() => {
-    if (fallingRoses.length === 0 || reducedMotion) return;
+    if ((fallingRoses.length === 0 && popDrops.length === 0) || reducedMotion) return;
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
       setFallingRoses((current) => stepFallingRoses(current, dt));
+      setPopDrops((current) => stepPopDrops(current, dt));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [fallingRoses.length, reducedMotion]);
+  }, [fallingRoses.length, popDrops.length, reducedMotion]);
 
-  // No idle shedding. Falling roses only follow a pruning cut.
+  // Ambient shedding: every so often one rose pops a copy of
+  // itself off with drops while the garden stays intact.
+  useEffect(() => {
+    if (reducedMotion || preloader || mode !== 'type' || exportOpen) return;
+    if (!scene.butterfly) return;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        const live = sceneRef.current?.plants.filter(
+          (plant) => plant.flower && !prunedSet.has(plant.id),
+        ) ?? [];
+        if (live.length > 0) {
+          const plant = live[Math.floor(Math.random() * live.length)];
+          detachHead(plant.base, plant.flower!, fit, 'ambient', 5);
+        }
+        schedule();
+      }, 17000 + Math.random() * 13000);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [reducedMotion, preloader, mode, exportOpen, scene.butterfly, prunedSet, fit, detachHead]);
 
   /** Typing always registers: every route back to the stage
    * refocuses the hidden input, and the key handler below also
@@ -556,6 +622,7 @@ export default function App() {
     suppressGhostRef.current = true;
     setGhosts([]);
     setFallingRoses([]);
+    setPopDrops([]);
     setState(previous);
     focusStage();
   }, [cancelPreloader, history, state, noteInteraction, focusStage]);
@@ -656,25 +723,16 @@ export default function App() {
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
     if (nextText.length < state.text.length && state.text.endsWith(' ')) {
-      // Backspacing a trailing space is clean: no ghost, no shed
-      // roses, no floating cluster left behind.
+      // Backspacing a trailing space removes no plant, so no new
+      // pop starts. Pops already falling finish on their own.
       suppressGhostRef.current = true;
-      setGhosts([]);
-      setFallingRoses([]);
-    }
-    if (nextText.endsWith(' ') || nextText.length < state.text.length) {
-      // Space and backspace never leave orphan roses behind.
-      setFallingRoses([]);
     }
     if (nextText.length > state.text.length) {
-      // Retyping purges shed roses and starts the rose stagger at
-      // the first new character.
-      setFallingRoses([]);
       setBirthStartIndex(state.text.length);
     }
-    // Backspace: the letter and recentring are instant. The removed
-    // plant alone un-grows over about 150ms, handled by the ghost
-    // effect above. No droop, fall or wither. A new word starting
+    // Backspace: the letter and recentring are instant. The
+    // removed flower pops off with drops, handled by the ghost
+    // effect above. A new word starting
     // from an empty stage rerolls the seed, so clearing and
     // retyping grows a fresh garden instead of a canned repeat.
     const seed = seedForNewWord(state.text, nextText, state.seed);
@@ -688,6 +746,7 @@ export default function App() {
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
     setFallingRoses([]);
+    setPopDrops([]);
     const seed = seedForNewWord(state.text, nextText, state.seed);
     setState((current) => ({ ...current, text: nextText, seed, prunedIds: [] }));
   };
@@ -696,7 +755,12 @@ export default function App() {
     cancelPreloader();
     noteInteraction();
     setFallingRoses([]);
+    setPopDrops([]);
     setGhosts([]);
+    // Butterflies leave with the stage and fly back in from an
+    // edge on return, instead of reappearing mid-screen.
+    duoRef.current = null;
+    setButterflyPoses([]);
     if (next === 'type') {
       // Returning from Poster shows the complete garden at once.
       setStillIds(new Set(growthIds(sceneRef.current ?? scene)));
@@ -709,11 +773,18 @@ export default function App() {
 
   const clearGarden = () => {
     if (!state.text) return;
-    // Enter: instant clean clear to the centred caret. No ghost,
-    // no falling cluster, nothing floating over the empty stage.
+    // Enter: letters clear instantly to the centred caret while
+    // every flower pops off with drops and falls away. The
+    // butterflies fly out through the edges on their own.
     suppressGhostRef.current = true;
     setGhosts([]);
-    setFallingRoses([]);
+    if (!reducedMotion) {
+      detachRoses(
+        scene,
+        scene.plants.filter((plant) => !prunedSet.has(plant.id)).map((plant) => plant.id),
+        fit,
+      );
+    }
     setCaretDim(false);
     pruneStillIds('', state.seed);
     updateWithHistory({ ...state, text: '', prunedIds: [] });
@@ -736,6 +807,7 @@ export default function App() {
     suppressGhostRef.current = true;
     setGhosts([]);
     setFallingRoses([]);
+    setPopDrops([]);
     setBirthStartIndex(0);
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
@@ -760,6 +832,7 @@ export default function App() {
     // still so nothing replays, and shed roses never carry over.
     setStillIds(new Set(growthIds(scene)));
     setFallingRoses([]);
+    setPopDrops([]);
     setGhosts([]);
     setStyleMode(next);
     focusStage();
@@ -841,7 +914,7 @@ export default function App() {
     lastSnipAtRef.current = Date.now();
     noteInteraction();
     const cutId = bestId;
-    // The cut growth un-grows over about 150ms where it was cut.
+    // The cut flower pops off with drops where it was cut.
     if (!reducedMotion) {
       addGhost(scene, [cutId], fit);
       detachRoses(scene, [cutId], fit);
@@ -851,8 +924,8 @@ export default function App() {
       dragRef.current.historyPushed = true;
     }
     // Cut growth leaves the live garden the moment the scissors
-    // path crosses its stem, mid-drag. No falling piece, particles
-    // or toast.
+    // path crosses its stem, mid-drag, flower popping off with
+    // drops while the stem un-grows in the ghost layer.
     setState((current) => ({
       ...current,
       prunedIds: [...new Set([...current.prunedIds, cutId])],
@@ -1001,8 +1074,9 @@ export default function App() {
           perchIndex={perchIndex}
           styleMode={styleMode}
           styleParams={styleParams}
-          butterflyPose={butterflyPose}
+          butterflyPoses={butterflyPoses}
           fallingRoses={fallingRoses}
+          popDrops={popDrops}
           caretDim={caretDim}
           showCaret={Boolean(preloader) || state.text.length === 0}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}

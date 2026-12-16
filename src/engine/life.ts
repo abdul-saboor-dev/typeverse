@@ -1,12 +1,25 @@
 import type { FlowerSpec, Point } from './scene';
 
 /**
- * Ambient life: an organic butterfly and slow shedding roses.
- * Pure simulation steps so flight, flap and falling can be tested
- * without a browser. Positions are local scene coordinates.
+ * Ambient life: butterflies with a real enter, perch, play and
+ * exit lifecycle, plus flowers that pop off with drops instead
+ * of fading away. Pure simulation steps so flight, flap, pop
+ * and falling can be tested without a browser. Positions are
+ * local scene coordinates; bounds are the visible stage in the
+ * same coordinates, which is what lets a butterfly fly in from
+ * offscreen and leave the same way, never vanishing mid-stage.
  */
 
-export type ButterflyMode = 'perch' | 'takeoff' | 'flight' | 'land';
+export type ButterflyMode =
+  | 'enter' | 'perch' | 'takeoff' | 'flight' | 'land' | 'play' | 'exit' | 'away';
+export type ButterflyRole = 'lonely' | 'visitor';
+
+export interface ButterflyBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
 
 export interface ButterflyPose {
   x: number;
@@ -20,6 +33,9 @@ export interface ButterflyPose {
   flapHz: number;
   mode: ButterflyMode;
   speed: number;
+  role: ButterflyRole;
+  /** False only while away, which only happens offscreen. */
+  visible: boolean;
 }
 
 export interface ButterflyState {
@@ -28,7 +44,6 @@ export interface ButterflyState {
   vy: number;
   perchIndex: number;
   modeTime: number;
-  perchFor: number;
   flapPhase: number;
   wanderSeed: number;
   target: Point;
@@ -36,156 +51,429 @@ export interface ButterflyState {
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const OFFSCREEN = 110;
 
-export function initialButterfly(perches: Point[], seed = 7): ButterflyState {
-  const start = perches[0] ?? { x: 0, y: -140 };
+function offscreenPoint(bounds: ButterflyBounds, side: -1 | 1, y: number): Point {
+  return {
+    x: side < 0 ? bounds.minX - OFFSCREEN : bounds.maxX + OFFSCREEN,
+    y: clamp(y, bounds.minY + 40, bounds.maxY - 60),
+  };
+}
+
+function isOffscreen(pose: ButterflyPose, bounds: ButterflyBounds): boolean {
+  return pose.x < bounds.minX - OFFSCREEN * 0.72
+    || pose.x > bounds.maxX + OFFSCREEN * 0.72
+    || pose.y < bounds.minY - OFFSCREEN * 0.72
+    || pose.y > bounds.maxY + OFFSCREEN * 0.72;
+}
+
+function makeButterfly(
+  role: ButterflyRole,
+  start: Point,
+  mode: ButterflyMode,
+  seed: number,
+): ButterflyState {
   return {
     pose: {
-      x: start.x, y: start.y, angle: -90, bank: 0,
-      wingOpen: 0.18, flapHz: 0.6, mode: 'perch', speed: 0,
+      x: start.x, y: start.y, angle: role === 'lonely' ? 0 : 180, bank: 0,
+      wingOpen: 0.4, flapHz: 7, mode, speed: 0, role,
+      visible: mode !== 'away',
     },
     vx: 0,
     vy: 0,
     perchIndex: 0,
     modeTime: 0,
-    perchFor: 5 + (seed % 5),
-    flapPhase: 0,
+    flapPhase: seed,
     wanderSeed: seed * 1.618,
     target: start,
   };
 }
 
-/**
- * One simulation step. Flight steers toward a wandering point near
- * the next rose with sinusoidal cross-wind, so the path curves and
- * never runs straight. Banking follows turn rate, flap rate rises
- * in a climb, drops in a glide, and slows to a lazy open-close on
- * a perch. Takeoff arcs up before forward flight.
- */
-export function stepButterfly(
-  state: ButterflyState,
+/** The lonely butterfly starts offscreen and flies in. Without
+ * bounds (poster fallback) it simply perches. */
+export function initialButterfly(
   perches: Point[],
-  dtSeconds: number,
-  timeSeconds: number,
-  random: () => number = Math.random,
+  seed = 7,
+  bounds?: ButterflyBounds,
 ): ButterflyState {
-  if (perches.length === 0) return state;
-  const dt = clamp(dtSeconds, 0, 0.05);
-  const next: ButterflyState = {
-    ...state,
-    pose: { ...state.pose },
-    modeTime: state.modeTime + dt,
-  };
-  const pose = next.pose;
-
-  if (pose.mode === 'perch') {
-    const perch = perches[next.perchIndex % perches.length];
-    pose.x = perch.x;
-    pose.y = perch.y;
-    pose.speed = 0;
-    pose.bank = lerp(pose.bank, Math.sin(timeSeconds * 0.7 + next.wanderSeed) * 4, dt * 2);
-    pose.angle = lerp(pose.angle, -90 + Math.sin(timeSeconds * 0.35) * 14, dt * 1.5);
-    // Lazy wing open-close while resting.
-    next.flapPhase += dt * Math.PI * 2 * 0.55;
-    pose.flapHz = 0.55;
-    pose.wingOpen = 0.16 + 0.3 * (0.5 + 0.5 * Math.sin(next.flapPhase));
-    if (next.modeTime >= next.perchFor && perches.length > 1) {
-      pose.mode = 'takeoff';
-      next.modeTime = 0;
-      next.perchIndex = (next.perchIndex + 1 + Math.floor(random() * (perches.length - 1))) % perches.length;
-      next.target = perches[next.perchIndex];
-      next.vx = (random() - 0.5) * 26;
-      next.vy = -46;
-    }
-    return next;
+  const perch = perches[0] ?? { x: 0, y: -140 };
+  if (!bounds) {
+    const state = makeButterfly('lonely', perch, 'perch', seed);
+    state.pose.angle = -90;
+    state.pose.wingOpen = 0.18;
+    state.pose.flapHz = 0.6;
+    return state;
   }
+  const side = seed % 2 === 0 ? -1 : 1;
+  const start = offscreenPoint(bounds, side as -1 | 1, perch.y - 90);
+  const state = makeButterfly('lonely', start, 'enter', seed);
+  state.target = perch;
+  state.vx = side < 0 ? 70 : -70;
+  return state;
+}
 
-  if (pose.mode === 'takeoff') {
-    // Arc up and away before committing to the next rose.
-    next.vy -= 55 * dt;
-    next.vx += Math.sin(timeSeconds * 3.1 + next.wanderSeed) * 38 * dt;
-    if (next.modeTime > 0.75) {
-      pose.mode = 'flight';
-      next.modeTime = 0;
-    }
-  } else {
-    const target = perches[next.perchIndex % perches.length];
-    next.target = target;
-    const dx = target.x - pose.x;
-    const dy = target.y - pose.y;
-    const dist = Math.hypot(dx, dy);
-    // Wandering aim point: orbit the target loosely until close,
-    // with a slow sine cross-wind, so approaches curve.
-    const wander = Math.sin(timeSeconds * 0.9 + next.wanderSeed) * 54
-      + Math.sin(timeSeconds * 2.3 + next.wanderSeed * 2) * 18;
-    const aimX = target.x + (dist > 130 ? wander : wander * 0.25);
-    const aimY = target.y - 34 + Math.cos(timeSeconds * 1.27 + next.wanderSeed) * 26;
-    const ax = aimX - pose.x;
-    const ay = aimY - pose.y;
-    const aimDist = Math.max(1, Math.hypot(ax, ay));
-    const cruise = dist > 220 ? 118 : dist > 90 ? 82 : 46;
-    const desiredVx = (ax / aimDist) * cruise;
-    const desiredVy = (ay / aimDist) * cruise - 8;
-    const steer = pose.mode === 'land' ? 3.2 : 1.65;
-    next.vx += (desiredVx - next.vx) * Math.min(1, steer * dt);
-    next.vy += (desiredVy - next.vy) * Math.min(1, steer * dt);
-    // Bobbing: butterflies rise on wingbeats, sink between them.
-    next.vy += Math.sin(timeSeconds * 9 + next.wanderSeed) * 26 * dt;
-    if (pose.mode === 'flight' && dist < 56) {
-      pose.mode = 'land';
-      next.modeTime = 0;
-    }
-    if (pose.mode === 'land' && dist < 13) {
-      pose.mode = 'perch';
-      next.modeTime = 0;
-      next.perchFor = 6 + random() * 9;
-      next.vx = 0;
-      next.vy = 0;
-      pose.x = target.x;
-      pose.y = target.y;
-      return next;
-    }
-  }
+function setMode(state: ButterflyState, mode: ButterflyMode) {
+  state.pose.mode = mode;
+  state.modeTime = 0;
+  state.pose.visible = mode !== 'away';
+}
 
+/** Steer toward a wandering aim point near the target so paths
+ * curve, bank into turns, and flap by climb and glide. */
+function flyToward(
+  state: ButterflyState,
+  target: Point,
+  dt: number,
+  timeSeconds: number,
+  cruise: number,
+  wanderAmp: number,
+): number {
+  const pose = state.pose;
+  const dx = target.x - pose.x;
+  const dy = target.y - pose.y;
+  const dist = Math.hypot(dx, dy);
+  const wander = Math.sin(timeSeconds * 0.9 + state.wanderSeed) * wanderAmp
+    + Math.sin(timeSeconds * 2.3 + state.wanderSeed * 2) * wanderAmp * 0.34;
+  const aimX = target.x + (dist > 130 ? wander : wander * 0.25);
+  const aimY = target.y + Math.cos(timeSeconds * 1.27 + state.wanderSeed) * wanderAmp * 0.48;
+  const ax = aimX - pose.x;
+  const ay = aimY - pose.y;
+  const aimDist = Math.max(1, Math.hypot(ax, ay));
+  const speed = dist > 260 ? cruise : dist > 110 ? cruise * 0.72 : Math.max(38, cruise * 0.42);
+  const steer = pose.mode === 'land' ? 3.4 : pose.mode === 'play' ? 2.6 : 1.8;
+  state.vx += ((ax / aimDist) * speed - state.vx) * Math.min(1, steer * dt);
+  state.vy += ((ay / aimDist) * speed - 6 - state.vy) * Math.min(1, steer * dt);
+  // Bobbing: butterflies rise on wingbeats, sink between them.
+  state.vy += Math.sin(timeSeconds * 9 + state.wanderSeed) * 26 * dt;
+  return dist;
+}
+
+function integrate(state: ButterflyState, dt: number) {
+  const pose = state.pose;
   const prevAngle = pose.angle;
-  pose.x += next.vx * dt;
-  pose.y += next.vy * dt;
-  pose.speed = Math.hypot(next.vx, next.vy);
+  pose.x += state.vx * dt;
+  pose.y += state.vy * dt;
+  pose.speed = Math.hypot(state.vx, state.vy);
   if (pose.speed > 4) {
-    const heading = (Math.atan2(next.vy, next.vx) * 180) / Math.PI;
+    const heading = (Math.atan2(state.vy, state.vx) * 180) / Math.PI;
     let delta = heading - pose.angle;
     while (delta > 180) delta -= 360;
     while (delta < -180) delta += 360;
     pose.angle += delta * Math.min(1, dt * 5.5);
     const turnRate = dt > 0 ? (pose.angle - prevAngle) / dt : 0;
-    pose.bank = lerp(pose.bank, clamp(turnRate * 0.32, -34, 34), Math.min(1, dt * 4));
+    pose.bank = lerp(pose.bank, clamp(turnRate * 0.32, -36, 36), Math.min(1, dt * 4));
   }
-  // Flap hard climbing, glide descending, cruise between.
-  const climbing = next.vy < -18;
-  const gliding = next.vy > 26 && pose.speed > 62;
-  pose.flapHz = pose.mode === 'takeoff' ? 13 : climbing ? 11.5 : gliding ? 2.4 : 7.5;
-  next.flapPhase += dt * Math.PI * 2 * pose.flapHz;
-  const flap = 0.5 + 0.5 * Math.sin(next.flapPhase);
+  const climbing = state.vy < -18;
+  const gliding = state.vy > 26 && pose.speed > 62;
+  pose.flapHz = pose.mode === 'takeoff' ? 13
+    : pose.mode === 'play' ? 9.5
+    : climbing ? 11.5 : gliding ? 2.4 : 7.5;
+  state.flapPhase += dt * Math.PI * 2 * pose.flapHz;
+  const flap = 0.5 + 0.5 * Math.sin(state.flapPhase);
   pose.wingOpen = gliding ? 0.82 + 0.14 * flap : 0.12 + 0.86 * flap;
+}
+
+function perchStep(state: ButterflyState, perch: Point, dt: number, timeSeconds: number) {
+  const pose = state.pose;
+  pose.x = perch.x;
+  pose.y = perch.y;
+  pose.speed = 0;
+  pose.bank = lerp(pose.bank, Math.sin(timeSeconds * 0.7 + state.wanderSeed) * 4, dt * 2);
+  pose.angle = lerp(pose.angle, -90 + Math.sin(timeSeconds * 0.35 + state.wanderSeed) * 14, dt * 1.5);
+  state.flapPhase += dt * Math.PI * 2 * 0.55;
+  pose.flapHz = 0.55;
+  pose.wingOpen = 0.16 + 0.3 * (0.5 + 0.5 * Math.sin(state.flapPhase));
+}
+
+type DuoPhase =
+  | 'lonely-enter' | 'lonely-perch' | 'lonely-hop' | 'lonely-exit' | 'away'
+  | 'visitor-enter' | 'play' | 'visitor-exit';
+
+export interface ButterflyDuoState {
+  lonely: ButterflyState;
+  visitor: ButterflyState;
+  phase: DuoPhase;
+  phaseTime: number;
+  /** Seconds until the current phase ends, where timed. */
+  phaseFor: number;
+  /** Perch events so far, used to guarantee regular visits. */
+  events: number;
+  playAngle: number;
+}
+
+export function initialButterflyDuo(
+  perches: Point[],
+  bounds: ButterflyBounds,
+  seed = 7,
+): ButterflyDuoState {
+  const lonely = initialButterfly(perches, seed, bounds);
+  const visitorStart = offscreenPoint(bounds, 1, (perches[0]?.y ?? -140) - 120);
+  const visitor = makeButterfly('visitor', visitorStart, 'away', seed + 31);
+  return {
+    lonely,
+    visitor,
+    phase: 'lonely-enter',
+    phaseTime: 0,
+    phaseFor: 0,
+    events: 0,
+    playAngle: seed,
+  };
+}
+
+function cloneButterfly(state: ButterflyState): ButterflyState {
+  return { ...state, pose: { ...state.pose }, target: { ...state.target } };
+}
+
+function beginExit(state: ButterflyState, bounds: ButterflyBounds) {
+  const centreX = (bounds.minX + bounds.maxX) / 2;
+  const side = state.pose.x < centreX ? -1 : 1;
+  state.target = offscreenPoint(bounds, side as -1 | 1, state.pose.y - 130);
+  setMode(state, 'exit');
+}
+
+function beginEnter(
+  state: ButterflyState,
+  bounds: ButterflyBounds,
+  target: Point,
+  side: -1 | 1,
+) {
+  const start = offscreenPoint(bounds, side, target.y - 110);
+  state.pose.x = start.x;
+  state.pose.y = start.y;
+  state.vx = side < 0 ? 76 : -76;
+  state.vy = -12;
+  state.target = target;
+  setMode(state, 'enter');
+}
+
+/**
+ * The duo lifecycle. The lonely butterfly flies in from an edge,
+ * perches on a rose, hops between roses, sometimes leaves the
+ * screen and returns later, and sometimes a second butterfly
+ * flies in so the two chase and loop around each other before
+ * the visitor leaves and the lonely one settles again. Nobody
+ * ever appears or disappears inside the stage: visible only
+ * turns false once a butterfly is past the edge. With no
+ * perches (garden cleared) both fly out and wait offscreen.
+ */
+export function stepButterflyDuo(
+  duo: ButterflyDuoState,
+  perches: Point[],
+  bounds: ButterflyBounds,
+  dtSeconds: number,
+  timeSeconds: number,
+  random: () => number = Math.random,
+): ButterflyDuoState {
+  const dt = clamp(dtSeconds, 0, 0.05);
+  const next: ButterflyDuoState = {
+    ...duo,
+    lonely: cloneButterfly(duo.lonely),
+    visitor: cloneButterfly(duo.visitor),
+    phaseTime: duo.phaseTime + dt,
+  };
+  const { lonely, visitor } = next;
+  lonely.modeTime += dt;
+  visitor.modeTime += dt;
+  const perch = perches[lonely.perchIndex % Math.max(1, perches.length)]
+    ?? { x: (bounds.minX + bounds.maxX) / 2, y: bounds.minY + 220 };
+  const centre: Point = perches.length > 0
+    ? {
+        x: perches.reduce((sum, p) => sum + p.x, 0) / perches.length,
+        y: perches.reduce((sum, p) => sum + p.y, 0) / perches.length - 95,
+      }
+    : perch;
+
+  const toPerch = () => {
+    next.phase = 'lonely-perch';
+    next.phaseTime = 0;
+    next.phaseFor = 6 + random() * 5;
+    setMode(lonely, 'perch');
+    lonely.vx = 0;
+    lonely.vy = 0;
+    lonely.pose.x = perch.x;
+    lonely.pose.y = perch.y;
+  };
+
+  // Garden gone: everyone flies out, then waits offscreen.
+  if (perches.length === 0) {
+    for (const butterfly of [lonely, visitor]) {
+      if (butterfly.pose.mode === 'away') continue;
+      if (butterfly.pose.mode !== 'exit') beginExit(butterfly, bounds);
+      flyToward(butterfly, butterfly.target, dt, timeSeconds, 175, 26);
+      integrate(butterfly, dt);
+      if (isOffscreen(butterfly.pose, bounds)) setMode(butterfly, 'away');
+    }
+    next.phase = 'away';
+    next.phaseFor = 0;
+    return next;
+  }
+
+  switch (next.phase) {
+    case 'away': {
+      if (next.phaseTime >= next.phaseFor) {
+        const side = random() < 0.5 ? -1 : 1;
+        beginEnter(lonely, bounds, perch, side as -1 | 1);
+        next.phase = 'lonely-enter';
+        next.phaseTime = 0;
+      }
+      break;
+    }
+    case 'lonely-enter': {
+      const dist = flyToward(lonely, { x: perch.x, y: perch.y - 26 }, dt, timeSeconds, 132, 46);
+      integrate(lonely, dt);
+      if (dist < 30) toPerch();
+      break;
+    }
+    case 'lonely-perch': {
+      perchStep(lonely, perch, dt, timeSeconds);
+      if (next.phaseTime >= next.phaseFor) {
+        next.events += 1;
+        // First event is a visit so the pair is seen early, then
+        // visits keep coming at least every third event, mixed
+        // with hops and trips offscreen.
+        const roll = random();
+        const visit = next.events === 1 || next.events % 3 === 0 || roll < 0.3;
+        const leave = !visit && roll > 0.78;
+        next.phaseTime = 0;
+        if (visit) {
+          const side = lonely.pose.x < centre.x ? 1 : -1;
+          beginEnter(visitor, bounds, centre, side as -1 | 1);
+          setMode(lonely, 'takeoff');
+          lonely.vy = -58;
+          lonely.vx = (random() - 0.5) * 30;
+          next.phase = 'visitor-enter';
+        } else if (leave) {
+          beginExit(lonely, bounds);
+          next.phase = 'lonely-exit';
+        } else if (perches.length > 1) {
+          lonely.perchIndex = (lonely.perchIndex + 1
+            + Math.floor(random() * (perches.length - 1))) % perches.length;
+          setMode(lonely, 'takeoff');
+          lonely.vy = -58;
+          lonely.vx = (random() - 0.5) * 30;
+          next.phase = 'lonely-hop';
+        } else {
+          next.phaseFor = 5 + random() * 4;
+        }
+      }
+      break;
+    }
+    case 'lonely-hop': {
+      if (lonely.pose.mode === 'takeoff') {
+        lonely.vy -= 55 * dt;
+        lonely.vx += Math.sin(timeSeconds * 3.1 + lonely.wanderSeed) * 38 * dt;
+        integrate(lonely, dt);
+        if (lonely.modeTime > 0.7) setMode(lonely, 'flight');
+      } else {
+        const dist = flyToward(lonely, { x: perch.x, y: perch.y - 22 }, dt, timeSeconds, 118, 52);
+        integrate(lonely, dt);
+        if (dist < 26) toPerch();
+      }
+      break;
+    }
+    case 'lonely-exit': {
+      flyToward(lonely, lonely.target, dt, timeSeconds, 178, 24);
+      integrate(lonely, dt);
+      if (isOffscreen(lonely.pose, bounds)) {
+        setMode(lonely, 'away');
+        next.phase = 'away';
+        next.phaseTime = 0;
+        next.phaseFor = 4 + random() * 4;
+      }
+      break;
+    }
+    case 'visitor-enter': {
+      flyToward(visitor, centre, dt, timeSeconds, 150, 40);
+      integrate(visitor, dt);
+      if (lonely.pose.mode === 'takeoff') {
+        lonely.vy -= 55 * dt;
+        integrate(lonely, dt);
+        if (lonely.modeTime > 0.65) setMode(lonely, 'play');
+      } else {
+        flyToward(lonely, centre, dt, timeSeconds, 104, 54);
+        integrate(lonely, dt);
+      }
+      const visitorIn = visitor.pose.x > bounds.minX + 70
+        && visitor.pose.x < bounds.maxX - 70;
+      if (visitorIn && Math.hypot(visitor.pose.x - centre.x, visitor.pose.y - centre.y) < 330) {
+        setMode(lonely, 'play');
+        setMode(visitor, 'play');
+        next.phase = 'play';
+        next.phaseTime = 0;
+        next.phaseFor = 9 + random() * 4;
+        next.playAngle = Math.atan2(lonely.pose.y - centre.y, lonely.pose.x - centre.x);
+      }
+      break;
+    }
+    case 'play': {
+      // Chasing loops: opposite orbit points around the roses,
+      // each pulled a little toward the other, so they weave
+      // around each other instead of flying a clean circle.
+      next.playAngle += dt * 0.62;
+      const radiusX = 165 + Math.sin(timeSeconds * 0.43) * 42;
+      const radiusY = 92 + Math.cos(timeSeconds * 0.57) * 26;
+      const lonelyTarget: Point = {
+        x: centre.x + Math.cos(next.playAngle) * radiusX
+          + (visitor.pose.x - centre.x) * 0.16,
+        y: centre.y + Math.sin(next.playAngle) * radiusY
+          + (visitor.pose.y - centre.y) * 0.16,
+      };
+      const visitorTarget: Point = {
+        x: centre.x + Math.cos(next.playAngle + Math.PI) * radiusX * 0.92
+          + (lonely.pose.x - centre.x) * 0.16,
+        y: centre.y + Math.sin(next.playAngle + Math.PI) * radiusY
+          + (lonely.pose.y - centre.y) * 0.16,
+      };
+      flyToward(lonely, lonelyTarget, dt, timeSeconds, 142, 30);
+      integrate(lonely, dt);
+      flyToward(visitor, visitorTarget, dt, timeSeconds, 150, 30);
+      integrate(visitor, dt);
+      if (next.phaseTime >= next.phaseFor) {
+        beginExit(visitor, bounds);
+        next.phase = 'visitor-exit';
+        next.phaseTime = 0;
+      }
+      break;
+    }
+    case 'visitor-exit': {
+      flyToward(visitor, visitor.target, dt, timeSeconds, 178, 24);
+      integrate(visitor, dt);
+      if (isOffscreen(visitor.pose, bounds)) setMode(visitor, 'away');
+      const dist = flyToward(lonely, { x: perch.x, y: perch.y - 22 }, dt, timeSeconds, 112, 48);
+      integrate(lonely, dt);
+      if (dist < 28 && visitor.pose.mode === 'away') toPerch();
+      else if (dist < 28) {
+        // Lonely settles while the visitor is still on its way out.
+        perchStep(lonely, perch, dt, timeSeconds);
+        setMode(lonely, 'perch');
+      }
+      break;
+    }
+    default:
+      break;
+  }
   return next;
+}
+
+/** Visible poses, lonely first. Away butterflies are offscreen
+ * and omitted, which is the only way one leaves the stage. */
+export function duoPoses(duo: ButterflyDuoState): ButterflyPose[] {
+  return [duo.lonely.pose, duo.visitor.pose].filter((pose) => pose.visible);
 }
 
 export type FallingKind = 'ambient' | 'edit';
 
 export interface FallingRose {
   id: number;
-  /** Ambient shed drifts slowly. Edit detachments clear in about
-   * a second so backspace, Enter and pruning never contaminate
-   * the next garden. */
   kind: FallingKind;
   flower: FlowerSpec;
   /** Absolute local position at detach. */
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   rotation: number;
-  /** Slow fall, 5 to 10 local units per second, near px at scale. */
-  fallSpeed: number;
-  driftPhase: number;
+  spin: number;
   age: number;
   lifeSeconds: number;
   /** Fit the rose detached under, so recentring never moves it. */
@@ -209,33 +497,128 @@ export function makeFallingRose(
     flower,
     x,
     y,
+    // Pops off the stem: a little jump up and out, then gravity.
+    vx: (random() - 0.5) * (kind === 'edit' ? 86 : 46),
+    vy: -(kind === 'edit' ? 58 + random() * 52 : 34 + random() * 30),
     rotation: flower.rotation,
-    fallSpeed: kind === 'edit' ? 52 + random() * 34 : 5 + random() * 5,
-    driftPhase: random() * Math.PI * 2,
+    spin: (random() - 0.5) * 130,
     age: 0,
-    lifeSeconds: kind === 'edit' ? 0.95 + random() * 0.2 : 9 + random() * 6,
+    lifeSeconds: kind === 'edit' ? 0.95 + random() * 0.25 : 1.7 + random() * 0.7,
     fit,
   };
 }
 
-/** Ambient shed roses drift down slowly and fade inside a bounded
- * life. Edit roses fall faster and are gone in about a second. */
+/** Popped roses jump, tumble and fall under gravity. They never
+ * drift and fade in place. */
 export function stepFallingRoses(roses: FallingRose[], dtSeconds: number): FallingRose[] {
   const dt = clamp(dtSeconds, 0, 0.1);
   return roses
-    .map((rose) => ({
-      ...rose,
-      age: rose.age + dt,
-      y: rose.y + rose.fallSpeed * dt,
-      x: rose.x + Math.sin(rose.driftPhase + rose.age * 0.55) * 7 * dt,
-      rotation: rose.rotation + Math.sin(rose.driftPhase + rose.age * 0.4) * 3.2 * dt,
-    }))
+    .map((rose) => {
+      const vy = rose.vy + 390 * dt;
+      return {
+        ...rose,
+        age: rose.age + dt,
+        vy,
+        vx: rose.vx * (1 - 0.55 * dt),
+        x: rose.x + rose.vx * dt,
+        y: rose.y + vy * dt,
+        rotation: rose.rotation + rose.spin * dt,
+      };
+    })
     .filter((rose) => rose.age < rose.lifeSeconds);
 }
 
+/** Pop scale: overshoot first, then shrink away as it falls.
+ * The shrink, not a fade, is what removes the flower. */
+export function fallingPopScale(rose: FallingRose): number {
+  const t = rose.age;
+  if (t < 0.11) return 1 + 0.26 * (t / 0.11);
+  if (t < 0.3) return 1.26 - 0.34 * ((t - 0.11) / 0.19);
+  const rest = clamp((t - 0.3) / Math.max(0.1, rose.lifeSeconds - 0.3), 0, 1);
+  return Math.max(0.06, 0.92 * (1 - rest) + 0.06 * rest);
+}
+
 export function fallingOpacity(rose: FallingRose): number {
-  const fadeIn = clamp(rose.age / 0.12, 0, 1);
-  const fadeWindow = rose.kind === 'edit' ? 0.38 : 2.4;
-  const fadeOut = clamp((rose.lifeSeconds - rose.age) / fadeWindow, 0, 1);
-  return Math.min(fadeIn, fadeOut);
+  // Full strength through the pop and most of the fall. Only the
+  // last sliver, already shrunk small, softens out.
+  const fadeStart = rose.lifeSeconds * 0.82;
+  if (rose.age < fadeStart) return 1;
+  return clamp((rose.lifeSeconds - rose.age) / (rose.lifeSeconds - fadeStart), 0, 1);
+}
+
+export interface PopDrop {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  rotation: number;
+  spin: number;
+  age: number;
+  lifeSeconds: number;
+  petal: boolean;
+  fit?: { scale: number; tx: number; ty: number };
+}
+
+let dropId = 0;
+
+/** A few drops and petals pop off a flower head, scatter up and
+ * out, then fall and shrink away. */
+export function makePopDrops(
+  x: number,
+  y: number,
+  count: number,
+  random: () => number = Math.random,
+  fit?: { scale: number; tx: number; ty: number },
+  energy = 1,
+): PopDrop[] {
+  return Array.from({ length: count }, (_, i) => {
+    dropId += 1;
+    const angle = -Math.PI / 2 + (random() - 0.5) * 2.15;
+    const speed = (58 + random() * 96) * energy;
+    return {
+      id: dropId,
+      x: x + (random() - 0.5) * 22,
+      y: y + (random() - 0.5) * 16,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: 7.5 + random() * 8.5,
+      rotation: random() * 360,
+      spin: (random() - 0.5) * 340,
+      age: 0,
+      lifeSeconds: 0.78 + random() * 0.42,
+      petal: i % 2 === 1,
+      fit,
+    };
+  });
+}
+
+export function stepPopDrops(drops: PopDrop[], dtSeconds: number): PopDrop[] {
+  const dt = clamp(dtSeconds, 0, 0.1);
+  return drops
+    .map((drop) => {
+      const vy = drop.vy + 430 * dt;
+      return {
+        ...drop,
+        age: drop.age + dt,
+        vy,
+        vx: drop.vx * (1 - 0.8 * dt),
+        x: drop.x + drop.vx * dt,
+        y: drop.y + vy * dt,
+        rotation: drop.rotation + drop.spin * dt,
+      };
+    })
+    .filter((drop) => drop.age < drop.lifeSeconds);
+}
+
+export function popDropOpacity(drop: PopDrop): number {
+  const fadeStart = drop.lifeSeconds * 0.68;
+  if (drop.age < fadeStart) return 1;
+  return clamp((drop.lifeSeconds - drop.age) / (drop.lifeSeconds - fadeStart), 0, 1);
+}
+
+export function popDropScale(drop: PopDrop): number {
+  const t = clamp(drop.age / drop.lifeSeconds, 0, 1);
+  return t < 0.16 ? 0.55 + 0.65 * (t / 0.16) : Math.max(0.25, 1.2 - 0.95 * ((t - 0.16) / 0.84));
 }
