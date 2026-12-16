@@ -211,7 +211,7 @@ function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }
   // Slender lanceolate blade, about a third as wide as long,
   // widest below the middle with a pointed curved tip. The broad
   // tulip blade covered counters; this one stays in negative space.
-  const w = l * 0.18;
+  const w = l * 0.15;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
@@ -327,7 +327,7 @@ function PlantLayer({ plant, theme, layer, mode, ambientPhase }: {
                 d={tendril}
                 fill="none"
                 stroke={theme.vine}
-                strokeWidth={3.2}
+                strokeWidth={plant.stemWidth * 0.78}
                 strokeLinecap="round"
               />
             ))}
