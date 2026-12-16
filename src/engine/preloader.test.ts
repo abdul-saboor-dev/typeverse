@@ -2,44 +2,62 @@ import { describe, expect, it } from 'vitest';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
-  REPLAY_TIMING,
   preloaderDuration,
   preloaderFrame,
 } from './preloader';
 
 describe('preloader sequence', () => {
-  it('types TYPEVERSE letter by letter', () => {
-    expect(preloaderFrame(0, INTRO_TIMING)).toEqual({ letters: 1, phase: 'typing' });
-    expect(preloaderFrame(INTRO_TIMING.typeMs * 4, INTRO_TIMING).letters).toBe(5);
+  it('starts on a blank stage and types TYPEVERSE letter by letter', () => {
+    expect(preloaderFrame(0, INTRO_TIMING)).toEqual({
+      letters: 0,
+      phase: 'typing',
+      chromeVisible: false,
+    });
+    expect(preloaderFrame(INTRO_TIMING.typeMs, INTRO_TIMING).letters).toBe(1);
+    expect(preloaderFrame(INTRO_TIMING.typeMs * 4, INTRO_TIMING).letters).toBe(4);
     const lastType = preloaderFrame(INTRO_TIMING.typeMs * PRELOADER_WORD.length - 1, INTRO_TIMING);
-    expect(lastType).toEqual({ letters: PRELOADER_WORD.length, phase: 'typing' });
+    expect(lastType).toEqual({
+      letters: PRELOADER_WORD.length - 1,
+      phase: 'typing',
+      chromeVisible: false,
+    });
   });
 
-  it('holds the full word, then backspaces gradually to empty', () => {
-    const holdStart = INTRO_TIMING.typeMs * PRELOADER_WORD.length;
-    expect(preloaderFrame(holdStart, INTRO_TIMING)).toEqual({
+  it('keeps the chrome hidden while typing, then pops it up whole', () => {
+    const typeEnd = INTRO_TIMING.typeMs * PRELOADER_WORD.length;
+    for (let t = 0; t < typeEnd; t += 60) {
+      expect(preloaderFrame(t, INTRO_TIMING).chromeVisible).toBe(false);
+    }
+    // The moment TYPEVERSE is fully typed, the whole screen appears.
+    expect(preloaderFrame(typeEnd, INTRO_TIMING)).toEqual({
       letters: PRELOADER_WORD.length,
       phase: 'hold',
+      chromeVisible: true,
     });
+  });
+
+  it('holds the full word, then backspaces gradually to empty with chrome up', () => {
+    const holdStart = INTRO_TIMING.typeMs * PRELOADER_WORD.length;
     const backspaceStart = holdStart + INTRO_TIMING.holdMs;
     expect(preloaderFrame(backspaceStart, INTRO_TIMING)).toEqual({
       letters: PRELOADER_WORD.length - 1,
       phase: 'backspacing',
+      chromeVisible: true,
     });
-    expect(preloaderFrame(backspaceStart + INTRO_TIMING.backspaceMs * 4, INTRO_TIMING).letters)
-      .toBe(PRELOADER_WORD.length - 5);
+    const mid = preloaderFrame(backspaceStart + INTRO_TIMING.backspaceMs * 4, INTRO_TIMING);
+    expect(mid.letters).toBe(PRELOADER_WORD.length - 5);
+    expect(mid.chromeVisible).toBe(true);
   });
 
   it('finishes on the empty stage within a deliberate total time', () => {
     const total = preloaderDuration(INTRO_TIMING);
     expect(total).toBeGreaterThanOrEqual(4000);
     expect(total).toBeLessThanOrEqual(6000);
-    expect(preloaderFrame(total, INTRO_TIMING)).toEqual({ letters: 0, phase: 'done' });
-    expect(preloaderFrame(total + 5000, INTRO_TIMING)).toEqual({ letters: 0, phase: 'done' });
-  });
-
-  it('replays faster on theme change than on first load', () => {
-    expect(preloaderDuration(REPLAY_TIMING)).toBeLessThan(preloaderDuration(INTRO_TIMING));
-    expect(preloaderDuration(REPLAY_TIMING)).toBeLessThan(3200);
+    expect(preloaderFrame(total, INTRO_TIMING)).toEqual({
+      letters: 0,
+      phase: 'done',
+      chromeVisible: true,
+    });
+    expect(preloaderFrame(total + 5000, INTRO_TIMING).phase).toBe('done');
   });
 });

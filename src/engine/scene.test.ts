@@ -51,28 +51,38 @@ describe('stable per-character plants', () => {
     const visible = scene.anchors.filter((anchor) => anchor.char.trim()).length;
     expect(scene.plants).toHaveLength(visible);
     const flowers = scene.plants.filter((plant) => plant.flower).length;
-    expect(flowers / visible).toBeGreaterThanOrEqual(0.55);
-    expect(flowers / visible).toBeLessThanOrEqual(0.95);
+    expect(flowers / visible).toBeGreaterThanOrEqual(0.7);
+    expect(flowers / visible).toBeLessThanOrEqual(1);
+    const frontFlowers = scene.plants.filter((plant) => plant.flower?.layer === 'front').length;
+    expect(frontFlowers / Math.max(1, flowers)).toBeGreaterThan(0.5);
     for (const plant of scene.plants) {
-      expect(plant.leaves.length).toBeGreaterThanOrEqual(2);
-      expect(plant.leaves.length).toBeLessThanOrEqual(3);
-      expect(plant.tendrilPaths.length).toBeGreaterThanOrEqual(1);
-      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(2);
+      expect(plant.leaves.length).toBeGreaterThanOrEqual(3);
+      expect(plant.leaves.length).toBeLessThanOrEqual(4);
+      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(1);
       if (plant.flower) {
-        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.65 * X_HEIGHT);
-        expect(plant.flower.diameter).toBeLessThanOrEqual(1.3 * X_HEIGHT);
-        expect(plant.flower.lobes.length).toBeGreaterThanOrEqual(5);
-        expect(plant.flower.lobes.length).toBeLessThanOrEqual(7);
-        expect(plant.flower.contours).toBeGreaterThanOrEqual(2);
-        expect(plant.flower.contours).toBeLessThanOrEqual(3);
-        // Heads embrace the glyph instead of floating far away.
+        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.85 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeLessThanOrEqual(1.52 * X_HEIGHT);
+        expect(plant.flower.lobes.length).toBeGreaterThanOrEqual(7);
+        expect(plant.flower.lobes.length).toBeLessThanOrEqual(9);
+        for (const lobe of plant.flower.lobes) {
+          expect(lobe).toBeGreaterThanOrEqual(0.95);
+          expect(lobe).toBeLessThanOrEqual(1.05);
+        }
+        expect(plant.flower.contours).toBe(3);
+        // Heads sit far above the ascenders or well below the baseline,
+        // carried there by tall stems.
         const headY = plant.base.y + plant.flower.y;
-        if (plant.direction === -1) expect(headY).toBeGreaterThanOrEqual(-1.3 * X_HEIGHT);
-        else expect(headY).toBeLessThanOrEqual(0.76 * X_HEIGHT);
+        if (plant.direction === -1) {
+          expect(headY).toBeLessThanOrEqual(-1.25 * X_HEIGHT);
+          expect(headY).toBeGreaterThanOrEqual(-1.75 * X_HEIGHT);
+        } else {
+          expect(headY).toBeGreaterThanOrEqual(0.7 * X_HEIGHT);
+          expect(headY).toBeLessThanOrEqual(1.16 * X_HEIGHT);
+        }
       }
       for (const leaf of plant.leaves) {
-        expect(leaf.length).toBeGreaterThanOrEqual(0.4 * X_HEIGHT);
-        expect(leaf.length).toBeLessThanOrEqual(0.7 * X_HEIGHT);
+        expect(leaf.length).toBeGreaterThanOrEqual(0.55 * X_HEIGHT);
+        expect(leaf.length).toBeLessThanOrEqual(0.9 * X_HEIGHT);
       }
     }
   });
@@ -83,7 +93,7 @@ describe('stable per-character plants', () => {
       (sum, plant) => sum + 1 + plant.leaves.length + (plant.flower || plant.bud ? 1 : 0),
       0,
     );
-    expect(parts).toBeLessThanOrEqual(48 * 7);
+    expect(parts).toBeLessThanOrEqual(48 * 8);
     expect(scene.fontSize).toBe(BASE_FONT_SIZE);
   });
 });
@@ -112,8 +122,11 @@ describe('runner vine', () => {
     const scene = generateBloomScene('wildflower', 7);
     for (const runner of scene.runners) {
       expect(runner.nodes.length).toBeLessThanOrEqual(1);
-      expect(runner.frontPath).toContain('C');
+      if (runner.frontPath) expect(runner.frontPath).toContain('C');
     }
+    // The runner weaves: only some segments cross in front of glyphs.
+    const front = scene.runners.filter((runner) => runner.frontPath).length;
+    expect(front).toBeLessThan(scene.runners.length);
   });
 
   it('leaves a clear gap at spaces with no plants', () => {
@@ -136,9 +149,15 @@ describe('shared URL state', () => {
     });
   });
 
-  it('lowercases typed and shared text so state matches the stage', () => {
-    expect(sanitiseText('Hello BLOOM')).toBe('hello bloom');
-    expect(decodeSharedState('?t=Hello%20Bloom').text).toBe('hello bloom');
+  it('preserves caps and mixed case in typed and shared text', () => {
+    expect(sanitiseText('Hello BLOOM')).toBe('Hello BLOOM');
+    expect(sanitiseText('TYPEVERSE')).toBe('TYPEVERSE');
+    expect(decodeSharedState('?t=Hello%20Bloom').text).toBe('Hello Bloom');
+    const url = encodeSharedState(
+      { text: 'Abdul Saboor', background: 'noir', seed: 5 },
+      'https://example.com/typeverse',
+    );
+    expect(decodeSharedState(new URL(url).search).text).toBe('Abdul Saboor');
   });
 
   it('ignores invalid background values', () => {
@@ -167,13 +186,13 @@ describe('reference presentation', () => {
     const scene = generateBloomScene('blooming gardens everywhere', 9);
     for (const plant of scene.plants) {
       if (plant.bud) {
-        expect(plant.bud.length).toBeGreaterThanOrEqual(0.2 * X_HEIGHT);
-        expect(plant.bud.length).toBeLessThanOrEqual(0.45 * X_HEIGHT);
+        expect(plant.bud.length).toBeGreaterThanOrEqual(0.34 * X_HEIGHT);
+        expect(plant.bud.length).toBeLessThanOrEqual(0.56 * X_HEIGHT);
       }
       expect(plant.swayDuration).toBeGreaterThanOrEqual(3.3);
       expect(plant.swayDuration).toBeLessThanOrEqual(3.9);
-      expect(plant.stemWidth).toBeGreaterThanOrEqual(3.4);
-      expect(plant.stemWidth).toBeLessThanOrEqual(4.4);
+      expect(plant.stemWidth).toBeGreaterThanOrEqual(3.6);
+      expect(plant.stemWidth).toBeLessThanOrEqual(4.6);
     }
     expect(scene.butterfly).not.toBeNull();
     expect(scene.butterfly!.scale).toBeLessThanOrEqual(0.55);
