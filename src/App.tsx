@@ -26,8 +26,8 @@ import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneMo
 import { hintForWorldStyle, type WorldId } from './engine/world';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
-  BACKGROUND_ORDER, BACKGROUNDS, backgroundForWorldSwitch,
-  type BackgroundId,
+  BACKGROUND_MODES, BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
+  backgroundForWorldSwitch, type BackgroundId, type BackgroundMode,
 } from './themes/backgrounds';
 import {
   QUALITY_PROFILES, browserQualitySignals, initialQualityTier,
@@ -60,6 +60,9 @@ interface Snapshot {
   /** False until the user or a shared link chooses a palette.
    * Cosmic may then use Void Nebula without overriding a choice. */
   backgroundChosen: boolean;
+  /** Minimal flat palette or Themed signature motifs. Part of
+   * the snapshot, so undo, share links and reload all keep it. */
+  backgroundMode: BackgroundMode;
   prunedIds: string[];
   world: WorldId;
 }
@@ -116,6 +119,7 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
         scene.contentWidth, scene.lineCount, scene.lineHeight,
         viewBox.width, viewBox.height, fitInfo.scale,
         sliderRow ? 52 : 0,
+        48,
       )
     : null;
   const mobileScale = mobile ? mobile.scale : fitInfo.scale;
@@ -149,7 +153,7 @@ function distanceToPolyline(point: Point, points: Point[]): number {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, prunedIds: [], world: 'bloom' };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom' };
   }
   const shared = decodeSharedState(window.location.search);
   const world = shared.world ?? 'bloom';
@@ -159,6 +163,7 @@ function initialState(): Snapshot {
     background: shared.background
       ?? backgroundForWorldSwitch('rose-noir', world, false),
     backgroundChosen: shared.background !== undefined,
+    backgroundMode: shared.backgroundMode ?? 'themed',
     prunedIds: shared.text?.trim() ? (shared.prunedIds ?? []) : [],
     world,
   };
@@ -350,10 +355,12 @@ export default function App() {
     const worldUrl = new URL(url);
     if (state.world === 'cosmic') worldUrl.searchParams.set('w', 'cosmic');
     else worldUrl.searchParams.delete('w');
+    if (state.backgroundMode === 'minimal') worldUrl.searchParams.set('bm', 'minimal');
+    else worldUrl.searchParams.delete('bm');
     url = worldUrl.toString();
     if (sharedSync) {
       url = encodeSharedState(
-        { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
+        { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
         url,
       );
     } else {
@@ -367,7 +374,7 @@ export default function App() {
       url = cleaned.toString();
     }
     window.history.replaceState(null, '', url);
-  }, [state.background, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync]);
+  }, [state.background, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync]);
 
   // Caret hides once a word settles, full strength while typing
   // and on the empty stage. A trailing space keeps a subtle caret.
@@ -968,6 +975,7 @@ export default function App() {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
           e: () => { if (mode === 'type') { cancelPreloader(); setExportOpen(true); } },
+          m: () => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal'),
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
           r: regrow,
           s: () => { void share(); },
@@ -1204,6 +1212,19 @@ export default function App() {
     window.setTimeout(focusStage, 0);
   };
 
+  const changeBackgroundMode = (backgroundMode: BackgroundMode) => {
+    if (backgroundMode === state.backgroundMode) return;
+    // Palette colour stays the base theme either way. Minimal
+    // removes the signature motifs; Themed tints them by palette.
+    noteInteraction();
+    updateWithHistory({ ...state, backgroundMode });
+    announce(backgroundMode === 'minimal'
+      ? `Minimal background, flat ${theme.label}`
+      : `Themed background, ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}`);
+    focusStage();
+    window.setTimeout(focusStage, 0);
+  };
+
   const changeStyle = (next: StyleMode) => {
     if (next === styleMode) return;
     noteInteraction();
@@ -1255,7 +1276,7 @@ export default function App() {
     }
     setSharedSync(true);
     const url = encodeSharedState(
-      { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
+      { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -1562,6 +1583,8 @@ export default function App() {
             text={state.text}
             seed={state.seed}
             background={state.background}
+            backgroundMode={state.backgroundMode}
+            onBackgroundModeChange={changeBackgroundMode}
             reducedMotion={reducedMotion}
             glyphVersion={glyphVersion}
             styleMode={styleMode}
@@ -1583,6 +1606,7 @@ export default function App() {
         className="stage"
         data-style-mode={styleMode}
         data-world={state.world}
+        data-background-mode={state.backgroundMode}
         data-preloader={preloader ? preloader.phase : 'done'}
         aria-label={isCosmic
           ? 'Typeverse Cosmic stage. Type to orbit planets, drag to bend gravity.'
@@ -1598,6 +1622,7 @@ export default function App() {
         <CosmicScene
           scene={cosmicScene}
           theme={theme}
+          backgroundMode={state.backgroundMode}
           stillIds={stillIds}
           ghosts={cosmicGhosts}
           displayText={displayText}
@@ -1619,6 +1644,7 @@ export default function App() {
           ref={svgRef}
           scene={scene}
           theme={theme}
+          backgroundMode={state.backgroundMode}
           prunedIds={prunedSet}
           stillIds={stillIds}
           ghosts={ghosts}
@@ -1745,8 +1771,27 @@ export default function App() {
 
         <div className={`chrome-bottom-right${chromeClass}`}>
           <div className="chrome-group chrome-group-right background-group">
-          <span className="group-label" aria-hidden="true">background · {theme.label.toLowerCase()}</span>
-          <div className="theme-dots" role="group" aria-label="Background">
+          <span className="group-label" aria-hidden="true">background · {theme.label.toLowerCase()} · {state.backgroundMode}</span>
+          <div className="background-controls">
+          <div className="segmented background-mode-toggle" role="group" aria-label="Background mode">
+            {BACKGROUND_MODES.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={state.backgroundMode === id}
+                aria-label={`${BACKGROUND_MODE_LABELS[id]} background`}
+                aria-keyshortcuts="Alt+M"
+                title={id === 'minimal'
+                  ? `Minimal: flat ${theme.label} palette colour (Alt+M)`
+                  : `Themed: ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} tinted by ${theme.label} (Alt+M)`}
+                className={state.backgroundMode === id ? 'selected' : undefined}
+                onClick={() => changeBackgroundMode(id)}
+              >
+                {id}
+              </button>
+            ))}
+          </div>
+          <div className="theme-dots" role="group" aria-label="Background palette">
             {BACKGROUND_ORDER.map((id) => {
               const option = BACKGROUNDS[id];
               const selected = id === state.background;
@@ -1771,6 +1816,7 @@ export default function App() {
                 </button>
               );
             })}
+          </div>
           </div>
           </div>
           <button
@@ -1798,6 +1844,7 @@ export default function App() {
           text={state.text}
           seed={state.seed}
           theme={theme}
+          backgroundMode={state.backgroundMode}
           styleMode={styleMode}
           styleParams={styleParams}
           reducedMotion={reducedMotion}
@@ -1874,10 +1921,11 @@ export default function App() {
               <div><dt><kbd>Alt</kbd> + <kbd>R</kbd></dt><dd>Regrow</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>E</kbd></dt><dd>Export</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>M</kbd></dt><dd>Minimal / Themed background</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels</dd></div>
             </dl>
             <p className="help-note">
-              Background and style are independent choices. Changing either keeps your words.
+              Palette, background mode and style are independent choices. Minimal is the flat palette colour; Themed adds the world motif in that palette. Changing any of them keeps your words.
               Typeverse also installs as an app and keeps working offline after the first visit.
             </p>
           </section>

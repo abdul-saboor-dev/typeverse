@@ -535,10 +535,11 @@ export function mobileGardenFit(
   viewportHeight: number,
   baseScale: number,
   topReserveExtra = 0,
+  bottomReserveExtra = 0,
 ): { scale: number; baseline: number } {
   const short = viewportHeight < 500;
   const topReserve = (short ? 88 : 108) + topReserveExtra;
-  const bottomReserve = short ? 78 : 114;
+  const bottomReserve = (short ? 78 : 114) + bottomReserveExtra;
   const available = Math.max(180, viewportHeight - topReserve - bottomReserve);
   const topExtent = 285;
   const bottomExtent = (lineCount - 1) * lineHeight + 220;

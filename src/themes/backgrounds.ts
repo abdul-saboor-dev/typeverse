@@ -11,6 +11,22 @@ export type BackgroundId =
   | 'blush'
   | 'mono';
 
+/** How a palette is staged. Minimal is the flat palette colour;
+ * Themed adds the active world's signature motifs, tinted by the
+ * same palette roles. The palette itself never changes. */
+export type BackgroundMode = 'minimal' | 'themed';
+
+export const BACKGROUND_MODES: readonly BackgroundMode[] = ['minimal', 'themed'];
+
+export const BACKGROUND_MODE_LABELS: Record<BackgroundMode, string> = {
+  minimal: 'Minimal',
+  themed: 'Themed',
+};
+
+export function resolveBackgroundMode(value: string | null): BackgroundMode | null {
+  return value === 'minimal' || value === 'themed' ? value : null;
+}
+
 export interface BackgroundTheme {
   id: BackgroundId;
   label: string;
@@ -32,8 +48,9 @@ export interface BackgroundTheme {
   /** Two-tone theme dot: flower half and vine half. */
   dotFlower: string;
   dotVine: string;
-  /** Optional minimal signature garden for Bloom. Only Rose noir
-   * carries it; other Bloom palettes stay flat and quiet. */
+  /** Authored signature garden values where a palette has them.
+   * Themed mode derives the same motif from palette roles for
+   * every other palette; Minimal mode renders none of it. */
   garden?: {
     deep: string;
     horizon: string;
@@ -41,8 +58,9 @@ export interface BackgroundTheme {
     leafGlow: string;
     pollen: string;
   };
-  /** Optional minimal signature sky for Cosmic. Other palettes
-   * derive a quieter sky from their own roles in CosmicScene. */
+  /** Authored signature sky values where a palette has them.
+   * Themed mode derives the same motif from palette roles for
+   * every other palette; Minimal mode renders none of it. */
   sky?: {
     deep: string;
     horizon: string;
@@ -160,6 +178,60 @@ export const BACKGROUND_ORDER: BackgroundId[] = [
   'blush',
   'mono',
 ];
+
+function mixHex(a: string, b: string, amount: number): string {
+  const parse = (hex: string) => {
+    const value = Number.parseInt(hex.slice(1), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  };
+  const left = parse(a);
+  const right = parse(b);
+  return `#${left.map((channel, index) => Math.round(
+    channel + (right[index] - channel) * amount,
+  ).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function luminance(hex: string): number {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return (((value >> 16) & 255) + ((value >> 8) & 255) + (value & 255)) / 3;
+}
+
+export type ThemedGarden = NonNullable<BackgroundTheme['garden']>;
+export type ThemedSky = NonNullable<BackgroundTheme['sky']>;
+
+/** Bloom's arch, trellis, horizon and pollen in any palette.
+ * Rose noir keeps its authored values; light palettes stay close
+ * to their paper colour so type contrast is never traded away. */
+export function themedGarden(theme: BackgroundTheme): ThemedGarden {
+  if (theme.garden) return theme.garden;
+  const light = luminance(theme.page) > 150;
+  return {
+    deep: light ? mixHex(theme.page, theme.text, 0.06) : mixHex(theme.page, '#000000', 0.52),
+    horizon: light
+      ? mixHex(theme.page, theme.leaf, 0.1)
+      : mixHex(theme.page, theme.flowerDeep, 0.22),
+    roseGlow: theme.flower,
+    leafGlow: theme.vine,
+    pollen: light ? mixHex(theme.flower, theme.text, 0.12) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
+  };
+}
+
+/** Cosmic's Milky Way, nebula, aurora and stars in any palette.
+ * Void Nebula keeps its authored values; every other palette is
+ * tinted only from its own flower, vine, leaf and contour roles. */
+export function themedSky(theme: BackgroundTheme): ThemedSky {
+  if (theme.sky) return theme.sky;
+  const light = luminance(theme.page) > 150;
+  return {
+    deep: light ? mixHex(theme.page, theme.text, 0.1) : mixHex(theme.page, '#000000', 0.58),
+    horizon: mixHex(theme.page, theme.vine, light ? 0.12 : 0.22),
+    nebulaA: theme.vine,
+    nebulaB: theme.leaf,
+    dust: theme.flower,
+    aurora: theme.leaf,
+    star: light ? mixHex(theme.text, theme.vine, 0.38) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
+  };
+}
 
 export function isBackgroundId(value: string | null): value is BackgroundId {
   return value !== null && value in BACKGROUNDS;

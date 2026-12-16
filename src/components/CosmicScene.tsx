@@ -5,7 +5,7 @@ import {
   type CosmicScene as Scene,
   type CosmicSystem,
 } from '../engine/cosmic';
-import type { BackgroundTheme } from '../themes/backgrounds';
+import { themedSky, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   popDropOpacity, popDropScale, type PopDrop,
@@ -46,6 +46,9 @@ interface Props {
   /** Full stage sky, or one band of a stacked export/poster frame. */
   backdrop?: 'full' | 'band';
   backdropIndex?: number;
+  /** Minimal keeps the flat palette colour. Themed adds the
+   * Milky Way, nebula, aurora and stars in palette roles. */
+  backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
 }
 
@@ -65,6 +68,7 @@ interface Paint {
   stitchCell: number;
   lightStage: boolean;
   signatureSky: boolean;
+  backgroundMode: BackgroundMode;
   quality: QualityProfile;
   sky: {
     deep: string;
@@ -100,6 +104,7 @@ function resolvePaint(
   uid: string,
   fitScale: number,
   quality: QualityProfile,
+  backgroundMode: BackgroundMode,
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
   const lightStage = luminance(theme.page) > 150;
@@ -130,19 +135,12 @@ function resolvePaint(
     stitchCell: (X_HEIGHT / params.spx) * 1.9 * (fitScale < 0.6 ? 1.45 : 1),
     lightStage,
     signatureSky: Boolean(theme.sky),
+    backgroundMode,
     quality,
-    // Void Nebula carries the authored deep-space sky. Every other
-    // background derives a quieter version from its own roles, so
-    // Cosmic on Paper, Tomato or Mono still belongs to that palette.
-    sky: theme.sky ?? {
-      deep: lightStage ? mixHex(theme.page, theme.text, 0.1) : mixHex(theme.page, '#000000', 0.58),
-      horizon: mixHex(theme.page, theme.vine, lightStage ? 0.12 : 0.22),
-      nebulaA: theme.vine,
-      nebulaB: theme.leaf,
-      dust: theme.flower,
-      aurora: theme.leaf,
-      star: luminance(theme.contour) > 90 ? theme.contour : theme.text,
-    },
+    // Void Nebula carries the authored deep-space sky. Themed
+    // mode derives the same structure from every other palette's
+    // roles; Minimal mode never renders this sky at all.
+    sky: themedSky(theme),
   };
 }
 
@@ -420,6 +418,12 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   index: number;
 }) {
   const { x, y, width: w, height: h } = viewBox;
+  if (paint.backgroundMode === 'minimal') {
+    return (
+      <rect x={x} y={y} width={w} height={h} fill={paint.page}
+        data-background-mode="minimal" />
+    );
+  }
   const rng = rngFor(['cosmic-sky', seed, index]);
   const areaScale = Math.max(0.75, Math.min(1.8, Math.sqrt((w * h) / 900000)));
   const starCount = Math.round(Math.max(18, Math.min(118, (w * h) / 9800)) * paint.quality.particleScale);
@@ -454,7 +458,7 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
     tone: i % 3,
   }));
   return (
-    <g aria-hidden="true" data-cosmic-sky={paint.signatureSky ? 'void-nebula' : 'derived'}>
+    <g aria-hidden="true" data-background-mode="themed" data-cosmic-sky={paint.signatureSky ? 'void-nebula' : 'derived'}>
       <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-sky-base)`} />
       {/* Horizon glow low in the frame, the one lit direction. */}
       <ellipse cx={centreX} cy={y + h * 1.04} rx={w * 0.72} ry={h * 0.34}
@@ -536,12 +540,12 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
-    comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, quality = QUALITY_PROFILES.high,
+    comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
   },
   ref,
 ) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality);
+  const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode);
   const caretAnchor = scene.anchors[scene.anchors.length - 1];
   const caretX = caretAnchor ? caretAnchor.x + caretAnchor.width / 2 + 10 : 0;
   const caretY = caretAnchor?.y ?? 0;
@@ -591,6 +595,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           </radialGradient>
         ))}
 
+        {backgroundMode === 'themed' && (<>
         <linearGradient id={`${uid}-sky-base`} x1="0" y1="0" x2="0.38" y2="1">
           <stop offset="0%" stopColor={paint.sky.deep} />
           <stop offset="42%" stopColor={paint.page} />
@@ -613,6 +618,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <stop offset="80%" stopColor={paint.sky.deep} stopOpacity={paint.lightStage ? 0.08 : 0.2} />
           <stop offset="100%" stopColor={paint.sky.deep} stopOpacity={paint.lightStage ? 0.16 : 0.52} />
         </radialGradient>
+        </>)}
         {paint.tones.map((tone, i) => (
           <radialGradient key={`planet-${i}`} id={`${uid}-planet-${i}`} cx="34%" cy="28%" r="82%">
             <stop offset="0%" stopColor={mixHex(tone, paint.contour, 0.55)} />
@@ -630,7 +636,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <stop offset="45%" stopColor={paint.orbit} stopOpacity="0.45" />
           <stop offset="100%" stopColor={paint.orbit} stopOpacity="0" />
         </linearGradient>
-        {quality.filters && (<>
+        {quality.filters && backgroundMode === 'themed' && (<>
         <filter id={`${uid}-sky-blur-lg`} x="-35%" y="-35%" width="170%" height="170%">
           <feGaussianBlur stdDeviation="34" />
         </filter>
@@ -644,11 +650,13 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" stitchTiles="stitch" />
           <feColorMatrix type="saturate" values="0" />
         </filter>
+        </>)}
+        {quality.filters && (
         <filter id={`${uid}-text-glow`} x="-18%" y="-18%" width="136%" height="136%">
           <feGaussianBlur stdDeviation="7" result="blur" />
           <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
         </filter>
-        </>)}
+        )}
         {paint.mode === 'crayon' && quality.crayonWarp && (
         <filter id={`${uid}-rough`} x="-8%" y="-8%" width="116%" height="116%">
           <feTurbulence type="fractalNoise" baseFrequency="0.055" numOctaves="2" seed="11" result="noise" />
