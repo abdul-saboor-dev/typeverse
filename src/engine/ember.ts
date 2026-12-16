@@ -134,7 +134,7 @@ function smokeNodeFor(anchor: CharacterAnchor, seed: number): Point {
   // striking through them like a rule across the word.
   // Gentle shelf swing: the old 0.92/0.28/1.0/0.18 alternation
   // zigzagged every letter and the ribbon read as a pipe.
-  const shelf = [0.92, 0.48, 1.0, 0.42][anchor.index % 4];
+  const shelf = [0.95, 0.6, 1.02, 0.56][anchor.index % 4];
   const side = anchor.index % 2 === 0 ? -1 : 1;
   return {
     x: anchor.x + side * anchor.width * range(rng, 0.38, 0.55),
@@ -251,7 +251,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       // black props under the baseline instead of hearth detail.
       // Cap and base pulled down so the rhythm survives: a third
       // of flames used to hit the cap and read as identical stamps.
-      size: Math.min(X_HEIGHT * 0.86, X_HEIGHT * range(rng, 0.64, 0.84) * rhythm * (hero ? 1.04 : 1) * (companion ? 0.86 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.78 : kind === 'twig' ? 0.86 : above ? 1.0 : 0.72)),
+      size: Math.min(X_HEIGHT * 0.8, X_HEIGHT * range(rng, 0.59, 0.78) * rhythm * (hero ? 1.04 : 1) * (companion ? 0.86 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.78 : kind === 'twig' ? 0.86 : above ? 1.0 : 0.72)),
       rotation: side * range(rng, 2, kind === 'flame' ? 17 : 11) + range(rng, -5, 5),
       bend: range(rng, -1, 1),
       depth,
@@ -323,12 +323,17 @@ function generateRibbons(
       run = [];
       return;
     }
-    const first = run[0];
-    const last = run[run.length - 1];
+    // Nodes follow visual order. Logical order at a direction
+    // boundary sent the ribbon back across intervening glyphs.
+    const visualRun = [...run].sort((a, b) => a.anchor.x - b.anchor.x);
+    const first = visualRun[0];
+    const last = visualRun[visualRun.length - 1];
+    const logicalFirst = run.reduce((a, b) => (a.characterIndex < b.characterIndex ? a : b));
+    const logicalLast = run.reduce((a, b) => (a.characterIndex > b.characterIndex ? a : b));
     const baseline = first.anchor.y;
-    const rng = rngFor(['ember-smoke', seed, first.characterIndex]);
-    const startSide = first.direction === 'rtl' ? 1 : -1;
-    const endSide = last.direction === 'rtl' ? -1 : 1;
+    const rng = rngFor(['ember-smoke', seed, logicalFirst.characterIndex]);
+    const startSide = -1;
+    const endSide = 1;
     const start: Point = {
       x: first.anchor.x + startSide * first.width * 0.78,
       y: baseline - X_HEIGHT * range(rng, 0.12, 0.34),
@@ -345,7 +350,7 @@ function generateRibbons(
       x: last.anchor.x + endSide * last.width * 0.62,
       y: baseline - X_HEIGHT * range(rng, 0.44, 0.68),
     };
-    const nodes = [start, curlIn, ...run.map((letter) => letter.smokeNode), curlOut, end];
+    const nodes = [start, curlIn, ...visualRun.map((letter) => letter.smokeNode), curlOut, end];
     const segments: EmberSmokeSegment[] = [];
     for (let i = 0; i < nodes.length - 1; i += 1) {
       // Whole segments alternate layer. A front segment crosses
@@ -353,11 +358,11 @@ function generateRibbons(
       segments.push({
         path: segmentPath(nodes, i),
         layer: i % 2 === 1 ? 'front' : 'back',
-        fromIndex: run[Math.max(0, Math.min(run.length - 1, i - 1))].characterIndex,
-        toIndex: run[Math.max(0, Math.min(run.length - 1, i))].characterIndex,
+        fromIndex: visualRun[Math.max(0, Math.min(visualRun.length - 1, i - 1))].characterIndex,
+        toIndex: visualRun[Math.max(0, Math.min(visualRun.length - 1, i))].characterIndex,
       });
     }
-    const bedTop = run.map((letter, i) => ({
+    const bedTop = visualRun.map((letter, i) => ({
       x: letter.anchor.x,
       y: baseline + EMBER_BED_DROP + Math.sin(i * 1.7 + seed) * 10,
     }));
@@ -373,17 +378,22 @@ function generateRibbons(
       phase: range(rng, 0, Math.PI * 2),
     }));
     const ribbon: EmberRibbon = {
-      id: `ember-ribbon-${seed}-${first.characterIndex}`,
+      id: `ember-ribbon-${seed}-${logicalFirst.characterIndex}`,
       path: smoothPath(nodes),
       bedPath: bedPath(bedPoints, X_HEIGHT * 0.11),
       segments,
       nodes,
       sparks,
-      fromIndex: first.characterIndex,
-      toIndex: last.characterIndex,
+      fromIndex: logicalFirst.characterIndex,
+      toIndex: logicalLast.characterIndex,
       calmGap,
-      gapAt: calmGap ? { x: end.x + endSide * X_HEIGHT * 0.3, y: baseline - X_HEIGHT * 0.2 } : null,
-      gapSide: endSide,
+      // Waiting sparks sit where typing continues: right of an
+      // LTR word, left of an RTL one, whatever the ribbon order.
+      gapAt: calmGap ? {
+        x: (logicalLast.direction === 'rtl' ? start.x - X_HEIGHT * 0.3 : end.x + X_HEIGHT * 0.3),
+        y: baseline - X_HEIGHT * 0.2,
+      } : null,
+      gapSide: logicalLast.direction === 'rtl' ? -1 : 1,
     };
     evictOldest(ribbonCache, 300);
     ribbonCache.set(cacheKey, ribbon);
@@ -488,8 +498,9 @@ export function generateEmberScene(
   seed: number,
   widths?: GlyphWidths,
   maxLineWidth = Number.POSITIVE_INFINITY,
+  baseDirection?: 'ltr' | 'rtl',
 ): EmberScene {
-  const anchors = layoutText(text, widths, maxLineWidth);
+  const anchors = layoutText(text, widths, maxLineWidth, baseDirection);
   const letters = generateLetters(anchors, seed);
   const wisps = generateWisps(letters, seed);
   const ribbons = generateRibbons(anchors, letters, seed);

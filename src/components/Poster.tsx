@@ -18,7 +18,7 @@ import {
 import { exportFileStem, mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH, normaliseTextInput } from '../engine/urlState';
 import { isComposingEvent, mapNormalisedSelection, shouldHoldCompositionDraft } from '../engine/typing';
-import { graphemeLength, graphemeUnits, isRtlRun, revealInset } from '../engine/textUnits';
+import { graphemeLength, graphemeUnits, isRtlRun, paragraphDirection, revealInset } from '../engine/textUnits';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
   type BackgroundId, type BackgroundMode,
@@ -130,6 +130,7 @@ function posterLines(
   world: WorldId = 'bloom',
 ): PosterLine[] {
   const lines = wrapForFrame(value, '1:1');
+  const baseDirection = paragraphDirection(value);
   const bandHeight = size * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
   const prepared = lines.map((line) => {
     const glyphs = measureGlyphs(line);
@@ -146,10 +147,10 @@ function posterLines(
   const commonCapSquash = Math.min(...prepared.map((item) => item.fitInfo.capSquash));
   const entries = prepared.map(({ line, glyphs, fitInfo }, index) => {
     const scene = world === 'cosmic'
-      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY)
+      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
       : world === 'ember'
-        ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY)
-        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY);
+        ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
+        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
       lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,

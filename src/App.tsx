@@ -1540,6 +1540,16 @@ export default function App() {
   // flies out and the lonely one settles again. Reduced motion
   // keeps one static perched butterfly and no visitor.
   const hasButterflyGarden = !isCosmic && !isEmber && Boolean(scene?.butterfly);
+  // Reduced-motion pose derives from the current perch each
+  // render. The stored pose went stale on regrow, prune, wrap
+  // and RTL appends, leaving the butterfly on a vanished rose.
+  const reducedPerch = reducedMotion && hasButterflyGarden
+    ? scene?.butterfly?.perches.find((perch) => !prunedSet.has(perch.plantId))
+    : undefined;
+  const reducedButterflyPoses: ButterflyPose[] = reducedPerch ? [{
+    x: reducedPerch.x, y: reducedPerch.y, angle: -90, bank: 0, wingOpen: 0.3,
+    flapHz: 0, mode: 'perch', speed: 0, role: 'lonely', visible: true,
+  }] : [];
   useEffect(() => {
     if (preloader || mode !== 'type' || exportOpen || helpOpen) return;
     if (reducedMotion) {
@@ -1809,6 +1819,9 @@ export default function App() {
   // one undo step, and Undo reverts the preset, not the words.
   const changePosterPreset = useCallback((next: PosterPresetId) => {
     if (next === state.posterPreset) return;
+    // A preset change ends the word-edit session, like every
+    // other look change, so Undo steps preset and words apart.
+    posterEditHistoryRef.current = false;
     updateWithHistory({ ...state, posterPreset: next }, 'poster-preset');
   }, [state, updateWithHistory]);
 
@@ -1854,10 +1867,13 @@ export default function App() {
     setState(previous);
     announce(snapshotChangeLabel(previous, state, 'Undone'));
     // Final Undo disables its own button; park focus on More
-    // instead of reopening a dismissed phone keyboard.
+    // instead of reopening a dismissed phone keyboard. But a
+    // keyboard Undo from the stage keeps stage focus, or the
+    // next Space opens More instead of planting a space.
     if (mode === 'type') {
-      if (history.length === 1) moreButtonRef.current?.focus({ preventScroll: true });
-      else focusStage();
+      if (history.length === 1 && document.activeElement !== inputRef.current) {
+        moreButtonRef.current?.focus({ preventScroll: true });
+      } else focusStage();
     }
   }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting]);
 
@@ -3685,7 +3701,7 @@ export default function App() {
           perchIndex={perchIndex}
           styleMode={styleMode}
           styleParams={styleParams}
-          butterflyPoses={butterflyPoses}
+          butterflyPoses={reducedMotion ? reducedButterflyPoses : butterflyPoses}
           fallingRoses={fallingRoses}
           popDrops={popDrops}
           caretDim={caretDim}

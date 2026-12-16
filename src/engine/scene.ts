@@ -1,5 +1,5 @@
 import { evictOldest, range, rngFor } from './rng';
-import { graphemeDirection, graphemeLength, graphemeUnits, runDirection } from './textUnits';
+import { graphemeDirection, graphemeLength, graphemeUnits, paragraphDirection, runDirection } from './textUnits';
 
 export const STAGE_WIDTH = 1600;
 export const STAGE_HEIGHT = 900;
@@ -309,6 +309,7 @@ export function layoutText(
   text: string,
   widths?: GlyphWidths,
   maxLineWidth = Number.POSITIVE_INFINITY,
+  baseDirectionOverride?: 'ltr' | 'rtl',
 ): CharacterAnchor[] {
   const units = graphemeUnits(text);
   const widthOf = (char: string) => widths?.[char]
@@ -438,19 +439,28 @@ export function layoutText(
     direction: 'ltr',
   }));
   const placedLines = lines.filter((line) => line.length > 0);
-  const lineWidths = placedLines.map((line) => line.reduce(
-    (sum, token) => sum + token.width, 0,
+  // An inner line ends with its separator space token. It is
+  // invisible, so it must not consume width or pull the line
+  // off centre; the final trailing space keeps caret advance.
+  const separatorOf = (line: Token[], lineIndex: number) => (
+    lineIndex < placedLines.length - 1
+    && line[line.length - 1]?.space ? line[line.length - 1] : null
+  );
+  const lineWidths = placedLines.map((line, lineIndex) => line.reduce(
+    (sum, token) => sum + (token === separatorOf(line, lineIndex) ? 0 : token.width), 0,
   ));
   const widest = Math.max(0, ...lineWidths);
-  // Paragraph base direction comes from the first strong token
+  // Paragraph base direction comes from the first strong letter
   // of the whole text. Per-line direction flipped wrapped mixed
-  // lines into the wrong reading order.
-  const baseDirection = tokens.find((token) => !token.space)?.direction ?? 'ltr';
+  // lines into the wrong reading order, and Poster/Export pass
+  // the whole-text direction so saved lines match the stage.
+  const baseDirection = baseDirectionOverride ?? paragraphDirection(text);
   placedLines.forEach((line, lineIndex) => {
     const visualTokens = baseDirection === 'rtl' ? [...line].reverse() : line;
     let cursor = Number.isFinite(maxLineWidth)
       ? (widest - lineWidths[lineIndex]) / 2
       : 0;
+    const separator = separatorOf(line, lineIndex);
     for (const token of visualTokens) {
       // Segment order follows the line direction; inside an RTL
       // segment letters run right to left, inside LTR they keep
@@ -467,7 +477,7 @@ export function layoutText(
           anchor.x = cursor + widthOf(char) / 2;
           anchor.y = lineIndex * MOBILE_LINE_HEIGHT;
           anchor.direction = token.space ? baseDirection : segment.direction;
-          cursor += widthOf(char);
+          if (token !== separator) cursor += widthOf(char);
         }
       }
     }
@@ -1155,7 +1165,7 @@ function runnerPoint(anchor: CharacterAnchor, seed: number): Point {
   };
 }
 
-function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number): RunnerSegment {
+function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number, bridgesGap = to.index - from.index > 1): RunnerSegment {
   const rng = rngFor(['bloom-runner', seed, from.index, from.char, to.char]);
   const p0 = runnerPoint(from, seed);
   const p3 = runnerPoint(to, seed);
@@ -1196,7 +1206,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
     });
   }
 
-  if (to.index - from.index > 1) {
+  if (bridgesGap) {
     // The cut at a space leaves a small red bud on the tendril
     // bridging the gap, rather than an empty break.
     nodes.push({
@@ -1368,12 +1378,12 @@ function anchorKey(anchor: CharacterAnchor): string {
     anchor.width.toFixed(2), anchor.direction].join('|');
 }
 
-function cachedRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number): RunnerSegment {
-  const key = `${seed}|${anchorKey(from)}|${anchorKey(to)}`;
+function cachedRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number, bridgesGap: boolean): RunnerSegment {
+  const key = `${seed}|${anchorKey(from)}|${anchorKey(to)}|${bridgesGap}`;
   let hit = runnerCache.get(key);
   if (!hit) {
     evictOldest(runnerCache, 600);
-    hit = generateRunner(from, to, seed);
+    hit = generateRunner(from, to, seed, bridgesGap);
     runnerCache.set(key, hit);
   }
   return hit;
@@ -1395,8 +1405,9 @@ export function generateBloomScene(
   seed: number,
   widths?: GlyphWidths,
   maxLineWidth = Number.POSITIVE_INFINITY,
+  baseDirection?: 'ltr' | 'rtl',
 ): BloomScene {
-  const anchors = layoutText(text, widths, maxLineWidth);
+  const anchors = layoutText(text, widths, maxLineWidth, baseDirection);
   // Every character grows a plant except spaces. A space grows
   // nothing: it advances the caret and pauses the runner. Only
   // the next typed character grows, and its runner segment
@@ -1407,11 +1418,21 @@ export function generateBloomScene(
   const runners: RunnerSegment[] = [];
   // No flower to flower links. The runner is the only connection.
   const links: StemLink[] = [];
-  for (let i = 0; i < letterAnchors.length - 1; i += 1) {
-    // Each wrapped line carries its own continuous vine. No runner
-    // slashes diagonally from the end of one line to the next.
-    if (letterAnchors[i].y === letterAnchors[i + 1].y) {
-      runners.push(cachedRunner(letterAnchors[i], letterAnchors[i + 1], seed));
+  // Connect visual neighbours per line. Logical neighbours at a
+  // direction boundary sit at opposite ends of a segment, so a
+  // logical runner slashed across intervening glyphs. Pure LTR
+  // and RTL lines keep identical pairs, so accepted Bloom art
+  // is unchanged; only mixed boundaries reconnect at the seam.
+  const linesY = [...new Set(letterAnchors.map((anchor) => anchor.y))];
+  for (const y of linesY) {
+    const visual = letterAnchors.filter((anchor) => anchor.y === y)
+      .sort((a, b) => a.x - b.x);
+    for (let i = 0; i < visual.length - 1; i += 1) {
+      const [from, to] = visual[i].index < visual[i + 1].index
+        ? [visual[i], visual[i + 1]] : [visual[i + 1], visual[i]];
+      const bridgesGap = anchors.some((anchor) => anchor.char === ' '
+        && anchor.index > from.index && anchor.index < to.index);
+      runners.push(cachedRunner(from, to, seed, bridgesGap));
     }
   }
 

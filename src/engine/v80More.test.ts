@@ -78,8 +78,8 @@ describe('v80 more', () => {
       viewBox: { x: 0, y: 0, width: 1280, height: 720 },
       fit, exportFit: fit, caretStill: true, hideCaret: true,
     }));
-    // mixHex(contour #e8260c, text #000000, 0.26)
-    expect(tomato).toContain('fill="#ac1c09"');
+    // mixHex(contour #e8260c, amber #ffb056, 0.22)
+    expect(tomato).toContain('fill="#ed441c"');
     expect(tomato).toContain('stroke-width="3.6"');
   });
 
@@ -107,7 +107,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v82'");
+    expect(worker).toContain("const CACHE = 'typeverse-v83'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');
