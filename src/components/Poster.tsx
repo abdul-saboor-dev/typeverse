@@ -15,7 +15,7 @@ import {
 import { mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
 import {
-  BACKGROUND_MODES, BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
+  BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
 import { STYLE_LABELS, STYLE_ORDER, type StyleMode, type StyleParams } from '../engine/styleModes';
@@ -436,7 +436,7 @@ export function Poster({
       <aside className="poster-panel" aria-label="Poster controls">
         <h1 className="poster-title">Poster</h1>
         <p className="poster-meta">
-          1:1 square · {durationSeconds}s loop · {quality.loopFps} fps video
+          1:1 · {durationSeconds}s loop
         </p>
 
         <section className="poster-section" aria-labelledby="poster-words-heading">
@@ -453,57 +453,52 @@ export function Poster({
             autoCapitalize="off"
             spellCheck={false}
             placeholder="Type a word"
+            title="Caps and spaces are kept exactly"
           />
-          <p className="poster-note">{[...text].length} / {MAX_TEXT_LENGTH} characters. Caps and spaces are kept exactly.</p>
+          <p className="poster-count" aria-hidden="true">{[...text].length} / {MAX_TEXT_LENGTH}</p>
           <div className="poster-action-row">
             <button type="button" className="pill" onClick={onRegrow} disabled={Boolean(exporting)} title={hasWords ? 'Same words, new arrangement' : 'Add a word first, then regrow it'}>
-              {world === 'cosmic' ? 'Regrow system' : 'Regrow garden'}
+              Regrow
             </button>
             <button type="button" className="pill" onClick={onClear} disabled={Boolean(exporting) || !text} title={text ? 'Clear poster words. Undo restores them' : 'Nothing to clear yet'}>Clear</button>
             <button type="button" className="pill" onClick={onUndo} disabled={Boolean(exporting) || !canUndo} title={canUndo ? 'Undo the last change' : 'Nothing to undo yet'}>Undo</button>
             <button type="button" className="pill" onClick={onShare} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} title={hasWords ? 'Share this exact poster setup' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : 'Share'}</button>
           </div>
           {!hasWords && (
-            <p className="poster-note">Add a word first. Exports stay off while the poster is empty.</p>
+            <p className="poster-note">Add a word to export.</p>
           )}
         </section>
 
         <section className="poster-section" aria-labelledby="poster-world-heading">
-          <h2 id="poster-world-heading">World and style</h2>
+          <h2 id="poster-world-heading">Look</h2>
           <div className="segmented poster-choice-row" role="group" aria-label="World">
             <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
             <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
-            <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">Neon soon</button>
           </div>
           <div className="segmented poster-choice-row" role="group" aria-label="Style">
             {STYLE_ORDER.map((id) => (
               <button key={id} type="button" aria-pressed={styleMode === id} className={styleMode === id ? 'selected' : undefined} disabled={Boolean(exporting)} title={`${STYLE_LABELS[id]} style`} onClick={() => onStyleChange?.(id)}>{id === 'cross-stitch' ? 'Stitch' : STYLE_LABELS[id]}</button>
             ))}
           </div>
-          <p className="poster-note">World, style, palette and background mode are independent. Changing one keeps your words.</p>
-        </section>
-
-        <section className="poster-section" aria-labelledby="poster-visitor-heading">
-          <h2 id="poster-visitor-heading">Visitor</h2>
-          <div className="poster-action-row">
-            <button
-              type="button"
-              className="pill"
-              disabled={Boolean(exporting)}
-              aria-disabled={Boolean(summonBlocker)}
-              title={summonBlocker ?? (world === 'cosmic'
-                ? 'Call the comet into the Visitor sway preview'
-                : 'Call the butterfly into the Visitor sway preview')}
-              onClick={summonVisitor}
-            >
-              {world === 'cosmic' ? 'Call comet visitor' : 'Call butterfly visitor'}
-            </button>
-          </div>
-          <p className="poster-note">The visitor appears in the preview. Saved Visitor sway loops carry the gentle sway only.</p>
         </section>
 
         <section className="poster-section" aria-labelledby="poster-motion-heading">
-          <h2 id="poster-motion-heading">Motion</h2>
+          <div className="poster-section-head">
+            <h2 id="poster-motion-heading">Motion</h2>
+            <button
+              type="button"
+              className="pill poster-visitor-button"
+              disabled={Boolean(exporting)}
+              aria-disabled={Boolean(summonBlocker)}
+              aria-label={world === 'cosmic' ? 'Call comet visitor' : 'Call butterfly visitor'}
+              title={summonBlocker ?? (world === 'cosmic'
+                ? 'Call the comet into the Visitor sway preview. Saved loop carries gentle sway only'
+                : 'Call the butterfly into the Visitor sway preview. Saved loop carries gentle sway only')}
+              onClick={summonVisitor}
+            >
+              <span aria-hidden="true">{world === 'cosmic' ? '☄' : '✿'}</span> visitor
+            </button>
+          </div>
           <div className="poster-cards">
             {POSTER_PRESETS.map((item) => {
               return (
@@ -525,48 +520,37 @@ export function Poster({
             })}
           </div>
           <div className="poster-action-row">
-            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play preview' : 'Pause preview'}</button>
+            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} aria-label={previewPaused ? 'Play preview' : 'Pause preview'} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play' : 'Pause'}</button>
             <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
           </div>
-          <p className="poster-note">Saved loops move the whole artwork at the authored duration on each card.</p>
           {reducedMotion && (
-            <p className="poster-note">Reduced motion is on, so the preview holds still. Exports still render the loop.</p>
+            <p className="poster-note">Reduced motion holds the preview still.</p>
           )}
         </section>
 
         <section className="poster-section" aria-labelledby="poster-palette-heading">
-          <h2 id="poster-palette-heading">Palette</h2>
-          <div className="segmented poster-background-mode" role="group" aria-label="Background mode">
-            {BACKGROUND_MODES.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={backgroundMode === id}
-                aria-label={`${BACKGROUND_MODE_LABELS[id]} background`}
-                title={id === 'minimal'
-                  ? `Minimal: flat ${theme.label} palette colour`
-                  : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : 'Bloom garden'} tinted by ${theme.label}`}
-                className={backgroundMode === id ? 'selected' : undefined}
-                disabled={Boolean(exporting) || !onBackgroundModeChange}
-                onClick={() => onBackgroundModeChange?.(id)}
-              >
-                {id}
-              </button>
-            ))}
-          </div>
-          <p className="poster-note">
-            {backgroundMode === 'minimal'
-              ? `Minimal keeps the flat ${theme.label} colour.`
-              : `Themed adds the ${world === 'cosmic' ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}.`}
-          </p>
-          <div className="poster-cards">
+          <h2 id="poster-palette-heading">Palette · {theme.label}</h2>
+          <button
+            type="button"
+            className="pill poster-background-mode"
+            aria-pressed={backgroundMode === 'themed'}
+            aria-label={`Background mode: ${BACKGROUND_MODE_LABELS[backgroundMode]}. Switch to ${backgroundMode === 'minimal' ? 'Themed' : 'Minimal'}`}
+            title={backgroundMode === 'minimal'
+              ? `Minimal: flat ${theme.label}. Switch to Themed`
+              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
+            disabled={Boolean(exporting) || !onBackgroundModeChange}
+            onClick={() => onBackgroundModeChange?.(backgroundMode === 'minimal' ? 'themed' : 'minimal')}
+          >
+            {backgroundMode}
+          </button>
+          <div className="poster-palette-dots" role="group" aria-label="Background palette">
             {BACKGROUND_ORDER.map((id) => {
               const option = BACKGROUNDS[id];
               return (
                 <button
                   key={id}
                   type="button"
-                  className={id === background ? 'poster-card selected' : 'poster-card'}
+                  className={id === background ? 'poster-palette-dot selected' : 'poster-palette-dot'}
                   aria-pressed={id === background}
                   aria-label={`${option.label} palette: ${option.description}`}
                   disabled={Boolean(exporting)}
@@ -581,7 +565,6 @@ export function Poster({
                     }}
                     aria-hidden="true"
                   />
-                  <span className="poster-card-label">{option.label}{id === background ? ' · selected' : ''}</span>
                 </button>
               );
             })}
@@ -590,7 +573,7 @@ export function Poster({
 
         <section className="poster-section" aria-labelledby="poster-export-heading">
           <h2 id="poster-export-heading">Export</h2>
-          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps)} Video is MP4 where supported, WebM otherwise, labelled honestly. PNG saves the settled artwork, with no motion.</p>
+          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps)} PNG saves the settled artwork, with no motion.</p>
           <div className="poster-export-row">
             <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the settled artwork as one ${exportSize} by ${exportSize} PNG, with no motion`}>
               Settled PNG
@@ -620,7 +603,6 @@ export function Poster({
             </div>
           )}
         </section>
-        <p className="poster-credit">typeverse by devjunex</p>
       </aside>
 
       <section className="poster-preview" aria-label="Poster preview">

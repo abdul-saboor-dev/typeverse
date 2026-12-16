@@ -2363,3 +2363,131 @@ button:active:not(:disabled),
     animation: none !important;
   }
 }
+
+/* V52 simplify: one job per visible control. Secondary actions
+   sit in More, labels that repeated the buttons are gone, the
+   hint only teaches before the first word, and Poster palette
+   choices are dots like the stage. Essential actions stay one
+   tap away on desktop and phone. */
+.chrome-top-left { position: relative; }
+.more-button { min-width: 44px; padding: 0 10px; letter-spacing: 0.08em; }
+.more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 12;
+  display: grid;
+  min-width: 196px;
+  padding: 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  background: var(--page-bg);
+  color: var(--ui-text);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.28);
+}
+.more-menu button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ui-text);
+  text-align: left;
+  font-size: 0.8rem;
+}
+.more-menu button:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-text) 10%, transparent); }
+.more-menu button[aria-disabled="true"] { opacity: 0.55; }
+.more-credit {
+  margin: 4px 12px 6px;
+  color: var(--ui-muted);
+  font-size: 0.66rem;
+  pointer-events: none;
+}
+.style-toggle button { min-width: 44px; justify-content: center; }
+.visitor-trigger { width: 44px; padding: 0; font-size: 1rem; }
+.background-mode-toggle {
+  min-width: 76px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.72rem;
+  text-transform: lowercase;
+}
+.chrome-bottom-right { align-items: center; }
+.hint { pointer-events: none; }
+
+.poster-section { margin-top: 24px; }
+.poster-count {
+  margin: 6px 2px 0;
+  color: rgba(242, 242, 242, 0.62);
+  font-size: 0.68rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.poster-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.poster-section-head h2 { margin: 0; }
+.poster-visitor-button { min-height: 44px; padding: 0 12px; }
+.poster-background-mode {
+  width: auto;
+  min-height: 44px;
+  margin-bottom: 10px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: #f2f2f2;
+  text-transform: lowercase;
+}
+.poster-palette-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.poster-palette-dot {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+}
+.poster-palette-dot .poster-swatch { width: 26px; height: 26px; }
+.poster-palette-dot.selected .poster-swatch {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px rgba(0, 0, 0, 0.72);
+}
+.poster-palette-dot:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.export-controls-head .pill { width: 44px; padding: 0; font-size: 1.1rem; }
+
+@media (max-width: 760px) {
+  .chrome-bottom-right {
+    align-items: center;
+    gap: 6px;
+  }
+  .background-group { flex: 1; min-width: 0; }
+  .background-controls {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  .background-mode-toggle { min-width: 62px; padding: 0 8px; font-size: 0.66rem; }
+  .theme-dots { flex: 1; min-width: 0; }
+  .hint { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px); }
+  .more-menu { min-width: 188px; }
+  .visitor-trigger { width: 44px; padding: 0; }
+}
+@media (max-width: 380px) {
+  .background-mode-toggle { min-width: 54px; padding: 0 6px; font-size: 0.6rem; }
+  .export-pill { min-width: 56px; }
+  .theme-dot { min-width: 17px; }
+  .dot-face { width: 16px; height: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .more-menu { animation: none !important; }
+}

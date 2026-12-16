@@ -77,6 +77,6 @@ describe('Tune removed, authored motion kept', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('Settled PNG');
     expect(poster).toContain('PNG saves the settled artwork, with no motion');
-    expect(poster).toContain('Saved loops move the whole artwork');
+    expect(poster).toContain('Whole artwork drifts and swells gently');
   });
 });

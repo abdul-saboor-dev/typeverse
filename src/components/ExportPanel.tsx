@@ -407,7 +407,7 @@ export function ExportPanel({
           background: theme.page,
         }}
       >
-        {!hasWords && <div className="export-empty"><strong>Add a word first</strong><span>Choose format and frame now, then close Export and type on the stage.</span><button type="button" className="pill pill-primary" onClick={onClose}>Type words</button></div>}
+        {!hasWords && <div className="export-empty"><strong>Add a word first</strong><button type="button" className="pill pill-primary" onClick={onClose}>Type words</button></div>}
         <div
           className="export-frame-motion"
           style={{
@@ -488,7 +488,7 @@ export function ExportPanel({
             title={exporting ? 'Cancel the export before closing' : 'Close Export (Esc)'}
             aria-label="Close export panel"
           >
-            close
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <p className="export-group-label" aria-hidden="true">format</p>
@@ -511,7 +511,6 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-        <p className="export-help">{EXPORT_FORMAT_HELP[saveMode]}</p>
         <p className="export-group-label" aria-hidden="true">frame</p>
         <div className="export-chip-row export-frame-row" role="group" aria-label="Frame">
           {EXPORT_FRAMES.map((item) => (
@@ -529,7 +528,7 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-        {saveMode !== 'loop' && <p className="export-help">Motion applies to Loop video. {exportSaveLabel(saveMode)} saves the settled artwork, with no motion.</p>}
+        {saveMode !== 'loop' && <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork.</p>}
         {saveMode === 'loop' && (
           <>
           <p className="export-group-label" aria-hidden="true">motion</p>
@@ -548,9 +547,8 @@ export function ExportPanel({
               </button>
             ))}
           </div>
-          <p className="export-help">{world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals left to right across the frame' }[motion] : EXPORT_MOTION_HELP[motion]}</p>
           <div className="export-preview-actions">
-            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play preview' : 'Pause preview'}</button>
+            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} aria-label={previewPaused ? 'Play preview' : 'Pause preview'} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play' : 'Pause'}</button>
             <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
           </div>
           </>
