@@ -1,0 +1,380 @@
+import { range, rngFor } from './rng';
+import {
+  layoutText, MOBILE_LINE_HEIGHT, X_HEIGHT,
+  type CharacterAnchor, type GlyphWidths, type Point,
+} from './scene';
+
+/**
+ * Cosmic: each letter is a gravity anchor. A tilted orbit ring
+ * threads the glyph, a banded planet or moon rides the ring, small
+ * moons circle the planet, and a constellation line joins one
+ * letter system to the next. A space grows nothing: it leaves an
+ * orbital gap, and the next letter bridges it with a longer
+ * constellation span. Everything is seeded by seed, index and
+ * character, so appending a letter never reshuffles the systems
+ * already on stage, exactly like Bloom plants.
+ */
+
+export type CosmicBodyKind = 'planet' | 'ringed' | 'moon' | 'star';
+
+export interface CosmicMoon {
+  angle: number;
+  distance: number;
+  radius: number;
+  phase: number;
+}
+
+export interface CosmicCrater {
+  x: number;
+  y: number;
+  r: number;
+}
+
+export interface CosmicSystem {
+  id: string;
+  characterIndex: number;
+  char: string;
+  /** Gravity anchor: the glyph centre the orbit threads. */
+  anchor: Point;
+  /** Orbit ellipse around the anchor. */
+  orbitRx: number;
+  orbitRy: number;
+  orbitTilt: number;
+  /** Where the main body sits on its orbit, radians. */
+  bodyAngle: number;
+  body: Point;
+  kind: CosmicBodyKind;
+  radius: number;
+  /** Band offsets across the planet disc, -1 to 1. */
+  bands: number[];
+  craters: CosmicCrater[];
+  /** Ring tilt for ringed planets, degrees. */
+  ringTilt: number;
+  moons: CosmicMoon[];
+  /** Small companion stars pinned near the orbit. */
+  sparks: { x: number; y: number; size: number; phase: number }[];
+  /** Nebula wash behind this system: an irregular closed blob. */
+  nebulaPath: string;
+  nebulaTone: 0 | 1;
+  layer: 'back' | 'front';
+  phase: number;
+  delay: number;
+}
+
+export interface ConstellationLink {
+  id: string;
+  fromIndex: number;
+  toIndex: number;
+  /** True when the span bridges one or more spaces (orbital gap). */
+  bridgesGap: boolean;
+  points: Point[];
+  /** Star node sizes at each point. */
+  sizes: number[];
+}
+
+export interface CosmicTail {
+  id: string;
+  path: string;
+  comet: Point;
+  cometAngle: number;
+  /** A trailing space parks a small moon in the gap instead. */
+  gapMoon: Point | null;
+}
+
+export interface FieldStar {
+  x: number;
+  y: number;
+  size: number;
+  phase: number;
+  /** 0 dot, 1 four-point sparkle, 2 cross. */
+  shape: 0 | 1 | 2;
+}
+
+export interface CosmicScene {
+  text: string;
+  seed: number;
+  fontSize: number;
+  anchors: CharacterAnchor[];
+  systems: CosmicSystem[];
+  links: ConstellationLink[];
+  tails: CosmicTail[];
+  field: FieldStar[];
+  contentWidth: number;
+  lineCount: number;
+  lineHeight: number;
+}
+
+const f = (n: number) => n.toFixed(1);
+
+function orbitPoint(anchor: Point, rx: number, ry: number, tiltDeg: number, angle: number): Point {
+  const tilt = (tiltDeg * Math.PI) / 180;
+  const ex = Math.cos(angle) * rx;
+  const ey = Math.sin(angle) * ry;
+  return {
+    x: anchor.x + ex * Math.cos(tilt) - ey * Math.sin(tilt),
+    y: anchor.y + ex * Math.sin(tilt) + ey * Math.cos(tilt),
+  };
+}
+
+/** Irregular nebula blob: uneven radii smoothed through midpoints,
+ * so the wash reads as gas, never as a circle or an orb. */
+function nebulaPath(centre: Point, radius: number, rng: () => number): string {
+  const count = 7 + Math.floor(rng() * 3);
+  const points = Array.from({ length: count }, (_, i) => {
+    const angle = (i / count) * Math.PI * 2 + range(rng, -0.22, 0.22);
+    const r = radius * range(rng, 0.55, 1.15);
+    return { x: centre.x + Math.cos(angle) * r * 1.35, y: centre.y + Math.sin(angle) * r * 0.72 };
+  });
+  const mid = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const start = mid(points[points.length - 1], points[0]);
+  let path = `M ${f(start.x)} ${f(start.y)}`;
+  for (let i = 0; i < points.length; i += 1) {
+    const end = mid(points[i], points[(i + 1) % points.length]);
+    path += ` Q ${f(points[i].x)} ${f(points[i].y)} ${f(end.x)} ${f(end.y)}`;
+  }
+  return `${path} Z`;
+}
+
+function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
+  const rng = rngFor(['cosmic-system', seed, anchor.index, anchor.char]);
+  // Alternate above the cap line and below the baseline, with the
+  // same every-fourth drop Bloom uses, so the two worlds share a
+  // composition rhythm without sharing artwork.
+  const below = anchor.index % 4 === 3;
+  const side = rng() < 0.5 ? -1 : 1;
+  const centre: Point = {
+    x: anchor.x + side * anchor.width * range(rng, 0.1, 0.42),
+    y: anchor.y + (below
+      ? X_HEIGHT * range(rng, 0.46, 0.74)
+      : -X_HEIGHT * range(rng, 0.98, 1.34)),
+  };
+  // The orbit is centred between the glyph and the body, tilted,
+  // so the ring visibly threads the letter instead of floating.
+  const orbitCentre: Point = {
+    x: (anchor.x + centre.x) / 2,
+    y: (anchor.y - X_HEIGHT * 0.42 + centre.y) / 2,
+  };
+  const orbitRx = Math.max(anchor.width * range(rng, 0.6, 0.82), X_HEIGHT * 0.54);
+  const orbitRy = orbitRx * range(rng, 0.3, 0.44);
+  const orbitTilt = range(rng, -26, 26) + (below ? 8 : -8);
+  const bodyAngle = Math.atan2(
+    (centre.y - orbitCentre.y) / Math.max(1, orbitRy),
+    (centre.x - orbitCentre.x) / Math.max(1, orbitRx),
+  );
+  const body = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, bodyAngle);
+
+  // Deterministic kind pattern by index, so every phrase shows a
+  // ringed planet, moons and a star, whatever the seed: variety
+  // is guaranteed, placement stays seeded.
+  const slot = anchor.index % 5;
+  const kind: CosmicBodyKind = slot === 1 ? 'ringed'
+    : slot === 3 ? 'moon'
+      : slot === 4 ? 'star'
+        : 'planet';
+  const radius = kind === 'star'
+    ? range(rng, 0.24, 0.33) * X_HEIGHT
+    : kind === 'moon'
+      ? range(rng, 0.28, 0.37) * X_HEIGHT
+      : range(rng, 0.35, 0.47) * X_HEIGHT;
+
+  const bands = kind === 'planet' || kind === 'ringed'
+    ? [-0.62, -0.28, 0.08, 0.44].map((base) => base + range(rng, -0.09, 0.09))
+    : [];
+  const craters = kind === 'moon'
+    ? Array.from({ length: 4 + Math.floor(rng() * 3) }, () => {
+        const angle = range(rng, 0, Math.PI * 2);
+        const dist = range(rng, 0.1, 0.62);
+        return {
+          x: Math.cos(angle) * dist,
+          y: Math.sin(angle) * dist,
+          r: range(rng, 0.1, 0.24),
+        };
+      })
+    : [];
+  const moonCount = kind === 'planet' || kind === 'ringed' ? 1 + Math.floor(rng() * 2) : 0;
+  const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
+    angle: range(rng, 0, Math.PI * 2),
+    distance: radius * range(rng, 1.55, 2.05) + i * radius * 0.5,
+    radius: range(rng, 0.09, 0.16) * X_HEIGHT,
+    phase: range(rng, 0, Math.PI * 2),
+  }));
+  const sparks = Array.from({ length: 2 + Math.floor(rng() * 2) }, () => {
+    const angle = range(rng, 0, Math.PI * 2);
+    const point = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, angle);
+    return {
+      x: point.x + range(rng, -14, 14),
+      y: point.y + range(rng, -14, 14),
+      size: range(rng, 5, 11),
+      phase: range(rng, 0, Math.PI * 2),
+    };
+  });
+
+  return {
+    id: `cosmic-${seed}-${anchor.index}-${anchor.char}`,
+    characterIndex: anchor.index,
+    char: anchor.char,
+    anchor: orbitCentre,
+    orbitRx,
+    orbitRy,
+    orbitTilt,
+    bodyAngle,
+    body,
+    kind,
+    radius,
+    bands,
+    craters,
+    ringTilt: range(rng, -24, -10) * (rng() < 0.5 ? 1 : -1),
+    moons,
+    sparks,
+    nebulaPath: nebulaPath(body, radius * range(rng, 1.55, 2.15), rng),
+    nebulaTone: rng() < 0.5 ? 0 : 1,
+    layer: rng() < 0.62 ? 'front' : 'back',
+    phase: range(rng, 0, Math.PI * 2),
+    delay: Math.min(anchor.index, 14) * 130,
+  };
+}
+
+function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number): ConstellationLink {
+  const rng = rngFor(['cosmic-link', seed, from.characterIndex, from.char, to.char]);
+  const bridgesGap = to.characterIndex - from.characterIndex > 1;
+  const nodes = bridgesGap ? 3 : 2;
+  const points: Point[] = [from.body];
+  const sizes: number[] = [9];
+  for (let i = 1; i <= nodes; i += 1) {
+    const t = i / (nodes + 1);
+    points.push({
+      x: from.body.x + (to.body.x - from.body.x) * t + range(rng, -16, 16),
+      y: from.body.y + (to.body.y - from.body.y) * t
+        + Math.sin(t * Math.PI) * range(rng, -46, 46),
+    });
+    sizes.push(range(rng, 5.5, 10));
+  }
+  points.push(to.body);
+  sizes.push(9);
+  return {
+    id: `constellation-${seed}-${from.characterIndex}`,
+    fromIndex: from.characterIndex,
+    toIndex: to.characterIndex,
+    bridgesGap,
+    points,
+    sizes,
+  };
+}
+
+function generateTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGap = false): CosmicTail {
+  const rng = rngFor(['cosmic-tail', seed, system.characterIndex, system.char, side]);
+  const reach = (beforeGap ? range(rng, 0.62, 0.85) : range(rng, 0.95, 1.3)) * X_HEIGHT;
+  const start = system.body;
+  const end: Point = {
+    x: start.x + side * reach,
+    y: start.y + range(rng, -0.5, 0.34) * X_HEIGHT,
+  };
+  const c1: Point = { x: start.x + side * reach * 0.38, y: start.y - range(rng, 0.12, 0.4) * X_HEIGHT };
+  const c2: Point = { x: end.x - side * reach * 0.34, y: end.y + range(rng, 0.05, 0.3) * X_HEIGHT };
+  return {
+    id: `comet-tail-${seed}-${system.characterIndex}-${side}`,
+    path: `M ${f(start.x)} ${f(start.y)} C ${f(c1.x)} ${f(c1.y)}, ${f(c2.x)} ${f(c2.y)}, ${f(end.x)} ${f(end.y)}`,
+    comet: end,
+    cometAngle: Math.atan2(end.y - c2.y, end.x - c2.x) * 180 / Math.PI,
+    gapMoon: beforeGap ? end : null,
+  };
+}
+
+/** Star field around the words: seeded magnitudes, sparkle and
+ * cross shapes mixed with dots, clustered denser near the line so
+ * it reads as a chart plate, not confetti. */
+function generateField(seed: number, contentWidth: number, lineCount: number): FieldStar[] {
+  if (contentWidth <= 0) return [];
+  const rng = rngFor(['cosmic-field', seed]);
+  const height = (lineCount - 1) * MOBILE_LINE_HEIGHT;
+  const count = Math.min(110, 34 + Math.round(contentWidth / 26));
+  return Array.from({ length: count }, () => {
+    const nearLine = rng() < 0.62;
+    const y = nearLine
+      ? range(rng, -X_HEIGHT * 2.1, height + X_HEIGHT * 1.1)
+      : range(rng, -X_HEIGHT * 3.1, height + X_HEIGHT * 2.0);
+    const roll = rng();
+    return {
+      x: range(rng, -X_HEIGHT * 1.15, contentWidth + X_HEIGHT * 1.15),
+      y,
+      size: roll < 0.14 ? range(rng, 7, 12) : range(rng, 2.2, 5.2),
+      phase: range(rng, 0, Math.PI * 2),
+      shape: (roll < 0.14 ? 1 : roll < 0.3 ? 2 : 0) as FieldStar['shape'],
+    };
+  });
+}
+
+export function generateCosmicScene(
+  text: string,
+  seed: number,
+  widths?: GlyphWidths,
+  maxLineWidth = Number.POSITIVE_INFINITY,
+): CosmicScene {
+  const anchors = layoutText(text, widths, maxLineWidth);
+  const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
+  const systems = letterAnchors.map((anchor) => generateSystem(anchor, seed));
+
+  const links: ConstellationLink[] = [];
+  for (let i = 0; i < systems.length - 1; i += 1) {
+    // Each wrapped line is its own chart. No constellation slashes
+    // from the end of one line down to the next.
+    if (letterAnchors[i].y === letterAnchors[i + 1].y) {
+      links.push(generateLink(systems[i], systems[i + 1], seed));
+    }
+  }
+
+  const tails: CosmicTail[] = [];
+  if (systems.length > 0) {
+    const lines = [...new Set(letterAnchors.map((anchor) => anchor.y))];
+    lines.forEach((y, lineIndex) => {
+      const lineSystems = systems.filter((_, i) => letterAnchors[i].y === y);
+      tails.push(generateTail(lineSystems[0], seed, -1));
+      const trailingSpace = lineIndex === lines.length - 1
+        && anchors.length > 0 && !anchors[anchors.length - 1].char.trim();
+      tails.push(generateTail(lineSystems[lineSystems.length - 1], seed, 1, trailingSpace));
+    });
+  }
+
+  const lineCount = anchors.length
+    ? Math.max(...anchors.map((anchor) => anchor.y)) / MOBILE_LINE_HEIGHT + 1
+    : 1;
+  const contentWidth = anchors.reduce(
+    (widest, anchor) => Math.max(widest, anchor.x + anchor.width / 2), 0,
+  );
+
+  return {
+    text,
+    seed,
+    fontSize: 220,
+    anchors,
+    systems,
+    links,
+    tails,
+    field: generateField(seed, contentWidth, lineCount),
+    contentWidth,
+    lineCount,
+    lineHeight: MOBILE_LINE_HEIGHT,
+  };
+}
+
+export function cosmicGrowthIds(scene: CosmicScene): string[] {
+  return [
+    ...scene.systems.map((system) => system.id),
+    ...scene.links.map((link) => link.id),
+    ...scene.tails.map((tail) => tail.id),
+  ];
+}
+
+/** Gravity well pull for one point: bodies near the drag point
+ * lean toward it, far bodies barely move. Pure, so the drag feel
+ * is testable without a browser. */
+export function gravityPull(point: Point, well: Point | null, strength = 1): Point {
+  if (!well) return { x: 0, y: 0 };
+  const dx = well.x - point.x;
+  const dy = well.y - point.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) return { x: 0, y: 0 };
+  const falloff = Math.exp(-dist / 420);
+  const pull = Math.min(dist * 0.42, 150) * falloff * strength;
+  return { x: (dx / dist) * pull, y: (dy / dist) * pull };
+}

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
+import { CosmicScene } from './CosmicScene';
+import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
+import type { WorldId } from '../engine/world';
 import { condenseWidths, generateBloomScene, growthIds, typeFit, type TypeFit } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
 import {
@@ -29,6 +32,7 @@ interface Props {
   onBackgroundChange: (background: BackgroundId) => void;
   announce: (message: string) => void;
   prunedIds?: string[];
+  world?: WorldId;
 }
 
 const POSTER_SIZE = 1000;
@@ -47,7 +51,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 interface PosterLine {
   line: string;
-  scene: ReturnType<typeof generateBloomScene>;
+  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene>;
   fit: SceneFit;
   bandHeight: number;
   bandTop: number;
@@ -55,7 +59,7 @@ interface PosterLine {
 
 /** Square posters wrap long phrases into large centred lines, so
  * roses and leaves scale with the words instead of shrinking. */
-function posterLines(value: string, seed: number, size: number): PosterLine[] {
+function posterLines(value: string, seed: number, size: number, world: WorldId = 'bloom'): PosterLine[] {
   const lines = wrapForFrame(value, '1:1');
   return lines.map((line, index) => {
     const glyphs = measureGlyphs(line);
@@ -63,7 +67,9 @@ function posterLines(value: string, seed: number, size: number): PosterLine[] {
     const bandHeight = size * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
     const bandTop = (size - bandHeight * lines.length) / 2 + index * bandHeight;
     const fitInfo: TypeFit = typeFit(line, natural, size, Math.max(bandHeight, size * 0.42));
-    const scene = generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
+    const scene = world === 'cosmic'
+      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense))
+      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
       lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,
@@ -93,7 +99,7 @@ function posterLines(value: string, seed: number, size: number): PosterLine[] {
  */
 export function Poster({
   text, seed, background, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, announce, prunedIds = [],
+  onTextChange, onRegrow, onBackgroundChange, announce, prunedIds = [], world = 'bloom',
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
   const [progress, setProgress] = useState(0);
@@ -132,17 +138,17 @@ export function Poster({
     : text;
 
   const previewLines = useMemo(
-    () => posterLines(displayText, seed, POSTER_SIZE),
+    () => posterLines(displayText, seed, POSTER_SIZE, world),
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayText, seed, glyphVersion],
+    [displayText, seed, glyphVersion, world],
   );
   // Full-word lines for exports, so a Typed preview mid-reveal
   // never exports a partial word as the still.
   const exportLines = useMemo(
-    () => posterLines(text, seed, EXPORT_SIZE),
+    () => posterLines(text, seed, EXPORT_SIZE, world),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, seed, glyphVersion],
+    [text, seed, glyphVersion, world],
   );
 
   const serialiseExportSvg = (): string | null => {
@@ -255,7 +261,7 @@ export function Poster({
       context.drawImage(image, 0, 0, EXPORT_SIZE, EXPORT_SIZE);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG export failed');
-      downloadBlob(blob, 'typeverse-poster.png');
+      downloadBlob(blob, world === 'cosmic' ? 'typeverse-cosmic-poster.png' : 'typeverse-poster.png');
       announce('Poster PNG saved, 1080 by 1080');
     } catch {
       announce('Poster PNG export failed');
@@ -287,7 +293,7 @@ export function Poster({
         onProgress: setExportPercent,
         draw: (at) => drawFrame(context, image, EXPORT_SIZE, at),
       });
-      downloadBlob(recorded.blob, recorded.isMp4 ? 'typeverse-poster.mp4' : 'typeverse-poster.webm');
+      downloadBlob(recorded.blob, recorded.isMp4 ? (world === 'cosmic' ? 'typeverse-cosmic-poster.mp4' : 'typeverse-poster.mp4') : (world === 'cosmic' ? 'typeverse-cosmic-poster.webm' : 'typeverse-poster.webm'));
       announce(recorded.isMp4
         ? 'Poster MP4 saved'
         : 'Poster WebM saved, MP4 recording is not supported here');
@@ -328,7 +334,7 @@ export function Poster({
         });
         setExportPercent(Math.round(((i + 1) / frameCount) * 100));
       }
-      downloadBlob(zipStore(entries), 'typeverse-poster-frames.zip');
+      downloadBlob(zipStore(entries), world === 'cosmic' ? 'typeverse-cosmic-poster-frames.zip' : 'typeverse-poster-frames.zip');
       announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
     } catch {
       announce('Frame export failed');
@@ -362,7 +368,7 @@ export function Poster({
             placeholder="Type a word"
           />
           <button type="button" className="pill poster-regrow" onClick={onRegrow} disabled={Boolean(exporting)}>
-            Regrow garden
+            {world === 'cosmic' ? 'Regrow system' : 'Regrow garden'}
           </button>
           {!hasWords && (
             <p className="poster-note">Add a word first. Exports stay off while the poster is empty.</p>
@@ -382,7 +388,9 @@ export function Poster({
                 onClick={() => setPresetId(item.id)}
               >
                 <span className="poster-card-label">{item.label}</span>
-                <span className="poster-card-meta">{item.durationSeconds}s · {item.description}</span>
+                <span className="poster-card-meta">{item.durationSeconds}s · {world === 'cosmic'
+                      ? { breathe: 'Gentle drift and swell', 'grow-wither': 'Systems open, then settle back', typed: 'Letters orbit one by one', gust: 'Solar wind leans through the system', reach: 'Orbits stretch toward the light', scatter: 'Stardust drifts and fades', visitor: 'A comet crosses the system' }[item.id]
+                      : item.description}</span>
               </button>
             ))}
           </div>
@@ -475,25 +483,42 @@ export function Poster({
                   top: `${(bandTop / POSTER_SIZE) * 100}%`,
                 }}
               >
-                <BloomScene
-                  scene={scene}
-                  theme={theme}
-                  prunedIds={mapPrunedIdsForLine(prunedIds, text, previewLines.map((item) => item.line), index, seed)}
-                  stillIds={new Set(growthIds(scene))}
-                  ghosts={[]}
-                  displayText={line}
-                  viewBox={{ x: 0, y: 0, width: POSTER_SIZE, height: Math.round(bandHeight) }}
-                  fit={fit}
-                  exportFit={fit}
-                  caretStill
-                  ambientPhase="idle"
-                  ambientCycle={0}
-                  perchIndex={frame.perchStep}
-                  butterflyPoses={[]}
-                  styleMode={styleMode}
-                  styleParams={styleParams}
-                  hideCaret
-                />
+                {world === 'cosmic' ? (
+                  <CosmicScene
+                    scene={scene as ReturnType<typeof generateCosmicScene>}
+                    theme={theme}
+                    stillIds={new Set(cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>))}
+                    ghosts={[]}
+                    displayText={line}
+                    viewBox={{ x: 0, y: 0, width: POSTER_SIZE, height: Math.round(bandHeight) }}
+                    fit={fit}
+                    exportFit={fit}
+                    caretStill
+                    styleMode={styleMode}
+                    styleParams={styleParams}
+                    hideCaret
+                  />
+                ) : (
+                  <BloomScene
+                    scene={scene as ReturnType<typeof generateBloomScene>}
+                    theme={theme}
+                    prunedIds={mapPrunedIdsForLine(prunedIds, text, previewLines.map((item) => item.line), index, seed)}
+                    stillIds={new Set(growthIds(scene as ReturnType<typeof generateBloomScene>))}
+                    ghosts={[]}
+                    displayText={line}
+                    viewBox={{ x: 0, y: 0, width: POSTER_SIZE, height: Math.round(bandHeight) }}
+                    fit={fit}
+                    exportFit={fit}
+                    caretStill
+                    ambientPhase="idle"
+                    ambientCycle={0}
+                    perchIndex={frame.perchStep}
+                    butterflyPoses={[]}
+                    styleMode={styleMode}
+                    styleParams={styleParams}
+                    hideCaret
+                  />
+                )}
               </div>
             ))}
           </div>
@@ -501,27 +526,46 @@ export function Poster({
         {/* Full-word artwork kept offscreen for export serialisation. */}
         <div className="poster-export-source" aria-hidden="true">
           {exportLines.map(({ line, scene, fit, bandHeight }, index) => (
-            <BloomScene
-              key={`${index}-${line}`}
-              ref={(node) => { exportLineRefs.current[index] = node; }}
-              scene={scene}
-              theme={theme}
-              prunedIds={mapPrunedIdsForLine(prunedIds, text, exportLines.map((item) => item.line), index, seed)}
-              stillIds={new Set(growthIds(scene))}
-              ghosts={[]}
-              displayText={line}
-              viewBox={{ x: 0, y: 0, width: EXPORT_SIZE, height: Math.round(bandHeight) }}
-              fit={fit}
-              exportFit={fit}
-              caretStill
-              ambientPhase="idle"
-              ambientCycle={0}
-              perchIndex={0}
-              butterflyPoses={[]}
-              styleMode={styleMode}
-              styleParams={styleParams}
-              hideCaret
-            />
+            world === 'cosmic' ? (
+              <CosmicScene
+                key={`${index}-${line}`}
+                ref={(node) => { exportLineRefs.current[index] = node; }}
+                scene={scene as ReturnType<typeof generateCosmicScene>}
+                theme={theme}
+                stillIds={new Set(cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>))}
+                ghosts={[]}
+                displayText={line}
+                viewBox={{ x: 0, y: 0, width: EXPORT_SIZE, height: Math.round(bandHeight) }}
+                fit={fit}
+                exportFit={fit}
+                caretStill
+                styleMode={styleMode}
+                styleParams={styleParams}
+                hideCaret
+              />
+            ) : (
+              <BloomScene
+                key={`${index}-${line}`}
+                ref={(node) => { exportLineRefs.current[index] = node; }}
+                scene={scene as ReturnType<typeof generateBloomScene>}
+                theme={theme}
+                prunedIds={mapPrunedIdsForLine(prunedIds, text, exportLines.map((item) => item.line), index, seed)}
+                stillIds={new Set(growthIds(scene as ReturnType<typeof generateBloomScene>))}
+                ghosts={[]}
+                displayText={line}
+                viewBox={{ x: 0, y: 0, width: EXPORT_SIZE, height: Math.round(bandHeight) }}
+                fit={fit}
+                exportFit={fit}
+                caretStill
+                ambientPhase="idle"
+                ambientCycle={0}
+                perchIndex={0}
+                butterflyPoses={[]}
+                styleMode={styleMode}
+                styleParams={styleParams}
+                hideCaret
+              />
+            )
           ))}
         </div>
       </section>

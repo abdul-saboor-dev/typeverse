@@ -5,24 +5,24 @@
 
 **Type. Watch worlds grow.**
 
-Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: one flat irregular rose species with broken contour arcs, plain buds, narrow lanceolate leaves, spiral tendrils, and a weaving runner vine that runs past the word edges, grown deterministically around your text. A tiny white butterfly perches on the roses, and if you leave the garden idle the roses slowly bloom larger, shed a few drops, then settle back.
+Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. Two worlds are live. **Bloom** grows one flat irregular rose species with broken contour arcs, plain buds, narrow lanceolate leaves, spiral tendrils, and a weaving runner vine that runs past the word edges, with a butterfly that perches, plays with a visitor, and leaves through the screen edge. **Cosmic** makes each letter a gravity anchor: a tilted orbit threads the glyph, banded and ringed planets, cratered moons and sparkle stars ride the rings, constellation spans join letter to letter, nebula washes sit behind the systems, and a comet visitor crosses the stage. Both are grown deterministically around your text, and switching world transforms the same words live.
 
 ## Try it
 
 - On first load only, TYPEVERSE types itself on a blank screen. The moment the word is complete the whole screen UI pops up, then it backspaces away. Tap or press any key to skip. Changing the background switches the palette instantly and never replays the intro.
 - There is no type box. A blinking caret waits on the stage: just start typing, caps included, or tap the stage on mobile to open the keyboard.
-- Press **Space** to separate words; the runner is cut before the gap and a fresh flower grows after it.
+- Press **Space** to separate words. In Bloom the runner is cut before the gap; in Cosmic the space leaves an orbital gap and the next letter bridges it.
 - Press **Backspace** to remove characters.
 - Press **Enter** to clear the garden. **Undo** brings it back.
-- Drag across stems with the scissors cursor to prune them quietly.
+- In Bloom, drag across stems with the scissors cursor to prune them. In Cosmic, drag to bend gravity: systems lean toward the pointer and spring back on release. Backspace collapses a Cosmic system into stardust.
 - Use **Regrow** to keep the same words with a new composition.
 - Switch the **Background** independently from the world with the two-tone dots: ten palettes from Rose noir (default) to Paper, Midnight, Citrus, Orchid, Moss, Tomato, Butter, Blush and Mono. The palette changes instantly and your garden stays exactly as it was.
 - Switch the drawing **Style**: Original, Cross-stitch, Ink or Crayon, each with its own intensity slider. The old dotted Thread style was removed; legacy links carrying it land on Original.
-- Use **Share** to copy a link containing the text, background, style and seed.
+- Use **Share** to copy a link containing the text, world, background, style and seed.
 - Use **Export** for a looping MP4 (WebM where MP4 recording is unsupported, labelled honestly), a still PNG, or a vector SVG, in Screen, 1:1, 4:5, 9:16 or 16:9 frames.
 - Use **Poster** for a square poster studio with motion presets, PNG, loop video and PNG frame zip exports.
 
-Cosmic and Neon Rain are planned worlds. They appear in the selector as disabled “coming soon” options in this prototype rather than being simulated with recoloured Bloom artwork.
+Neon Rain is a planned world. It appears in the selector as a disabled “coming soon” option rather than being simulated with recoloured artwork.
 
 ## Local development
 
@@ -46,14 +46,14 @@ Typeverse is a React, Vite and TypeScript application with no heavy runtime depe
 
 ### World and background are separate
 
-- A **world theme** decides what grows, how it moves and how the user interacts with it. Bloom owns flowers, vines, sway and pruning.
+- A **world theme** decides what grows, how it moves and how the user interacts with it. Bloom owns flowers, vines, sway and pruning. Cosmic owns planets, orbits, constellations and gravity.
 - A **background theme** is a flat palette. Rose noir is a black stage with white type, red roses and blue vines. The ten palettes remap the same colour roles, flower, deep shade, contour, vine and leaf, for contrast without resetting the text or composition.
 
-That separation will allow future combinations such as Cosmic on Paper or Neon Rain on Forest without treating every combination as a separate theme.
+That separation allows combinations such as Cosmic on Paper or Bloom on Midnight without treating every combination as a separate theme. All four styles, Original, Cross-stitch, Ink and Crayon, redraw both worlds.
 
 ### Seeded scene generation
 
-The engine creates a structured scene model from the text and seed. Each character owns one stable plant system seeded by its index, character and the garden seed, generated at a fixed type size in local coordinates. Appending or deleting characters never reshuffles existing plants; the whole garden, letters and plants together, is fitted to the viewport with a single near-instant transform, so recentring completes within about 120ms. The same text and seed produce the same Bloom composition; Regrow changes the seed.
+The engine creates a structured scene model from the text and seed. Each character owns one stable plant system seeded by its index, character and the garden seed, generated at a fixed type size in local coordinates. Appending or deleting characters never reshuffles existing plants; the whole garden, letters and plants together, is fitted to the viewport with a single near-instant transform, so recentring completes within about 120ms. The same text and seed produce the same composition in either world; Regrow changes the seed.
 
 ### SVG rendering and growth choreography
 
@@ -63,12 +63,12 @@ Animation respects `prefers-reduced-motion`.
 
 ### Sharing and export
 
-Share links encode text, background, style and seed in the URL. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene with animation classes stripped. Playfair Display and IBM Plex Mono are self-hosted under the SIL Open Font License (public/fonts), and exports embed Playfair as a data URI so exported letters keep their metrics on any machine. Loop video records through MediaRecorder, trying MP4 candidates first and falling back to WebM with an honest label when MP4 recording fails.
+Share links encode text, world, background, style and seed in the URL. Bloom is the unmarked default, Cosmic carries `w=cosmic`, so older links keep their meaning. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene with animation classes stripped. Playfair Display and IBM Plex Mono are self-hosted under the SIL Open Font License (public/fonts), and exports embed Playfair as a data URI so exported letters keep their metrics on any machine. Loop video records through MediaRecorder, trying MP4 candidates first and falling back to WebM with an honest label when MP4 recording fails.
 
 ## Roadmap
 
-1. **Bloom prototype**: current milestone.
-2. **Cosmic world**: planets, constellations, orbits and gravity interaction.
+1. **Bloom world**: live.
+2. **Cosmic world**: live, planets, constellations, orbits and gravity interaction.
 3. **Neon Rain world**: rain, illuminated signs, reflections and glitch interaction.
 4. **Poster studio**: square, portrait and landscape formats with animated export.
 5. Additional backgrounds, saved creations and richer word-aware effects.
