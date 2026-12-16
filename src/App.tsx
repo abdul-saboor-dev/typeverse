@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type GhostLayer, type SceneFit, type StageViewBox } from './components/BloomScene';
+import { Poster } from './components/Poster';
 import { ambientTiming, BIRTH_TIMING, fitScale, generateBloomScene, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
 import {
   INTRO_TIMING,
@@ -36,11 +37,11 @@ function stageViewBox(width: number, height: number): StageViewBox {
 }
 
 /**
- * Reference proportions: rendered x-height capped near 15 percent
- * of viewport height however short the word, baseline about 61
- * percent down, optically centred. Long words reach about 80 percent
- * of the width before shrinking. The caret counts as part of the
- * line so it never leaves the stage.
+ * Reference proportions: rendered x-height capped near 17 percent
+ * of viewport height however short the word, baseline about 61.5
+ * percent down, optically centred. Long words reach about 80
+ * percent of the width before shrinking. The caret counts as part
+ * of the line so it never leaves the stage.
  */
 function fitScene(scene: Scene, viewBox: StageViewBox, glyphXHeight: number): SceneFit {
   const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
@@ -120,6 +121,7 @@ export default function App() {
   const [perchIndex, setPerchIndex] = useState(0);
   const [interactionNonce, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
+  const [mode, setMode] = useState<'type' | 'poster'>('type');
   // Bumps when the display font finishes loading, so glyph widths
   // and the x-height cap re-measure against the real serif.
   const [glyphVersion, setGlyphVersion] = useState(0);
@@ -397,6 +399,7 @@ export default function App() {
       return new Set([
         ...snapshotScene.plants.map((plant) => plant.id),
         ...snapshotScene.runners.map((runner) => runner.id),
+        ...snapshotScene.links.map((link) => link.id),
         ...snapshotScene.tails.map((tail) => tail.id),
       ].filter((id) => !pruned.has(id)));
     };
@@ -427,6 +430,8 @@ export default function App() {
       }
       const target = event.target as HTMLElement | null;
       const isFormField = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
+      // Poster mode has its own words field; stage typing stays off.
+      if (mode === 'poster') return;
       if (isFormField || event.metaKey || event.ctrlKey || event.altKey) return;
       // Typing works anywhere on the stage, no box to click first. Space
       // and Enter still activate a focused button for keyboard users.
@@ -446,6 +451,7 @@ export default function App() {
       }
     };
     const onPaste = (event: ClipboardEvent) => {
+      if (mode === 'poster') return;
       const target = event.target as HTMLElement | null;
       if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
       const pasted = event.clipboardData?.getData('text');
@@ -473,6 +479,7 @@ export default function App() {
       const present = new Set([
         ...nextScene.plants.map((plant) => plant.id),
         ...nextScene.runners.map((runner) => runner.id),
+        ...nextScene.links.map((link) => link.id),
         ...nextScene.tails.map((tail) => tail.id),
       ]);
       const kept = [...current].filter((id) => present.has(id));
@@ -495,6 +502,24 @@ export default function App() {
     const seed = seedForNewWord(state.text, nextText, state.seed);
     pruneStillIds(nextText, seed);
     updateWithHistory({ ...state, text: nextText, seed, prunedIds: seed === state.seed ? state.prunedIds : [] });
+  };
+
+  // Poster words update live without a history entry per keystroke.
+  // Starting from empty rerolls the seed, same as typing on stage.
+  const handlePosterText = (value: string) => {
+    const nextText = sanitiseText(value);
+    if (nextText === state.text) return;
+    const seed = seedForNewWord(state.text, nextText, state.seed);
+    setState((current) => ({ ...current, text: nextText, seed, prunedIds: [] }));
+  };
+
+  const switchMode = (next: 'type' | 'poster') => {
+    cancelPreloader();
+    noteInteraction();
+    setMode(next);
+    if (next === 'type') {
+      window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
+    }
   };
 
   const clearGarden = () => {
@@ -524,7 +549,7 @@ export default function App() {
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
-    inputRef.current?.focus({ preventScroll: true });
+    if (mode === 'type') inputRef.current?.focus({ preventScroll: true });
   };
 
   const changeBackground = (background: BackgroundId) => {
@@ -652,6 +677,14 @@ export default function App() {
         bestId = runner.id;
       }
     }
+    for (const link of scene.links) {
+      if (prunedSet.has(link.id)) continue;
+      const score = distanceToPolyline(point, link.hitPoints);
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = link.id;
+      }
+    }
     for (const tail of scene.tails) {
       if (prunedSet.has(tail.id)) continue;
       const score = distanceToPolyline(point, tail.hitPoints);
@@ -753,8 +786,45 @@ export default function App() {
     '--selected-fg': theme.page,
   } as React.CSSProperties;
 
+  const modeToggle = (
+    <div className="segmented mode-toggle" role="group" aria-label="Mode">
+      <button
+        type="button"
+        aria-pressed={mode === 'type'}
+        className={mode === 'type' ? 'selected' : undefined}
+        onClick={() => switchMode('type')}
+      >
+        Type
+      </button>
+      <button
+        type="button"
+        aria-pressed={mode === 'poster'}
+        className={mode === 'poster' ? 'selected' : undefined}
+        onClick={() => switchMode('poster')}
+      >
+        Poster
+      </button>
+    </div>
+  );
+
   return (
-    <main className="app" style={cssVars}>
+    <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars}>
+      {mode === 'poster' ? (
+        <>
+          <Poster
+            text={state.text}
+            seed={state.seed}
+            background={state.background}
+            reducedMotion={reducedMotion}
+            glyphVersion={glyphVersion}
+            onTextChange={handlePosterText}
+            onRegrow={regrow}
+            onBackgroundChange={changeBackground}
+            announce={announce}
+          />
+          <div className="poster-toggle-wrap">{modeToggle}</div>
+        </>
+      ) : (
       <section
         ref={stageRef}
         className="stage"
@@ -819,7 +889,8 @@ export default function App() {
         </div>
 
         <div className={`chrome-top-right${chromeClass}`}>
-          <div className="segmented" role="group" aria-label="World">
+          {modeToggle}
+          <div className="segmented world-toggle" role="group" aria-label="World">
             <button type="button" aria-pressed="true" className="selected">bloom</button>
             <button type="button" disabled title="Cosmic is coming soon"aria-label="Cosmic world, coming soon">cosmic</button>
             <button type="button" disabled title="Neon Rain is coming soon"aria-label="Neon Rain world, coming soon">neon rain</button>
@@ -860,6 +931,7 @@ export default function App() {
         </>
         )}
       </section>
+      )}
 
       <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite">
         {toast}

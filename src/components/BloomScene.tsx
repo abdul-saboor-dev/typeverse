@@ -58,6 +58,8 @@ interface Props {
   ambientCycle: number;
   /** Which rose top the butterfly is perched on. */
   perchIndex: number;
+  /** Poster artwork carries no caret. */
+  hideCaret?: boolean;
 }
 
 const f = (n: number) => n.toFixed(1);
@@ -151,7 +153,7 @@ function Flower({ flower, theme, direction, mode, ambientPhase = 'idle', ambient
   // partial spiral arcs winding in. Never complete rings.
   const arcs = flower.contours;
   return (
-    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 0.83)`}>
+    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 ${f(flower.squash)})`}>
       {/* Ambient idle bloom: roses scale up about 1.4x over 5 to 6
           seconds, hold, then shrink back. Stems and leaves stay. */}
       <g
@@ -208,7 +210,7 @@ function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }
   const l = length;
   // Almond blade, widest below the middle, about two fifths as wide
   // as long. Short and broad, never a willow spear.
-  const w = l * 0.26;
+  const w = l * 0.22;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
@@ -263,7 +265,7 @@ function Bud({ bud, theme, direction, mode }: {
       >
         {/* Plain bud: small scalloped teardrop, no contours. */}
         <path
-          d={`M 0 ${f(l * 0.36)} C ${f(-l * 0.4)} ${f(l * 0.1)}, ${f(-l * 0.42)} ${f(-l * 0.18)}, ${f(-l * 0.3)} ${f(-l * 0.34)} C ${f(-l * 0.22)} ${f(-l * 0.52)}, ${f(-l * 0.1)} ${f(-l * 0.44)}, 0 ${f(-l * 0.62)} C ${f(l * 0.1)} ${f(-l * 0.44)}, ${f(l * 0.22)} ${f(-l * 0.52)}, ${f(l * 0.3)} ${f(-l * 0.34)} C ${f(l * 0.42)} ${f(-l * 0.18)}, ${f(l * 0.4)} ${f(l * 0.1)}, 0 ${f(l * 0.36)} Z`}
+          d={`M ${f(l * 0.04)} ${f(l * 0.36)} C ${f(-l * 0.46)} ${f(l * 0.12)}, ${f(-l * 0.48)} ${f(-l * 0.14)}, ${f(-l * 0.34)} ${f(-l * 0.36)} C ${f(-l * 0.26)} ${f(-l * 0.55)}, ${f(-l * 0.08)} ${f(-l * 0.42)}, ${f(l * 0.07)} ${f(-l * 0.64)} C ${f(l * 0.14)} ${f(-l * 0.46)}, ${f(l * 0.24)} ${f(-l * 0.5)}, ${f(l * 0.29)} ${f(-l * 0.3)} C ${f(l * 0.36)} ${f(-l * 0.1)}, ${f(l * 0.32)} ${f(l * 0.16)}, ${f(l * 0.04)} ${f(l * 0.36)} Z`}
           fill={theme.flower}
         />
       </g>
@@ -463,8 +465,8 @@ function Butterfly({ scene, theme, perchIndex }: {
   if (!scene.butterfly || scene.butterfly.perches.length === 0) return null;
   const b = scene.butterfly;
   const perch = b.perches[perchIndex % b.perches.length];
-  const wing = theme.id === 'paper' ? '#141414' : '#ffffff';
-  const eye = theme.id === 'paper' ? '#ffffff' : '#141414';
+  const wing = theme.text;
+  const eye = theme.page;
   return (
     <g aria-hidden="true" data-export-ignore="true">
       <g
@@ -488,7 +490,7 @@ function Butterfly({ scene, theme, perchIndex }: {
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -496,6 +498,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
   // leaves fold, stems retract. No fade, droop, fall or stagger.
   const livePlants = scene.plants.filter((plant) => !prunedIds.has(plant.id));
   const liveRunners = scene.runners.filter((runner) => !prunedIds.has(runner.id));
+  const liveLinks = scene.links.filter((link) => !prunedIds.has(link.id));
   const liveTails = scene.tails.filter((tail) => !prunedIds.has(tail.id));
   const caretX = caretXFor(scene);
 
@@ -527,6 +530,19 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
               fill="none"
               stroke={theme.vine}
               strokeWidth={tail.stemWidth}
+              strokeLinecap="round"
+            />
+          ))}
+          {liveLinks.map((link) => (
+            <path
+              key={link.id}
+              data-growth-id={link.id}
+              className={!stillIds.has(link.id) ? 'stem-draw' : undefined}
+              pathLength={1}
+              d={link.path}
+              fill="none"
+              stroke={theme.vine}
+              strokeWidth={link.stemWidth}
               strokeLinecap="round"
             />
           ))}
@@ -613,6 +629,18 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
                 strokeLinecap="round"
               />
             ))}
+            {ghost.scene.links.filter((link) => ghost.ids.has(link.id)).map((link) => (
+              <path
+                key={link.id}
+                className="stem-retract"
+                pathLength={1}
+                d={link.path}
+                fill="none"
+                stroke={theme.vine}
+                strokeWidth={link.stemWidth}
+                strokeLinecap="round"
+              />
+            ))}
             {ghost.scene.runners.filter((runner) => ghost.ids.has(runner.id)).map((runner) => (
               <Runner key={`${runner.id}-ghost`} runner={runner} theme={theme} part="main" mode="ungrow" />
             ))}
@@ -632,6 +660,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           empty. Rendered last, above artwork and un-grow ghosts, so
           it is visible in every settled frame outside its blink.
           Hard blink, steady under reduced motion, never exported. */}
+      {!hideCaret && (
       <g
         aria-hidden="true"
         data-export-ignore="true"
@@ -641,12 +670,13 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         <rect
           className={caretStill ? 'stage-caret still' : 'stage-caret'}
           x={f(caretX)}
-          y={f(-ASCENDER * 1.06)}
-          width="4.2"
-          height={f(ASCENDER * 1.06)}
+          y={f(-ASCENDER)}
+          width="3.5"
+          height={f(ASCENDER)}
           fill={theme.text}
         />
       </g>
+      )}
     </svg>
   );
 });

@@ -1,0 +1,487 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BloomScene, type SceneFit } from './BloomScene';
+import { fitScale, generateBloomScene, growthIds } from '../engine/scene';
+import { measureGlyphs } from '../engine/glyphs';
+import {
+  POSTER_PRESETS,
+  posterFrame,
+  revealedText,
+  zipStore,
+  type PosterPresetId,
+} from '../engine/poster';
+import { MAX_TEXT_LENGTH } from '../engine/urlState';
+import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from '../themes/backgrounds';
+
+interface Props {
+  text: string;
+  seed: number;
+  background: BackgroundId;
+  reducedMotion: boolean;
+  glyphVersion: number;
+  onTextChange: (value: string) => void;
+  onRegrow: () => void;
+  onBackgroundChange: (background: BackgroundId) => void;
+  announce: (message: string) => void;
+}
+
+const POSTER_SIZE = 1000;
+const EXPORT_SIZE = 1080;
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function posterFit(contentWidth: number, glyphXHeight: number, size: number): SceneFit {
+  const scale = fitScale(contentWidth, size * 0.98, size * 0.95, glyphXHeight);
+  const lineWidth = contentWidth > 0 ? contentWidth + 30 : 0;
+  return { scale, tx: size / 2 - scale * (lineWidth / 2), ty: size * 0.56 };
+}
+
+/**
+ * Poster studio: dark control panel beside a centred square
+ * preview. Words, motion preset and palette are shared with Type
+ * mode, so switching modes never loses the garden. Exports render
+ * at 1080 square: still PNG, looping video, PNG frame zip.
+ */
+export function Poster({
+  text, seed, background, reducedMotion, glyphVersion,
+  onTextChange, onRegrow, onBackgroundChange, announce,
+}: Props) {
+  const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
+  const [progress, setProgress] = useState(0);
+  const [exporting, setExporting] = useState('');
+  const [exportPercent, setExportPercent] = useState(0);
+  const exportSvgRef = useRef<SVGSVGElement | null>(null);
+  const theme = BACKGROUNDS[background];
+  const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
+  const hasWords = text.trim().length > 0;
+
+  // Looping preview clock. Reduced motion holds a still frame.
+  useEffect(() => {
+    if (reducedMotion) {
+      setProgress(0.5);
+      return;
+    }
+    let raf = 0;
+    let last = 0;
+    const startedAt = performance.now();
+    const tick = (now: number) => {
+      if (now - last >= 33) {
+        last = now;
+        setProgress(((now - startedAt) / 1000 / preset.durationSeconds) % 1);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [preset.durationSeconds, presetId, reducedMotion]);
+
+  const frame = posterFrame(presetId, progress);
+  const displayText = presetId === 'typed' && !reducedMotion
+    ? revealedText(text, frame.reveal)
+    : text;
+
+  const glyphs = useMemo(
+    () => measureGlyphs(displayText),
+    // glyphVersion re-measures once the display font arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayText, glyphVersion],
+  );
+  const scene = useMemo(
+    () => generateBloomScene(displayText, seed, glyphs.widths),
+    [displayText, seed, glyphs],
+  );
+  const fit = useMemo(
+    () => posterFit(scene.contentWidth, glyphs.xHeight, POSTER_SIZE),
+    [scene, glyphs],
+  );
+  const exportFit = useMemo(
+    () => posterFit(scene.contentWidth, glyphs.xHeight, EXPORT_SIZE),
+    [scene, glyphs],
+  );
+
+  // Full-word scene for exports, so a Typed preview mid-reveal
+  // never exports a partial word as the still.
+  const fullGlyphs = useMemo(
+    () => measureGlyphs(text),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [text, glyphVersion],
+  );
+  const fullScene = useMemo(
+    () => generateBloomScene(text, seed, fullGlyphs.widths),
+    [text, seed, fullGlyphs],
+  );
+  const fullExportFit = useMemo(
+    () => posterFit(fullScene.contentWidth, fullGlyphs.xHeight, EXPORT_SIZE),
+    [fullScene, fullGlyphs],
+  );
+  const fullStillIds = useMemo(() => new Set(growthIds(fullScene)), [fullScene]);
+
+  const serialiseExportSvg = (): string | null => {
+    const svg = exportSvgRef.current;
+    if (!svg) return null;
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('viewBox', `0 0 ${EXPORT_SIZE} ${EXPORT_SIZE}`);
+    clone.setAttribute('width', String(EXPORT_SIZE));
+    clone.setAttribute('height', String(EXPORT_SIZE));
+    clone.removeAttribute('class');
+    clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
+    const fitGroup = clone.querySelector('.scene-fit');
+    if (fitGroup) {
+      fitGroup.setAttribute('transform', fitGroup.getAttribute('data-export-transform') ?? '');
+      fitGroup.removeAttribute('style');
+      fitGroup.removeAttribute('data-export-transform');
+    }
+    clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
+    clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent = `.scene-text { font-family: 'Playfair Display', Didot, 'Bodoni MT', Georgia, serif; }`;
+    clone.insertBefore(style, clone.firstChild);
+    return new XMLSerializer().serializeToString(clone);
+  };
+
+  const loadExportImage = async (): Promise<HTMLImageElement> => {
+    const markup = serialiseExportSvg();
+    if (!markup) throw new Error('Poster not ready');
+    const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
+    try {
+      const image = new Image();
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error('Could not render poster'));
+        image.src = url;
+      });
+      return image;
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  };
+
+  /** Draw one motion frame of the poster onto a square canvas. */
+  const drawFrame = (
+    context: CanvasRenderingContext2D,
+    image: HTMLImageElement,
+    size: number,
+    atProgress: number,
+  ) => {
+    const motion = posterFrame(presetId, atProgress);
+    context.save();
+    context.fillStyle = theme.page;
+    context.fillRect(0, 0, size, size);
+    context.globalAlpha = motion.opacity;
+    context.translate(size / 2, size / 2 + (motion.translateY / POSTER_SIZE) * size);
+    context.rotate((motion.rotateDeg * Math.PI) / 180);
+    context.transform(1, 0, Math.tan((motion.skewXDeg * Math.PI) / 180), 1, 0, 0);
+    context.scale(motion.scale, motion.scale * motion.scaleY);
+    if (presetId === 'typed') {
+      context.beginPath();
+      context.rect(-size / 2, -size / 2, size * motion.reveal, size);
+      context.clip();
+    }
+    context.drawImage(image, -size / 2, -size / 2, size, size);
+    context.restore();
+  };
+
+  const exportPng = async () => {
+    if (!hasWords || exporting) return;
+    setExporting('PNG poster');
+    setExportPercent(40);
+    try {
+      const image = await loadExportImage();
+      const canvas = document.createElement('canvas');
+      canvas.width = EXPORT_SIZE;
+      canvas.height = EXPORT_SIZE;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Canvas unavailable');
+      context.fillStyle = theme.page;
+      context.fillRect(0, 0, EXPORT_SIZE, EXPORT_SIZE);
+      context.drawImage(image, 0, 0, EXPORT_SIZE, EXPORT_SIZE);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('PNG export failed');
+      downloadBlob(blob, 'typeverse-poster.png');
+      announce('Poster PNG saved, 1080 by 1080');
+    } catch {
+      announce('Poster PNG export failed');
+    } finally {
+      setExporting('');
+      setExportPercent(0);
+    }
+  };
+
+  const exportVideo = async () => {
+    if (!hasWords || exporting) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = EXPORT_SIZE;
+    canvas.height = EXPORT_SIZE;
+    const context = canvas.getContext('2d');
+    const capture = (canvas as HTMLCanvasElement & {
+      captureStream?: (fps: number) => MediaStream;
+    }).captureStream;
+    if (!context || !capture || typeof MediaRecorder === 'undefined') {
+      announce('Video export is not supported in this browser. PNG frames still work');
+      return;
+    }
+    const mime = [
+      'video/mp4;codecs=avc1.42E01E',
+      'video/mp4',
+      'video/webm;codecs=vp9',
+      'video/webm',
+    ].find((candidate) => MediaRecorder.isTypeSupported(candidate));
+    if (!mime) {
+      announce('Video export is not supported in this browser. PNG frames still work');
+      return;
+    }
+    const isMp4 = mime.startsWith('video/mp4');
+    setExporting(isMp4 ? 'MP4 loop' : 'WebM loop');
+    setExportPercent(0);
+    try {
+      const image = await loadExportImage();
+      const stream = capture.call(canvas, 30);
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      const stopped = new Promise<void>((resolve) => {
+        recorder.onstop = () => resolve();
+      });
+      const durationMs = preset.durationSeconds * 1000;
+      const startedAt = performance.now();
+      recorder.start(200);
+      await new Promise<void>((resolve) => {
+        const tick = (now: number) => {
+          const elapsed = now - startedAt;
+          const at = Math.min(1, elapsed / durationMs);
+          drawFrame(context, image, EXPORT_SIZE, at);
+          setExportPercent(Math.round(at * 100));
+          if (elapsed < durationMs) requestAnimationFrame(tick);
+          else resolve();
+        };
+        requestAnimationFrame(tick);
+      });
+      recorder.stop();
+      await stopped;
+      downloadBlob(
+        new Blob(chunks, { type: mime }),
+        isMp4 ? 'typeverse-poster.mp4' : 'typeverse-poster.webm',
+      );
+      announce(isMp4 ? 'Poster MP4 saved' : 'Poster WebM saved, MP4 is not supported here');
+    } catch {
+      announce('Video export failed. PNG frames still work');
+    } finally {
+      setExporting('');
+      setExportPercent(0);
+    }
+  };
+
+  const exportFrames = async () => {
+    if (!hasWords || exporting) return;
+    setExporting('PNG frames');
+    setExportPercent(0);
+    try {
+      const image = await loadExportImage();
+      const fps = 10;
+      const size = 720;
+      const frameCount = Math.round(preset.durationSeconds * fps);
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Canvas unavailable');
+      const entries = [];
+      for (let i = 0; i < frameCount; i += 1) {
+        drawFrame(context, image, size, i / frameCount);
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('Frame export failed');
+        entries.push({
+          name: `frame-${String(i + 1).padStart(3, '0')}.png`,
+          data: new Uint8Array(await blob.arrayBuffer()),
+        });
+        setExportPercent(Math.round(((i + 1) / frameCount) * 100));
+      }
+      downloadBlob(zipStore(entries), 'typeverse-poster-frames.zip');
+      announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps`);
+    } catch {
+      announce('Frame export failed');
+    } finally {
+      setExporting('');
+      setExportPercent(0);
+    }
+  };
+
+  return (
+    <div className="poster-layout">
+      <aside className="poster-panel" aria-label="Poster controls">
+        <h1 className="poster-title">Poster</h1>
+        <p className="poster-meta">
+          1:1 square · {preset.durationSeconds}s loop · 30 fps video
+        </p>
+
+        <section className="poster-section" aria-labelledby="poster-words-heading">
+          <h2 id="poster-words-heading">Words</h2>
+          <label className="sr-only" htmlFor="poster-words">Poster words</label>
+          <input
+            id="poster-words"
+            className="poster-words"
+            value={text}
+            onChange={(event) => onTextChange(event.target.value)}
+            maxLength={MAX_TEXT_LENGTH}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            placeholder="Type a word"
+          />
+          <button type="button" className="pill poster-regrow" onClick={onRegrow}>
+            Regrow garden
+          </button>
+          {!hasWords && (
+            <p className="poster-note">Add a word first. Exports stay off while the poster is empty.</p>
+          )}
+        </section>
+
+        <section className="poster-section" aria-labelledby="poster-motion-heading">
+          <h2 id="poster-motion-heading">Motion</h2>
+          <div className="poster-cards">
+            {POSTER_PRESETS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={item.id === presetId ? 'poster-card selected' : 'poster-card'}
+                aria-pressed={item.id === presetId}
+                onClick={() => setPresetId(item.id)}
+              >
+                <span className={`poster-mini poster-mini-${item.id}`} aria-hidden="true">
+                  <span className="poster-mini-rose" />
+                  <span className="poster-mini-stem" />
+                </span>
+                <span className="poster-card-label">{item.label}</span>
+                <span className="poster-card-meta">{item.durationSeconds}s · {item.description}</span>
+              </button>
+            ))}
+          </div>
+          {reducedMotion && (
+            <p className="poster-note">Reduced motion is on, so the preview holds still. Exports still render the loop.</p>
+          )}
+        </section>
+
+        <section className="poster-section" aria-labelledby="poster-palette-heading">
+          <h2 id="poster-palette-heading">Palette</h2>
+          <div className="poster-cards">
+            {BACKGROUND_ORDER.map((id) => {
+              const option = BACKGROUNDS[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={id === background ? 'poster-card selected' : 'poster-card'}
+                  aria-pressed={id === background}
+                  aria-label={`${option.label} palette: ${option.description}`}
+                  onClick={() => onBackgroundChange(id)}
+                >
+                  <span
+                    className="poster-swatch"
+                    style={{ background: `linear-gradient(90deg, ${option.dotFlower} 50%, ${option.dotVine} 50%)` }}
+                    aria-hidden="true"
+                  />
+                  <span className="poster-card-label">{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="poster-section" aria-labelledby="poster-export-heading">
+          <h2 id="poster-export-heading">Export</h2>
+          <p className="poster-note">1080 by 1080. Video is MP4 where the browser supports it, WebM otherwise, labelled honestly.</p>
+          <div className="poster-export-row">
+            <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)}>
+              PNG poster
+            </button>
+            <button type="button" className="pill" onClick={exportVideo} disabled={!hasWords || Boolean(exporting)}>
+              Loop video
+            </button>
+            <button type="button" className="pill" onClick={exportFrames} disabled={!hasWords || Boolean(exporting)}>
+              PNG frames zip
+            </button>
+          </div>
+          {exporting && (
+            <div className="poster-progress">
+              <span>{exporting} {exportPercent}%</span>
+              <div
+                className="poster-progress-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={exportPercent}
+                aria-label={`${exporting} progress`}
+              >
+                <span style={{ width: `${exportPercent}%` }} />
+              </div>
+            </div>
+          )}
+        </section>
+        <p className="poster-credit">typeverse by devjunex</p>
+      </aside>
+
+      <section className="poster-preview" aria-label="Poster preview">
+        <div
+          className="poster-square"
+          style={{ background: theme.page }}
+        >
+          <div
+            className="poster-motion"
+            style={{
+              transform: `translateY(${frame.translateY / 10}%) rotate(${frame.rotateDeg}deg) skewX(${frame.skewXDeg}deg) scale(${frame.scale}, ${frame.scale * frame.scaleY})`,
+              opacity: frame.opacity,
+            }}
+          >
+            <BloomScene
+              scene={scene}
+              theme={theme}
+              prunedIds={new Set()}
+              stillIds={new Set()}
+              ghosts={[]}
+              displayText={displayText}
+              viewBox={{ x: 0, y: 0, width: POSTER_SIZE, height: POSTER_SIZE }}
+              fit={fit}
+              exportFit={exportFit}
+              caretStill
+              ambientPhase="idle"
+              ambientCycle={0}
+              perchIndex={frame.perchStep}
+              hideCaret
+            />
+          </div>
+        </div>
+        {/* Full-word artwork kept offscreen for export serialisation. */}
+        <div className="poster-export-source" aria-hidden="true">
+          <BloomScene
+            ref={exportSvgRef}
+            scene={fullScene}
+            theme={theme}
+            prunedIds={new Set()}
+            stillIds={fullStillIds}
+            ghosts={[]}
+            displayText={text}
+            viewBox={{ x: 0, y: 0, width: EXPORT_SIZE, height: EXPORT_SIZE }}
+            fit={fullExportFit}
+            exportFit={fullExportFit}
+            caretStill
+            ambientPhase="idle"
+            ambientCycle={0}
+            perchIndex={0}
+            hideCaret
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
