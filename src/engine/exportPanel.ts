@@ -1,4 +1,5 @@
 import type { WorldId } from './world';
+import { graphemeLength, graphemeUnits } from './textUnits';
 
 export type ExportFrameId = 'screen' | '1:1' | '4:5' | '9:16' | '16:9';
 export type ExportMotionId = 'sway' | 'grow' | 'typed';
@@ -37,7 +38,7 @@ export function frameSpec(id: ExportFrameId): ExportFrameSpec {
  * else stretches or shrinks a saved loop. */
 export function exportDuration(motion: ExportMotionId, text: string): number {
   const base = EXPORT_MOTIONS.find((item) => item.id === motion)?.baseSeconds ?? 3.4;
-  const chars = Math.max(1, [...text.trim()].length);
+  const chars = Math.max(1, graphemeLength(text.trim()));
   const factor = Math.min(1.8, Math.max(0.55, chars / 12));
   return Math.round(base * factor * 10) / 10;
 }
@@ -136,20 +137,7 @@ export function exportMotionFrame(
  * by words first, then by character chunks, so the garden reflows
  * inside the frame instead of shrinking to a ribbon.
  */
-function graphemes(value: string): string[] {
-  // A combining mark belongs to the letter before it. Slicing by
-  // code point could start an export line with a detached accent.
-  const Segmenter = (Intl as typeof Intl & {
-    Segmenter?: new (locale: undefined, options: { granularity: 'grapheme' }) => {
-      segment: (input: string) => Iterable<{ segment: string }>;
-    };
-  }).Segmenter;
-  if (Segmenter) {
-    return [...new Segmenter(undefined, { granularity: 'grapheme' }).segment(value)]
-      .map((part) => part.segment);
-  }
-  return [...value];
-}
+const graphemes = graphemeUnits;
 
 export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   const trimmed = text.trim();
@@ -291,11 +279,11 @@ export function mapPrunedIdsForLine(
       .replace(/ +/g, '\\s+');
     const match = new RegExp(pattern).exec(originalText.slice(cursor));
     const found = match ? cursor + match.index : -1;
-    offset = found >= 0 ? [...originalText.slice(0, found)].length : cursor;
+    offset = found >= 0 ? graphemeLength(originalText.slice(0, found)) : graphemeLength(originalText.slice(0, cursor));
     cursor = found >= 0 ? found + (match?.[0].length ?? lines[i].length)
       : cursor + lines[i].length;
   }
-  const lineChars = [...line];
+  const lineChars = graphemeUnits(line);
   const mapped = new Set<string>();
   for (const id of prunedIds) {
     const plant = id.match(/^plant-(\d+)-(\d+)-([\s\S]+)$/);

@@ -1,3 +1,5 @@
+import { graphemeUnits } from './textUnits';
+
 // Typing comfort rules, kept pure so the stage behaviour is
 // testable without a browser: word deletion, undo burst
 // coalescing, IME composition detection and leading-space trim.
@@ -77,9 +79,9 @@ export function livePrunedIds(
   seed: number,
 ): string[] {
   if (editKind(previousText, nextText) === 'replace') return [];
-  const chars = [...nextText];
+  const chars = graphemeUnits(nextText);
   return prunedIds.filter((id) => {
-    const plant = id.match(/^plant-(\d+)-(\d+)-([\s\S])$/u);
+    const plant = id.match(/^plant-(\d+)-(\d+)-([\s\S]+)$/u);
     if (plant) {
       return Number(plant[1]) === seed
         && chars[Number(plant[2])] === plant[3];

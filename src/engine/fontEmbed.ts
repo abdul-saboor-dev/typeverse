@@ -32,7 +32,7 @@ async function fetchAsDataUri(path: string): Promise<string> {
 export function needsLatinExt(text: string): boolean {
   // Dagger and rupee live only in the ext cmap, despite sitting
   // outside the obvious latin-ext blocks. U+0329 is ext-only too.
-  return /[\u0100-\u024F\u0329\u1E00-\u1EFF\u2020\u20B9\u2C60-\u2C7F\uA720-\uA7FF]/.test(text);
+  return /[\u0100-\u024F\u0300-\u036F\u1E00-\u1EFF\u2020\u20B9\u2C60-\u2C7F\uA720-\uA7FF]/.test(text);
 }
 
 /** True when embedded CSS covers every Playfair subset the
@@ -40,6 +40,20 @@ export function needsLatinExt(text: string): boolean {
  * partial embed, and the save announcement must say so. */
 export function fontEmbedCovers(text: string, css: string): boolean {
   if (!css) return false;
+  // Arabic, Hebrew, CJK and most combining marks are outside
+  // both Playfair subsets. Claiming a full embed for them
+  // would promise glyphs the file does not carry.
+  const outsideSubsets = [...text].some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code > 0x024f
+      && !(code >= 0x1e00 && code <= 0x1eff)
+      && !(code >= 0x20a0 && code <= 0x20c4)
+      && !(code >= 0x2c60 && code <= 0x2c7f)
+      && !(code >= 0xa720 && code <= 0xa7ff)
+      && code !== 0x0304 && code !== 0x0308 && code !== 0x0329
+      && code !== 0x2020 && code !== 0x2113;
+  });
+  if (outsideSubsets) return false;
   return !needsLatinExt(text) || css.includes('U+0100-02BA');
 }
 

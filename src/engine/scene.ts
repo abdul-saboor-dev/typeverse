@@ -1,4 +1,5 @@
 import { range, rngFor } from './rng';
+import { graphemeLength, graphemeUnits, runDirection } from './textUnits';
 
 export const STAGE_WIDTH = 1600;
 export const STAGE_HEIGHT = 900;
@@ -62,6 +63,8 @@ export interface CharacterAnchor {
   /** Baseline, in local scene coordinates. */
   y: number;
   width: number;
+  /** Visual direction of the run this glyph belongs to. */
+  direction: 'ltr' | 'rtl';
 }
 
 export interface LeafSpec {
@@ -275,9 +278,14 @@ const ADVANCES: Record<string, number> = {
 };
 
 export function characterWidthFactor(char: string): number {
-  const advance = ADVANCES[char] ?? 0.52;
   // A space keeps a clear gap even though its advance is narrow.
   if (char === ' ') return 0.21;
+  if (ADVANCES[char] !== undefined) return ADVANCES[char] * TEXT_CONDENSE;
+  // A grapheme cluster advances by its base letter. Combining
+  // marks add no width of their own, and scripts outside the
+  // Playfair table get a calm average until canvas measures them.
+  const base = [...char][0] ?? '';
+  const advance = ADVANCES[base] ?? (/\p{M}/u.test(base) ? 0.28 : 0.55);
   return advance * TEXT_CONDENSE;
 }
 
@@ -299,57 +307,212 @@ export function layoutText(
   widths?: GlyphWidths,
   maxLineWidth = Number.POSITIVE_INFINITY,
 ): CharacterAnchor[] {
-  const chars = [...text];
-  const widthOf = (char: string) => widths?.[char] ?? characterWidthFactor(char) * BASE_FONT_SIZE;
-  const anchors: CharacterAnchor[] = [];
-  let cursor = 0;
-  let line = 0;
+  const units = graphemeUnits(text);
+  const widthOf = (char: string) => widths?.[char]
+    ?? characterWidthFactor(char) * BASE_FONT_SIZE;
+  interface Token {
+    units: string[];
+    start: number;
+    width: number;
+    direction: 'ltr' | 'rtl';
+    space: boolean;
+  }
+  const tokenFor = (word: string[], start: number): Token => ({
+    units: word,
+    start,
+    width: word.reduce((sum, char) => sum + widthOf(char), 0),
+    direction: runDirection(word.join('')),
+    space: word.length === 1 && word[0] === ' ',
+  });
+
+  // Build logical tokens first. Wrapping never splits a
+  // grapheme, and a long word wraps by grapheme instead of
+  // being squeezed.
+  const tokens: Token[] = [];
   let index = 0;
-  const place = (char: string) => {
-    const width = widthOf(char);
-    anchors.push({ char, index, x: cursor + width / 2, y: line * MOBILE_LINE_HEIGHT, width });
-    cursor += width;
-    index += 1;
-  };
-  while (index < chars.length) {
-    if (chars[index] === ' ') {
-      place(chars[index]);
+  while (index < units.length) {
+    if (units[index] === ' ') {
+      tokens.push(tokenFor([' '], index));
+      index += 1;
       continue;
     }
     let end = index;
-    while (end < chars.length && chars[end] !== ' ') end += 1;
-    const word = chars.slice(index, end);
-    const wordWidth = word.reduce((sum, char) => sum + widthOf(char), 0);
-    if (cursor > 0 && cursor + wordWidth > maxLineWidth) {
-      line += 1;
-      cursor = 0;
-    }
-    if (wordWidth <= maxLineWidth) {
-      word.forEach(place);
+    while (end < units.length && units[end] !== ' ') end += 1;
+    const word = units.slice(index, end);
+    const whole = tokenFor(word, index);
+    if (whole.width <= maxLineWidth) {
+      tokens.push(whole);
     } else {
-      // One long word wraps by character, never by squeezing it.
-      for (const char of word) {
-        if (cursor > 0 && cursor + widthOf(char) > maxLineWidth) {
-          line += 1;
-          cursor = 0;
+      let chunk: string[] = [];
+      let chunkStart = index;
+      const flushChunk = () => {
+        if (chunk.length) tokens.push(tokenFor(chunk, chunkStart));
+        chunk = [];
+      };
+      word.forEach((char, offset) => {
+        const width = widthOf(char);
+        const chunkWidth = chunk.reduce((sum, part) => sum + widthOf(part), 0);
+        if (chunk.length && chunkWidth + width > maxLineWidth) {
+          flushChunk();
+          chunkStart = index + offset;
         }
-        place(char);
+        if (!chunk.length) chunkStart = index + offset;
+        chunk.push(char);
+      });
+      flushChunk();
+    }
+    index = end;
+  }
+
+  // Balanced breaks: greedy wrapping left a lone short word on
+  // the last line of long phrases. A tiny dynamic program over
+  // at most 48 graphemes chooses breaks with even line widths.
+  const lines: Token[][] = [];
+  if (!Number.isFinite(maxLineWidth) || tokens.length === 0) {
+    if (tokens.length) lines.push(tokens);
+  } else {
+    const prefix = [0];
+    const wordPrefix = [0];
+    tokens.forEach((token) => {
+      prefix.push(prefix[prefix.length - 1] + token.width);
+      wordPrefix.push(wordPrefix[wordPrefix.length - 1] + (token.space ? 0 : 1));
+    });
+    const bestCost = new Array<number>(tokens.length + 1).fill(Number.POSITIVE_INFINITY);
+    const bestNext = new Array<number>(tokens.length + 1).fill(tokens.length);
+    bestCost[tokens.length] = 0;
+    for (let start = tokens.length - 1; start >= 0; start -= 1) {
+      for (let end = start + 1; end <= tokens.length; end += 1) {
+        const width = prefix[end] - prefix[start];
+        if (width > maxLineWidth && wordPrefix[end] - wordPrefix[start] > 1) break;
+        if (end < tokens.length && tokens[end].space) continue;
+        const slack = Math.max(0, maxLineWidth - width);
+        const cost = slack * slack + bestCost[end];
+        if (cost < bestCost[start]) {
+          bestCost[start] = cost;
+          bestNext[start] = end;
+        }
       }
     }
+    let start = 0;
+    while (start < tokens.length) {
+      const end = Math.max(start + 1, bestNext[start]);
+      lines.push(tokens.slice(start, end));
+      start = end;
+    }
   }
-  if (Number.isFinite(maxLineWidth) && anchors.length) {
-    // Centre each wrapped line on the widest line, like a poster
-    // block, instead of leaving short lines stuck to the left.
-    const widthsByLine = new Map<number, number>();
-    anchors.forEach((anchor) => {
-      widthsByLine.set(anchor.y, Math.max(widthsByLine.get(anchor.y) ?? 0, anchor.x + anchor.width / 2));
-    });
-    const widest = Math.max(...widthsByLine.values());
-    anchors.forEach((anchor) => {
-      anchor.x += (widest - (widthsByLine.get(anchor.y) ?? widest)) / 2;
-    });
-  }
+
+  const anchors: CharacterAnchor[] = units.map((char, unitIndex) => ({
+    char,
+    index: unitIndex,
+    x: 0,
+    y: 0,
+    width: widthOf(char),
+    direction: 'ltr',
+  }));
+  const placedLines = lines.filter((line) => line.length > 0);
+  const lineWidths = placedLines.map((line) => line.reduce(
+    (sum, token) => sum + token.width, 0,
+  ));
+  const widest = Math.max(0, ...lineWidths);
+  placedLines.forEach((line, lineIndex) => {
+    // A line whose first strong run is RTL reads right to left:
+    // later words sit to the left, and each RTL word grows
+    // leftwards from its first letter. LTR lines keep the exact
+    // positions they have always had.
+    const baseDirection = line.find((token) => !token.space)?.direction ?? 'ltr';
+    const visualTokens = baseDirection === 'rtl' ? [...line].reverse() : line;
+    let cursor = Number.isFinite(maxLineWidth)
+      ? (widest - lineWidths[lineIndex]) / 2
+      : 0;
+    for (const token of visualTokens) {
+      const visualUnits = token.direction === 'rtl'
+        ? token.units.map((char, offset) => ({ char, offset })).reverse()
+        : token.units.map((char, offset) => ({ char, offset }));
+      for (const { char, offset } of visualUnits) {
+        const anchor = anchors[token.start + offset];
+        anchor.x = cursor + widthOf(char) / 2;
+        anchor.y = lineIndex * MOBILE_LINE_HEIGHT;
+        anchor.direction = token.space ? baseDirection : token.direction;
+        cursor += widthOf(char);
+      }
+    }
+  });
   return anchors;
+}
+
+export interface GlyphRun {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  direction: 'ltr' | 'rtl';
+  startIndex: number;
+  endIndex: number;
+}
+
+/** Contiguous RTL letters render as one shaped text run.
+ * Separate SVG text elements would break Arabic joining and
+ * show isolated letter forms; LTR keeps one element per glyph
+ * so caps can squash independently. */
+export function glyphRuns(anchors: readonly CharacterAnchor[]): GlyphRun[] {
+  const runs: GlyphRun[] = [];
+  let index = 0;
+  while (index < anchors.length) {
+    const first = anchors[index];
+    if (first.direction !== 'rtl' || first.char === ' ') {
+      runs.push({
+        text: first.char, x: first.x, y: first.y, width: first.width,
+        direction: first.direction, startIndex: first.index, endIndex: first.index,
+      });
+      index += 1;
+      continue;
+    }
+    let end = index;
+    while (end + 1 < anchors.length
+      && anchors[end + 1].direction === 'rtl'
+      && anchors[end + 1].char !== ' '
+      && anchors[end + 1].y === first.y
+      && anchors[end + 1].index === anchors[end].index + 1) end += 1;
+    const group = anchors.slice(index, end + 1);
+    const left = Math.min(...group.map((anchor) => anchor.x - anchor.width / 2));
+    const right = Math.max(...group.map((anchor) => anchor.x + anchor.width / 2));
+    runs.push({
+      text: group.map((anchor) => anchor.char).join(''),
+      x: (left + right) / 2,
+      y: first.y,
+      width: right - left,
+      direction: 'rtl',
+      startIndex: first.index,
+      endIndex: anchors[end].index,
+    });
+    index = end + 1;
+  }
+  return runs;
+}
+
+/** Long desktop phrases wrap into a calm block instead of
+ * condensing into one dense ribbon. Normal phrases keep the
+ * exact one-line fit they have always had. */
+export function desktopWrapLineWidth(
+  text: string,
+  naturalWidth: number,
+  viewportWidth: number,
+): number {
+  const length = graphemeLength(text.trim());
+  if (viewportWidth < 700 || length <= 24 || naturalWidth <= 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const lines = length > 36 ? 3 : 2;
+  return Math.max(980, Math.ceil((naturalWidth / lines) * 1.06));
+}
+
+/** Longer phone phrases get wider lines: fewer, larger lines
+ * read better than many small ones at the same glyph size. */
+export function mobileWrapLineWidth(text: string): number {
+  const length = graphemeLength(text.trim());
+  if (length > 36) return 1380;
+  if (length > 24) return 1180;
+  return MOBILE_MAX_LINE_WIDTH;
 }
 
 function cubicPoint(p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point {
@@ -1103,7 +1266,9 @@ export function ambientTiming(random: () => number = Math.random) {
 export function caretXFor(scene: Pick<BloomScene, 'anchors' | 'plants'>): number {
   const last = scene.anchors[scene.anchors.length - 1];
   if (!last) return 0;
-  return last.x + last.width / 2 + 10;
+  return last.direction === 'rtl'
+    ? last.x - last.width / 2 - 10
+    : last.x + last.width / 2 + 10;
 }
 
 export function caretYFor(scene: Pick<BloomScene, 'anchors'>): number {
@@ -1178,10 +1343,15 @@ export function generateBloomScene(
     const lines = [...new Set(letterAnchors.map((anchor) => anchor.y))];
     lines.forEach((y, lineIndex) => {
       const lineLetters = letterAnchors.filter((anchor) => anchor.y === y);
-      tails.push(generateTail(lineLetters[0], seed, -1));
+      const visual = [...lineLetters].sort((a, b) => a.x - b.x);
       const trailingSpace = lineIndex === lines.length - 1
         && anchors.length > 0 && !anchors[anchors.length - 1].char.trim();
-      tails.push(generateTail(lineLetters[lineLetters.length - 1], seed, 1, trailingSpace));
+      const trailingRtl = trailingSpace
+        && anchors[anchors.length - 1].direction === 'rtl';
+      tails.push(generateTail(visual[0], seed, -1, trailingRtl));
+      tails.push(generateTail(
+        visual[visual.length - 1], seed, 1, trailingSpace && !trailingRtl,
+      ));
     });
   }
 

@@ -5,6 +5,7 @@ import {
 import { applyStyleUrl, parseStyleUrl, type StyleMode, type StyleParams } from './styleModes';
 import { resolveWorldId, type WorldId } from './world';
 import { stripLegacyMotionParams } from './authoredMotion';
+import { graphemeUnits, removeLastGrapheme } from './textUnits';
 
 export interface SharedState {
   text: string;
@@ -25,21 +26,33 @@ export const MAX_TEXT_LENGTH = 48;
 export function sanitiseText(value: string): string {
   // Case is preserved exactly as typed, so state, share links and
   // exports all carry what is shown on stage, caps included.
-  // Control characters and pictographs are dropped: they have no
-  // glyph in the serif and rendered as giant colour emoji that
-  // broke the line layout. Slicing by code point never splits a
-  // surrogate pair at the length cap.
+  // Control characters, bidi overrides and pictographs are
+  // dropped: they have no glyph in the serif, rendered as giant
+  // colour emoji, or could reorder the stage against the typer.
+  // Slicing by grapheme never splits a letter from its marks.
   const cleaned = value
+    .normalize('NFC')
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\p{Zs}/gu, ' ')
+    .replace(/[\r\n\t\u0085]+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f\u00ad]/g, '')
+    // Format and bidi controls grow invisible plants or reorder
+    // text against the typer. ZWJ and ZWNJ stay: real words
+    // need them between letters.
+    .replace(/(?![\u200c\u200d])\p{Cf}/gu, '')
     .replace(/\p{Extended_Pictographic}/gu, '')
-    .replace(/\ufe0f/g, '');
-  return [...cleaned].slice(0, MAX_TEXT_LENGTH).join('');
+    .replace(/[\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}\u20e3\ufe0e\ufe0f]/gu, '')
+    .replace(/\u200d{2,}/g, '\u200d')
+    .replace(/(?<!\p{L})\u200d|\u200d(?!\p{L})/gu, '')
+    // One trailing space pauses the runner. A run of them used
+    // to shrink the whole garden around one visible letter.
+    .replace(/ {2,}$/, ' ');
+  return graphemeUnits(cleaned).slice(0, MAX_TEXT_LENGTH).join('');
 }
 
 export function removeLastCodePoint(value: string): string {
-  return [...value].slice(0, -1).join('');
+  // Backspace removes the letter the typer sees, marks and all.
+  return removeLastGrapheme(value);
 }
 
 const PRUNED_ID_PATTERN = /^(plant|runner|link|tail)-\d+-.+$/;
