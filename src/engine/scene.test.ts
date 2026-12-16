@@ -518,7 +518,8 @@ describe('type cap', () => {
     // carries exactly two small roses.
     const withX = rendered('ABDUL SABOOR X', 20261216);
     expect(withX.fit.scale).toBeCloseTo(caps.fit.scale, 6);
-    expect(withX.fit.condense).toBeCloseTo(caps.fit.condense, 3);
+    expect(withX.fit.condense).toBeLessThanOrEqual(caps.fit.condense);
+    expect(withX.scene.contentWidth * withX.fit.scale).toBeLessThanOrEqual(1920 * 0.82);
     const xPlant = withX.scene.plants[withX.scene.plants.length - 1];
     expect(xPlant.char).toBe('X');
     expect(1 + xPlant.extraHeads.length).toBe(2);

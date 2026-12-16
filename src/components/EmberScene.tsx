@@ -246,16 +246,16 @@ function WispForm({ form, paint, mode, wind }: {
           <g fill="none" strokeLinecap="round">
             {/* Burning twig: dark branches, ember tips, small flames. */}
             <g stroke={colours.deep} opacity="0.72" transform="translate(4 4)">
-              <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="11" />
-              <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="11" />
-              <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="10" />
+              <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="8" />
+              <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="8" />
+              <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="7.5" />
             </g>
             <g stroke={stitch ? colours.main : colours.deep}>
-              <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="9.5" />
-              <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="7" />
-              <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="6.5" />
-              <path d="M-28 -70 C-44 -76 -54 -88 -58 -104" strokeWidth="6" />
-              <path d="M24 -82 C38 -92 50 -96 62 -96" strokeWidth="5.5" />
+              <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="7" />
+              <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="5.5" />
+              <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="5" />
+              <path d="M-28 -70 C-44 -76 -54 -88 -58 -104" strokeWidth="4.5" />
+              <path d="M24 -82 C38 -92 50 -96 62 -96" strokeWidth="4" />
             </g>
             <g stroke={paint.flame} strokeWidth="2.6" opacity="0.9">
               <path d={`M-4 4 C${f(-7 + bend)} -32 ${f(1 + bend)} -68 ${f(bend - 3)} -106`} />
@@ -578,8 +578,6 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
             animationDelay: `${-spark.phase * 7 * 100 / controls.sparkSpeed}s`,
             animationDuration: `${(8.6 - spark.depth * 3.4) * 100 / controls.sparkSpeed}s`,
           } : undefined}>
-          <circle cx={f(spark.x)} cy={f(spark.y)} r={f(spark.radius * 2.6)}
-            fill={paint.hearth.spark} opacity={0.05 + spark.depth * 0.1} />
           <circle cx={f(spark.x)} cy={f(spark.y)} r={f(spark.radius)}
             fill={paint.amber} opacity={0.35 + spark.depth * 0.55} />
           <circle cx={f(spark.x)} cy={f(spark.y)} r={f(Math.max(0.9, spark.radius * 0.45))}

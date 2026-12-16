@@ -29,8 +29,9 @@ describe('adaptive quality', () => {
 
   it('only downgrades from sustained frame times', () => {
     expect(qualityAfterFrames('high', Array(60).fill(16))).toBe('high');
-    expect(qualityAfterFrames('high', Array(60).fill(30))).toBe('balanced');
-    expect(qualityAfterFrames('balanced', Array(60).fill(44))).toBe('low');
+    expect(qualityAfterFrames('high', Array(60).fill(33))).toBe('high')
+    expect(qualityAfterFrames('high', Array(60).fill(44))).toBe('balanced');
+    expect(qualityAfterFrames('balanced', Array(60).fill(60))).toBe('low');
     expect(qualityAfterFrames('low', Array(60).fill(8))).toBe('low');
     expect(qualityAfterFrames('high', Array(10).fill(90))).toBe('high');
   });

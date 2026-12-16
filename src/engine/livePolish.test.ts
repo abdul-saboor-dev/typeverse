@@ -115,7 +115,7 @@ describe('live polish v65', () => {
       expect(source).toContain('stage stays adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v65'");
+    expect(worker).toContain("const CACHE = 'typeverse-v66'");
     expect(poster).toContain('savedFullQuality');
     expect(exporter).toContain('savedFullQuality');
   });

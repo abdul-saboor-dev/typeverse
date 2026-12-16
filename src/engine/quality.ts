@@ -87,7 +87,6 @@ export function initialQualityTier(signals: QualitySignals): QualityTier {
   ) return 'low';
   if (
     signals.slowConnection
-    || signals.reducedMotion
     || (memory !== undefined && memory <= 4)
     || (cores !== undefined && cores <= 4)
     || (signals.coarsePointer && pixels > 2_600_000)
@@ -117,8 +116,9 @@ export function browserQualitySignals(reducedMotion = false): QualitySignals {
 }
 
 /** Downgrade from measured frame times. Averages hide jank, so
- * the 75th percentile decides: sustained p75 above 26ms steps
- * high to balanced, above 38ms steps straight to low. */
+ * the 75th percentile decides: sustained p75 above 40ms steps
+ * high to balanced, above 55ms steps straight to low. Thresholds
+ * sit above a 30Hz frame so battery-saver displays are not punished. */
 export function qualityAfterFrames(
   current: QualityTier,
   frameTimesMs: readonly number[],
@@ -126,8 +126,8 @@ export function qualityAfterFrames(
   if (current === 'low' || frameTimesMs.length < 45) return current;
   const sorted = [...frameTimesMs].sort((a, b) => a - b);
   const p75 = sorted[Math.floor(sorted.length * 0.75)];
-  if (p75 > 38) return 'low';
-  if (p75 > 26 && current === 'high') return 'balanced';
+  if (p75 > 55) return 'low';
+  if (p75 > 40 && current === 'high') return 'balanced';
   return current;
 }
 

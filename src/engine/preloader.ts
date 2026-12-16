@@ -11,12 +11,12 @@ export interface PreloaderTiming {
   settleMs: number;
 }
 
-/** First load only: deliberate, roughly five seconds end to end. */
+/** First load only: deliberate, roughly three seconds end to end. */
 export const INTRO_TIMING: PreloaderTiming = {
-  typeMs: 240,
-  holdMs: 950,
-  backspaceMs: 175,
-  settleMs: 420,
+  typeMs: 170,
+  holdMs: 650,
+  backspaceMs: 120,
+  settleMs: 300,
 };
 
 export type PreloaderPhase = 'typing' | 'hold' | 'backspacing' | 'done';

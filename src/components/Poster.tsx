@@ -106,6 +106,7 @@ interface PosterLine {
   fit: SceneFit;
   bandHeight: number;
   bandTop: number;
+  backdropFrame: { top: number; height: number };
 }
 
 /** Square posters wrap long phrases into large centred lines, so
@@ -150,6 +151,7 @@ function posterLines(
     scene,
     bandHeight,
     bandTop: (size - bandHeight * lines.length) / 2 + index * bandHeight,
+    backdropFrame: { top: (size - bandHeight * lines.length) / 2 + index * bandHeight, height: size },
     fit: {
       scale: commonScale,
       tx: size / 2 - commonScale * (lineWidth / 2),
@@ -256,7 +258,7 @@ export function Poster({
     setProgress(0);
   }, [presetId, previewNonce, reducedMotion]);
   useEffect(() => {
-    if (reducedMotion || previewPaused || settledPreview) return;
+    if (reducedMotion || previewPaused || settledPreview || exporting) return;
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
@@ -279,7 +281,7 @@ export function Poster({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, settledPreview]);
+  }, [durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, settledPreview, exporting]);
 
   const summonBlocker = reducedMotion
     ? 'Reduced motion is on, so visitors stay still'
@@ -657,7 +659,7 @@ export function Poster({
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
             disabled={Boolean(exporting)}
-            autoComplete="off"
+            autoComplete="off" dir="auto"
             autoCapitalize="off"
             inputMode="text"
             enterKeyHint="done"
@@ -934,7 +936,7 @@ export function Poster({
                 : undefined,
             }}
           >
-            {previewLines.map(({ line, scene, fit, bandHeight, bandTop, viewBox, stillIds, prunedLineIds }, index) => (
+            {previewLines.map(({ line, scene, fit, bandHeight, bandTop, backdropFrame, viewBox, stillIds, prunedLineIds }, index) => (
               <div
                 key={`${index}-${line}`}
                 className="poster-line"
@@ -958,7 +960,7 @@ export function Poster({
                     styleParams={styleParams}
                     hideCaret
                     backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
+                    backdropFrame={backdropFrame}
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
@@ -981,7 +983,7 @@ export function Poster({
                     styleParams={styleParams}
                     hideCaret
                     backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
+                    backdropFrame={backdropFrame}
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
@@ -1009,7 +1011,7 @@ export function Poster({
                     styleParams={styleParams}
                     hideCaret
                     backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
+                    backdropFrame={backdropFrame}
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
@@ -1027,7 +1029,7 @@ export function Poster({
         {/* Full-word artwork kept offscreen for export serialisation. */}
         {exportSourceReady && (
         <div className="poster-export-source" aria-hidden="true">
-          {exportLines.map(({ line, scene, fit, bandTop, viewBox, stillIds, prunedLineIds }, index) => (
+          {exportLines.map(({ line, scene, fit, bandTop, backdropFrame, viewBox, stillIds, prunedLineIds }, index) => (
             world === 'ember' ? (
               <EmberScene
                 key={`${index}-${line}`}
@@ -1045,7 +1047,7 @@ export function Poster({
                 styleParams={styleParams}
                 hideCaret
                 backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
+                    backdropFrame={backdropFrame}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -1067,7 +1069,7 @@ export function Poster({
                 styleParams={styleParams}
                 hideCaret
                 backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
+                    backdropFrame={backdropFrame}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -1094,7 +1096,7 @@ export function Poster({
                 styleParams={styleParams}
                 hideCaret
                 backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
+                    backdropFrame={backdropFrame}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}

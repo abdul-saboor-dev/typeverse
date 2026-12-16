@@ -204,7 +204,7 @@ export function ExportPanel({
     else setProgress(0);
   }, [duration, motion, saveMode, previewNonce, reducedMotion]);
   useEffect(() => {
-    if (saveMode !== 'loop' || reducedMotion || previewPaused) return;
+    if (saveMode !== 'loop' || reducedMotion || previewPaused || exporting) return;
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
@@ -222,7 +222,7 @@ export function ExportPanel({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [duration, reducedMotion, saveMode, quality.previewFps, previewPaused]);
+  }, [duration, reducedMotion, saveMode, quality.previewFps, previewPaused, exporting]);
 
   const frame = saveMode === 'loop' && !reducedMotion
     ? exportMotionFrame(motion, progress, 1, world)
@@ -268,6 +268,7 @@ export function ExportPanel({
       return {
         line, scene, fit, bandHeight,
         bandTop: (spec.height - bandHeight * lines.length) / 2 + index * bandHeight,
+        backdropFrame: { top: (spec.height - bandHeight * lines.length) / 2 + index * bandHeight, height: spec.height },
         viewBox: { x: 0, y: 0, width: spec.width, height: bandHeight },
         stillIds: new Set(world === 'cosmic'
           ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
@@ -543,7 +544,7 @@ export function ExportPanel({
             clipPath: saveMode === 'loop' && !reducedMotion && (motion === 'typed' || motion === 'grow') ? revealInset(text, frame.reveal) : undefined,
           }}
         >
-          {lineScenes.map(({ line, scene, fit, bandHeight, bandTop, viewBox, stillIds, prunedLineIds }, index) => (
+          {lineScenes.map(({ line, scene, fit, bandHeight, bandTop, backdropFrame, viewBox, stillIds, prunedLineIds }, index) => (
             <div
               key={`${index}-${line}`}
               className="export-line"
@@ -568,7 +569,7 @@ export function ExportPanel({
                 caretStill
                 hideCaret
                 backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: spec.height }}
+                    backdropFrame={backdropFrame}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -589,7 +590,7 @@ export function ExportPanel({
                 caretStill
                 hideCaret
                 backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: spec.height }}
+                    backdropFrame={backdropFrame}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -615,7 +616,7 @@ export function ExportPanel({
                 butterflyPoses={EMPTY_POSES}
                 hideCaret
                 backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={{ top: bandTop, height: spec.height }}
+                    backdropFrame={backdropFrame}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}

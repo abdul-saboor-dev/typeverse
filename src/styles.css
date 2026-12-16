@@ -2957,3 +2957,33 @@ button:active:not(:disabled),
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+/* Routine selection announcements stay live for screen readers
+   without covering the artwork. */
+.toast.sr-only-toast {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Mobile panels: preview and the save action stay in reach. */
+@media (max-width: 760px) {
+  .poster-preview {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--page-bg);
+  }
+  .poster-square { width: min(100%, 42dvh, calc(100dvw - 24px)); margin-inline: auto; }
+  .export-save, .export-cancel {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+  }
+  .export-spec { white-space: normal; overflow: visible; text-overflow: clip; }
+}
