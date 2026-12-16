@@ -297,7 +297,7 @@ export function exportSaveButtonLabel(
 /**
  * Saved files name their world, words and frame, so a downloads
  * folder full of exports stays readable. The slug is plain
- * ASCII: accents fold, punctuation becomes hyphens, and the
+ * readable: accents fold, punctuation becomes hyphens, and the
  * frame colon becomes x because Windows forbids it in names.
  */
 export function exportFileStem(
@@ -309,7 +309,7 @@ export function exportFileStem(
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 24)
     .replace(/-+$/, '');

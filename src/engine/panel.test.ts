@@ -33,7 +33,7 @@ describe('functional panel v46', () => {
 
   it('stage actions give feedback and no longer fake a selected share', () => {
     expect(app).not.toContain('className="selected" onClick={share}');
-    for (const copy of ['New Bloom arrangement grown', 'Undone.', 'Cleared. Undo', 'More actions', 'Clear words', 'Help and shortcuts', 'slider-reset']) {
+    for (const copy of ['New Bloom arrangement grown', 'snapshotChangeLabel', 'Cleared. Undo', 'More actions', 'Clear words', 'Help and shortcuts', 'slider-reset']) {
       expect(app).toContain(copy);
     }
   });

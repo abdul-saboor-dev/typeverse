@@ -41,7 +41,7 @@ import {
 import { undoActionState, wordsActionState } from './engine/panel';
 import {
   QUALITY_PROFILES, browserQualitySignals, initialQualityTier,
-  qualityAfterFrames, type QualityTier,
+  qualityDowngradeDecision, type QualityTier,
 } from './engine/quality';
 import {
   BLOOM_MOTION, COSMIC_MOTION, EMBER_MOTION, motionDuration, stripLegacyMotionParams,
@@ -120,10 +120,15 @@ const ExportPanel = lazy(() => loadExportPanel().then((m) => ({ default: m.Expor
 // Start the active world chunk beside the App chunk instead of
 // after first render, so splitting never delays the preloader.
 if (typeof window !== 'undefined') {
-  const params = new URLSearchParams(window.location.search);
-  const world = params.get('w');
+  // Preload the world that will actually open: a shared link,
+  // a same-tab draft, or a retired Neon/Ocean link landing in
+  // Ember. Keying off the raw w parameter blank-staged those.
+  const shared = decodeSharedState(window.location.search);
+  const draft = shared.text?.trim() || shared.mode === 'poster'
+    ? null : sessionDraft();
+  const world = shared.world ?? draft?.world ?? 'bloom';
   void (world === 'cosmic' ? loadCosmicScene() : world === 'ember' ? loadEmberScene() : loadBloomScene());
-  if (params.get('mode') === 'poster') void loadPoster();
+  if (shared.mode === 'poster') void loadPoster();
 }
 
 interface Snapshot {
@@ -201,6 +206,25 @@ function exposedTailIds(text: string, seed: number): string[] {
     ];
   }
   return [];
+}
+
+/** Name what Undo or Redo actually restored. Look-only steps
+ * used to announce restored words, which told screen-reader
+ * users the wrong thing changed. */
+function snapshotChangeLabel(previous: Snapshot, current: Snapshot, verb: 'Undone' | 'Redone'): string {
+  if (previous.world !== current.world) return `${verb}. ${previous.world[0].toUpperCase()}${previous.world.slice(1)} world restored`;
+  if (previous.background !== current.background || previous.backgroundChosen !== current.backgroundChosen) {
+    return `${verb}. ${BACKGROUNDS[previous.background].label} palette restored`;
+  }
+  if (previous.backgroundMode !== current.backgroundMode) {
+    return `${verb}. ${previous.backgroundMode === 'minimal' ? 'Minimal' : 'Themed'} background restored`;
+  }
+  if (previous.styleMode !== current.styleMode) return `${verb}. ${STYLE_LABELS[previous.styleMode]} style restored`;
+  if (JSON.stringify(previous.styleParams) !== JSON.stringify(current.styleParams)) return `${verb}. Style setting restored`;
+  if (previous.text !== current.text) return previous.text.trim() ? `${verb}. Previous words restored` : `${verb}. Stage restored`;
+  if (previous.seed !== current.seed) return `${verb}. Previous arrangement restored`;
+  if (previous.prunedIds.join() !== current.prunedIds.join()) return `${verb}. Previous cuts restored`;
+  return `${verb}. Stage restored`;
 }
 
 function stageViewBox(width: number, height: number): StageViewBox {
@@ -672,19 +696,39 @@ export default function App() {
 
   // Plain typing survives a reload in the same tab. Clearing
   // the words clears the draft; a new tab opens blank.
+  const sessionDraftRef = useRef<string | null>(null);
   useEffect(() => {
+    const draft = encodeSessionDraft({
+      text: state.text, background: state.background,
+      backgroundChosen: state.backgroundChosen,
+      backgroundMode: state.backgroundMode, seed: state.seed,
+      style: styleMode, styleParams: pendingStyleRef.current ?? styleParams,
+      prunedIds: state.prunedIds, world: state.world,
+    });
+    sessionDraftRef.current = draft;
     try {
-      const draft = encodeSessionDraft({
-        text: state.text, background: state.background,
-        backgroundChosen: state.backgroundChosen,
-        backgroundMode: state.backgroundMode, seed: state.seed,
-        style: styleMode, styleParams: pendingStyleRef.current ?? styleParams,
-        prunedIds: state.prunedIds, world: state.world,
-      });
       if (draft) window.sessionStorage.setItem(SESSION_DRAFT_KEY, draft);
       else window.sessionStorage.removeItem(SESSION_DRAFT_KEY);
     } catch { /* storage blocked: typing still works */ }
   }, [state, styleMode, styleParams, sliderDraft]);
+  // Instant reload or close inside the same frame as the last
+  // keystroke must not lose it: flush the draft synchronously.
+  useEffect(() => {
+    const flushDraft = () => {
+      try {
+        const draft = sessionDraftRef.current;
+        if (draft) window.sessionStorage.setItem(SESSION_DRAFT_KEY, draft);
+        else window.sessionStorage.removeItem(SESSION_DRAFT_KEY);
+      } catch { /* storage blocked */ }
+    };
+    const flushHidden = () => { if (document.hidden) flushDraft(); };
+    window.addEventListener('pagehide', flushDraft);
+    document.addEventListener('visibilitychange', flushHidden);
+    return () => {
+      window.removeEventListener('pagehide', flushDraft);
+      document.removeEventListener('visibilitychange', flushHidden);
+    };
+  }, []);
 
   // Palette and style parameters live in the URL like the
   // reference, updating immediately and preserving other params.
@@ -1112,6 +1156,7 @@ export default function App() {
     let raf = 0;
     let timer = 0;
     let cancelled = false;
+    let badWindows = 0;
     const sample = () => {
       const frames: number[] = [];
       let last = performance.now();
@@ -1124,8 +1169,14 @@ export default function App() {
         // meant it never collected enough evidence.
         if (delta > 0 && delta < 1000) frames.push(Math.min(delta, 100));
         if (frames.length >= 60) {
-          setQualityTier((current) => qualityAfterFrames(current, frames));
-          timer = window.setTimeout(sample, 25000);
+          // Two consecutive bad windows before stepping down:
+          // one hitch must not thin the stage for the session.
+          setQualityTier((current) => {
+            const decision = qualityDowngradeDecision(current, frames, badWindows);
+            badWindows = decision.badWindows;
+            return decision.tier;
+          });
+          timer = window.setTimeout(sample, badWindows > 0 ? 4000 : 25000);
           return;
         }
         raf = requestAnimationFrame(tick);
@@ -1643,12 +1694,13 @@ export default function App() {
     setPopDrops([]);
     clearClickMotion();
     setState(previous);
-    announce(previous.styleMode !== state.styleMode
-      ? `Undone. ${STYLE_LABELS[previous.styleMode]} style restored`
-      : previous.text.trim() ? 'Undone. Previous words restored' : 'Undone. Stage restored');
-    // Final Undo disables its own button; move focus before
-    // it drops to the body.
-    if (mode === 'type') focusStage(false, history.length === 1);
+    announce(snapshotChangeLabel(previous, state, 'Undone'));
+    // Final Undo disables its own button; park focus on More
+    // instead of reopening a dismissed phone keyboard.
+    if (mode === 'type') {
+      if (history.length === 1) moreButtonRef.current?.focus({ preventScroll: true });
+      else focusStage();
+    }
   }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting]);
 
   const redo = useCallback(() => {
@@ -1679,10 +1731,8 @@ export default function App() {
     setPopDrops([]);
     clearClickMotion();
     setState(next);
-    announce(next.styleMode !== state.styleMode
-      ? `Redone. ${STYLE_LABELS[next.styleMode]} style restored`
-      : next.text.trim() ? 'Redone. Words restored' : 'Redone. Stage restored');
-    if (mode === 'type') focusStage(false, future.length === 1);
+    announce(snapshotChangeLabel(next, state, 'Redone'));
+    if (mode === 'type') focusStage();
   }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting]);
 
   // Latest-handler refs: the listeners register once, instead
@@ -1690,6 +1740,7 @@ export default function App() {
   // frames included), while always seeing current state.
   const keyDownRef = useRef<(event: KeyboardEvent) => void>(() => {});
   const pasteRef = useRef<(event: ClipboardEvent) => void>(() => {});
+  const dropRef = useRef<(text: string) => void>(() => {});
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // IME composition owns its keys: Enter confirms the
@@ -1719,7 +1770,7 @@ export default function App() {
         setHelpOpen((open) => !open);
         if (helpOpen) {
           window.setTimeout(
-            () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+            () => (helpReturnFocusRef.current ?? moreButtonRef.current)?.focus({ preventScroll: true }), 0,
           );
         }
         return;
@@ -1735,7 +1786,7 @@ export default function App() {
           event.preventDefault();
           setHelpOpen(false);
           window.setTimeout(
-            () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+            () => (helpReturnFocusRef.current ?? moreButtonRef.current)?.focus({ preventScroll: true }), 0,
           );
         }
         return;
@@ -1851,6 +1902,7 @@ export default function App() {
       if (isRange && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
         'Home', 'End', 'PageUp', 'PageDown', 'Enter'].includes(event.key)) return;
       const onButton = target?.tagName === 'BUTTON';
+      const onMore = Boolean(target?.closest('.more-button, .more-menu'));
       if (event.key === 'Backspace') {
         event.preventDefault();
         setMoreOpen(false);
@@ -1865,7 +1917,7 @@ export default function App() {
         clearGarden();
       } else if ([...event.key].length === 1
         && !(onButton && event.key === ' '
-          && (!state.text
+          && (onMore || !state.text
             || (target as HTMLElement).matches(':focus-visible')))) {
         event.preventDefault();
         setMoreOpen(false);
@@ -1886,11 +1938,15 @@ export default function App() {
       if (!pasted) return;
       event.preventDefault();
       setMoreOpen(false);
+      // A held IME draft commits first, or compositionend
+      // would overwrite the paste and silently lose it.
+      const baseText = composingRef.current || compositionDraft !== null
+        ? commitComposition() : state.text;
       if (preloaderActiveRef.current) {
         // Pasting skips the intro and plants the pasted words,
         // instead of silently discarding them.
         cancelPreloader();
-        const nextText = stripLeadingSpaces(sanitiseText(pasted));
+        const nextText = stripLeadingSpaces(sanitiseText(baseText + pasted));
         if (nextText) {
           const seed = seedForNewWord('', nextText, state.seed);
           setBirthStartIndex(0);
@@ -1900,8 +1956,18 @@ export default function App() {
         return;
       }
       inputRef.current?.focus({ preventScroll: true });
-      handleTextChange(state.text + pasted);
+      handleTextChange(baseText + pasted);
     };
+    const onDropText = (text: string) => {
+      if (mode === 'poster' || exportOpen || helpOpen || !text) return;
+      setMoreOpen(false);
+      const baseText = composingRef.current || compositionDraft !== null
+        ? commitComposition() : state.text;
+      if (preloaderActiveRef.current) cancelPreloader();
+      inputRef.current?.focus({ preventScroll: true });
+      handleTextChange(baseText + text);
+    };
+    dropRef.current = onDropText;
     keyDownRef.current = onKeyDown;
     pasteRef.current = onPaste;
   });
@@ -1909,11 +1975,23 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => keyDownRef.current(event);
     const onPaste = (event: ClipboardEvent) => pasteRef.current(event);
+    // Dropping a file must not navigate away from the garden;
+    // dropped text plants like a paste.
+    const onDragOver = (event: DragEvent) => event.preventDefault();
+    const onDrop = (event: DragEvent) => {
+      event.preventDefault();
+      const text = event.dataTransfer?.getData('text/plain') ?? '';
+      if (text) dropRef.current(text);
+    };
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('paste', onPaste);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('paste', onPaste);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
     };
   }, []);
 
@@ -2106,9 +2184,17 @@ export default function App() {
       window.setTimeout(() => focusStage(), 0);
     } else if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
       // Keyboard users land in the words field, not on body.
-      window.setTimeout(
-        () => document.getElementById('poster-words')?.focus({ preventScroll: true }), 60,
-      );
+      // The Poster chunk can arrive after a fixed delay on a
+      // slow first load; retry until the field exists so
+      // desktop typing lands somewhere real.
+      let tries = 0;
+      const focusWords = () => {
+        const field = document.getElementById('poster-words');
+        if (field) { field.focus({ preventScroll: true }); return; }
+        tries += 1;
+        if (tries < 40) window.setTimeout(focusWords, 50);
+      };
+      window.setTimeout(focusWords, 60);
     }
   };
 
@@ -2243,7 +2329,7 @@ export default function App() {
       } else if (top.layer === 'help') {
         setHelpOpen(false);
         window.setTimeout(
-          () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+          () => (helpReturnFocusRef.current ?? moreButtonRef.current)?.focus({ preventScroll: true }), 0,
         );
       } else if (top.layer === 'export') {
         setExportOpen(false);
@@ -2298,10 +2384,14 @@ export default function App() {
     updateWithHistory({ ...state, text: '', prunedIds: [] });
     announce('Cleared. Undo brings your words back');
     // Clearing from the More menu used to drop focus to the
-    // body and close the mobile keyboard. The menu button is
-    // about to unmount, so this transfer bypasses the
-    // keyboard-activation guard.
-    if (mode === 'type') focusStage(false, true);
+    // body. Park on the More button when the phone keyboard
+    // was dismissed, so Clear does not pop it back up.
+    if (mode === 'type') {
+      if (window.matchMedia?.('(pointer: coarse)').matches
+        && !viewportRef.current.keyboardOpen) {
+        moreButtonRef.current?.focus({ preventScroll: true });
+      } else focusStage(false, true);
+    }
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -3144,6 +3234,7 @@ export default function App() {
             const nextValue = sliderParamValue(activeSlider, Number.parseFloat(event.target.value));
             if (!sliderGestureRef.current) {
               sliderGestureRef.current = true;
+              editBurstRef.current = null;
               pushHistory(currentSnapshot());
             }
             window.clearTimeout(sliderGestureTimerRef.current);
@@ -3208,6 +3299,7 @@ export default function App() {
             onStyleGestureStart={() => {
               if (!sliderGestureRef.current) {
                 sliderGestureRef.current = true;
+                editBurstRef.current = null;
                 pushHistory(currentSnapshot());
               }
               window.clearTimeout(sliderGestureTimerRef.current);
@@ -3265,10 +3357,13 @@ export default function App() {
         onPointerCancel={(event) => {
           if (dragRef.current?.pointerId !== event.pointerId) return;
           if (dragRef.current.pruning) lastPruneAtRef.current = Date.now();
+          const wasFocused = dragRef.current.inputWasActive;
           dragRef.current = null;
           clearGravityWell();
           setWindTrail([]);
           windTrailRef.current = [];
+          // A system gesture must not close an open keyboard.
+          if (wasFocused) focusStage();
         }}
       >
         <Suspense fallback={<div className="stage-loading" aria-hidden="true" />}>
@@ -3431,6 +3526,7 @@ export default function App() {
               type="button"
               className="more-button"
               aria-label="More actions"
+              aria-haspopup="true"
               aria-expanded={moreOpen}
               title="Clear, help and shortcuts"
               onClick={() => setMoreOpen((open) => !open)}
@@ -3686,7 +3782,7 @@ export default function App() {
             if (event.target === event.currentTarget) {
               setHelpOpen(false);
               window.setTimeout(
-                () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+                () => (helpReturnFocusRef.current ?? moreButtonRef.current)?.focus({ preventScroll: true }), 0,
               );
             }
           }}
@@ -3730,7 +3826,7 @@ export default function App() {
                 onClick={() => {
                   setHelpOpen(false);
                   window.setTimeout(
-                    () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+                    () => (helpReturnFocusRef.current ?? moreButtonRef.current)?.focus({ preventScroll: true }), 0,
                   );
                 }}
               >

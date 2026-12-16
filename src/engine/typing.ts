@@ -10,6 +10,24 @@ import { graphemeUnits } from './textUnits';
 export function deleteLastWord(text: string): string {
   let end = text.length;
   while (end > 0 && text[end - 1] === ' ') end -= 1;
+  const trimmed = text.slice(0, end);
+  // Word segmentation keeps Ctrl+Backspace useful in scripts
+  // written without spaces. Deleting a whole Chinese or
+  // Japanese phrase for one word shortcut is never intended.
+  try {
+    const Segmenter = (Intl as unknown as {
+      Segmenter?: new (locale: undefined, options: { granularity: 'word' }) => {
+        segment: (value: string) => Iterable<{ segment: string; index: number; isWordLike?: boolean }>;
+      };
+    }).Segmenter;
+    if (Segmenter) {
+      const parts = [...new Segmenter(undefined, { granularity: 'word' }).segment(trimmed)];
+      for (let i = parts.length - 1; i >= 0; i -= 1) {
+        if (parts[i].isWordLike) return trimmed.slice(0, parts[i].index);
+      }
+      return '';
+    }
+  } catch { /* fall through to the space rule */ }
   while (end > 0 && text[end - 1] !== ' ') end -= 1;
   return text.slice(0, end);
 }

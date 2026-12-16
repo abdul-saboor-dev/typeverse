@@ -732,7 +732,7 @@ export function Poster({
         // Aggregate cap: quality tiers bound edge and fps, not
         // total memory. A detailed 70-frame set must fail with
         // words, not a frozen tab.
-        if (totalBytes > (quality.tier === 'low' ? 48_000_000 : quality.tier === 'balanced' ? 80_000_000 : 120_000_000)) {
+        if (totalBytes > (deviceQuality.tier === 'low' ? 48_000_000 : deviceQuality.tier === 'balanced' ? 80_000_000 : 120_000_000)) {
           throw new Error('Frames too large for this device. Try Loop video or Settled PNG');
         }
         entries.push({

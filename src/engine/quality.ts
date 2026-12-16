@@ -119,6 +119,23 @@ export function browserQualitySignals(reducedMotion = false): QualitySignals {
  * the 75th percentile decides: sustained p75 above 40ms steps
  * high to balanced, above 55ms steps straight to low. Thresholds
  * sit above a 30Hz frame so battery-saver displays are not punished. */
+/** One bad sample window can be a share sheet, a GC pause or
+ * a thermal blip. Balanced needs two consecutive bad windows;
+ * a very slow p75 still drops straight to low at once. */
+export function qualityDowngradeDecision(
+  current: QualityTier,
+  frameTimesMs: readonly number[],
+  badWindows: number,
+): { tier: QualityTier; badWindows: number } {
+  const next = qualityAfterFrames(current, frameTimesMs);
+  if (next === current) return { tier: current, badWindows: 0 };
+  if (next === 'low') return { tier: 'low', badWindows: 0 };
+  const count = badWindows + 1;
+  return count >= 2
+    ? { tier: next, badWindows: 0 }
+    : { tier: current, badWindows: count };
+}
+
 export function qualityAfterFrames(
   current: QualityTier,
   frameTimesMs: readonly number[],
