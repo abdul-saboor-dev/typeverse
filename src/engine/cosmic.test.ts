@@ -105,3 +105,13 @@ describe('Cosmic v39 depth and variety', () => {
     expect(pull.x).toBeGreaterThan(70);
   });
 });
+
+describe('Cosmic v45 composition', () => {
+  it('keeps bodies smaller, shelfed clear of glyph centres and moons sparse', () => {
+    const scene = generateCosmicScene('ABDUL SABOOR', 42);
+    expect(Math.max(...scene.systems.map((system) => system.radius))).toBeLessThan(64);
+    expect(scene.systems.every((system) => Math.abs(system.body.y) > 48)).toBe(true);
+    expect(scene.systems.every((system) => system.moons.length <= 2)).toBe(true);
+    expect(scene.systems.filter((system) => system.body.y > 0).length).toBeGreaterThanOrEqual(3);
+  });
+});
