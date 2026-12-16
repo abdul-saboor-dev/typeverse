@@ -85,6 +85,6 @@ describe('v78 more', () => {
   });
 
   it('ships the v78 offline cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v81'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v82'");
   });
 });

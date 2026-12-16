@@ -212,11 +212,12 @@ function allGrowthIds(text: string, seed: number): string[] {
     }
     ids.push(`ember-wisp-${seed}-${index}`);
   });
-  if (letters.length > 0) {
-    const first = letters[0].index;
-    const last = letters[letters.length - 1].index;
-    ids.push(`tail-${seed}-${first}--1`, `tail-${seed}-${last}-1`);
-    ids.push(`comet-tail-${seed}-${first}--1`, `comet-tail-${seed}-${last}-1`);
+  // Tails sit at per-line visual extremes, which for RTL and
+  // wrapped phrases are not the logical first/last letters.
+  // Mark both sides of every letter; phantom ids intersect away.
+  for (const letter of letters) {
+    ids.push(`tail-${seed}-${letter.index}--1`, `tail-${seed}-${letter.index}-1`);
+    ids.push(`comet-tail-${seed}-${letter.index}--1`, `comet-tail-${seed}-${letter.index}-1`);
   }
   return ids;
 }
@@ -576,6 +577,8 @@ export default function App() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
+  const toastDeadlineRef = useRef(0);
+  const toastRemainingRef = useRef(0);
   const helpCloseRef = useRef<HTMLButtonElement | null>(null);
   const helpReturnFocusRef = useRef<HTMLElement | null>(null);
   const helpKeyboardRef = useRef(false);
@@ -1172,7 +1175,11 @@ export default function App() {
     setToast(message);
     setToastNonce((current) => current + 1);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(''), 3200);
+    toastRemainingRef.current = 3200;
+    toastDeadlineRef.current = Date.now() + 3200;
+    if (!helpOpenRef.current) {
+      toastTimer.current = window.setTimeout(() => setToast(''), 3200);
+    }
   }, []);
 
   // A retired-link landing toast is initial state, so announce
@@ -1180,7 +1187,11 @@ export default function App() {
   useEffect(() => {
     if (!toast) return;
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(''), 5200);
+    toastRemainingRef.current = 5200;
+    toastDeadlineRef.current = Date.now() + 5200;
+    if (!helpOpenRef.current) {
+      toastTimer.current = window.setTimeout(() => setToast(''), 5200);
+    }
     return () => window.clearTimeout(toastTimer.current);
     // Mount only: later toasts run on announce's own timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1193,7 +1204,35 @@ export default function App() {
 
   useEffect(() => {
     helpOpenRef.current = helpOpen;
-    if (helpOpen) { dragRef.current = null; helpCloseRef.current?.focus({ preventScroll: true }); }
+    if (helpOpen) {
+      dragRef.current = null;
+      helpCloseRef.current?.focus({ preventScroll: true });
+      // Stage animation pauses under Help, so transient timers
+      // must not expire unseen behind it. Toast keeps its
+      // remaining time; short-lived ghosts, bursts and tap
+      // pulses finish cleanly instead of resuming stale.
+      if (toastDeadlineRef.current > 0) {
+        toastRemainingRef.current = Math.max(600, toastDeadlineRef.current - Date.now());
+        window.clearTimeout(toastTimer.current);
+      }
+      setGhosts([]);
+      setCosmicGhosts([]);
+      setEmberGhosts([]);
+      setClickBursts([]);
+      setTappedPlant(null);
+      setTappedSystem(null);
+      setTappedLetter(null);
+      window.clearTimeout(cometSummonTimerRef.current);
+      window.clearTimeout(fireflySummonTimerRef.current);
+      setCometSummoned(false);
+      setFireflySummoned(false);
+    } else if (toastRemainingRef.current > 0) {
+      const remaining = toastRemainingRef.current;
+      toastRemainingRef.current = 0;
+      toastDeadlineRef.current = Date.now() + remaining;
+      window.clearTimeout(toastTimer.current);
+      toastTimer.current = window.setTimeout(() => setToast(''), remaining);
+    }
   }, [helpOpen]);
 
   useEffect(() => { moreOpenRef.current = moreOpen; }, [moreOpen]);
@@ -1620,7 +1659,7 @@ export default function App() {
   useEffect(() => {
     const ambient = BLOOM_MOTION.ambient;
     if (
-      reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic || isEmber
+      reducedMotion || preloader || mode !== 'type' || exportOpen || helpOpen || isCosmic || isEmber
       || documentPaused || qualityTier === 'low' || ambient <= 0
       || !scene?.plants.some((plant) => plant.flower)
     ) {
@@ -1658,7 +1697,7 @@ export default function App() {
       timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, [
-    reducedMotion, preloader, mode, exportOpen, isCosmic, isEmber, documentPaused,
+    reducedMotion, preloader, mode, exportOpen, helpOpen, isCosmic, isEmber, documentPaused,
     qualityTier, interactionNonce, scene,
   ]);
 

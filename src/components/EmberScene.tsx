@@ -379,8 +379,11 @@ const LetterLayer = memo(function LetterLayer({ letter, paint, fit, mode, wind, 
   };
   return (
     <g data-growth-id={letter.id} data-ember-letter="true"
-      style={{
-        transform: `translate(${f(letter.anchor.x + pull.x)}px, ${f(letter.anchor.y + letter.lift + pull.y)}px) rotate(${f(letter.tilt + pull.x * 0.025)}deg) scale(${fit.condense}, ${glyphY})`,
+      style={{ transform: `translate(${f(letter.anchor.x)}px, ${f(letter.anchor.y + letter.lift)}px)` }}>
+      {/* Wind pull springs; the anchor itself lands with the
+          wisps, so wrap reflow never detaches letter from smoke. */}
+      <g style={{
+        transform: `translate(${f(pull.x)}px, ${f(pull.y)}px) rotate(${f(letter.tilt + pull.x * 0.025)}deg) scale(${fit.condense}, ${glyphY})`,
         transition: wind
           ? 'none'
           : `transform ${motionDuration(680, paint.controls.windSpring)}ms cubic-bezier(0.22, 1.15, 0.36, 1)`,
@@ -428,6 +431,7 @@ const LetterLayer = memo(function LetterLayer({ letter, paint, fit, mode, wind, 
             strokeWidth={paint.crayonW * 0.8} strokeLinejoin="round">{letter.char}</text>
         </>)}
       </g>
+      </g>
     </g>
   );
 });
@@ -446,7 +450,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 4 : 4.4;
+    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 3.2 : 3.6;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
@@ -454,7 +458,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
               strokeWidth={mainWidth * 0.62} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.38 : 0.48} />
+              opacity={paint.lightStage ? 0.3 : 0.36} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
@@ -473,20 +477,20 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
         : undefined}>
       <path d={ribbon.bedPath} fill={paint.flame}
-        opacity={paint.lightStage ? 0.07 : 0.08} />
+        opacity={paint.lightStage ? 0.05 : 0.06} />
       {paint.mode === 'original' && (
         // Layered soft body around the bright core. One solid
         // wide stroke read as a brown pipe zigzagging through
         // the letters; two faint widths read as smoke.
         <g fill="none" stroke={paint.smoke} strokeLinecap="round">
-          <path d={ribbon.path} strokeWidth={paint.compact ? 26 : 30}
-            opacity={paint.lightStage ? 0.08 : 0.1} />
-          <path d={ribbon.path} strokeWidth={paint.compact ? 12 : 14}
-            opacity={paint.lightStage ? 0.1 : 0.12} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 30 : 36}
+            opacity={paint.lightStage ? 0.11 : 0.14} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 16 : 19}
+            opacity={paint.lightStage ? 0.13 : 0.16} />
         </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.5 : 0.6}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.4 : 0.48}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {

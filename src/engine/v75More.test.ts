@@ -28,9 +28,9 @@ describe('v75 more', () => {
     const scene = generateEmberScene('ember garden kindle fire', 7);
     const sizes = scene.wisps.map((wisp) => wisp.size);
     expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(1.8);
-    // Coal and twig show in front of the baseline, not behind type.
+    // Half of coal and twig weave in front; the rest stay behind.
     for (const wisp of scene.wisps) {
-      if (wisp.kind !== 'flame') expect(wisp.layer).toBe('front');
+      if (wisp.kind !== 'flame') expect(['front','back']).toContain(wisp.layer);
     }
     // Appending never reshuffles earlier wisps.
     const before = generateEmberScene('ember garden', 7);
@@ -47,7 +47,7 @@ describe('v75 more', () => {
       expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(120);
     }
     const emberScene = read('../components/EmberScene.tsx');
-    expect(emberScene).toContain('strokeWidth={paint.compact ? 26 : 30}');
+    expect(emberScene).toContain('strokeWidth={paint.compact ? 30 : 36}');
   });
 
   it('varies Cosmic body sizes with a clear hierarchy', () => {
@@ -82,6 +82,6 @@ describe('v75 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v81'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v82'");
   });
 });

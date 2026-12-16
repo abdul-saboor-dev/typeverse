@@ -159,8 +159,8 @@ function generateSystem(
   const centre: Point = {
     x: anchor.x + side * anchor.width * range(rng, 0.32, 0.58),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.46, 0.7)
-      : -X_HEIGHT * range(rng, 1.0, 1.3)),
+      ? X_HEIGHT * range(rng, 0.54, 0.76)
+      : -X_HEIGHT * range(rng, 1.08, 1.38)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -201,7 +201,7 @@ function generateSystem(
       : kind === 'ringed'
         ? range(rng, 0.36, 0.48)
         : range(rng, 0.34, 0.48)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * rhythm * (hero ? 1.24 : 1.04), X_HEIGHT * 0.55);
+    * rhythm * (hero ? 1.16 : 1.0), X_HEIGHT * 0.47);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -259,10 +259,10 @@ function generateSystem(
     sparks,
     nebulaPath: nebulaPath(body, radius * range(rng, 1.45, 1.95), rng),
     nebulaTone: rng() < 0.5 ? 0 : 1,
-    // About 40% of bodies weave in front across every shelf,
-    // like Bloom roses. Gating front on small above-line bodies
-    // inverted the weave: heroes never crossed the type.
-    layer: (anchor.index * 2) % 5 < 2 ? 'front' : 'back',
+    // Small bodies weave in front; hero discs stay behind so
+    // counters stay open. Bloom roses can cross type at 40%
+    // because they are small, planet discs cannot.
+    layer: !hero && radius < X_HEIGHT * 0.4 && (anchor.index % 7 === 0 || anchor.index % 7 === 3) ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -451,9 +451,9 @@ export function generateCosmicScene(
       system.body.x - previous.body.x,
       system.body.y - previous.body.y,
     );
-    const room = distance - previous.radius - 16;
+    const room = distance - previous.radius - 24;
     if (room < system.radius) {
-      const radius = Math.max(X_HEIGHT * 0.3, room);
+      const radius = Math.max(X_HEIGHT * 0.26, room);
       const key = `${system.id}|${system.body.x.toFixed(2)}|${radius.toFixed(3)}`;
       let shrunk = shrunkCache.get(key);
       if (!shrunk) {

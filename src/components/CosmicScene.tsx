@@ -412,7 +412,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.52 : 0.58}
+            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.42 : 0.48}
             key={tapPulseNonce || undefined}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
             pathLength={1}
@@ -430,7 +430,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
         && (system.layer === 'front' || system.orbitStyle === 'full') && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={Math.min(1, (paint.lightStage ? 0.52 : 0.58) + system.depth * 0.12)} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={Math.min(1, (paint.lightStage ? 0.42 : 0.48) + system.depth * 0.06)} strokeLinecap="round"
           key={tapPulseNonce || undefined}
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
           pathLength={1}
@@ -985,23 +985,27 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
                 }
               : {}),
           };
-          const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px) scale(${fit.condense}, ${glyphY})`;
+          // Translate lands with the growth; only condense glides.
+          // Transitioning the whole transform left glyphs behind
+          // their plants on wrap reflow.
+          const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px)`;
+          const glyphScale = `scale(${fit.condense}, ${glyphY})`;
           if (paint.mode === 'crayon') {
             return (
-              <g key={`${anchor.index}-${anchor.char}`} aria-hidden="true" style={{ transform, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
+              <g key={anchor.index} aria-hidden="true" style={{ transform }}><g style={{ transform: glyphScale, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
                 <text {...common} x={-1.6} y={1.1} fill={paint.text} stroke={paint.text}
                   strokeWidth={paint.crayonW * 1.5} opacity="0.58" filter={quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
                 <text {...common} x={0.8} y={-0.6} fill={paint.text} stroke={paint.text}
                   strokeWidth={paint.crayonW * 0.9} opacity="1" filter={quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
-              </g>
+              </g></g>
             );
           }
           const textPaint = paint.mode === 'cross-stitch'
             ? { fill: `url(#${uid}-stitch-text)`, stroke: `url(#${uid}-stitch-text)`, strokeWidth: paint.stitchCell * 0.58 }
             : { fill: paint.text, stroke: 'none', strokeWidth: 0 };
           return (
-            <g key={`${anchor.index}-${anchor.char}`} aria-hidden="true"
-              style={{ transform, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
+            <g key={anchor.index} aria-hidden="true" style={{ transform }}>
+              <g style={{ transform: glyphScale, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
               {paint.mode === 'original' && (
                 <>
                   {/* Quiet halo lifts glyphs off the busy sky. */}
@@ -1012,6 +1016,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
                 </>
               )}
               <text {...common} {...textPaint}>{glyph}</text>
+              </g>
             </g>
           );
         })}

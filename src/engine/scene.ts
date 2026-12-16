@@ -1,5 +1,5 @@
 import { evictOldest, range, rngFor } from './rng';
-import { graphemeLength, graphemeUnits, runDirection } from './textUnits';
+import { graphemeDirection, graphemeLength, graphemeUnits, runDirection } from './textUnits';
 
 export const STAGE_WIDTH = 1600;
 export const STAGE_HEIGHT = 900;
@@ -313,20 +313,45 @@ export function layoutText(
   const units = graphemeUnits(text);
   const widthOf = (char: string) => widths?.[char]
     ?? characterWidthFactor(char) * BASE_FONT_SIZE;
+  interface Segment {
+    units: { char: string; offset: number }[];
+    direction: 'ltr' | 'rtl';
+  }
   interface Token {
     units: string[];
     start: number;
     width: number;
     direction: 'ltr' | 'rtl';
     space: boolean;
+    segments: Segment[];
   }
-  const tokenFor = (word: string[], start: number): Token => ({
-    units: word,
-    start,
-    width: word.reduce((sum, char) => sum + widthOf(char), 0),
-    direction: runDirection(word.join('')),
-    space: word.length === 1 && word[0] === ' ',
-  });
+  const tokenFor = (word: string[], start: number): Token => {
+    const direction = runDirection(word.join(''));
+    // A spaceless mixed word (abc + Arabic, Arabic + abc) is
+    // several direction runs, not one. Treating it as one run
+    // either reversed the Latin letters or broke Arabic joining
+    // into isolated forms. Neutrals inherit the previous strong
+    // run, or the next one at the start of the word.
+    const strong = word.map((char) => graphemeDirection(char));
+    const segments: Segment[] = [];
+    word.forEach((char, offset) => {
+      const own = strong[offset]
+        ?? [...strong.slice(0, offset)].reverse().find(Boolean)
+        ?? strong.slice(offset + 1).find(Boolean)
+        ?? direction;
+      const last = segments[segments.length - 1];
+      if (last && last.direction === own) last.units.push({ char, offset });
+      else segments.push({ units: [{ char, offset }], direction: own });
+    });
+    return {
+      units: word,
+      start,
+      width: word.reduce((sum, char) => sum + widthOf(char), 0),
+      direction,
+      space: word.length === 1 && word[0] === ' ',
+      segments,
+    };
+  };
 
   // Build logical tokens first. Wrapping never splits a
   // grapheme, and a long word wraps by grapheme instead of
@@ -417,26 +442,33 @@ export function layoutText(
     (sum, token) => sum + token.width, 0,
   ));
   const widest = Math.max(0, ...lineWidths);
+  // Paragraph base direction comes from the first strong token
+  // of the whole text. Per-line direction flipped wrapped mixed
+  // lines into the wrong reading order.
+  const baseDirection = tokens.find((token) => !token.space)?.direction ?? 'ltr';
   placedLines.forEach((line, lineIndex) => {
-    // A line whose first strong run is RTL reads right to left:
-    // later words sit to the left, and each RTL word grows
-    // leftwards from its first letter. LTR lines keep the exact
-    // positions they have always had.
-    const baseDirection = line.find((token) => !token.space)?.direction ?? 'ltr';
     const visualTokens = baseDirection === 'rtl' ? [...line].reverse() : line;
     let cursor = Number.isFinite(maxLineWidth)
       ? (widest - lineWidths[lineIndex]) / 2
       : 0;
     for (const token of visualTokens) {
-      const visualUnits = token.direction === 'rtl'
-        ? token.units.map((char, offset) => ({ char, offset })).reverse()
-        : token.units.map((char, offset) => ({ char, offset }));
-      for (const { char, offset } of visualUnits) {
-        const anchor = anchors[token.start + offset];
-        anchor.x = cursor + widthOf(char) / 2;
-        anchor.y = lineIndex * MOBILE_LINE_HEIGHT;
-        anchor.direction = token.space ? baseDirection : token.direction;
-        cursor += widthOf(char);
+      // Segment order follows the line direction; inside an RTL
+      // segment letters run right to left, inside LTR they keep
+      // logical order. That is the visual order a reader sees.
+      const visualSegments = baseDirection === 'rtl'
+        ? [...token.segments].reverse()
+        : token.segments;
+      for (const segment of visualSegments) {
+        const visualUnits = segment.direction === 'rtl'
+          ? [...segment.units].reverse()
+          : segment.units;
+        for (const { char, offset } of visualUnits) {
+          const anchor = anchors[token.start + offset];
+          anchor.x = cursor + widthOf(char) / 2;
+          anchor.y = lineIndex * MOBILE_LINE_HEIGHT;
+          anchor.direction = token.space ? baseDirection : segment.direction;
+          cursor += widthOf(char);
+        }
       }
     }
   });
@@ -462,7 +494,7 @@ export function glyphRuns(anchors: readonly CharacterAnchor[]): GlyphRun[] {
   let index = 0;
   while (index < anchors.length) {
     const first = anchors[index];
-    if (first.direction !== 'rtl' || first.char === ' ') {
+    if (first.direction !== 'rtl' || first.char === ' ' || graphemeDirection(first.char) !== 'rtl') {
       runs.push({
         text: first.char, x: first.x, y: first.y, width: first.width,
         direction: first.direction, startIndex: first.index, endIndex: first.index,
@@ -472,6 +504,7 @@ export function glyphRuns(anchors: readonly CharacterAnchor[]): GlyphRun[] {
     }
     let end = index;
     while (end + 1 < anchors.length
+      && graphemeDirection(anchors[end + 1].char) === 'rtl'
       && anchors[end + 1].direction === 'rtl'
       && anchors[end + 1].char !== ' '
       && anchors[end + 1].y === first.y

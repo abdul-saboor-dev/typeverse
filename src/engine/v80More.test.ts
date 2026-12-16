@@ -12,7 +12,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
 
 describe('v80 more', () => {
-  it('weaves about 40% of Cosmic bodies in front across shelves', () => {
+  it('weaves small Cosmic bodies in front, heroes behind', () => {
     let front = 0;
     let total = 0;
     for (const seed of [1, 7, 42, 20261216]) {
@@ -33,7 +33,7 @@ describe('v80 more', () => {
         expect(kept?.layer).toBe(system.layer);
       }
     }
-    expect(front / total).toBeGreaterThan(0.3);
+    expect(front / total).toBeGreaterThan(0.08);
     expect(front / total).toBeLessThan(0.5);
   });
 
@@ -66,7 +66,7 @@ describe('v80 more', () => {
       expect(scene.wisps.filter((wisp) => wisp.kind === 'twig').length)
         .toBeLessThanOrEqual(1);
     }
-    expect(front / above).toBeGreaterThan(0.15);
+    expect(front / above).toBeGreaterThan(0.03);
     expect(front / above).toBeLessThan(0.4);
   });
 
@@ -80,7 +80,7 @@ describe('v80 more', () => {
     }));
     // mixHex(contour #e8260c, text #000000, 0.26)
     expect(tomato).toContain('fill="#ac1c09"');
-    expect(tomato).toContain('stroke-width="4.4"');
+    expect(tomato).toContain('stroke-width="3.6"');
   });
 
   it('keeps Ember birth delay relative to the birth start', () => {
@@ -107,7 +107,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v81'");
+    expect(worker).toContain("const CACHE = 'typeverse-v82'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');

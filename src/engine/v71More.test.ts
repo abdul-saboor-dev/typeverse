@@ -83,7 +83,7 @@ describe('v71 more', () => {
     const ember = read('../components/EmberScene.tsx');
     expect(ember).toContain('const displayLetters = useMemo');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v81'");
+    expect(worker).toContain("const CACHE = 'typeverse-v82'");
   });
 
   it('wraps a 48-character poster phrase fast and losslessly', () => {
