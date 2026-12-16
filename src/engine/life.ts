@@ -267,12 +267,10 @@ export function stepButterflyDuo(
   dtSeconds: number,
   timeSeconds: number,
   random: () => number = Math.random,
-  speedPercent = 100,
-  visitorCall = 100,
 ): ButterflyDuoState {
-  // Flight pace scales the whole lifecycle: entry, perch rests,
-  // hops, pair play, exits and wingbeats all share one clock.
-  const dt = clamp(dtSeconds, 0, 0.05) * clamp(speedPercent, 0, 200) / 100;
+  // Authored flight pace: entry, perch rests, hops, pair play,
+  // exits and wingbeats all share one clock.
+  const dt = clamp(dtSeconds, 0, 0.05);
   const next: ButterflyDuoState = {
     ...duo,
     lonely: cloneButterfly(duo.lonely),
@@ -349,8 +347,8 @@ export function stepButterflyDuo(
         // visits keep coming at least every third event, mixed
         // with hops and trips offscreen.
         const roll = random();
-        const visitChance = Math.min(0.9, 0.3 * visitorCall / 100);
-        const visit = visitorCall > 0 && (next.events === 1
+        const visitChance = 0.3;
+        const visit = (next.events === 1
           || next.events % 3 === 0 || roll < visitChance);
         const leave = !visit && roll > 0.78;
         next.phaseTime = 0;
@@ -479,8 +477,8 @@ export function stepButterflyDuo(
 }
 
 /**
- * Call the visitor in now, from a tap, the Tune panel or the
- * keyboard. The visitor always enters through an edge and the
+ * Call the visitor in now, from a tap, the visitor button or
+ * the keyboard. The visitor always enters through an edge and the
  * lonely butterfly rises to play; nobody teleports mid-stage.
  * Calling during a visit simply lets the pair play longer.
  */

@@ -8,7 +8,6 @@ import { measureGlyphs } from '../engine/glyphs';
 import {
   POSTER_PRESETS,
   posterFrame,
-  posterMotionPace,
   revealedText,
   zipStore,
   type PosterPresetId,
@@ -24,10 +23,6 @@ import { posterExportSummary } from '../engine/panel';
 import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
 import { recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
-import {
-  DEFAULT_THEME_CONTROLS, type ThemeControls,
-} from '../engine/themeControls';
-import { ThemePanel } from './ThemePanel';
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
@@ -57,11 +52,6 @@ interface Props {
   prunedIds?: string[];
   world?: WorldId;
   quality?: QualityProfile;
-  themeControls?: ThemeControls;
-  onThemeControlsChange?: (controls: ThemeControls) => void;
-  onBeginThemeEdit?: () => void;
-  onEndThemeEdit?: () => void;
-  onResetThemeControls?: () => void;
 }
 
 const POSTER_SIZE = 1000;
@@ -133,7 +123,6 @@ function posterLines(
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
   onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onShare, shareBusy = false, onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
-  themeControls = DEFAULT_THEME_CONTROLS, onThemeControlsChange, onBeginThemeEdit, onEndThemeEdit, onResetThemeControls,
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
   const [progress, setProgress] = useState(0);
@@ -152,7 +141,7 @@ export function Poster({
   useEffect(() => { onExportingChange?.(Boolean(exporting)); }, [exporting, onExportingChange]);
   const theme = BACKGROUNDS[background];
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
-  const motionPace = posterMotionPace(presetId, world, themeControls);
+  const durationSeconds = preset.durationSeconds;
   const hasWords = text.trim().length > 0;
 
   // Looping preview clock. Reduced motion holds a still frame.
@@ -168,27 +157,19 @@ export function Poster({
       lastNow = now;
       if (!document.hidden && now - lastPaint >= interval) {
         lastPaint = now;
-        setProgress((elapsed / 1000 / motionPace.durationSeconds) % 1);
+        setProgress((elapsed / 1000 / durationSeconds) % 1);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [motionPace.durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, previewNonce]);
+  }, [durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, previewNonce]);
 
-  const visitorCall = world === 'cosmic'
-    ? themeControls.cosmic.visitorCall : themeControls.bloom.visitorCall;
-  const visitorPace = world === 'cosmic'
-    ? themeControls.cosmic.cometSpeed : themeControls.bloom.butterflyFlight;
   const summonBlocker = reducedMotion
     ? 'Reduced motion is on, so visitors stay still'
     : !hasWords
       ? 'Add poster words first, then call the visitor'
-      : visitorPace <= 0
-        ? (world === 'cosmic' ? 'Comet speed is off in Tune' : 'Butterfly flight is off in Tune')
-        : visitorCall <= 0
-          ? 'Visitor call is off in Tune'
-          : null;
+      : null;
   const summonVisitor = () => {
     if (exporting) return;
     if (summonBlocker) { announce(summonBlocker); return; }
@@ -201,7 +182,7 @@ export function Poster({
       ? 'Comet visitor called into the poster preview'
       : 'Butterfly visitor called into the poster preview');
   };
-  const frame = posterFrame(presetId, progress, motionPace.amplitude, world);
+  const frame = posterFrame(presetId, progress, 1, world);
   const displayText = presetId === 'typed' && !reducedMotion
     ? revealedText(text, frame.reveal)
     : text;
@@ -316,7 +297,7 @@ export function Poster({
     size: number,
     atProgress: number,
   ) => {
-    const motion = posterFrame(presetId, atProgress, motionPace.amplitude, world);
+    const motion = posterFrame(presetId, atProgress, 1, world);
     context.save();
     context.fillStyle = theme.page;
     context.fillRect(0, 0, size, size);
@@ -336,7 +317,7 @@ export function Poster({
 
   const exportPng = async () => {
     if (!hasWords || exporting) return;
-    setExporting('PNG poster');
+    setExporting('Settled PNG');
     setExportPercent(40);
     setExportError('');
     try {
@@ -382,7 +363,7 @@ export function Poster({
       const image = await loadExportImage();
       const recorded = await recordLoop({
         canvas,
-        durationMs: motionPace.durationSeconds * 1000,
+        durationMs: durationSeconds * 1000,
         fps: quality.loopFps,
         isMounted: () => mountedRef.current,
         signal: controller.signal,
@@ -419,7 +400,7 @@ export function Poster({
       const image = await loadExportImage();
       const fps = quality.posterZipFps;
       const size = exportSize;
-      const frameCount = Math.round(motionPace.durationSeconds * fps);
+      const frameCount = Math.round(durationSeconds * fps);
       const canvas = document.createElement('canvas');
       canvas.width = size;
       canvas.height = size;
@@ -441,7 +422,7 @@ export function Poster({
       downloadBlob(zipStore(entries), world === 'cosmic' ? 'typeverse-cosmic-poster-frames.zip' : 'typeverse-poster-frames.zip');
       announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
     } catch (error) {
-      const message = error instanceof Error && error.message === 'Frames cancelled' ? 'Poster frames cancelled. No partial zip was saved' : 'Frame export failed. Try PNG poster instead';
+      const message = error instanceof Error && error.message === 'Frames cancelled' ? 'Poster frames cancelled. No partial zip was saved' : 'Frame export failed. Try Settled PNG instead';
       if (!message.includes('cancelled')) setExportError(message);
       announce(message);
     } finally {
@@ -455,7 +436,7 @@ export function Poster({
       <aside className="poster-panel" aria-label="Poster controls">
         <h1 className="poster-title">Poster</h1>
         <p className="poster-meta">
-          1:1 square · {motionPace.durationSeconds}s loop · {quality.loopFps} fps video
+          1:1 square · {durationSeconds}s loop · {quality.loopFps} fps video
         </p>
 
         <section className="poster-section" aria-labelledby="poster-words-heading">
@@ -502,32 +483,29 @@ export function Poster({
           <p className="poster-note">World, style, palette and background mode are independent. Changing one keeps your words.</p>
         </section>
 
-        <section className="poster-section" aria-label={`${world === 'cosmic' ? 'Cosmic' : 'Bloom'} features`}>
-          <ThemePanel
-            world={world}
-            controls={themeControls}
-            variant="poster"
-            canRegrow={hasWords && !exporting}
-            disabled={Boolean(exporting)}
-            frameIntervalMs={quality.frameIntervalMs}
-            onBeginEdit={() => onBeginThemeEdit?.()}
-            onEndEdit={() => onEndThemeEdit?.()}
-            onChange={(next) => onThemeControlsChange?.(next)}
-            onReset={() => onResetThemeControls?.()}
-            onRegrow={onRegrow}
-            onSummonVisitor={summonVisitor}
-            canSummonVisitor={!summonBlocker && !exporting}
-            summonHint={summonBlocker ?? (world === 'cosmic'
-              ? 'Call the comet into the Visitor poster preview'
-              : 'Call the butterfly into the Visitor poster preview')}
-          />
+        <section className="poster-section" aria-labelledby="poster-visitor-heading">
+          <h2 id="poster-visitor-heading">Visitor</h2>
+          <div className="poster-action-row">
+            <button
+              type="button"
+              className="pill"
+              disabled={Boolean(exporting)}
+              aria-disabled={Boolean(summonBlocker)}
+              title={summonBlocker ?? (world === 'cosmic'
+                ? 'Call the comet into the Visitor sway preview'
+                : 'Call the butterfly into the Visitor sway preview')}
+              onClick={summonVisitor}
+            >
+              {world === 'cosmic' ? 'Call comet visitor' : 'Call butterfly visitor'}
+            </button>
+          </div>
+          <p className="poster-note">The visitor appears in the preview. Saved Visitor sway loops carry the gentle sway only.</p>
         </section>
 
         <section className="poster-section" aria-labelledby="poster-motion-heading">
           <h2 id="poster-motion-heading">Motion</h2>
           <div className="poster-cards">
             {POSTER_PRESETS.map((item) => {
-              const itemPace = posterMotionPace(item.id, world, themeControls);
               return (
               <button
                 key={item.id}
@@ -535,12 +513,12 @@ export function Poster({
                 className={item.id === presetId ? 'poster-card selected' : 'poster-card'}
                 aria-pressed={item.id === presetId}
                 disabled={Boolean(exporting)}
-                title={`${world === 'cosmic' ? { breathe: 'Orbit drift', 'grow-wither': 'Birth and collapse', typed: 'Orbit typed', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Stardust scatter', visitor: 'Comet visitor' }[item.id] : item.label}: ${itemPace.durationSeconds} second loop`}
+                title={`${world === 'cosmic' ? { breathe: 'Orbit drift', 'grow-wither': 'Open and settle', typed: 'Reveal', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Drift and fade', visitor: 'Visitor sway' }[item.id] : item.label}: ${item.durationSeconds} second loop`}
                 onClick={() => { setPresetId(item.id); setExportError(''); setPreviewPaused(false); setProgress(0); setPreviewNonce((n) => n + 1); }}
               >
-                <span className="poster-card-label">{world === 'cosmic' ? { breathe: 'Orbit drift', 'grow-wither': 'Birth and collapse', typed: 'Orbit typed', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Stardust scatter', visitor: 'Comet visitor' }[item.id] : item.label}</span>
-                <span className="poster-card-meta">{itemPace.durationSeconds}s · {world === 'cosmic'
-                      ? { breathe: 'Gentle drift and swell', 'grow-wither': 'Systems open, then settle back', typed: 'Letters orbit one by one', gust: 'Solar wind leans through the system', reach: 'Orbits stretch toward the light', scatter: 'Stardust drifts and fades', visitor: 'A comet crosses the system' }[item.id]
+                <span className="poster-card-label">{world === 'cosmic' ? { breathe: 'Orbit drift', 'grow-wither': 'Open and settle', typed: 'Reveal', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Drift and fade', visitor: 'Visitor sway' }[item.id] : item.label}</span>
+                <span className="poster-card-meta">{item.durationSeconds}s · {world === 'cosmic'
+                      ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Whole artwork opens, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }[item.id]
                       : item.description}</span>
               </button>
               );
@@ -550,6 +528,7 @@ export function Poster({
             <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play preview' : 'Pause preview'}</button>
             <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
           </div>
+          <p className="poster-note">Saved loops move the whole artwork at the authored duration on each card.</p>
           {reducedMotion && (
             <p className="poster-note">Reduced motion is on, so the preview holds still. Exports still render the loop.</p>
           )}
@@ -611,10 +590,10 @@ export function Poster({
 
         <section className="poster-section" aria-labelledby="poster-export-heading">
           <h2 id="poster-export-heading">Export</h2>
-          <p className="poster-note">{posterExportSummary(exportSize, motionPace.durationSeconds, quality.loopFps)} Video is MP4 where supported, WebM otherwise, labelled honestly.</p>
+          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps)} Video is MP4 where supported, WebM otherwise, labelled honestly. PNG saves the settled artwork, with no motion.</p>
           <div className="poster-export-row">
-            <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save one ${exportSize} by ${exportSize} PNG`}>
-              PNG poster
+            <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the settled artwork as one ${exportSize} by ${exportSize} PNG, with no motion`}>
+              Settled PNG
             </button>
             <button type="button" className="pill" onClick={exportVideo} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the ${preset.label} loop as video`}>
               Loop video
@@ -637,7 +616,7 @@ export function Poster({
               >
                 <span style={{ width: `${exportPercent}%` }} />
               </div>
-              <button type="button" className="pill poster-cancel" disabled={exporting === 'PNG poster'} onClick={() => { abortRef.current?.abort(); cancelFramesRef.current = true; }} title={exporting === 'PNG poster' ? 'PNG poster finishes quickly and cannot be cancelled' : 'Stop this export and discard the partial file'}>Cancel export</button>
+              <button type="button" className="pill poster-cancel" disabled={exporting === 'Settled PNG'} onClick={() => { abortRef.current?.abort(); cancelFramesRef.current = true; }} title={exporting === 'Settled PNG' ? 'Settled PNG finishes quickly and cannot be cancelled' : 'Stop this export and discard the partial file'}>Cancel export</button>
             </div>
           )}
         </section>
@@ -683,8 +662,7 @@ export function Poster({
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
-                    controls={themeControls.cosmic}
-                    comet={presetId === 'visitor' && !reducedMotion && themeControls.cosmic.cometSpeed > 0 && themeControls.cosmic.visitorCall > 0}
+                    comet={presetId === 'visitor' && !reducedMotion}
                   />
                 ) : (
                   <BloomScene
@@ -701,7 +679,7 @@ export function Poster({
                     ambientPhase="idle"
                     ambientCycle={0}
                     perchIndex={frame.perchStep}
-                    butterflyPoses={presetId === 'visitor' && themeControls.bloom.butterflyFlight > 0 && themeControls.bloom.visitorCall > 0 ? undefined : EMPTY_POSES}
+                    butterflyPoses={presetId === 'visitor' ? undefined : EMPTY_POSES}
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
@@ -709,7 +687,6 @@ export function Poster({
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
-                    controls={themeControls.bloom}
                   />
                 )}
               </div>
@@ -740,7 +717,6 @@ export function Poster({
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
-                controls={themeControls.cosmic}
               />
             ) : (
               <BloomScene
@@ -767,7 +743,6 @@ export function Poster({
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
-                controls={themeControls.bloom}
               />
             )
           ))}

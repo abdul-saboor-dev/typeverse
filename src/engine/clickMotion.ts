@@ -15,7 +15,7 @@ export interface ClickBurst {
   x: number;
   y: number;
   radius: number;
-  /** 0 quiet to 2 exuberant, from the Tune tap control. */
+  /** Authored tap energy, 1 at the designed pace. */
   energy: number;
   /** Fit at tap time, so recentring never drags the burst. */
   fit: { scale: number; tx: number; ty: number };
@@ -114,18 +114,15 @@ export function nearestCosmicTap(
   return best;
 }
 
-/** Visitor calls are delightful once, spammy every tap. The
- * Tune visitor-call pace shortens or stretches the quiet gap
- * between tap-summoned visits; zero disables summoning. */
+/** Visitor calls are delightful once, spammy every tap. A fixed
+ * quiet gap keeps tap-summoned visits occasional. */
 export function visitorSummonReady(
   lastSummonAt: number,
   now: number,
-  visitorCall: number,
   visitorActive: boolean,
 ): boolean {
-  if (visitorCall <= 0 || visitorActive) return false;
-  const quietMs = 9000 * 100 / Math.max(10, visitorCall);
-  return now - lastSummonAt >= quietMs;
+  if (visitorActive) return false;
+  return now - lastSummonAt >= 9000;
 }
 
 /** Burst budget by quality tier name, kept tiny on low-end. */

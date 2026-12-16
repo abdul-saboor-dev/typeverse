@@ -702,12 +702,12 @@ describe('poster studio', () => {
   it('ships seven motion presets with reference durations', () => {
     expect(POSTER_PRESETS.map((preset) => [preset.label, preset.durationSeconds])).toEqual([
       ['Breathe', 3],
-      ['Grow and wither', 6],
-      ['Typed', 5],
+      ['Open and settle', 6],
+      ['Reveal', 5],
       ['Gust', 4],
       ['Reach', 6],
-      ['Scatter', 6],
-      ['Visitor', 7],
+      ['Drift and fade', 6],
+      ['Visitor sway', 7],
     ]);
   });
 
