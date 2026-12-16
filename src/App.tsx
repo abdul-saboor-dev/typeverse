@@ -98,6 +98,10 @@ function initialPreloader(): PreloaderState | null {
   // Shared links go straight to the shared garden. Reduced motion skips
   // the typing sequence entirely and lands on the stage.
   if (decodeSharedState(window.location.search).text !== undefined) return null;
+  // A palette or style link lands on that palette at once, chrome
+  // up and ready to click. No black intro frame over it.
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('p') || params.has('style') || params.has('bg')) return null;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
   return { letters: 0, phase: 'typing', chromeVisible: false };
 }
@@ -115,10 +119,10 @@ export default function App() {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
   // Ambient idle bloom cycle. Any interaction resets the wait.
-  const [ambientPhase, setAmbientPhase] = useState<AmbientPhase>('idle');
-  const [ambientCycle, setAmbientCycle] = useState(0);
+  const [ambientPhase] = useState<AmbientPhase>('idle');
+  const [ambientCycle] = useState(0);
   const [perchIndex, setPerchIndex] = useState(0);
-  const [interactionNonce, setInteractionNonce] = useState(0);
+  const [, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
   const [mode, setMode] = useState<'type' | 'poster'>('type');
   const [styleMode, setStyleMode] = useState<StyleMode>(() =>
@@ -278,9 +282,8 @@ export default function App() {
       .filter((id) => !prunedSet.has(id));
     if (removed.length === 0) return;
     addGhost(previous.scene, removed, previous.fit);
-    // Backspace and enter detach roses: they fall slowly and
-    // persist while stems un-grow. Preloader backspacing does not shed.
-    if (!preloader && !reducedMotion) detachRoses(previous.scene, removed, previous.fit);
+    // Backspace leaves no orphan roses: the removed plant only
+    // un-grows in place for about 150ms, nothing detaches.
   }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost, detachRoses, preloader]);
 
   const announce = useCallback((message: string) => {
@@ -414,33 +417,9 @@ export default function App() {
     setInteractionNonce((current) => current + 1);
   }, []);
 
-  // Delayed ambient bloom-and-wither cycle, measured from the
-  // reference: after 45 to 60 seconds idle, roses scale up about
-  // 1.4x over 5 to 6 seconds with extra roses growing in and a few
-  // drops falling, hold 25 to 30 seconds, then shrink back over
-  // about 6 seconds. Typing or any interaction resets the wait.
-  // Reduced motion and the preloader never run it.
-  useEffect(() => {
-    setAmbientPhase('idle');
-    if (reducedMotion || preloader || !state.text.trim()) return;
-    const timing = ambientTiming();
-    const timers: number[] = [];
-    timers.push(window.setTimeout(() => {
-      setAmbientCycle((current) => current + 1);
-      setAmbientPhase('bloom');
-      timers.push(window.setTimeout(() => {
-        setAmbientPhase('hold');
-        timers.push(window.setTimeout(() => {
-          setAmbientPhase('wither');
-          timers.push(window.setTimeout(() => {
-            setAmbientPhase('idle');
-            noteInteraction();
-          }, timing.witherMs));
-        }, timing.holdMs));
-      }, timing.bloomMs));
-    }, timing.idleMs));
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [interactionNonce, reducedMotion, preloader, state.text, noteInteraction]);
+  // Idle garden stays static: no ambient bloom cycle, no
+  // shedding, no rearrangement. The butterfly alone keeps its
+  // organic flight, by Pink's choice.
 
   // The butterfly relocates between rose tops every so often.
   useEffect(() => {
@@ -515,25 +494,33 @@ export default function App() {
     return () => cancelAnimationFrame(raf);
   }, [fallingRoses.length, reducedMotion]);
 
-  // Periodic shedding while a garden sits: a rose lets go and
-  // falls slowly. Interaction does not reset it; it is ambient.
+  // No idle shedding. Falling roses only follow a pruning cut.
+
+  /** Typing always registers: every route back to the stage
+   * refocuses the hidden input, and the key handler below also
+   * catches keystrokes aimed at buttons and sliders. */
+  const focusStage = useCallback(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => {
-    if (reducedMotion || preloader || mode !== 'type' || !state.text.trim()) return;
-    let timer = 0;
-    const schedule = () => {
-      timer = window.setTimeout(() => {
-        const current = sceneRef.current;
-        const headed = current?.plants.filter((plant) => plant.flower) ?? [];
-        if (current && headed.length > 0) {
-          const plant = headed[Math.floor(Math.random() * headed.length)];
-          detachRoses(current, [plant.id], fit, 'ambient');
-        }
-        schedule();
-      }, 34000 + Math.random() * 22000);
+    const onWindowFocus = () => {
+      if (mode === 'type' && !exportOpen) focusStage();
     };
-    schedule();
-    return () => window.clearTimeout(timer);
-  }, [reducedMotion, preloader, mode, state.text, detachRoses, fit]);
+    const onPointerDown = (event: PointerEvent) => {
+      if (mode !== 'type' || exportOpen) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.stage') && !target.closest('button, input, a')) {
+        focusStage();
+      }
+    };
+    window.addEventListener('focus', onWindowFocus);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('focus', onWindowFocus);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [mode, exportOpen, focusStage]);
 
   const pushHistory = useCallback((snapshot: Snapshot) => {
     setHistory((current) => [...current.slice(-49), snapshot]);
@@ -570,7 +557,8 @@ export default function App() {
     setGhosts([]);
     setFallingRoses([]);
     setState(previous);
-  }, [cancelPreloader, history, state, noteInteraction]);
+    focusStage();
+  }, [cancelPreloader, history, state, noteInteraction, focusStage]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -590,31 +578,35 @@ export default function App() {
       }
       if (exportOpen) return;
       const target = event.target as HTMLElement | null;
-      const isFormField = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
       // Poster mode has its own words field; stage typing stays off.
       if (mode === 'poster') return;
-      if (isFormField || event.metaKey || event.ctrlKey || event.altKey) return;
-      // Typing works anywhere on the stage, no box to click first. Space
-      // and Enter still activate a focused button for keyboard users.
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const isStageInput = target === inputRef.current;
+      if (isStageInput) return; // Native change handling types.
+      const isRange = target instanceof HTMLInputElement && target.type === 'range';
+      // Slider arrows keep adjusting the slider. Every other
+      // keystroke types, wherever focus sits: canvas, palette
+      // dot, style button or slider.
+      if (isRange && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
       const onButton = target?.tagName === 'BUTTON';
       if (event.key === 'Backspace') {
         event.preventDefault();
-        inputRef.current?.focus({ preventScroll: true });
+        focusStage();
         handleTextChange(state.text.slice(0, -1));
       } else if (event.key === 'Enter' && !onButton) {
         event.preventDefault();
-        inputRef.current?.focus({ preventScroll: true });
+        focusStage();
         clearGarden();
       } else if (event.key.length === 1 && !(onButton && event.key === ' ')) {
         event.preventDefault();
-        inputRef.current?.focus({ preventScroll: true });
+        focusStage();
         handleTextChange(state.text + event.key);
       }
     };
     const onPaste = (event: ClipboardEvent) => {
       if (mode === 'poster' || exportOpen) return;
       const target = event.target as HTMLElement | null;
-      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
+      if (target === inputRef.current || target?.tagName === 'TEXTAREA') return;
       const pasted = event.clipboardData?.getData('text');
       if (!pasted) return;
       event.preventDefault();
@@ -660,6 +652,10 @@ export default function App() {
       // roses, no floating cluster left behind.
       suppressGhostRef.current = true;
       setGhosts([]);
+      setFallingRoses([]);
+    }
+    if (nextText.endsWith(' ') || nextText.length < state.text.length) {
+      // Space and backspace never leave orphan roses behind.
       setFallingRoses([]);
     }
     if (nextText.length > state.text.length) {
@@ -745,6 +741,7 @@ export default function App() {
     // reference. The preloader only ever runs once, on load.
     noteInteraction();
     updateWithHistory({ ...state, background });
+    focusStage();
   };
 
   const changeStyle = (next: StyleMode) => {
@@ -756,6 +753,7 @@ export default function App() {
     setFallingRoses([]);
     setGhosts([]);
     setStyleMode(next);
+    focusStage();
   };
 
   const share = async () => {
@@ -771,6 +769,7 @@ export default function App() {
     } catch {
       announce('Share link is in the address bar');
     }
+    focusStage();
   };
 
   const toScenePoint = (clientX: number, clientY: number): Point | null => {

@@ -5,6 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Typeverse: type a word and watch a living world grow around it." />
     <meta name="theme-color" content="#000000" />
+    <script>
+      // First paint in the URL palette, so a p=midnight link
+      // never flashes a black frame before the app loads.
+      (function () {
+        var palettes = {
+          'rose-noir': '#000000', paper: '#f3eee4', midnight: '#0d1b4c',
+          citrus: '#0e1a12', orchid: '#140a1f', moss: '#133a2a',
+          tomato: '#ff1400', butter: '#ffe9a8', blush: '#fad4d8', mono: '#000000'
+        };
+        var params = new URLSearchParams(window.location.search);
+        var bg = palettes[params.get('p')] || palettes[params.get('bg')] || '#000000';
+        document.documentElement.style.background = bg;
+        var style = document.createElement('style');
+        style.textContent = 'body{background:' + bg + '}';
+        document.head.appendChild(style);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', bg);
+      })();
+    </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23000'/%3E%3Ccircle cx='26' cy='24' r='11' fill='%23ff1400'/%3E%3Cpath d='M14 52c10-8 22-10 36-8' fill='none' stroke='%233257ff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

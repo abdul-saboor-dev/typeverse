@@ -59,7 +59,7 @@ export function ExportPanel({
   glyphVersion, announce, onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
-  const [motion, setMotion] = useState<ExportMotionId>('sway');
+  const [motion, setMotion] = useState<ExportMotionId>('grow');
   const [saveMode, setSaveMode] = useState<ExportSaveMode>('loop');
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
@@ -279,7 +279,7 @@ export function ExportPanel({
           context.translate(spec.width / 2, spec.height / 2 + motionFrame.translateY);
           context.rotate((motionFrame.rotateDeg * Math.PI) / 180);
           context.scale(motionFrame.scale, motionFrame.scale);
-          if (motion === 'typed') {
+          if (motion === 'typed' || motion === 'grow') {
             context.beginPath();
             context.rect(-spec.width / 2, -spec.height / 2, spec.width * motionFrame.reveal, spec.height);
             context.clip();
@@ -322,7 +322,7 @@ export function ExportPanel({
           style={{
             transform: `translateY(${frame.translateY}px) rotate(${frame.rotateDeg}deg) scale(${frame.scale})`,
             opacity: frame.opacity,
-            clipPath: saveMode === 'loop' && motion === 'typed' ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)` : undefined,
+            clipPath: saveMode === 'loop' && (motion === 'typed' || motion === 'grow') ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)` : undefined,
           }}
         >
           {lineScenes.map(({ line, scene, fit, bandHeight, bandTop }, index) => (
