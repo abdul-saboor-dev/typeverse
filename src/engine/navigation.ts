@@ -3,7 +3,7 @@
 // sentinel; a Poster link opened directly gets none, so Back from
 // a shared Poster still returns to wherever the link was tapped.
 
-export type OverlayLayer = 'poster' | 'export' | 'help';
+export type OverlayLayer = 'poster' | 'export' | 'help' | 'more';
 
 export interface OverlayEntry {
   layer: OverlayLayer;
@@ -28,6 +28,7 @@ export function overlayLayers(
   exportOpen: boolean,
   helpOpen: boolean,
   exportOrigin: 'type' | 'poster' = 'type',
+  moreOpen = false,
 ): OverlayLayer[] {
   // Export opened from Poster sits over it in the stack even
   // though the stage mode is Type while the panel is open, so
@@ -36,6 +37,9 @@ export function overlayLayers(
     ? (exportOrigin === 'poster' ? ['poster', 'export'] : ['export'])
     : mode === 'poster' ? ['poster'] : [];
   if (helpOpen) layers.push('help');
+  // The More menu is a layer too: Android Back should close
+  // it, not leave Typeverse, like every other open surface.
+  else if (moreOpen) layers.push('more');
   return layers;
 }
 

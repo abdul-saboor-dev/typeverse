@@ -111,7 +111,7 @@ describe('v64 comfort and performance leftovers', () => {
     const app = read('../App.tsx');
     expect(app).toContain('styleMode: StyleMode;');
     expect(app).toContain('styleParams: StyleParams;');
-    expect(app).toContain('updateWithHistory({ ...state, styleMode: next })');
+    expect(app).toContain("updateWithHistory({ ...state, styleMode: next }, 'style')");
     expect(app).toContain('One undo step per slider gesture');
     expect(app).toContain('cancelPendingStyle();');
     expect(app).toContain('flushPendingStyle();');

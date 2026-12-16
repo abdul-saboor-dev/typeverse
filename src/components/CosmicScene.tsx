@@ -137,8 +137,8 @@ function resolvePaint(
     tones: [
       theme.flower,
       mixHex(theme.leaf, theme.vine, 0.45),
-      mixHex(theme.flower, theme.vine, 0.48),
-      mixHex(theme.flowerDeep, theme.contour, 0.34),
+      mixHex(theme.flower, theme.vine, 0.3),
+      mixHex(theme.flowerDeep, theme.contour, 0.18),
     ],
     deepTones: [
       theme.flowerDeep,
@@ -200,7 +200,7 @@ function orbitMotionStyle(
   if (mode === 'grow') {
     return {
       animationDelay: `${motionDelay(delayMs, controls.birthSpeed)}ms`,
-      animationDuration: `${motionDuration(1050, controls.birthSpeed)}ms`,
+      animationDuration: `${motionDuration(850, controls.birthSpeed)}ms`,
     };
   }
   if (mode === 'ungrow') {
@@ -236,7 +236,7 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
           stroke={'none'}
           strokeWidth={0} filter={rough} />
         <path d={sparklePath(r * 0.8)} fill={bodyFill(paint, system)} {...bodyStroke(paint)} filter={rough} />
-        <circle r={f(r * 0.3)} fill={paint.text} />
+        <circle r={f(r * 0.3)} fill={paint.star} />
       </g>
     );
   }
@@ -255,7 +255,7 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
             fill={paint.moon} opacity={0.34} />
           {thinParticles(system.craters, paint.quality.particleScale).map((crater, i) => (
             <circle key={i} cx={f(crater.x * r)} cy={f(crater.y * r)} r={f(crater.r * r)}
-              fill={paint.moon} fillOpacity="0.16" stroke={paint.moon} strokeOpacity="0.65"
+              fill={paint.moon} fillOpacity="0.16" stroke={paint.moon} strokeOpacity="0.35"
               strokeWidth={Math.max(1.4, r * 0.045)} />
           ))}
         </g>
@@ -287,7 +287,7 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
             d={`M ${f(-r * 1.05)} ${f(band * r)} Q ${f(-r * 0.4)} ${f(band * r - r * 0.14)}, 0 ${f(band * r + r * 0.03)} Q ${f(r * 0.45)} ${f(band * r + r * 0.16)}, ${f(r * 1.05)} ${f(band * r - r * 0.05)}`}
             fill="none"
             stroke={i % 2 === 0 ? paint.deepTones[system.tone] : i % 3 === 1 ? paint.orbit : paint.contour}
-            strokeOpacity={0.38}
+            strokeOpacity={0.26}
             strokeWidth={r * (i % 2 === 0 ? 0.17 : 0.1)}
             strokeLinecap="round" />
         ))}
@@ -307,7 +307,7 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
         {thinParticles(system.craters, paint.quality.particleScale).map((spot, i) => (
           <ellipse key={`spot-${i}`} cx={f(spot.x * r)} cy={f(spot.y * r)}
             rx={f(spot.r * r * 1.35)} ry={f(spot.r * r * 0.62)}
-            fill={paint.deepTones[system.tone]} opacity={0.28} />
+            fill={paint.deepTones[system.tone]} opacity={0.18} />
         ))}
       </g>
       {/* Atmosphere rim catches the light on the lit limb. */}
@@ -437,12 +437,12 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
         />
       )}
       {showBody && (
-        <g transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(${paint.compact ? 0.88 : 1})`}>
+        <g transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(${paint.compact ? 0.94 : 1})`}>
           <g
             className={mode === 'grow' ? 'cosmic-pop' : mode === 'ungrow' ? 'cosmic-collapse' : undefined}
             style={mode === 'grow'
               ? {
-                animationDelay: `${motionDelay(delay + 240, paint.controls.birthSpeed)}ms`,
+                animationDelay: `${motionDelay(delay + 140, paint.controls.birthSpeed)}ms`,
                 animationDuration: `${motionDuration(720, paint.controls.birthSpeed)}ms`,
               }
               : mode === 'ungrow'

@@ -38,6 +38,41 @@ export interface EditBurst {
  * snapshots were pushed out. A burst is same-direction edits
  * less than 900ms apart, capped so a long held key still
  * leaves a few steps behind. */
+export type LookKind = 'background' | 'background-mode' | 'style' | 'world';
+
+export interface LookBurst {
+  kind: LookKind;
+  at: number;
+  startedAt: number;
+}
+
+/** Rapid look exploration is one undo step, like a typing
+ * burst. Arrow-keying through twelve palettes used to push
+ * twelve snapshots and evict the words Undo exists for. A
+ * pause, a different control, or a long exploration starts a
+ * fresh step. */
+export function shouldCoalesceLook(
+  last: LookBurst | null,
+  kind: LookKind,
+  now: number,
+): boolean {
+  return Boolean(last && last.kind === kind
+    && now - last.at < 1200 && now - last.startedAt < 4000);
+}
+
+/** AltGr reports as Ctrl+Alt on many European layouts. A
+ * single printable character with both held is typing (@, €,
+ * brackets), not a shortcut, wherever focus sits. */
+export function isAltGrPrintable(event: {
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
+  key: string;
+}): boolean {
+  return Boolean(event.ctrlKey && event.altKey && !event.metaKey
+    && [...event.key].length === 1);
+}
+
 export function shouldCoalesceEdit(
   last: EditBurst | null,
   kind: EditKind,

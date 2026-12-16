@@ -1702,7 +1702,7 @@ button:focus-visible {
 @keyframes cosmic-pop {
   0% { transform: scale(0.04) rotate(-12deg); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
   18% { transform: scale(0.55); animation-timing-function: cubic-bezier(0.25, 0.65, 0.35, 1); }
-  42% { transform: scale(1.12) rotate(3deg); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  42% { transform: scale(1.07) rotate(2deg); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
   70% { transform: scale(0.96) rotate(-2deg); animation-timing-function: ease-out; }
   100% { transform: scale(1) rotate(0deg); }
 }
@@ -2040,15 +2040,6 @@ button:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.background-status {
-  margin: 0;
-  padding-right: 10px;
-  color: var(--ui-muted);
-  font-size: 0.66rem;
-  letter-spacing: 0.04em;
-  text-transform: lowercase;
-  pointer-events: none;
-}
 .toast {
   display: flex;
   align-items: center;
@@ -2111,7 +2102,6 @@ button:focus-visible {
 @media (max-width: 760px) {
   .style-name { display: none; }
   .style-toggle button { padding: 0 8px; }
-  .background-status { align-self: flex-end; padding-right: 2px; }
   .hint { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 124px); }
   .export-controls { max-height: calc(100dvh - 24px); overflow-y: auto; }
   /* Short phones: frame margin box used to exceed the viewport
@@ -2125,7 +2115,6 @@ button:focus-visible {
   .world-toggle button { padding: 0 5px; }
 }
 .action-short { display: none; }
-@media (min-width: 761px) { .background-status { display: none; } }
 @media (max-width: 760px) {
   .action-full { display: none; }
   .action-short { display: inline; }
@@ -2563,11 +2552,11 @@ button:active:not(:disabled),
 .ember-wisp-sway {
   transform-box: fill-box;
   transform-origin: 50% 92%;
-  animation: ember-wisp-sway 5.4s ease-in-out infinite alternate;
+  animation: ember-wisp-sway 3.8s ease-in-out infinite alternate;
 }
 @keyframes ember-wisp-sway {
-  from { transform: rotate(-0.8deg) translateY(1px); }
-  to { transform: rotate(0.9deg) translateY(-2px); }
+  from { transform: rotate(-1.7deg) translateY(1px) scaleY(0.99); }
+  to { transform: rotate(1.8deg) translateY(-2px) scaleY(1.03); }
 }
 .ember-spark-node {
   transform-box: fill-box;
