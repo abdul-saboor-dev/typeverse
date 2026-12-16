@@ -61,12 +61,24 @@ const LTR_STRONG = /[\p{L}\p{N}]/u;
 /** Direction of one space-delimited run from its first strong
  * character. Digits and punctuation inherit the run direction,
  * matching how a typer reads the word they just planted. */
+const DECIMAL_DIGIT = /\p{Nd}/u;
+
 export function runDirection(value: string): 'ltr' | 'rtl' {
   for (const char of value) {
+    // Digits are weak: Arabic-Indic digits keep left-to-right
+    // order and never set a run or paragraph direction alone.
+    if (DECIMAL_DIGIT.test(char)) continue;
     if (RTL_STRONG.test(char)) return 'rtl';
     if (LTR_STRONG.test(char)) return 'ltr';
   }
   return 'ltr';
+}
+
+/** Paragraph base direction from the first strong letter.
+ * Leading digits or punctuation must not flip an Arabic
+ * paragraph to LTR before its first real letter arrives. */
+export function paragraphDirection(value: string): 'ltr' | 'rtl' {
+  return runDirection(value);
 }
 
 /** Strong direction of one grapheme, or null for neutrals
@@ -74,6 +86,7 @@ export function runDirection(value: string): 'ltr' | 'rtl' {
  * keep left-to-right internal order even inside RTL text. */
 export function graphemeDirection(value: string): 'ltr' | 'rtl' | null {
   for (const char of value) {
+    if (DECIMAL_DIGIT.test(char)) return 'ltr';
     if (RTL_STRONG.test(char)) return 'rtl';
     if (LTR_STRONG.test(char)) return 'ltr';
   }

@@ -119,6 +119,6 @@ describe('v81 more', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('exporting || inert) return;');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v82'");
+    expect(worker).toContain("const CACHE = 'typeverse-v83'");
   });
 });

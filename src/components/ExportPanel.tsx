@@ -12,7 +12,7 @@ import {
   typeFit,
 } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
-import { graphemeUnits, isRtlRun, revealInset } from '../engine/textUnits';
+import { graphemeUnits, isRtlRun, paragraphDirection, revealInset } from '../engine/textUnits';
 import {
   EXPORT_FRAMES,
   EXPORT_MOTIONS,
@@ -260,12 +260,13 @@ export function ExportPanel({
     // last line never jumps larger than the lines above it.
     const commonCondense = Math.min(...prepared.map((item) => item.fitInfo.condense));
     const commonCapSquash = Math.min(...prepared.map((item) => item.fitInfo.capSquash));
+    const baseDirection = paragraphDirection(text);
     const entries = prepared.map(({ line, glyphs, fitInfo }, index) => {
       const scene = world === 'cosmic'
-        ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY)
+        ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
         : world === 'ember'
-          ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY)
-          : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY);
+          ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
+          : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
       const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
       const scale = Math.min(
         lineWidth > 0 ? (spec.width * 0.88) / lineWidth : fitInfo.scale,

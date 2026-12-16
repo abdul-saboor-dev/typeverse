@@ -134,18 +134,20 @@ function resolvePaint(
     contour: theme.contour,
     // Four body variants from the palette roles only, so every
     // background remaps planets without inventing off-palette hues.
+    // Light stages soften toy-primary planets toward the page;
+    // the dark signature sky keeps full saturation.
     tones: [
       theme.flower,
       mixHex(theme.leaf, theme.vine, 0.45),
       mixHex(theme.flower, theme.contour, 0.08),
       mixHex(theme.flowerDeep, theme.contour, 0.08),
-    ],
+    ].map((tone) => (lightStage ? mixHex(tone, theme.page, 0.16) : tone)),
     deepTones: [
       theme.flowerDeep,
       theme.leaf,
       mixHex(theme.flowerDeep, theme.leaf, 0.45),
       theme.flowerDeep,
-    ],
+    ].map((tone) => (lightStage ? mixHex(tone, theme.page, 0.1) : tone)),
     crayonW: params.crw * unit * 1.1,
     // Smooth factor: a step at fitScale 0.6 re-gridded every
     // stitch on one keystroke.
@@ -909,7 +911,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
                 d={smoothPath(link.points)}
                 fill="none" stroke={paint.orbit}
                 strokeWidth={(paint.compact ? 2.5 : 2.2) * (0.4 + 100 / 167)}
-                strokeOpacity={paint.lightStage ? 0.42 : 0.48} strokeLinejoin="round" strokeLinecap="round"
+                strokeOpacity={paint.lightStage ? 0.36 : 0.42} strokeLinejoin="round" strokeLinecap="round"
                 className={modeFor(link.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
                 style={orbitMotionStyle(controls, modeFor(link.id))}
                 pathLength={1}

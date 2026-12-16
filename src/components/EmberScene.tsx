@@ -132,7 +132,7 @@ function resolvePaint(
   const flame = lightStage && relativeLuminance(theme.flower) > 0.45
     ? (contrast(theme.flower, theme.page) < 2.5
       ? deep(theme.flowerDeep)
-      : mixHex(theme.contour, theme.text, 0.26))
+      : mixHex(theme.contour, '#ffb056', 0.22))
     : theme.flower;
   const amberBase = lightStage ? mixHex(theme.flower, theme.contour, 0.45)
     : mixHex(theme.flower, theme.contour, 0.35);
@@ -153,7 +153,7 @@ function resolvePaint(
     // deepened contour sits at about 1.3 contrast on red and
     // the flame reads as a pale decal instead of fire.
     flameDeep: contrast(deep(theme.flowerDeep), theme.page) < 1.5
-      ? theme.text : deep(theme.flowerDeep),
+      ? mixHex(theme.text, theme.contour, 0.3) : deep(theme.flowerDeep),
     amber,
     amberDeep: lightStage ? deep(theme.flower) : theme.flowerDeep,
     // Coals are dark rocks with hot cracks in every palette.
@@ -222,7 +222,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind, birthStartInd
       data-growth-id={form.id}
       data-ember-wisp-form={form.kind}
       data-ember-layer={form.layer}
-      transform={`translate(${f(form.root.x + pull.x)} ${f(form.root.y + pull.y)}) rotate(${f(form.rotation + pull.x * 0.035)}) scale(${f(s * (0.7 + 0.16 * Math.abs(form.bend)))} ${f(s * direction * (1.04 - 0.14 * Math.abs(form.bend)))})`}
+      transform={`translate(${f(form.root.x + pull.x)} ${f(form.root.y + pull.y)}) rotate(${f(form.rotation + pull.x * 0.035)}) scale(${f(s * (0.64 + 0.14 * Math.abs(form.bend)))} ${f(s * direction * (1.04 - 0.14 * Math.abs(form.bend)))})`}
       opacity={0.8 + form.depth * 0.16}
       style={{
         transition: wind
@@ -266,9 +266,9 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind, birthStartInd
               stroke={colours.deep} strokeWidth={2.4} strokeLinejoin="round" />
             {/* Mid tongue in amber, hot core in ivory. */}
             <path d={`M-24 12 C-30 -24 -16 ${f(-tall * 0.44)} ${f(bend + lean * 0.6)} ${f(-tall * 0.7)} C2 -58 12 -44 16 -20 C24 -40 28 ${f(-short * 0.5)} 25 ${f(-short * 0.66)} C40 -46 38 -12 24 12 C8 20 -12 20 -24 12 Z`}
-              fill={paint.amber} opacity={paint.lightStage ? 0.55 : 0.65} />
+              fill={paint.amber} opacity={paint.lightStage ? 0.66 : 0.65} />
             <path d={`M-11 12 C-14 -12 -6 ${f(-tall * 0.26)} ${f(bend + lean * 0.4 + 2)} ${f(-tall * 0.44)} C6 -34 12 -22 12 -6 C18 -20 20 ${f(-short * 0.28)} 18 ${f(-short * 0.38)} C28 -22 24 2 13 12 C4 17 -6 17 -11 12 Z`}
-              fill={paint.ivory} opacity={paint.lightStage ? 0.22 : 0.35} />
+              fill={paint.ivory} opacity={paint.lightStage ? 0.42 : 0.35} />
             <g fill={colours.light}>
               <circle cx={f(bend + lean - 18)} cy={f(-tall - 8)} r="4.6" />
               <circle cx="42" cy={f(-short - 6)} r="3.8" />
@@ -483,10 +483,10 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         // wide stroke read as a brown pipe zigzagging through
         // the letters; two faint widths read as smoke.
         <g fill="none" stroke={paint.smoke} strokeLinecap="round">
-          <path d={ribbon.path} strokeWidth={paint.compact ? 30 : 36}
-            opacity={paint.lightStage ? 0.11 : 0.14} />
-          <path d={ribbon.path} strokeWidth={paint.compact ? 16 : 19}
-            opacity={paint.lightStage ? 0.13 : 0.16} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 24 : 28}
+            opacity={paint.lightStage ? 0.08 : 0.11} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 13 : 15}
+            opacity={paint.lightStage ? 0.1 : 0.13} />
         </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}

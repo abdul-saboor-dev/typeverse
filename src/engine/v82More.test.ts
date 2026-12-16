@@ -139,11 +139,11 @@ describe('v82 more', () => {
     }
     expect(front / above).toBeLessThan(0.25);
     const emberScene = read('../components/EmberScene.tsx');
-    expect(emberScene).toContain('paint.compact ? 30 : 36');
+    expect(emberScene).toContain('paint.compact ? 24 : 28');
     expect(emberScene).toContain('paint.compact ? 3.2 : 3.6');
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v82'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v83'");
   });
 });

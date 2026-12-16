@@ -157,10 +157,10 @@ function generateSystem(
   const below = anchor.index % 4 === 3;
   const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.32, 0.58),
+    x: anchor.x + side * anchor.width * range(rng, 0.36, 0.62),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.54, 0.76)
-      : -X_HEIGHT * range(rng, 1.08, 1.38)),
+      ? X_HEIGHT * range(rng, 0.6, 0.86)
+      : -X_HEIGHT * range(rng, 1.04, 1.5)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -268,9 +268,8 @@ function generateSystem(
   };
 }
 
-function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number): ConstellationLink {
+function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number, bridgesGap = to.characterIndex - from.characterIndex > 1): ConstellationLink {
   const rng = rngFor(['cosmic-link', seed, from.characterIndex, from.char, to.char]);
-  const bridgesGap = to.characterIndex - from.characterIndex > 1;
   const nodes = bridgesGap ? 3 : 2;
   const points: Point[] = [from.body];
   const sizes: number[] = [6];
@@ -279,7 +278,7 @@ function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number): Const
   // line over or under the type instead of slashing counters.
   const oppositeShelves = (from.body.y < from.anchor.y) !== (to.body.y < to.anchor.y);
   const liftRange: [number, number] = oppositeShelves || bridgesGap
-    ? [84, 128] : [52, 84];
+    ? [100, 142] : [60, 92];
   for (let i = 1; i <= nodes; i += 1) {
     const t = i / (nodes + 1);
     const lift = from.body.y < from.anchor.y ? -1 : 1;
@@ -409,13 +408,13 @@ const shrunkCache = new Map<string, CosmicSystem>();
 const linkCache = new Map<string, ConstellationLink>();
 const tailCache = new Map<string, CosmicTail>();
 
-function cachedLink(from: CosmicSystem, to: CosmicSystem, seed: number): ConstellationLink {
+function cachedLink(from: CosmicSystem, to: CosmicSystem, seed: number, bridgesGap: boolean): ConstellationLink {
   const key = [seed, from.id, from.body.x.toFixed(2), from.body.y.toFixed(2),
-    to.id, to.body.x.toFixed(2), to.body.y.toFixed(2)].join('|');
+    to.id, to.body.x.toFixed(2), to.body.y.toFixed(2), bridgesGap].join('|');
   let hit = linkCache.get(key);
   if (!hit) {
     evictOldest(linkCache, 600);
-    hit = generateLink(from, to, seed);
+    hit = generateLink(from, to, seed, bridgesGap);
     linkCache.set(key, hit);
   }
   return hit;
@@ -437,16 +436,28 @@ export function generateCosmicScene(
   seed: number,
   widths?: GlyphWidths,
   maxLineWidth = Number.POSITIVE_INFINITY,
+  baseDirection?: 'ltr' | 'rtl',
 ): CosmicScene {
-  const anchors = layoutText(text, widths, maxLineWidth);
+  const anchors = layoutText(text, widths, maxLineWidth, baseDirection);
   const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
   const systems = letterAnchors.map((anchor) => cachedSystem(anchor, seed));
   // Append-safe de-collision: a body only ever shrinks toward
   // the previous same-line body, never moves an earlier one,
   // so typing a new letter cannot reshuffle planets on stage.
   systems.forEach((system, index) => {
-    if (index === 0 || letterAnchors[index].y !== letterAnchors[index - 1].y) return;
-    const previous = systems[index - 1];
+    // Shrink only against an earlier-typed visual neighbour, so
+    // appending stays append-safe even at direction boundaries
+    // where the logical previous body sits across the segment.
+    const visual = systems
+      .map((candidate, i) => ({ candidate, anchor: letterAnchors[i] }))
+      .filter(({ anchor }) => anchor.y === letterAnchors[index].y)
+      .sort((a, b) => a.anchor.x - b.anchor.x);
+    const at = visual.findIndex(({ candidate }) => candidate === system);
+    const neighbour = [visual[at - 1], visual[at + 1]]
+      .filter(Boolean)
+      .find(({ candidate }) => candidate.characterIndex < system.characterIndex);
+    if (!neighbour) return;
+    const previous = neighbour.candidate;
     const distance = Math.hypot(
       system.body.x - previous.body.x,
       system.body.y - previous.body.y,
@@ -466,11 +477,20 @@ export function generateCosmicScene(
   });
 
   const links: ConstellationLink[] = [];
-  for (let i = 0; i < systems.length - 1; i += 1) {
-    // Each wrapped line is its own chart. No constellation slashes
-    // from the end of one line down to the next.
-    if (letterAnchors[i].y === letterAnchors[i + 1].y) {
-      links.push(cachedLink(systems[i], systems[i + 1], seed));
+  // Visual neighbours per line, like Bloom: a logical span at a
+  // direction boundary slashed across intervening glyphs.
+  for (const y of [...new Set(letterAnchors.map((anchor) => anchor.y))]) {
+    const visual = systems
+      .map((system, i) => ({ system, anchor: letterAnchors[i] }))
+      .filter(({ anchor }) => anchor.y === y)
+      .sort((a, b) => a.anchor.x - b.anchor.x);
+    for (let i = 0; i < visual.length - 1; i += 1) {
+      const [from, to] = visual[i].system.characterIndex < visual[i + 1].system.characterIndex
+        ? [visual[i].system, visual[i + 1].system]
+        : [visual[i + 1].system, visual[i].system];
+      const bridgesGap = anchors.some((anchor) => anchor.char === ' '
+        && anchor.index > from.characterIndex && anchor.index < to.characterIndex);
+      links.push(cachedLink(from, to, seed, bridgesGap));
     }
   }
 

@@ -64,7 +64,7 @@ describe('v79 more', () => {
     expect(app).toContain('__typeverseChunkCancelledAt');
     expect(app).toContain('__typeverseFlushRecovery');
     expect(app).toContain("id !== 'poster-words'");
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v82'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v83'");
   });
 
   it('moon keeps a base transform for stills and exports', () => {
