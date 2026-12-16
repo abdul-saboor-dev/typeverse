@@ -7,7 +7,7 @@ import {
   type EmberScene as Scene,
   type EmberRibbon,
 } from '../engine/ember';
-import { themedHearth, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
+import { isLightColour, relativeLuminance, themedHearth, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   popDropOpacity, popDropScale, type PopDrop,
@@ -79,12 +79,6 @@ interface Paint {
   hearth: ReturnType<typeof themedHearth>;
 }
 
-function luminance(hex: string): number {
-  const value = Number.parseInt(hex.slice(1), 16);
-  if (!Number.isFinite(value)) return 0;
-  return (((value >> 16) & 255) + ((value >> 8) & 255) + (value & 255)) / 3;
-}
-
 function resolvePaint(
   theme: BackgroundTheme,
   mode: StyleMode,
@@ -96,8 +90,8 @@ function resolvePaint(
   controls: EmberMotion,
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
-  const lightStage = luminance(theme.page) > 150;
-  const deep = (role: string) => (luminance(role) > 175 ? theme.text : role);
+  const lightStage = isLightColour(theme.page);
+  const deep = (role: string) => (relativeLuminance(role) > 0.45 ? theme.text : role);
   return {
     mode, uid,
     page: theme.page,
@@ -106,13 +100,16 @@ function resolvePaint(
     smokeDeep: lightStage ? deep(theme.leaf) : theme.leaf,
     flame: lightStage ? deep(theme.flowerDeep) : theme.flower,
     flameDeep: deep(theme.flowerDeep),
-    amber: lightStage ? deep(theme.flowerDeep) : (luminance(theme.contour) > 90 ? theme.contour : theme.flower),
+    amber: lightStage ? deep(theme.flowerDeep) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.flower),
     amberDeep: lightStage ? deep(theme.flower) : theme.flowerDeep,
     coal: lightStage ? deep(theme.leaf) : theme.leaf,
     coalDeep: lightStage ? theme.text : deep(theme.leaf),
-    ivory: lightStage ? theme.page : (luminance(theme.contour) > 120 ? theme.contour : '#ffffff'),
+    ivory: lightStage ? theme.page : (relativeLuminance(theme.contour) > 0.3 ? theme.contour : '#ffffff'),
     crayonW: params.crw * unit * 1.1,
-    stitchCell: (X_HEIGHT / params.spx) * 1.9 * (fitScale < 0.6 ? 1.45 : 1),
+    // Smooth factor: a step at fitScale 0.6 re-gridded every
+    // stitch on one keystroke.
+    stitchCell: (X_HEIGHT / params.spx) * 1.9
+      * Math.min(1.45, Math.max(1, 0.87 / Math.max(0.2, fitScale))),
     lightStage,
     signatureHearth: Boolean(theme.hearth),
     backgroundMode,
@@ -293,7 +290,7 @@ function LetterLayer({ letter, paint, fit, mode, wind, birthStartIndex, tapNonce
   const pull = windPull(letter.centre, wind, 0.72 + letter.depth * 0.3);
   const isCap = /[\p{Lu}0-9]/u.test(letter.char);
   const glyphY = isCap ? fit.capSquash : 1;
-  const delay = Math.max(0, letter.characterIndex - birthStartIndex) * 70;
+  const delay = Math.min(14, Math.max(0, letter.characterIndex - birthStartIndex)) * 70;
   const shimmer = mode === 'still' && paint.quality.tier !== 'low';
   const rough = paint.mode === 'crayon' && paint.quality.crayonWarp
     ? `url(#${paint.uid}-rough)` : undefined;

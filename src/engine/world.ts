@@ -37,6 +37,9 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
       'cross-stitch': 'unstitches',
       crayon: 'rubs out',
     }[style];
+    // Phones need a tap before the keyboard exists, so the
+    // compact hint leads with it and stays one line.
+    if (compact) return 'tap, type to grow    tap a rose    drag prune    enter clears';
     return `type to grow      tap a rose      space cuts      backspace ${verb}      enter clears`;
   }
   if (world === 'ember') {
@@ -45,7 +48,7 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
       'cross-stitch': 'unstitches',
       crayon: 'rubs out',
     }[style];
-    if (compact) return 'type to kindle    tap a letter    drag wind    enter clears';
+    if (compact) return 'tap, type to kindle    tap a letter    drag wind    enter clears';
     return `type to kindle      tap a letter      space calms      backspace ${verb}      drag wind      enter clears`;
   }
   const verb = {
@@ -55,6 +58,6 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
   }[style];
   // Phones get the short form so the hint stays one line above
   // the dock; the full verbs live in the aria label.
-  if (compact) return 'type to orbit    tap a planet    drag gravity    enter clears';
+  if (compact) return 'tap, type to orbit    tap a planet    drag gravity    enter clears';
   return `type to orbit      tap a planet      space gaps      backspace ${verb}      drag bends gravity      enter clears`;
 }

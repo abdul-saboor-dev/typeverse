@@ -182,9 +182,12 @@ function generateLetters(anchors: CharacterAnchor[], seed: number): EmberLetter[
  */
 function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
   const forms: EmberWisp[] = [];
-  for (const letter of letters) {
-    if (letter.characterIndex % 2 !== 0 && letters.length > 1) continue;
-    const slot = Math.floor(letter.characterIndex / 2);
+  // Parity follows the letter ordinal, not the absolute index:
+  // absolute parity made a wisp vanish when a second letter
+  // joined after a space.
+  letters.forEach((letter, ordinal) => {
+    if (ordinal % 2 !== 0) return;
+    const slot = Math.floor(ordinal / 2);
     const rng = rngFor(['ember-wisp', seed, letter.characterIndex, letter.char]);
     const kind = WISP_PATTERN[(slot + (seed % 3)) % WISP_PATTERN.length];
     const above = slot % 2 === 0;
@@ -213,7 +216,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       delay: Math.min(letter.characterIndex, 14) * 70 + 180,
       phase: range(rng, 0, Math.PI * 2),
     });
-  }
+  });
   return forms;
 }
 
@@ -363,19 +366,26 @@ function generateRibbons(
  * Capped so low-end phones stay smooth. */
 function generateSparks(seed: number, contentWidth: number, lineCount: number): EmberSpark[] {
   if (contentWidth <= 0) return [];
-  const rng = rngFor(['ember-sparks', seed]);
-  const height = (lineCount - 1) * MOBILE_LINE_HEIGHT;
-  const count = Math.min(54, 24 + Math.round(contentWidth / 46));
-  return Array.from({ length: count }, () => {
+  void lineCount;
+  // Index-seeded tile band, filtered to width: appending a
+  // letter reveals more sparks instead of moving every one.
+  const TILE = 680;
+  const PER_TILE = 11;
+  const sparks: EmberSpark[] = [];
+  for (let i = 0; i < PER_TILE * 8; i += 1) {
+    const rng = rngFor(['ember-sparks', seed, i]);
+    const x = Math.floor(i / PER_TILE) * TILE + range(rng, -120, TILE - 120);
+    if (x > contentWidth + X_HEIGHT * 1.7) continue;
     const depth = range(rng, 0.08, 1);
-    return {
-      x: range(rng, -X_HEIGHT * 1.7, contentWidth + X_HEIGHT * 1.7),
-      y: range(rng, -X_HEIGHT * 2.8, height + X_HEIGHT * 2),
+    sparks.push({
+      x,
+      y: range(rng, -X_HEIGHT * 2.8, X_HEIGHT * 2.6),
       radius: 1.6 + depth * depth * 7,
       phase: range(rng, 0, 1),
       depth,
-    };
-  }).sort((a, b) => a.depth - b.depth);
+    });
+  }
+  return sparks.sort((a, b) => a.depth - b.depth);
 }
 
 function generateGlowPools(
@@ -384,10 +394,13 @@ function generateGlowPools(
   lineCount: number,
 ): EmberGlowPool[] {
   if (contentWidth <= 0) return [];
-  const rng = rngFor(['ember-glow', seed]);
-  const count = Math.min(7, 3 + Math.round(contentWidth / 320));
-  return Array.from({ length: count }, () => {
-    const x = range(rng, -40, contentWidth + 40);
+  // Index-seeded pools at fixed stations, filtered to width,
+  // so existing glows never slide while typing.
+  const pools: EmberGlowPool[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    const rng = rngFor(['ember-glow', seed, i]);
+    const x = i * 620 + range(rng, -40, 420);
+    if (x > contentWidth + 40) continue;
     const y = (lineCount - 1) * MOBILE_LINE_HEIGHT + X_HEIGHT * range(rng, 0.92, 1.72);
     const rx = range(rng, 76, 168);
     const paths = Array.from({ length: 2 }, (_, i) => {
@@ -396,8 +409,9 @@ function generateGlowPools(
       return `M ${f(x - rx)} ${f(yy)} C ${f(x - rx * 0.45)} ${f(yy - rx * 0.16 + bend)},`
         + ` ${f(x + rx * 0.18)} ${f(yy + rx * 0.15 - bend)}, ${f(x + rx)} ${f(yy - rx * 0.05)}`;
     });
-    return { x, y, rx, phase: range(rng, 0, Math.PI * 2), paths };
-  });
+    pools.push({ x, y, rx, phase: range(rng, 0, Math.PI * 2), paths });
+  }
+  return pools;
 }
 
 export function generateEmberScene(

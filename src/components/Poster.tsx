@@ -9,8 +9,8 @@ import { condenseWidths, generateBloomScene, growthIds, typeFit, type TypeFit } 
 import { measureGlyphs } from '../engine/glyphs';
 import {
   POSTER_PRESETS,
+  crc32,
   posterFrame,
-  revealedText,
   zipStore,
   type PosterPresetId,
 } from '../engine/poster';
@@ -159,26 +159,35 @@ export function Poster({
   const durationSeconds = preset.durationSeconds;
   const hasWords = text.trim().length > 0;
 
-  // Looping preview clock. Reduced motion holds a still frame.
+  // Looping preview clock. Reduced motion holds a settled
+  // frame. Elapsed lives in a ref so Pause then Play resumes
+  // instead of restarting, and deltas clamp so hidden-tab
+  // time never jumps the loop.
+  const previewElapsedRef = useRef(0);
+  useEffect(() => {
+    previewElapsedRef.current = 0;
+    setProgress(reducedMotion ? 0.72 : 0);
+  }, [presetId, previewNonce, reducedMotion]);
   useEffect(() => {
     if (reducedMotion || previewPaused) return;
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
-    let elapsed = 0;
     const interval = 1000 / quality.previewFps;
     const tick = (now: number) => {
-      if (!document.hidden) elapsed += now - lastNow;
+      if (!document.hidden) {
+        previewElapsedRef.current += Math.min(100, now - lastNow);
+      }
       lastNow = now;
       if (!document.hidden && now - lastPaint >= interval) {
         lastPaint = now;
-        setProgress((elapsed / 1000 / durationSeconds) % 1);
+        setProgress((previewElapsedRef.current / 1000 / durationSeconds) % 1);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, previewNonce]);
+  }, [durationSeconds, reducedMotion, quality.previewFps, previewPaused]);
 
   const summonBlocker = reducedMotion
     ? 'Reduced motion is on, so visitors stay still'
@@ -200,9 +209,10 @@ export function Poster({
         : 'Butterfly visitor called into the poster preview');
   };
   const frame = posterFrame(presetId, progress, 1, world);
-  const displayText = presetId === 'typed' && !reducedMotion
-    ? revealedText(text, frame.reveal)
-    : text;
+  // Reveal previews the full-word layout under a clip, exactly
+  // like the saved file. Feeding partial text into the layout
+  // used to reflow wrapping and seeds as letters appeared.
+  const displayText = text;
 
   const decorateLines = (lines: PosterLine[], size: number) => lines.map((item, index) => ({
     ...item,
@@ -227,25 +237,41 @@ export function Poster({
   // SVG mounts only on first export intent, halving Poster nodes
   // during preview on low-end devices.
   const exportLines = useMemo(
-    () => decorateLines(posterLines(text, seed, exportSize, world), exportSize),
+    () => (exportSourceReady
+      ? decorateLines(posterLines(text, seed, exportSize, world), exportSize)
+      : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, seed, glyphVersion, world, prunedIds, exportSize],
+    [exportSourceReady, text, seed, glyphVersion, world, prunedIds, exportSize],
   );
+  // The duplicate export tree unmounts shortly after an export
+  // settles instead of re-rendering on every keystroke forever.
+  useEffect(() => {
+    if (!exportSourceReady || exporting) return;
+    const timer = window.setTimeout(() => setExportSourceReady(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [exportSourceReady, exporting]);
   const ensureExportSource = async () => {
     if (exportSourceReady) return;
     setExportSourceReady(true);
+    // Double-rAF never fires in a hidden tab; race a timeout so
+    // the export cannot hang before it even starts.
     await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      let settled = false;
+      const done = () => { if (!settled) { settled = true; resolve(); } };
+      requestAnimationFrame(() => requestAnimationFrame(done));
+      window.setTimeout(done, 350);
     });
   };
 
-  const serialiseExportSvg = (): string | null => {
+  const serialiseExportSvg = (
+    lines: ReturnType<typeof decorateLines>,
+  ): string | null => {
     const parts: string[] = [];
-    for (let i = 0; i < exportLines.length; i += 1) {
+    for (let i = 0; i < lines.length; i += 1) {
       const svg = exportLineRefs.current[i];
       if (!svg) return null;
       const clone = svg.cloneNode(true) as SVGSVGElement;
-      const { bandHeight, bandTop, fit } = exportLines[i];
+      const { bandHeight, bandTop, fit } = lines[i];
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       clone.setAttribute('x', '0');
       clone.setAttribute('y', String(Math.round(bandTop - bandHeight * 0.3)));
@@ -290,17 +316,29 @@ export function Poster({
       + '</svg>';
   };
 
-  const loadExportImage = async (): Promise<HTMLImageElement> => {
+  const loadExportImage = async (signal?: AbortSignal): Promise<HTMLImageElement> => {
     await ensureExportSource();
-    const raw = serialiseExportSvg();
-    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss(text)) : null;
+    // Lines are computed fresh here: the render closure still
+    // holds the pre-intent empty list.
+    const raw = serialiseExportSvg(
+      decorateLines(posterLines(text, seed, exportSize, world), exportSize),
+    );
+    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss(text, signal)) : null;
     if (!markup) throw new Error('Poster not ready');
+    if (signal?.aborted) throw new Error('Export cancelled');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
     try {
       const image = new Image();
       await new Promise<void>((resolve, reject) => {
-        image.onload = () => resolve();
-        image.onerror = () => reject(new Error('Could not render poster'));
+        const timer = window.setTimeout(
+          () => reject(new Error('Could not render poster')), 10000,
+        );
+        const done = (fn: () => void) => () => { window.clearTimeout(timer); fn(); };
+        image.onload = done(resolve);
+        image.onerror = done(() => reject(new Error('Could not render poster')));
+        signal?.addEventListener(
+          'abort', done(() => reject(new Error('Export cancelled'))), { once: true },
+        );
         image.src = url;
       });
       return image;
@@ -339,8 +377,11 @@ export function Poster({
     setExporting('Settled PNG');
     setExportPercent(40);
     setExportError('');
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const image = await loadExportImage();
+      const image = await loadExportImage(controller.signal);
+      if (controller.signal.aborted) throw new Error('Export cancelled');
       const canvas = document.createElement('canvas');
       canvas.width = exportSize;
       canvas.height = exportSize;
@@ -351,13 +392,17 @@ export function Poster({
       context.drawImage(image, 0, 0, exportSize, exportSize);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG export failed');
+      if (controller.signal.aborted) throw new Error('Export cancelled');
       downloadBlob(blob, `${fileStem}-poster.png`);
       announce(`Poster PNG saved, ${exportSize} by ${exportSize}`);
     } catch {
-      const message = 'Poster PNG export failed. Try PNG frames zip instead';
-      setExportError(message);
+      const message = controller.signal.aborted
+        ? 'Poster PNG cancelled. No file was saved'
+        : 'Poster PNG export failed. Try PNG frames zip instead';
+      if (!controller.signal.aborted) setExportError(message);
       announce(message);
     } finally {
+      abortRef.current = null;
       setExporting('');
       setExportPercent(0);
     }
@@ -379,7 +424,7 @@ export function Poster({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const image = await loadExportImage();
+      const image = await loadExportImage(controller.signal);
       const recorded = await recordLoop({
         canvas,
         durationMs: durationSeconds * 1000,
@@ -415,8 +460,10 @@ export function Poster({
     setExportPercent(0);
     setExportError('');
     cancelFramesRef.current = false;
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const image = await loadExportImage();
+      const image = await loadExportImage(controller.signal);
       const fps = quality.posterZipFps;
       const size = exportSize;
       const frameCount = Math.round(durationSeconds * fps);
@@ -426,25 +473,45 @@ export function Poster({
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Canvas unavailable');
       const entries = [];
+      let totalBytes = 0;
       for (let i = 0; i < frameCount; i += 1) {
-        if (!mountedRef.current || cancelFramesRef.current) throw new Error('Frames cancelled');
+        if (!mountedRef.current || cancelFramesRef.current || controller.signal.aborted) throw new Error('Frames cancelled');
         drawFrame(context, image, size, i / frameCount);
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error('Frame export failed');
+        const data = new Uint8Array(await blob.arrayBuffer());
+        totalBytes += data.length;
+        // Aggregate cap: quality tiers bound edge and fps, not
+        // total memory. A detailed 70-frame set must fail with
+        // words, not a frozen tab.
+        if (totalBytes > 120_000_000) {
+          throw new Error('Frames too large for this device. Try Loop video or Settled PNG');
+        }
         entries.push({
           name: `frame-${String(i + 1).padStart(3, '0')}.png`,
-          data: new Uint8Array(await blob.arrayBuffer()),
+          data,
+          crc: crc32(data),
         });
-        setExportPercent(Math.round(((i + 1) / frameCount) * 100));
-        if (quality.tier === 'low') await new Promise((resolve) => window.setTimeout(resolve, 0));
+        setExportPercent(Math.round(((i + 1) / frameCount) * 95));
+        // Yield every few frames so Cancel and paint stay live.
+        if (i % 4 === 3) await new Promise((resolve) => window.setTimeout(resolve, 0));
       }
+      if (cancelFramesRef.current || controller.signal.aborted) throw new Error('Frames cancelled');
+      setExporting('Packing frames');
+      setExportPercent(98);
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
       downloadBlob(zipStore(entries), `${fileStem}-poster-frames.zip`);
       announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
     } catch (error) {
-      const message = error instanceof Error && error.message === 'Frames cancelled' ? 'Poster frames cancelled. No partial zip was saved' : 'Frame export failed. Try Settled PNG instead';
+      const message = error instanceof Error && error.message === 'Frames cancelled'
+        ? 'Poster frames cancelled. No partial zip was saved'
+        : error instanceof Error && error.message.startsWith('Frames too large')
+          ? error.message
+          : 'Frame export failed. Try Settled PNG instead';
       if (!message.includes('cancelled')) setExportError(message);
       announce(message);
     } finally {
+      abortRef.current = null;
       setExporting('');
       setExportPercent(0);
     }
@@ -467,9 +534,9 @@ export function Poster({
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
             disabled={Boolean(exporting)}
-            maxLength={MAX_TEXT_LENGTH}
             autoComplete="off"
             autoCapitalize="off"
+            autoCorrect="off"
             spellCheck={false}
             placeholder="Type a word"
             title="Caps and spaces are kept exactly"
@@ -598,7 +665,7 @@ export function Poster({
             <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the settled artwork as one ${exportSize} by ${exportSize} PNG, with no motion`}>
               Settled PNG
             </button>
-            <button type="button" className="pill" onClick={exportVideo} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the ${preset.label} loop as video`}>
+            <button type="button" className="pill" onClick={exportVideo} disabled={!hasWords || Boolean(exporting) || typeof MediaRecorder === 'undefined'} title={typeof MediaRecorder === 'undefined' ? 'Video recording is not supported in this browser. PNG frames still work' : !hasWords ? 'Add a word first' : `Save the ${preset.label} loop as video`}>
               Loop video
             </button>
             <button type="button" className="pill" onClick={exportFrames} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save ${preset.label} as a zip of PNG frames`}>
@@ -619,7 +686,7 @@ export function Poster({
               >
                 <span style={{ width: `${exportPercent}%` }} />
               </div>
-              <button type="button" className="pill poster-cancel" disabled={exporting === 'Settled PNG'} onClick={() => { abortRef.current?.abort(); cancelFramesRef.current = true; }} title={exporting === 'Settled PNG' ? 'Settled PNG finishes quickly and cannot be cancelled' : 'Stop this export and discard the partial file'}>Cancel export</button>
+              <button type="button" className="pill poster-cancel" onClick={() => { abortRef.current?.abort(); cancelFramesRef.current = true; }} title="Stop this export and discard the partial file">Cancel export</button>
             </div>
           )}
         </section>
@@ -635,6 +702,9 @@ export function Poster({
             style={{
               transform: `translate(${frame.translateX / 10}%, ${frame.translateY / 10}%) rotate(${frame.rotateDeg}deg) skewX(${frame.skewXDeg}deg) scale(${frame.scale}, ${frame.scale * frame.scaleY})`,
               opacity: frame.opacity,
+              clipPath: presetId === 'typed' && !reducedMotion
+                ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)`
+                : undefined,
             }}
           >
             {previewLines.map(({ line, scene, fit, bandHeight, bandTop, viewBox, stillIds, prunedLineIds }, index) => (

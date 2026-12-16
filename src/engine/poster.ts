@@ -208,6 +208,9 @@ export function crc32(data: Uint8Array): number {
 export interface ZipEntry {
   name: string;
   data: Uint8Array;
+  /** Precomputed during capture so packing never CRCs the
+   * whole frame set in one blocking call. */
+  crc?: number;
 }
 
 /**
@@ -226,7 +229,7 @@ export function zipStore(entries: ZipEntry[]): Blob {
   ]);
   for (const entry of entries) {
     const name = encoder.encode(entry.name);
-    const crc = crc32(entry.data);
+    const crc = entry.crc ?? crc32(entry.data);
     const local = [
       u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21),
       u32(crc), u32(entry.data.length), u32(entry.data.length),

@@ -8,7 +8,12 @@
 const cached = new Map<boolean, Promise<string>>();
 
 async function fetchAsDataUri(path: string): Promise<string> {
-  const response = await fetch(path);
+  // A hung font fetch used to hang the whole export with
+  // Cancel doing nothing. Eight seconds, then serif fallback.
+  const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+    ? AbortSignal.timeout(8000)
+    : undefined;
+  const response = await fetch(path, { signal });
   if (!response.ok) throw new Error(`Font fetch failed: ${path}`);
   const buffer = await response.arrayBuffer();
   const bytes = new Uint8Array(buffer);
@@ -28,30 +33,47 @@ export function needsLatinExt(text: string): boolean {
   return /[\u0100-\u024F\u1E00-\u1EFF\u2C60-\u2C7F\uA720-\uA7FF]/.test(text);
 }
 
-export function loadFontEmbedCss(text = ''): Promise<string> {
+export function loadFontEmbedCss(text = '', signal?: AbortSignal): Promise<string> {
   const includeExt = needsLatinExt(text);
   let pending = cached.get(includeExt);
   if (!pending) {
     pending = (async () => {
       try {
-        const [latin, latinExt] = await Promise.all([
+        // Per-face settling: a latin-ext failure must not
+        // discard a latin face that already arrived.
+        const [latinResult, extResult] = await Promise.allSettled([
           fetchAsDataUri('fonts/playfair-500.woff2'),
           includeExt ? fetchAsDataUri('fonts/playfair-500-ext.woff2') : Promise.resolve(''),
         ]);
+        if (latinResult.status !== 'fulfilled') return '';
         const face = (uri: string, range: string) =>
           `@font-face{font-family:'Playfair Display';font-style:normal;`
           + `font-weight:500;src:url(${uri}) format('woff2');unicode-range:${range}}`;
-        const latinFace = face(latin, 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD');
-        return includeExt
-          ? latinFace + face(latinExt, 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF')
+        const latinFace = face(latinResult.value, 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD');
+        return includeExt && extResult.status === 'fulfilled' && extResult.value
+          ? latinFace + face(extResult.value, 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF')
           : latinFace;
       } catch {
         return '';
       }
     })();
     cached.set(includeExt, pending);
+    // A transient failure must not poison the session: evict
+    // empty results so the next export retries the fetch.
+    void pending.then((css) => {
+      if (!css && cached.get(includeExt) === pending) cached.delete(includeExt);
+    });
   }
-  return pending;
+  if (!signal) return pending;
+  // Caller cancellation races the shared fetch without
+  // cancelling it for other exports.
+  return Promise.race([
+    pending,
+    new Promise<string>((resolve) => {
+      if (signal.aborted) resolve('');
+      else signal.addEventListener('abort', () => resolve(''), { once: true });
+    }),
+  ]);
 }
 
 /** Insert the embedded font into a serialised export SVG. */

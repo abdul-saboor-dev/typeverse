@@ -13,7 +13,7 @@ import {
   type RunnerNode,
   type RunnerSegment,
 } from '../engine/scene';
-import { themedGarden, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
+import { isLightColour, relativeLuminance, themedGarden, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   fallingOpacity, fallingPopScale, popDropOpacity, popDropScale,
@@ -153,16 +153,17 @@ function resolveRenderStyle(
     crayonW: params.crw * unit * 1.1,
     // Phone and export fits shrink local units hard, so crosses
     // grow to stay readable X stitches instead of halftone dots.
-    stitchCell: (X_HEIGHT / params.spx) * 1.9 * (fitScale < 0.6 ? 1.45 : 1),
+    // Smooth factor: a step at fitScale 0.6 re-gridded every
+    // stitch on one keystroke.
+    stitchCell: (X_HEIGHT / params.spx) * 1.9
+      * Math.min(1.45, Math.max(1, 0.87 / Math.max(0.2, fitScale))),
     quality,
     controls,
   };
   if (mode === 'crayon') {
     // Crayon at its lightest weight still reads bright: white type
     // and red-orange roses on dark stages, full opacity.
-    const darkStage = shade(theme.page, 1).match(/\d+/g)
-      ?.reduce((sum, channel) => sum + Number(channel), 0) ?? 0;
-    if (darkStage < 330) {
+    if (relativeLuminance(theme.page) < 0.1) {
       base.text = '#ffffff';
       base.flower = theme.flower;
       base.flowerDeep = theme.flowerDeep;
@@ -556,7 +557,9 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
   const showFront = layer === 'front';
   // Vines draw first, leaves unfold next, roses bloom last with a
   // per-letter delay measured from the newest growth.
-  const roseDelay = 700 + Math.max(0, plant.characterIndex - birthStartIndex) * 130;
+  // Cap the stagger like the engine: a pasted 48-char phrase
+  // used to take about 8 seconds to finish blooming.
+  const roseDelay = 700 + Math.min(12, Math.max(0, plant.characterIndex - birthStartIndex)) * 130;
   const stemClass = mode === 'grow' ? 'stem-draw' : mode === 'ungrow' ? 'stem-retract' : undefined;
   const stemStyle = stemMotionStyle(rs, mode);
   return (
@@ -839,8 +842,7 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMod
   const garden = themedGarden(theme);
   const styleFactor = rs.mode === 'cross-stitch' ? 0.42
     : rs.mode === 'crayon' ? 0.78 : 1;
-  const pageValue = Number.parseInt(rs.page.slice(1), 16);
-  const lightStage = (((pageValue >> 16) & 255) + ((pageValue >> 8) & 255) + (pageValue & 255)) / 3 > 150;
+  const lightStage = isLightColour(rs.page);
   const strength = (band ? 0.58 : 1) * styleFactor * (lightStage ? 0.68 : 1);
   const shift = (index % 3 - 1) * w * 0.045;
   const pollen = thinParticles(Array.from({ length: 18 }, (_, i) => {

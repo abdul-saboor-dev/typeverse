@@ -217,9 +217,24 @@ function mixHex(a: string, b: string, amount: number): string {
   ).toString(16).padStart(2, '0')).join('')}`;
 }
 
-function luminance(hex: string): number {
+/** WCAG relative luminance. A plain RGB average classified
+ * Tomato red as a dark page, so Themed backgrounds mixed it
+ * toward black and black type fell to under 2:1 contrast.
+ * Tomato is a light page for black type (over 5:1). */
+export function relativeLuminance(hex: string): number {
   const value = Number.parseInt(hex.slice(1), 16);
-  return (((value >> 16) & 255) + ((value >> 8) & 255) + (value & 255)) / 3;
+  if (!Number.isFinite(value)) return 0;
+  const channel = (raw: number) => {
+    const srgb = raw / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel((value >> 16) & 255)
+    + 0.7152 * channel((value >> 8) & 255)
+    + 0.0722 * channel(value & 255);
+}
+
+export function isLightColour(hex: string): boolean {
+  return relativeLuminance(hex) > 0.18;
 }
 
 export type ThemedGarden = NonNullable<BackgroundTheme['garden']>;
@@ -231,7 +246,7 @@ export type ThemedHearth = NonNullable<BackgroundTheme['hearth']>;
  * to their paper colour so type contrast is never traded away. */
 export function themedGarden(theme: BackgroundTheme): ThemedGarden {
   if (theme.garden) return theme.garden;
-  const light = luminance(theme.page) > 150;
+  const light = isLightColour(theme.page);
   return {
     deep: light ? mixHex(theme.page, theme.text, 0.06) : mixHex(theme.page, '#000000', 0.52),
     horizon: light
@@ -239,7 +254,7 @@ export function themedGarden(theme: BackgroundTheme): ThemedGarden {
       : mixHex(theme.page, theme.flowerDeep, 0.22),
     roseGlow: theme.flower,
     leafGlow: theme.vine,
-    pollen: light ? mixHex(theme.flower, theme.text, 0.12) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
+    pollen: light ? mixHex(theme.flower, theme.text, 0.12) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.text),
   };
 }
 
@@ -248,7 +263,7 @@ export function themedGarden(theme: BackgroundTheme): ThemedGarden {
  * tinted only from its own flower, vine, leaf and contour roles. */
 export function themedSky(theme: BackgroundTheme): ThemedSky {
   if (theme.sky) return theme.sky;
-  const light = luminance(theme.page) > 150;
+  const light = isLightColour(theme.page);
   return {
     deep: light ? mixHex(theme.page, theme.text, 0.1) : mixHex(theme.page, '#000000', 0.58),
     horizon: mixHex(theme.page, theme.vine, light ? 0.12 : 0.22),
@@ -256,7 +271,7 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
     nebulaB: theme.leaf,
     dust: theme.flower,
     aurora: theme.leaf,
-    star: light ? mixHex(theme.text, theme.vine, 0.38) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
+    star: light ? mixHex(theme.text, theme.vine, 0.38) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.text),
   };
 }
 
@@ -265,14 +280,14 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
  * close to their paper colour so type contrast holds. */
 export function themedHearth(theme: BackgroundTheme): ThemedHearth {
   if (theme.hearth) return theme.hearth;
-  const light = luminance(theme.page) > 150;
+  const light = isLightColour(theme.page);
   return {
     deep: light ? mixHex(theme.page, theme.text, 0.08) : mixHex(theme.page, '#000000', 0.55),
     smoke: light ? mixHex(theme.page, theme.vine, 0.1) : mixHex(theme.page, theme.leaf, 0.24),
     glowA: theme.flower,
     glowB: theme.vine,
     ash: light ? mixHex(theme.page, theme.flower, 0.14) : mixHex(theme.page, theme.vine, 0.26),
-    spark: light ? mixHex(theme.text, theme.vine, 0.4) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
+    spark: light ? mixHex(theme.text, theme.vine, 0.4) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.text),
   };
 }
 

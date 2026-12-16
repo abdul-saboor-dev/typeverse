@@ -99,14 +99,34 @@ export function ExportPanel({
   const lines = useMemo(() => wrapForFrame(text, frameId), [text, frameId]);
 
   const mp4Supported = mp4Claimed();
+  const exportingRef = useRef('');
+  exportingRef.current = exporting;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const saveRef = useRef<HTMLButtonElement | null>(null);
+
+  // Focus the close button once on open. This used to share an
+  // effect with the key handler keyed on the parent's inline
+  // onClose, so any parent re-render yanked focus back mid-tab.
+  useEffect(() => { closeRef.current?.focus(); }, []);
+
+  // Export start disables the clicked save button and focus
+  // would drop to body; park it on Cancel, then hand it back.
+  useEffect(() => {
+    if (exporting) cancelRef.current?.focus();
+    else if (document.activeElement === document.body) saveRef.current?.focus();
+  }, [exporting]);
 
   useEffect(() => {
-    closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (abortRef.current) abortRef.current.abort();
-        else onClose();
+        // Escape during any export cancels it. It used to close
+        // the panel during Still/Vector while the file still
+        // downloaded afterwards.
+        if (exportingRef.current) abortRef.current?.abort();
+        else onCloseRef.current();
       }
       if (event.key === 'Tab') {
         // Modal dialog: Tab cycles inside the panel instead of
@@ -114,7 +134,7 @@ export function ExportPanel({
         const focusable = [...(overlayRef.current?.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled)',
         ) ?? [])];
-        if (focusable.length === 0) return;
+        if (focusable.length === 0) { event.preventDefault(); return; }
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         if (event.shiftKey && document.activeElement === first) {
@@ -131,33 +151,41 @@ export function ExportPanel({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
 
   // Looping motion preview inside the frame. Still and Vector show
-  // the settled garden.
+  // the settled garden. Elapsed lives in a ref so Pause then
+  // Play resumes instead of restarting (Restart is separate),
+  // and per-tick deltas clamp so hidden-tab time never jumps
+  // the loop. Reduced motion holds a settled, fully revealed
+  // frame instead of a blank clipped one.
+  const previewElapsedRef = useRef(0);
   useEffect(() => {
-    if (saveMode !== 'loop') {
-      setProgress(0.5);
-      return;
-    }
-    if (reducedMotion || previewPaused) return;
+    previewElapsedRef.current = 0;
+    if (saveMode !== 'loop') setProgress(0.5);
+    else if (reducedMotion) setProgress(0.72);
+    else setProgress(0);
+  }, [duration, motion, saveMode, previewNonce, reducedMotion]);
+  useEffect(() => {
+    if (saveMode !== 'loop' || reducedMotion || previewPaused) return;
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
-    let elapsed = 0;
     const interval = 1000 / quality.previewFps;
     const tick = (now: number) => {
-      if (!document.hidden) elapsed += now - lastNow;
+      if (!document.hidden) {
+        previewElapsedRef.current += Math.min(100, now - lastNow);
+      }
       lastNow = now;
       if (!document.hidden && now - lastPaint >= interval) {
         lastPaint = now;
-        setProgress((elapsed / 1000 / duration) % 1);
+        setProgress((previewElapsedRef.current / 1000 / duration) % 1);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [duration, motion, reducedMotion, saveMode, quality.previewFps, previewPaused, previewNonce]);
+  }, [duration, reducedMotion, saveMode, quality.previewFps, previewPaused]);
 
   const frame = saveMode === 'loop'
     ? exportMotionFrame(motion, progress, 1, world)
@@ -261,16 +289,26 @@ export function ExportPanel({
       + '</svg>';
   };
 
-  const loadFrameImage = async (): Promise<HTMLImageElement> => {
+  const loadFrameImage = async (signal?: AbortSignal): Promise<HTMLImageElement> => {
     const raw = serialiseFrameSvg();
-    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss(text)) : null;
+    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss(text, signal)) : null;
     if (!markup) throw new Error('Frame not ready');
+    if (signal?.aborted) throw new Error('Export cancelled');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
     try {
       const image = new Image();
       await new Promise<void>((resolve, reject) => {
-        image.onload = () => resolve();
-        image.onerror = () => reject(new Error('Could not render frame'));
+        // Decode gets a deadline and honours Cancel; a hung
+        // image used to hang the export forever.
+        const timer = window.setTimeout(
+          () => reject(new Error('Could not render frame')), 10000,
+        );
+        const done = (fn: () => void) => () => { window.clearTimeout(timer); fn(); };
+        image.onload = done(resolve);
+        image.onerror = done(() => reject(new Error('Could not render frame')));
+        signal?.addEventListener(
+          'abort', done(() => reject(new Error('Export cancelled'))), { once: true },
+        );
         image.src = url;
       });
       return image;
@@ -284,18 +322,24 @@ export function ExportPanel({
     setExporting('Vector SVG');
     setExportPercent(40);
     setExportError('');
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const raw = serialiseFrameSvg();
       if (!raw) throw new Error('Frame not ready');
-      const markup = embedFontInSvg(raw, await loadFontEmbedCss(text));
+      const markup = embedFontInSvg(raw, await loadFontEmbedCss(text, controller.signal));
+      if (controller.signal.aborted) throw new Error('Export cancelled');
       setExportPercent(90);
       downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), `${fileStem}.svg`);
       announce(`Vector SVG saved, ${spec.width} by ${spec.height} viewBox`);
     } catch {
-      const message = 'Vector SVG failed. Try Still PNG, or reopen Export and retry';
-      setExportError(message);
+      const message = controller.signal.aborted
+        ? 'Vector SVG cancelled. No file was saved'
+        : 'Vector SVG failed. Try Still PNG, or reopen Export and retry';
+      if (!controller.signal.aborted) setExportError(message);
       announce(message);
     } finally {
+      abortRef.current = null;
       setExporting('');
       setExportPercent(0);
     }
@@ -306,8 +350,11 @@ export function ExportPanel({
     setExporting('Still PNG');
     setExportPercent(40);
     setExportError('');
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const image = await loadFrameImage();
+      const image = await loadFrameImage(controller.signal);
+      if (controller.signal.aborted) throw new Error('Export cancelled');
       const canvas = document.createElement('canvas');
       const scale = stillPngScale(spec.width, spec.height, quality);
       canvas.width = Math.round(spec.width * scale);
@@ -319,13 +366,17 @@ export function ExportPanel({
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG export failed');
+      if (controller.signal.aborted) throw new Error('Export cancelled');
       downloadBlob(blob, `${fileStem}.png`);
       announce(`Still PNG saved, ${canvas.width} by ${canvas.height}`);
     } catch {
-      const message = 'PNG export failed. Try Vector SVG instead';
-      setExportError(message);
+      const message = controller.signal.aborted
+        ? 'Still PNG cancelled. No file was saved'
+        : 'PNG export failed. Try Vector SVG instead';
+      if (!controller.signal.aborted) setExportError(message);
       announce(message);
     } finally {
+      abortRef.current = null;
       setExporting('');
       setExportPercent(0);
     }
@@ -342,13 +393,15 @@ export function ExportPanel({
       announce('Loop export is not supported in this browser. Still PNG and Vector SVG still work');
       return;
     }
-    setExporting(mp4Supported ? 'Loop MP4' : 'Loop WebM');
+    // Honest label until the recorder confirms its real mime:
+    // a claimed MP4 can still land as WebM on Android.
+    setExporting('Loop video');
     setExportPercent(0);
     setExportError('');
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const image = await loadFrameImage();
+      const image = await loadFrameImage(controller.signal);
       const recorded = await recordLoop({
         canvas,
         durationMs: duration * 1000,
@@ -418,7 +471,10 @@ export function ExportPanel({
         <div
           className="export-frame-motion"
           style={{
-            transform: `translate(${frame.translateX}px, ${frame.translateY}px) rotate(${frame.rotateDeg}deg) scale(${frame.scale})`,
+            // Translate is authored in frame-spec units; percent
+            // keeps preview drift the same size as the saved loop
+            // at any displayed frame width.
+            transform: `translate(${(frame.translateX / spec.width) * 100}%, ${(frame.translateY / spec.height) * 100}%) rotate(${frame.rotateDeg}deg) scale(${frame.scale})`,
             opacity: frame.opacity,
             clipPath: saveMode === 'loop' && (motion === 'typed' || motion === 'grow') ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)` : undefined,
           }}
@@ -587,13 +643,14 @@ export function ExportPanel({
             percent: exportPercent,
             error: exportError,
             summary: saveMode === 'loop'
-              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps · ${fileStem}.${mp4Supported ? 'mp4' : 'webm'}`
+              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps · ${fileStem}.${mp4Supported ? 'mp4 or webm' : 'webm'}`
               : saveMode === 'still'
                 ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${`${fileStem}.png`}`
                 : `${exportSpecLine(saveMode, frameId, motion, text)} · ${`${fileStem}.svg`}`,
           })}
         </p>
         <button
+          ref={saveRef}
           type="button"
           className="pill pill-primary export-save"
           disabled={!hasWords || Boolean(exporting)}
@@ -607,7 +664,7 @@ export function ExportPanel({
           {exporting ? `${exporting} ${exportPercent}%` : !hasWords ? 'Add a word to save' : exportSaveButtonLabel(saveMode, mp4Supported)}
         </button>
         {exporting && (
-          <button type="button" className="pill export-cancel" onClick={() => abortRef.current?.abort()} disabled={!abortRef.current} title={abortRef.current ? 'Stop recording and discard the partial video' : 'This export finishes quickly and cannot be cancelled'}>Cancel export</button>
+          <button ref={cancelRef} type="button" className="pill export-cancel" onClick={() => abortRef.current?.abort()} title="Stop this export and discard the partial file">Cancel export</button>
         )}
         {exporting && (
           <div

@@ -17,6 +17,10 @@ body,
 
 body {
   overflow: hidden;
+  /* No pull-to-refresh or scroll chaining while pruning, and
+     no grey tap flash over the artwork on Android. */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
   background: #170a0e;
 }
 
@@ -89,7 +93,9 @@ button:focus-visible {
    motion for word and garden together, never a step. */
 .scene-fit {
   transform-origin: 0 0;
-  transition: transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* Short enough that fast typing never leaves the word
+     swimming behind the caret, long enough to read as a glide. */
+  transition: transform 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
   will-change: transform;
 }
 
@@ -268,6 +274,8 @@ button:focus-visible {
   top: 46%;
   width: 44px;
   height: 44px;
+  /* 16px stops iOS Safari zooming the stage on focus. */
+  font-size: 16px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -502,6 +510,12 @@ button:focus-visible {
   transform: translate(-50%, 0);
 }
 
+/* The pill itself never blocks the stage, but its dismiss
+   button must actually receive the tap. */
+.toast button {
+  pointer-events: auto;
+}
+
 @media (max-width: 760px) {
   .chrome-top-left {
     top: max(12px, env(safe-area-inset-top));
@@ -665,7 +679,8 @@ button:focus-visible {
   border-radius: 10px;
   background: #1c1c1c;
   color: #ffffff;
-  font-size: 0.95rem;
+  /* 16px floor stops iOS Safari auto-zooming on focus. */
+  font-size: 1rem;
 }
 
 .poster-words:focus-visible {
@@ -2084,7 +2099,11 @@ button:focus-visible {
   .background-status { align-self: flex-end; padding-right: 2px; }
   .hint { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 124px); }
   .export-controls { max-height: calc(100dvh - 24px); overflow-y: auto; }
-  .export-frame { margin-bottom: 430px; }
+  /* Short phones: frame margin box used to exceed the viewport
+     and clip behind the controls card. Cap the bottom margin
+     by remaining height and let the overlay scroll as a net. */
+  .export-overlay { overflow-y: auto; }
+  .export-frame { margin-bottom: min(430px, max(300px, calc(100dvh - 360px))); }
 }
 @media (max-width: 380px) {
   .action-toggle button { padding: 0 5px; }

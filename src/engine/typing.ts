@@ -1,0 +1,66 @@
+// Typing comfort rules, kept pure so the stage behaviour is
+// testable without a browser: word deletion, undo burst
+// coalescing, IME composition detection and leading-space trim.
+
+/** Ctrl/Alt+Backspace: remove the last word and any spaces
+ * after it, keeping the space before it so typing continues
+ * naturally. "ABDUL SABOOR" becomes "ABDUL ". */
+export function deleteLastWord(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === ' ') end -= 1;
+  while (end > 0 && text[end - 1] !== ' ') end -= 1;
+  return text.slice(0, end);
+}
+
+export type EditKind = 'append' | 'delete' | 'replace';
+
+/** How an edit relates to the previous text. Appends and
+ * backspaces are the two bursts a typer makes; anything else
+ * (paste over a selection, mid-text insert) is a replace. */
+export function editKind(previous: string, next: string): EditKind {
+  if (next.length > previous.length && next.startsWith(previous)) return 'append';
+  if (next.length < previous.length && previous.startsWith(next)) return 'delete';
+  return 'replace';
+}
+
+export interface EditBurst {
+  at: number;
+  kind: 'append' | 'delete';
+  count: number;
+}
+
+/** One undo step per typing burst, not per keystroke. Holding
+ * Backspace or typing a word fast used to flood the 50-entry
+ * history, so undo restored one letter at a time and older
+ * snapshots were pushed out. A burst is same-direction edits
+ * less than 900ms apart, capped so a long held key still
+ * leaves a few steps behind. */
+export function shouldCoalesceEdit(
+  last: EditBurst | null,
+  kind: EditKind,
+  now: number,
+): boolean {
+  if (!last || kind === 'replace') return false;
+  if (last.kind !== kind) return false;
+  if (now - last.at >= 900) return false;
+  return last.count < 24;
+}
+
+/** True while an IME composition is in progress. Enter then
+ * confirms the candidate and Backspace edits the composition;
+ * neither may clear the garden or delete a planted letter.
+ * keyCode 229 is the legacy signal some Android keyboards send. */
+export function isComposingEvent(event: {
+  isComposing?: boolean;
+  keyCode?: number;
+  key?: string;
+}): boolean {
+  return Boolean(event.isComposing) || event.keyCode === 229 || event.key === 'Process';
+}
+
+/** Leading spaces never plant anything and push the word off
+ * centre while hiding the hint, so typing ignores them.
+ * Spaces between and after words are kept exactly. */
+export function stripLeadingSpaces(text: string): string {
+  return text.replace(/^ +/, '');
+}
