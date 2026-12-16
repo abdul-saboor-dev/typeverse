@@ -25,6 +25,9 @@ export interface CharacterAnchor {
   /** Baseline, in local scene coordinates. */
   y: number;
   width: number;
+  /** Seeded per-glyph life: tiny baseline shift and tilt, legibility-safe. */
+  baselineOffset: number;
+  rotation: number;
 }
 
 export interface LeafSpec {
@@ -86,10 +89,24 @@ export interface PlantSystem {
   companionStemPath: string | null;
   companionBud: BudSpec | null;
   leaves: LeafSpec[];
+  dew: DewSpec[];
+  seedPod: SeedPodSpec | null;
+  seedPodStemPath: string | null;
   /** Sampled stem points in local scene coordinates, for pruning hit-tests. */
   hitPoints: Point[];
   phase: number;
   swayDuration: number;
+}
+
+export interface DewSpec { x: number; y: number; radius: number; delay: number; }
+
+export interface SeedPodSpec {
+  x: number; y: number; length: number; rotation: number; delay: number;
+}
+
+export interface DistantLeaf {
+  id: string; x: number; y: number; length: number; width: number;
+  rotation: number; opacity: number; phase: number; flutterDuration: number;
 }
 
 export interface RunnerNode {
@@ -127,6 +144,9 @@ export interface BloomScene {
   anchors: CharacterAnchor[];
   plants: PlantSystem[];
   runners: RunnerSegment[];
+  distantLeaves: DistantLeaf[];
+  butterfly: { path: string; duration: number; delay: number; scale: number } | null;
+  ambientPetals: Array<{ id: string; x: number; y: number; size: number; rotation: number; duration: number; delay: number }>;
   /** Local-coordinate bounds of the whole garden, used for fitting. */
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
@@ -150,12 +170,17 @@ export function characterWidthFactor(char: string): number {
  * size, starting at x = 0. Nothing here depends on the total word length,
  * so existing anchors are identical when a character is appended.
  */
-export function layoutText(text: string): CharacterAnchor[] {
+export function layoutText(text: string, seed = 0): CharacterAnchor[] {
   const anchors: CharacterAnchor[] = [];
   let cursor = 0;
   [...text].forEach((char, index) => {
     const width = characterWidthFactor(char) * BASE_FONT_SIZE;
-    anchors.push({ char, index, x: cursor + width / 2, y: 0, width });
+    const life = rngFor(['bloom-glyph-life', seed, index, char]);
+    anchors.push({
+      char, index, x: cursor + width / 2, y: 0, width,
+      baselineOffset: char.trim() ? range(life, -3.2, 3.2) : 0,
+      rotation: char.trim() ? range(life, -0.85, 0.85) : 0,
+    });
     cursor += width;
   });
   return anchors;
@@ -232,7 +257,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   const side = rng() < 0.5 ? -1 : 1;
   const base: Point = {
     x: anchor.x + side * anchor.width * range(rng, 0.26, 0.46),
-    y: direction === -1 ? -X_HEIGHT * range(rng, 0.16, 0.42) : -X_HEIGHT * range(rng, 0.04, 0.22),
+    y: (direction === -1 ? -X_HEIGHT * range(rng, 0.16, 0.42) : -X_HEIGHT * range(rng, 0.04, 0.22)) + anchor.baselineOffset,
   };
 
   const hasFlower = rng() < 0.74;
@@ -349,6 +374,53 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
         layer: 'back',
       };
 
+  // Dew gathers on a leaf edge or the flower rim on some plants. It is a
+  // morning-garden detail, kept tiny so it never competes with the type.
+  const dew: DewSpec[] = [];
+  if (rng() < 0.52) {
+    const host = leaves[Math.floor(rng() * leaves.length)];
+    dew.push({
+      x: host.x + range(rng, -0.08, 0.08) * X_HEIGHT,
+      y: host.y - host.length * range(rng, 0.35, 0.7),
+      radius: range(rng, 3.4, 5.6),
+      delay: 760 + Math.floor(rng() * 160),
+    });
+    if (rng() < 0.4) {
+      dew.push({
+        x: headCentre.x - base.x + range(rng, -0.24, 0.24) * X_HEIGHT,
+        y: headCentre.y - base.y + direction * range(rng, 0.18, 0.34) * X_HEIGHT,
+        radius: range(rng, 2.8, 4.6),
+        delay: 860 + Math.floor(rng() * 160),
+      });
+    }
+  }
+
+  // An occasional seed pod on its own short stalk: the garden going to
+  // seed beside the blooms, one per few letters at most.
+  let seedPod: SeedPodSpec | null = null;
+  let seedPodStemPath: string | null = null;
+  if (rng() < 0.2) {
+    const podStart = cubicPoint(p0, p1, p2, p3, range(rng, 0.3, 0.5));
+    const podSide = rng() < 0.5 ? -1 : 1;
+    const podCentre: Point = {
+      x: podStart.x + podSide * range(rng, 0.34, 0.5) * X_HEIGHT,
+      y: podStart.y + direction * range(rng, 0.1, 0.26) * X_HEIGHT,
+    };
+    seedPodStemPath = cubicPath(
+      podStart,
+      { x: podStart.x + podSide * 0.16 * X_HEIGHT, y: podStart.y },
+      { x: podCentre.x - podSide * 0.14 * X_HEIGHT, y: podCentre.y - direction * 0.08 * X_HEIGHT },
+      { x: podCentre.x, y: podCentre.y - direction * 0.1 * X_HEIGHT },
+    );
+    seedPod = {
+      x: podCentre.x,
+      y: podCentre.y,
+      length: range(rng, 0.34, 0.46) * X_HEIGHT,
+      rotation: podSide * range(rng, 14, 38) + (direction === 1 ? 180 : 0),
+      delay: 680 + Math.floor(rng() * 140),
+    };
+  }
+
   return {
     id: `plant-${seed}-${anchor.index}-${anchor.char}`,
     characterIndex: anchor.index,
@@ -365,6 +437,9 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
     companionStemPath,
     companionBud,
     leaves,
+    dew,
+    seedPod,
+    seedPodStemPath,
     hitPoints,
     phase: range(rng, 0, Math.PI * 2),
     swayDuration: range(rng, 3.6, 5),
@@ -431,7 +506,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
 }
 
 export function generateBloomScene(text: string, seed: number): BloomScene {
-  const anchors = layoutText(text);
+  const anchors = layoutText(text, seed);
   const plants = anchors
     .filter((anchor) => anchor.char.trim().length > 0)
     .map((anchor) => generatePlant(anchor, seed));
@@ -445,6 +520,55 @@ export function generateBloomScene(text: string, seed: number): BloomScene {
     runners.push(generateRunner(from, to, seed));
   }
 
+  const contentWidthForDistant = anchors.length
+    ? anchors[anchors.length - 1].x + anchors[anchors.length - 1].width / 2
+    : BASE_FONT_SIZE;
+  // Distant foliage slots repeat on a fixed rhythm seeded by slot, so
+  // appending letters adds slots at the end and never moves existing ones.
+  const distantLeaves: DistantLeaf[] = [];
+  const slotCount = Math.max(4, Math.ceil((contentWidthForDistant + X_HEIGHT * 2) / (X_HEIGHT * 1.15)));
+  for (let slot = 0; slot < slotCount; slot += 1) {
+    const rng = rngFor(['bloom-distant', seed, slot]);
+    if (rng() < 0.22) continue;
+    const above = slot % 2 === 0;
+    distantLeaves.push({
+      id: `distant-${slot}`,
+      x: -X_HEIGHT * 0.9 + slot * X_HEIGHT * 1.15 + range(rng, -0.3, 0.3) * X_HEIGHT,
+      y: above ? -X_HEIGHT * range(rng, 1.25, 1.62) : X_HEIGHT * range(rng, 0.78, 1.08),
+      length: range(rng, 0.68, 1.05) * X_HEIGHT,
+      width: range(rng, 0.24, 0.34),
+      rotation: (above ? range(rng, 118, 168) : range(rng, -38, 38)) * (rng() < 0.5 ? 1 : -1),
+      opacity: range(rng, 0.07, 0.14),
+      phase: range(rng, 0, Math.PI * 2),
+      flutterDuration: range(rng, 5.5, 8.5),
+    });
+  }
+
+  const butterflyRng = rngFor(['bloom-butterfly', seed]);
+  const butterfly = text.trim().length >= 3
+    ? {
+        path: `M ${(-X_HEIGHT).toFixed(1)} ${(-X_HEIGHT * 1.5).toFixed(1)} C ${(contentWidthForDistant * 0.25).toFixed(1)} ${(-X_HEIGHT * 2.05).toFixed(1)}, ${(contentWidthForDistant * 0.55).toFixed(1)} ${(-X_HEIGHT * 0.95).toFixed(1)}, ${(contentWidthForDistant * 0.78).toFixed(1)} ${(-X_HEIGHT * 1.55).toFixed(1)} C ${(contentWidthForDistant * 0.95).toFixed(1)} ${(-X_HEIGHT * 1.95).toFixed(1)}, ${(contentWidthForDistant + X_HEIGHT * 0.6).toFixed(1)} ${(-X_HEIGHT * 1.35).toFixed(1)}, ${(contentWidthForDistant + X_HEIGHT * 1.4).toFixed(1)} ${(-X_HEIGHT * 1.7).toFixed(1)}`,
+        duration: range(butterflyRng, 24, 32),
+        delay: range(butterflyRng, 4, 10),
+        scale: range(butterflyRng, 0.8, 1.05),
+      }
+    : null;
+
+  const ambientPetals = text.trim().length >= 2
+    ? Array.from({ length: 3 }, (_, i) => {
+        const rng = rngFor(['bloom-ambient-petal', seed, i]);
+        return {
+          id: `ambient-petal-${i}`,
+          x: range(rng, 0.08, 0.92) * Math.max(contentWidthForDistant, BASE_FONT_SIZE),
+          y: -X_HEIGHT * range(rng, 1.2, 1.6),
+          size: range(rng, 13, 20),
+          rotation: range(rng, -50, 50),
+          duration: range(rng, 15, 23),
+          delay: range(rng, 0, 14),
+        };
+      })
+    : [];
+
   const contentWidth = anchors.length
     ? anchors[anchors.length - 1].x + anchors[anchors.length - 1].width / 2
     : BASE_FONT_SIZE;
@@ -455,6 +579,9 @@ export function generateBloomScene(text: string, seed: number): BloomScene {
     anchors,
     plants,
     runners,
+    distantLeaves,
+    butterfly,
+    ambientPetals,
     bounds: {
       minX: -X_HEIGHT * 0.85,
       minY: -X_HEIGHT * 1.78,

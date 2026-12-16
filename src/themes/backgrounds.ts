@@ -29,6 +29,11 @@ export interface BackgroundTheme {
   grain: string;
   mote: string;
   swatch: string;
+  /** Environment treatment: each background is a place, not a colour. */
+  environment: 'forest-edge' | 'paper-print' | 'noir-stage';
+  silhouette: string;
+  frame: string;
+  dew: string;
 }
 
 /**
@@ -45,7 +50,7 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     gradient: ['#123524', '#0b281b', '#071c12'],
     text: '#f7efdb',
     muted: 'rgba(247, 239, 219, 0.72)',
-    uiSurface: 'rgba(7, 28, 19, 0.72)',
+    uiSurface: 'rgba(8, 30, 20, 0.94)',
     uiBorder: 'rgba(247, 239, 219, 0.22)',
     uiText: '#f7efdb',
     accent: '#e8a13c',
@@ -60,6 +65,10 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     grain: '#f7efdb',
     mote: '#f3d9a4',
     swatch: 'linear-gradient(135deg, #123524, #071c12)',
+    environment: 'forest-edge',
+    silhouette: '#04150d',
+    frame: 'rgba(247, 239, 219, 0.16)',
+    dew: '#cfe8d8',
   },
   paper: {
     id: 'paper',
@@ -69,7 +78,7 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     gradient: ['#faf3e3', '#f4ead6', '#eee0c6'],
     text: '#2c3524',
     muted: 'rgba(44, 53, 36, 0.72)',
-    uiSurface: 'rgba(255, 251, 240, 0.82)',
+    uiSurface: 'rgba(255, 251, 240, 0.96)',
     uiBorder: 'rgba(44, 53, 36, 0.22)',
     uiText: '#2c3524',
     accent: '#b84a39',
@@ -84,6 +93,10 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     grain: '#6b5636',
     mote: '#b84a39',
     swatch: 'linear-gradient(135deg, #faf3e3, #eee0c6)',
+    environment: 'paper-print',
+    silhouette: '#d9c49a',
+    frame: 'rgba(92, 66, 38, 0.34)',
+    dew: '#7fa3a0',
   },
   noir: {
     id: 'noir',
@@ -93,7 +106,7 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     gradient: ['#17171d', '#0b0b0f', '#050506'],
     text: '#f6efe3',
     muted: 'rgba(246, 239, 227, 0.7)',
-    uiSurface: 'rgba(12, 12, 16, 0.76)',
+    uiSurface: 'rgba(13, 13, 17, 0.94)',
     uiBorder: 'rgba(246, 239, 227, 0.22)',
     uiText: '#f6efe3',
     accent: '#e8a13c',
@@ -108,6 +121,10 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     grain: '#f6efe3',
     mote: '#f2b3c1',
     swatch: 'linear-gradient(135deg, #1d1d24, #050506)',
+    environment: 'noir-stage',
+    silhouette: '#000000',
+    frame: 'rgba(246, 239, 227, 0.14)',
+    dew: '#d8e6ea',
   },
 };
 

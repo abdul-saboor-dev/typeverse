@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BloomScene, type SceneFit, type StageViewBox } from './components/BloomScene';
+import { BloomScene, type PetalBurst, type SceneFit, type StageViewBox } from './components/BloomScene';
 import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, type BloomScene as Scene, type PlantSystem, type Point } from './engine/scene';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
@@ -32,11 +32,11 @@ function fitScene(scene: Scene, viewBox: StageViewBox, viewportWidth: number): S
   const boundsHeight = scene.bounds.maxY - scene.bounds.minY;
   const unitsPerPx = viewBox.width / Math.max(1, viewportWidth);
   const stacked = viewportWidth <= 980;
-  const reservedTop = (stacked ? 84 : 98) * unitsPerPx;
-  const reservedBottom = (stacked ? 222 : 108) * unitsPerPx;
+  const reservedTop = (stacked ? 78 : 86) * unitsPerPx;
+  const reservedBottom = (stacked ? 252 : 122) * unitsPerPx;
   const availableWidth = viewBox.width * (stacked ? 0.96 : 0.94);
   const availableHeight = Math.max(240, viewBox.height - reservedTop - reservedBottom);
-  const scale = Math.min(1.24, availableWidth / boundsWidth, availableHeight / boundsHeight);
+  const scale = Math.min(1.34, availableWidth / boundsWidth, availableHeight / boundsHeight);
   const centreX = viewBox.x + viewBox.width / 2;
   const centreY = viewBox.y + reservedTop + availableHeight / 2;
   return {
@@ -94,6 +94,10 @@ export default function App() {
   const [fallingIds, setFallingIds] = useState<string[]>([]);
   const [withering, setWithering] = useState<Array<{ key: string; plant: PlantSystem }>>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [lean, setLean] = useState({ x: 0, y: 0 });
+  const [pulsedPlantId, setPulsedPlantId] = useState<string | null>(null);
+  const [petalBursts, setPetalBursts] = useState<PetalBurst[]>([]);
+  const [demoLetters, setDemoLetters] = useState(0);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
     height: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
@@ -107,7 +111,7 @@ export default function App() {
   const witheringTimers = useRef(new Map<string, number>());
 
   const theme = BACKGROUNDS[state.background];
-  const displayText = state.isDemo ? 'bloom' : state.text;
+  const displayText = state.isDemo ? 'bloom'.slice(0, demoLetters) : state.text;
   const scene = useMemo(() => generateBloomScene(displayText, state.seed), [displayText, state.seed]);
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
@@ -148,6 +152,29 @@ export default function App() {
       inputRef.current?.focus({ preventScroll: true });
     }
   }, []);
+
+  // First load: the demo word types itself in, letter by letter, so the
+  // growth choreography is the onboarding. Typing interrupts it at once.
+  useEffect(() => {
+    if (!state.isDemo) return;
+    if (reducedMotion) {
+      setDemoLetters(5);
+      return;
+    }
+    setDemoLetters(0);
+    let count = 0;
+    const timer = window.setInterval(() => {
+      count += 1;
+      setDemoLetters(count);
+      if (count >= 5) window.clearInterval(timer);
+    }, 420);
+    const start = window.setTimeout(() => {}, 0);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(start);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.isDemo, reducedMotion]);
 
   const pushHistory = useCallback((snapshot: Snapshot) => {
     setHistory((current) => [...current.slice(-49), snapshot]);
@@ -401,6 +428,12 @@ export default function App() {
   };
 
   const onStagePointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (rect && event.pointerType === 'mouse') {
+      const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+      setLean((current) => (Math.abs(current.x - nx) > 0.03 || Math.abs(current.y - ny) > 0.03 ? { x: nx, y: ny } : current));
+    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
@@ -425,7 +458,33 @@ export default function App() {
     dragRef.current = null;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (!drag.pruning) {
-      inputRef.current?.focus({ preventScroll: true });
+      // A tap on a flower makes it pulse and shed one petal. A tap
+      // anywhere else focuses the input, ready for typing.
+      const point = toScenePoint(event.clientX, event.clientY);
+      const tapped = point
+        ? scene.plants.find((plant) => {
+            if (!plant.flower || prunedSet.has(plant.id)) return false;
+            const cx = plant.base.x + plant.flower.x;
+            const cy = plant.base.y + plant.flower.y;
+            return Math.hypot(point.x - cx, point.y - cy) < plant.flower.diameter * 0.58;
+          })
+        : undefined;
+      if (tapped?.flower && point) {
+        setPulsedPlantId(tapped.id);
+        window.setTimeout(() => setPulsedPlantId((current) => (current === tapped.id ? null : current)), 950);
+        if (!reducedMotion) {
+          const burst: PetalBurst = {
+            id: `burst-${Date.now()}`,
+            x: tapped.base.x + tapped.flower.x,
+            y: tapped.base.y + tapped.flower.y + tapped.flower.diameter * 0.3,
+            rotation: Math.floor(Math.random() * 90 - 45),
+          };
+          setPetalBursts((current) => [...current.slice(-5), burst]);
+          window.setTimeout(() => setPetalBursts((current) => current.filter((item) => item.id !== burst.id)), 1600);
+        }
+      } else {
+        inputRef.current?.focus({ preventScroll: true });
+      }
     }
   };
 
@@ -436,6 +495,8 @@ export default function App() {
     '--ui-text': theme.uiText,
     '--ui-muted': theme.muted,
     '--accent': theme.accent,
+    '--selected-bg': theme.text,
+    '--selected-fg': theme.gradient[2],
   } as React.CSSProperties;
 
   return (
@@ -448,6 +509,7 @@ export default function App() {
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onPointerCancel={() => { dragRef.current = null; }}
+        onPointerLeave={() => setLean({ x: 0, y: 0 })}
       >
         <BloomScene
           ref={svgRef}
@@ -460,10 +522,13 @@ export default function App() {
           viewBox={viewBox}
           fit={fit}
           exportFit={exportFit}
+          lean={reducedMotion ? { x: 0, y: 0 } : lean}
+          pulsedPlantId={pulsedPlantId}
+          petalBursts={petalBursts}
         />
 
         <header className="brand">
-          <p className="eyebrow">DevJunex presents</p>
+          <p className="eyebrow">A DevJunex garden</p>
           <h1>Typeverse</h1>
           <p>Type. Watch worlds grow.</p>
         </header>
@@ -477,9 +542,9 @@ export default function App() {
         </div>
 
         <div className="hint" aria-hidden="true">
-          <span>{state.isDemo ? 'Start typing to grow your own' : 'Type to grow'}</span>
-          <span>Drag to prune</span>
-          <span>Enter clears</span>
+          <span>{state.isDemo ? 'Your turn: type a word' : 'Type to grow'}</span>
+          <span>Drag across stems to prune, tap a flower</span>
+          <span>Enter clears, Undo brings it back</span>
         </div>
 
         {!displayText && (
@@ -492,8 +557,8 @@ export default function App() {
           <span className="control-label" id="world-label">World</span>
           <div className="segmented" role="group" aria-labelledby="world-label">
             <button type="button" aria-pressed="true" className="selected">Bloom</button>
-            <button type="button" disabled title="Cosmic is coming next">Cosmic <small>soon</small></button>
-            <button type="button" disabled title="Neon Rain is coming next">Neon Rain <small>soon</small></button>
+            <button type="button" disabled title="Cosmic is coming next">Cosmic <small>coming soon</small></button>
+            <button type="button" disabled title="Neon Rain is coming next">Neon Rain <small>coming soon</small></button>
           </div>
         </div>
 
@@ -505,7 +570,7 @@ export default function App() {
             value={state.isDemo ? '' : state.text}
             onChange={(event) => handleTextChange(event.target.value)}
             onKeyDown={handleInputKeyDown}
-            placeholder="Type your word…"
+            placeholder="Type a word, watch it bloom"
             maxLength={MAX_TEXT_LENGTH}
             autoComplete="off"
             autoCapitalize="off"
