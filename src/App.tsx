@@ -106,7 +106,7 @@ function stageViewBox(width: number, height: number): StageViewBox {
  * 57.5 percent. Scale is case-aware (see typeFit); width
  * overflow condenses glyphs instead of shrinking type.
  */
-function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, sliderRow = false): SceneFit {
+function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, sliderRow = false, cosmic = false): SceneFit {
   // Desktop leaves room for the right runner tail. On narrow
   // stages that padding pushed the first letter off the left edge.
   const lineWidth = scene.contentWidth > 0
@@ -122,7 +122,7 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
         48,
       )
     : null;
-  const mobileScale = mobile ? mobile.scale : fitInfo.scale;
+  const mobileScale = mobile ? mobile.scale * (cosmic && scene.lineCount <= 2 ? 1.02 : 1) : fitInfo.scale;
   const baseline = mobile
     ? mobile.baseline
     : viewBox.height * BASELINE_FRACTION;
@@ -327,8 +327,8 @@ export default function App() {
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
   const fit = useMemo(
-    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, Boolean(sliderForStyle(styleMode))),
-    [activeScene, viewBox, fitInfo, styleMode],
+    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, Boolean(sliderForStyle(styleMode)), isCosmic),
+    [activeScene, viewBox, fitInfo, styleMode, isCosmic],
   );
   const exportFit = useMemo(() => {
     const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT);

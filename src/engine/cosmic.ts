@@ -148,22 +148,26 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
   // Alternate above the cap line and below the baseline, with the
   // same every-fourth drop Bloom uses, so the two worlds share a
   // composition rhythm without sharing artwork.
-  const below = anchor.index % 4 === 3;
-  const side = rng() < 0.5 ? -1 : 1;
+  // A six-step sky rhythm keeps neighbours on different shelves.
+  // Bodies sit clear of glyph centres, so type stays readable and
+  // adjacent planets do not merge into one row of balls.
+  const shelf = anchor.index % 6;
+  const below = shelf === 2 || shelf === 5;
+  const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.22, 0.58),
+    x: anchor.x + side * anchor.width * range(rng, 0.3, 0.62),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.58, 0.92)
-      : -X_HEIGHT * range(rng, 1.12, 1.58)),
+      ? X_HEIGHT * range(rng, 0.68, 1.0)
+      : -X_HEIGHT * range(rng, 1.24, 1.68)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
   const orbitCentre: Point = {
     x: (anchor.x + centre.x) / 2,
-    y: (anchor.y - X_HEIGHT * 0.42 + centre.y) / 2,
+    y: (anchor.y - X_HEIGHT * 0.42) * 0.32 + centre.y * 0.68,
   };
-  const orbitRx = Math.max(anchor.width * range(rng, 0.46, 0.66), X_HEIGHT * 0.42);
-  const orbitRy = orbitRx * range(rng, 0.22, 0.36);
+  const orbitRx = Math.max(anchor.width * range(rng, 0.52, 0.72), X_HEIGHT * 0.46);
+  const orbitRy = orbitRx * range(rng, 0.18, 0.3);
   const orbitTilt = range(rng, -18, 18) + (below ? 6 : -6);
   const bodyAngle = Math.atan2(
     (centre.y - orbitCentre.y) / Math.max(1, orbitRy),
@@ -179,14 +183,15 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
     : slot === 3 ? 'moon'
       : slot === 4 ? 'star'
         : 'planet';
-  const depth = range(rng, 0.18, 1);
+  const depth = Math.min(1, 0.22 + (anchor.index % 3) * 0.3 + range(rng, 0, 0.2));
+  const hero = anchor.index % 7 === 3;
   const radius = (kind === 'star'
-    ? range(rng, 0.19, 0.34)
+    ? range(rng, 0.18, 0.3)
     : kind === 'moon'
-      ? range(rng, 0.24, 0.42)
+      ? range(rng, 0.22, 0.36)
       : kind === 'ringed'
-        ? range(rng, 0.29, 0.44)
-        : range(rng, 0.27, 0.54)) * X_HEIGHT * (0.82 + depth * 0.3);
+        ? range(rng, 0.26, 0.4)
+        : range(rng, 0.24, 0.45)) * X_HEIGHT * (0.86 + depth * 0.22) * (hero ? 1.18 : 1);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -203,20 +208,20 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
         };
       })
     : [];
-  const moonCount = kind === 'planet' || kind === 'ringed' ? Math.floor(rng() * 4) : kind === 'star' && rng() < 0.45 ? 1 : 0;
+  const moonCount = kind === 'planet' || kind === 'ringed' ? Math.floor(rng() * 3) : kind === 'star' && rng() < 0.3 ? 1 : 0;
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
-    distance: radius * range(rng, 1.55, 2.05) + i * radius * 0.5,
-    radius: range(rng, 0.09, 0.16) * X_HEIGHT,
+    distance: radius * range(rng, 1.7, 2.15) + i * radius * 0.62,
+    radius: range(rng, 0.05, 0.095) * X_HEIGHT,
     phase: range(rng, 0, Math.PI * 2),
   }));
-  const sparks = Array.from({ length: 2 + Math.floor(rng() * 2) }, () => {
+  const sparks = Array.from({ length: 1 + Math.floor(rng() * 2) }, () => {
     const angle = range(rng, 0, Math.PI * 2);
     const point = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, angle);
     return {
       x: point.x + range(rng, -14, 14),
       y: point.y + range(rng, -14, 14),
-      size: range(rng, 5, 11),
+      size: range(rng, 4, 8),
       phase: range(rng, 0, Math.PI * 2),
     };
   });
@@ -242,11 +247,11 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
     ringTilt: range(rng, -24, -10) * (rng() < 0.5 ? 1 : -1),
     moons,
     sparks,
-    nebulaPath: nebulaPath(body, radius * range(rng, 2.25, 3.35), rng),
+    nebulaPath: nebulaPath(body, radius * range(rng, 1.75, 2.45), rng),
     nebulaTone: rng() < 0.5 ? 0 : 1,
-    layer: rng() < 0.62 ? 'front' : 'back',
+    layer: depth > 0.72 && !below ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
-    delay: Math.min(anchor.index, 14) * 130,
+    delay: Math.min(anchor.index, 14) * 90,
   };
 }
 
@@ -255,18 +260,19 @@ function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number): Const
   const bridgesGap = to.characterIndex - from.characterIndex > 1;
   const nodes = bridgesGap ? 3 : 2;
   const points: Point[] = [from.body];
-  const sizes: number[] = [9];
+  const sizes: number[] = [6];
   for (let i = 1; i <= nodes; i += 1) {
     const t = i / (nodes + 1);
+    const lift = Math.min(from.body.y, to.body.y) < -X_HEIGHT * 0.7 ? -1 : 1;
     points.push({
-      x: from.body.x + (to.body.x - from.body.x) * t + range(rng, -16, 16),
+      x: from.body.x + (to.body.x - from.body.x) * t + range(rng, -10, 10),
       y: from.body.y + (to.body.y - from.body.y) * t
-        + Math.sin(t * Math.PI) * range(rng, -46, 46),
+        + Math.sin(t * Math.PI) * lift * range(rng, 24, 58),
     });
-    sizes.push(range(rng, 5.5, 10));
+    sizes.push(range(rng, 4, 7.5));
   }
   points.push(to.body);
-  sizes.push(9);
+  sizes.push(6);
   return {
     id: `constellation-${seed}-${from.characterIndex}`,
     fromIndex: from.characterIndex,
@@ -279,7 +285,7 @@ function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number): Const
 
 function generateTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGap = false): CosmicTail {
   const rng = rngFor(['cosmic-tail', seed, system.characterIndex, system.char, side]);
-  const reach = (beforeGap ? range(rng, 0.62, 0.85) : range(rng, 0.95, 1.3)) * X_HEIGHT;
+  const reach = (beforeGap ? range(rng, 0.62, 0.85) : range(rng, 0.78, 1.05)) * X_HEIGHT;
   const start = system.body;
   const end: Point = {
     x: start.x + side * reach,
@@ -303,7 +309,7 @@ function generateField(seed: number, contentWidth: number, lineCount: number): F
   if (contentWidth <= 0) return [];
   const rng = rngFor(['cosmic-field', seed]);
   const height = (lineCount - 1) * MOBILE_LINE_HEIGHT;
-  const count = Math.min(210, 58 + Math.round(contentWidth / 15));
+  const count = Math.min(168, 52 + Math.round(contentWidth / 18));
   return Array.from({ length: count }, () => {
     const nearLine = rng() < 0.72;
     const y = nearLine
@@ -316,7 +322,7 @@ function generateField(seed: number, contentWidth: number, lineCount: number): F
       size: roll < 0.16 ? range(rng, 7, 14) : range(rng, 1.8, 6.2),
       depth: range(rng, 0.15, 1),
       phase: range(rng, 0, Math.PI * 2),
-      shape: (roll < 0.14 ? 1 : roll < 0.3 ? 2 : 0) as FieldStar['shape'],
+      shape: (roll < 0.1 ? 1 : roll < 0.2 ? 2 : 0) as FieldStar['shape'],
     };
   });
 }
@@ -393,6 +399,6 @@ export function gravityPull(point: Point, well: Point | null, strength = 1): Poi
   if (dist < 1) return { x: 0, y: 0 };
   // Rises quickly into the well, then fades with distance, so the
   // lean is strongest in the ring around the pointer, not at it.
-  const pull = 245 * (dist / (dist + 180)) * Math.exp(-dist / 650) * strength;
+  const pull = 285 * (dist / (dist + 170)) * Math.exp(-dist / 720) * strength;
   return { x: (dx / dist) * pull, y: (dy / dist) * pull };
 }
