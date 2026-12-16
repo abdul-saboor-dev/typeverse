@@ -285,7 +285,9 @@ export function themedHearth(theme: BackgroundTheme): ThemedHearth {
     deep: light ? mixHex(theme.page, theme.text, 0.05) : mixHex(theme.page, '#000000', 0.55),
     smoke: light ? mixHex(theme.page, theme.vine, 0.06) : mixHex(theme.page, theme.leaf, 0.24),
     glowA: theme.flower,
-    glowB: theme.vine,
+    // Light palettes glow warm from the flower role. The vine
+    // role is blue on Paper and read as alien smudges under fire.
+    glowB: light ? theme.flower : theme.vine,
     ash: light ? mixHex(theme.page, theme.flower, 0.14) : mixHex(theme.page, theme.vine, 0.26),
     spark: light ? mixHex(theme.text, theme.vine, 0.4) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.text),
   };

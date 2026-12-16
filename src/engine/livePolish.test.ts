@@ -112,10 +112,10 @@ describe('live polish v65', () => {
       expect(source).toContain('Full quality export');
       expect(source).toContain('deviceQuality.tier !== \'high\'');
       expect(source).toContain('fullQuality ? QUALITY_PROFILES.high : deviceQuality');
-      expect(source).toContain('stage stays adaptive');
+      expect(source).toContain('stay adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v73'");
+    expect(worker).toContain("const CACHE = 'typeverse-v74'");
     expect(poster).toContain('controlledFullQuality');
     expect(exporter).toContain('controlledFullQuality');
     expect(app).toContain('fullQualityExport');

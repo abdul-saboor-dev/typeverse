@@ -225,7 +225,7 @@ export function ExportPanel({
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
-    const interval = 1000 / quality.previewFps;
+    const interval = 1000 / deviceQuality.previewFps;
     const tick = (now: number) => {
       if (!document.hidden) {
         previewElapsedRef.current += Math.min(100, now - lastNow);
@@ -239,7 +239,7 @@ export function ExportPanel({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [duration, reducedMotion, saveMode, quality.previewFps, previewPaused, exporting]);
+  }, [duration, reducedMotion, saveMode, deviceQuality.previewFps, previewPaused, exporting]);
 
   const frame = saveMode === 'loop' && !reducedMotion
     ? exportMotionFrame(motion, progress, 1, world)
@@ -759,7 +759,7 @@ export function ExportPanel({
           </>
         )}
         {deviceQuality.tier !== 'high' && (
-          <button type="button" className={fullQuality ? 'pill selected-chip' : 'pill'} aria-pressed={fullQuality} disabled={Boolean(exporting)} title="Use full-size, full-detail preview and exports. Larger and slower on this device; the stage stays adaptive" onClick={() => { setFullQuality((full) => !full); announce(fullQuality ? 'Adaptive export quality restored' : 'Full quality export on'); }}>Full quality export</button>
+          <button type="button" className={fullQuality ? 'pill selected-chip' : 'pill'} aria-pressed={fullQuality} disabled={Boolean(exporting)} title="Use full-size, full-detail exports. Larger and slower to save; the preview clock and stage stay adaptive" onClick={() => { setFullQuality((full) => !full); announce(fullQuality ? 'Adaptive export quality restored' : 'Full quality export on'); }}>Full quality export</button>
         )}
         {/* Not a live region: percent chatter plus the toast
               error announcement duplicated every update. */}

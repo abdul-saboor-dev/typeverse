@@ -340,7 +340,7 @@ export function Poster({
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
-    const interval = 1000 / quality.previewFps;
+    const interval = 1000 / deviceQuality.previewFps;
     const tick = (now: number) => {
       if (!document.hidden) {
         previewElapsedRef.current += Math.min(100, now - lastNow);
@@ -359,7 +359,7 @@ export function Poster({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, settledPreview, exporting]);
+  }, [durationSeconds, presetId, reducedMotion, deviceQuality.previewFps, previewPaused, settledPreview, exporting]);
 
   const summonBlocker = reducedMotion
     ? 'Reduced motion is on, so visitors stay still'
@@ -781,7 +781,11 @@ export function Poster({
       hideCaret: true,
       backdrop: layer === 'artwork' ? 'none' as const
         : index === 0 ? 'frame' as const : 'none' as const,
-      backdropFrame, backdropIndex: index, backgroundMode, quality,
+      backdropFrame, backdropIndex: index, backgroundMode,
+      // Preview stays at device quality even when full quality
+      // export is on: the hidden export source carries the
+      // full detail, the visible preview stays smooth.
+      quality: options.exportSource ? quality : deviceQuality,
       artwork: layer !== 'backdrop', decorative: true,
     };
     const ref = options.exportSource
@@ -1119,7 +1123,7 @@ export function Poster({
           <h2 id="poster-export-heading">Export</h2>
           <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps, quality.posterZipFps)} PNG saves the settled artwork, with no motion. {loopRecordingSupported() ? `Video saves as ${fileStem}-${presetId}.mp4 or .webm.` : 'Video recording is not supported in this browser. PNG and frames still work.'}{quality.tier !== 'high' ? ` ${quality.tier[0].toUpperCase()}${quality.tier.slice(1)} quality on this device.` : fullQuality ? ' Full quality export on. The stage stays adaptive.' : ''}</p>
           {deviceQuality.tier !== 'high' && (
-            <button type="button" className={fullQuality ? 'pill selected-chip' : 'pill'} aria-pressed={fullQuality} disabled={Boolean(exporting)} title="Use full-size, full-detail Poster preview and exports. Larger and slower on this device; the stage stays adaptive" onClick={() => { setFullQuality((full) => !full); announce(fullQuality ? 'Adaptive Poster quality restored' : 'Full quality Poster export on'); }}>Full quality export</button>
+            <button type="button" className={fullQuality ? 'pill selected-chip' : 'pill'} aria-pressed={fullQuality} disabled={Boolean(exporting)} title="Use full-size, full-detail Poster exports. Larger and slower to save; the preview and stage stay adaptive" onClick={() => { setFullQuality((full) => !full); announce(fullQuality ? 'Adaptive Poster quality restored' : 'Full quality Poster export on'); }}>Full quality export</button>
           )}
           <div className="poster-export-row">
             <button type="button" className="pill pill-primary" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportPng(); }} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the settled artwork as one ${exportSize} by ${exportSize} PNG, with no motion`}>

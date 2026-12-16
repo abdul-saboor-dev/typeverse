@@ -190,13 +190,13 @@ function generateSystem(
   const depth = Math.min(1, 0.22 + (anchor.index % 3) * 0.3 + range(rng, 0, 0.2));
   const hero = anchor.index % 7 === 3;
   const radius = Math.min((kind === 'star'
-    ? range(rng, 0.19, 0.3)
+    ? range(rng, 0.17, 0.27)
     : kind === 'moon'
-      ? range(rng, 0.2, 0.36)
+      ? range(rng, 0.18, 0.32)
       : kind === 'ringed'
-        ? range(rng, 0.26, 0.37)
-        : range(rng, 0.24, 0.38)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * (hero ? 1.18 : 1), X_HEIGHT * 0.43);
+        ? range(rng, 0.24, 0.34)
+        : range(rng, 0.22, 0.34)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * (hero ? 1.28 : 1), X_HEIGHT * 0.46);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -259,9 +259,9 @@ function generateSystem(
     // exactly with the below-baseline shelf, so no body ever
     // rendered in front. A seeded share of above-line bodies
     // crosses the type; below-line bodies stay behind.
-    layer: !below && radius < X_HEIGHT * 0.36 && rng() < 0.28 ? 'front' : 'back',
+    layer: !below && radius < X_HEIGHT * 0.32 && rng() < 0.38 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
-    delay: Math.min(anchor.index, 14) * 90,
+    delay: Math.min(anchor.index, 14) * 55,
   };
 }
 
@@ -301,7 +301,7 @@ function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number): Const
 
 function generateTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGap = false): CosmicTail {
   const rng = rngFor(['cosmic-tail', seed, system.characterIndex, system.char, side]);
-  const reach = (beforeGap ? range(rng, 0.62, 0.85) : range(rng, 0.78, 1.05)) * X_HEIGHT;
+  const reach = (beforeGap ? range(rng, 0.62, 0.85) : range(rng, 0.62, 0.85)) * X_HEIGHT;
   const start = system.body;
   const end: Point = {
     x: start.x + side * reach,
@@ -377,6 +377,28 @@ function generateField(
   return stars;
 }
 
+/** Per-system cache, same reason as the Bloom plant cache:
+ * appending a letter should not regenerate every planet.
+ * De-collision shrinks radius in place, so scenes get a
+ * shallow clone and the cached base radius stays pristine. */
+const systemCache = new Map<string, CosmicSystem>();
+
+function cachedSystem(
+  anchor: Parameters<typeof generateSystem>[0],
+  seed: number,
+): CosmicSystem {
+  const key = [seed, anchor.index, anchor.char,
+    anchor.x.toFixed(2), anchor.y, anchor.width.toFixed(2),
+    anchor.direction].join('|');
+  let base = systemCache.get(key);
+  if (!base) {
+    if (systemCache.size >= 600) systemCache.clear();
+    base = generateSystem(anchor, seed);
+    systemCache.set(key, base);
+  }
+  return { ...base };
+}
+
 export function generateCosmicScene(
   text: string,
   seed: number,
@@ -385,7 +407,7 @@ export function generateCosmicScene(
 ): CosmicScene {
   const anchors = layoutText(text, widths, maxLineWidth);
   const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
-  const systems = letterAnchors.map((anchor) => generateSystem(anchor, seed));
+  const systems = letterAnchors.map((anchor) => cachedSystem(anchor, seed));
   // Append-safe de-collision: a body only ever shrinks toward
   // the previous same-line body, never moves an earlier one,
   // so typing a new letter cannot reshuffle planets on stage.
@@ -396,7 +418,7 @@ export function generateCosmicScene(
       system.body.x - previous.body.x,
       system.body.y - previous.body.y,
     );
-    const room = distance - previous.radius - 18;
+    const room = distance - previous.radius - 30;
     if (room < system.radius) {
       system.radius = Math.max(X_HEIGHT * 0.2, room);
     }

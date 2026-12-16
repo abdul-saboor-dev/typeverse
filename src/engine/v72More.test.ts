@@ -26,7 +26,8 @@ describe('v72 more', () => {
         .toBe(true);
       const maxSize = Math.max(...scene.wisps.map((wisp) => wisp.size));
       expect(maxSize).toBeGreaterThan(72);
-      expect(maxSize).toBeLessThan(100);
+      // Hero wisps lead the hierarchy, capped near x-height.
+      expect(maxSize).toBeLessThan(118);
       expect(Math.max(...scene.sparks.map((spark) => spark.radius)))
         .toBeLessThanOrEqual(5.5);
       for (const ribbon of scene.ribbons) {
@@ -47,7 +48,7 @@ describe('v72 more', () => {
           front += 1;
           expect(system.radius).toBeLessThan(X_HEIGHT * 0.36);
         }
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.43);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.46);
       }
       // De-collision only shrinks later bodies, so appending a
       // letter never moves or resizes an existing planet.
@@ -76,7 +77,9 @@ describe('v72 more', () => {
       caretStill: true,
       hideCaret: true,
     }));
-    expect(cosmic(390)).toContain('scale(0.94)');
+    // Compact stages keep full-size bodies: shrinking them
+    // further collapsed detail at phone size.
+    expect(cosmic(390)).not.toContain('scale(0.94)');
     expect(cosmic(1280)).not.toContain('scale(0.94)');
 
     const ember = (width: number, theme = BACKGROUNDS.paper) => renderToStaticMarkup(
@@ -93,8 +96,8 @@ describe('v72 more', () => {
         hideCaret: true,
       }),
     );
-    expect(ember(390)).toContain('stroke-width="24"');
-    expect(ember(1280)).toContain('stroke-width="30"');
+    expect(ember(390)).toContain('stroke-width="30"');
+    expect(ember(1280)).toContain('stroke-width="38"');
     // Light palettes separate flame tones instead of one flat red.
     // Tomato flames are cream on red, never collapsed to black.
     const paper = ember(1280);
@@ -151,7 +154,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v73');
+    expect(read('../../public/sw.js')).toContain('typeverse-v74');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');
