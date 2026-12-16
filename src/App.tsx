@@ -597,12 +597,13 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [state.background, state.backgroundChosen, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync, mode, posterPreset]);
 
-  // Caret hides once a word settles, full strength while typing
-  // and on the empty stage. A trailing space keeps a subtle caret.
+  // Caret hides once a word settles on desktop. A trailing
+  // space or an open phone keyboard keeps a subtle caret, so
+  // the typer always knows where the next letter lands.
+  const showStageCaret = Boolean(preloader) || state.text.length === 0
+    || state.text.endsWith(' ') || viewport.keyboardOpen;
   useEffect(() => {
-    // No caret after a settled word. The empty stage caret stays
-    // centred and blinking, so Enter lands on it instantly.
-    setCaretDim(false);
+    setCaretDim(!preloader && state.text.length > 0);
   }, [state.text, preloader]);
 
   const spawnDrops = useCallback((drops: PopDrop[]) => {
@@ -1775,9 +1776,11 @@ export default function App() {
     const added = graphemeLength(nextText) - graphemeLength(state.text);
     const now = Date.now();
     if (kind !== 'replace' && Math.abs(added) === 1
-      && shouldCoalesceEdit(editBurstRef.current, kind, now)) {
+      && shouldCoalesceEdit(editBurstRef.current, kind, now, nextText)) {
       editBurstRef.current = {
-        at: now, kind, count: (editBurstRef.current?.count ?? 0) + 1,
+        at: now,
+        startedAt: editBurstRef.current?.startedAt ?? editBurstRef.current?.at ?? now,
+        kind, count: (editBurstRef.current?.count ?? 0) + 1,
       };
       setFuture([]);
       const pending = pendingStyleRef.current;
@@ -1793,7 +1796,7 @@ export default function App() {
     }
     updateWithHistory(next);
     editBurstRef.current = kind !== 'replace' && Math.abs(added) === 1
-      ? { at: now, kind, count: 1 }
+      ? { at: now, startedAt: now, kind, count: 1 }
       : null;
   };
 
@@ -2525,6 +2528,15 @@ export default function App() {
   };
 
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    // A second finger means pinch, not play. Cancel the active
+    // drag so zooming never prunes or bends the artwork.
+    if (dragRef.current && event.pointerId !== dragRef.current.pointerId) {
+      dragRef.current = null;
+      clearGravityWell();
+      windTrailRef.current = [];
+      setWindTrail([]);
+      return;
+    }
     // Only the primary button plays. A right- or middle-button
     // drag must not prune, bend gravity or stir wind.
     if (!event.isPrimary || event.button !== 0 || dragRef.current) return;
@@ -2830,7 +2842,8 @@ export default function App() {
           fit={fit}
           exportFit={exportFit}
           caretStill={reducedMotion}
-          showCaret={Boolean(preloader) || state.text.length === 0}
+          showCaret={showStageCaret}
+          caretDim={caretDim}
           styleMode={styleMode}
           styleParams={styleParams}
           popDrops={popDrops}
@@ -2855,7 +2868,8 @@ export default function App() {
           fit={fit}
           exportFit={exportFit}
           caretStill={reducedMotion}
-          showCaret={Boolean(preloader) || state.text.length === 0}
+          showCaret={showStageCaret}
+          caretDim={caretDim}
           styleMode={styleMode}
           styleParams={styleParams}
           popDrops={popDrops}
@@ -2891,7 +2905,7 @@ export default function App() {
           fallingRoses={fallingRoses}
           popDrops={popDrops}
           caretDim={caretDim}
-          showCaret={Boolean(preloader) || state.text.length === 0}
+          showCaret={showStageCaret}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
           quality={quality}
           clickBursts={clickBursts}
@@ -2936,7 +2950,7 @@ export default function App() {
         <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
           <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : isEmber ? 'Hearth actions' : 'Garden actions'}>
-            <button type="button" className="action-primary" onClick={() => { void share(); }} disabled={shareBusy} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : isEmber ? 'Share hearth' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isEmber ? 'Share this exact hearth (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
+            <button type="button" className="action-primary" onClick={() => { void share(); }} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : isEmber ? 'Share hearth' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isEmber ? 'Share this exact hearth (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
             <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : isEmber ? 'Regrow hearth' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
             <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
             <button

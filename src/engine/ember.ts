@@ -129,17 +129,16 @@ const f = (n: number) => n.toFixed(1);
 /** Ember bed sits this far under the baseline. */
 export const EMBER_BED_DROP = X_HEIGHT * 0.46;
 
-const WISP_PATTERN: EmberWispKind[] = ['flame', 'coal', 'twig'];
-
 function smokeNodeFor(anchor: CharacterAnchor, seed: number): Point {
   const rng = rngFor(['ember-smoke-node', seed, anchor.index, anchor.char]);
-  // A four-step shelf rhythm: low counter, mid glyph, near
-  // baseline, upper counter. Smoke visibly threads type
-  // instead of underlining it, while glyph centres stay open.
-  const shelf = [0.38, 0.72, 0.18, 0.88][anchor.index % 4];
+  // Nodes sit at glyph edges, just above x-height or near the
+  // baseline. The ribbon weaves around counters instead of
+  // striking through them like a rule across the word.
+  const shelf = [1.08, 0.1, 1.18, 0.02][anchor.index % 4];
+  const side = anchor.index % 2 === 0 ? -1 : 1;
   return {
-    x: anchor.x + range(rng, -0.16, 0.16) * anchor.width,
-    y: anchor.y - X_HEIGHT * (shelf + range(rng, -0.05, 0.05)),
+    x: anchor.x + side * anchor.width * range(rng, 0.3, 0.46),
+    y: anchor.y - X_HEIGHT * (shelf + range(rng, -0.04, 0.04)),
   };
 }
 
@@ -192,8 +191,9 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     if (ordinal % 2 !== 0) return;
     const slot = Math.floor(ordinal / 2);
     const rng = rngFor(['ember-wisp', seed, letter.characterIndex, letter.char]);
-    const kind = WISP_PATTERN[Math.floor(rng() * WISP_PATTERN.length)];
-    const above = slot % 2 === 0;
+    const kindRoll = rng();
+    const kind: EmberWispKind = kindRoll < 0.52 ? 'flame' : kindRoll < 0.76 ? 'coal' : 'twig';
+    const above = kind !== 'twig' && slot % 2 === 0;
     const side = slot % 4 < 2 ? -1 : 1;
     const depth = Math.min(1, 0.34 + (slot % 3) * 0.24 + range(rng, 0, 0.14));
     const hero = slot % 4 === 0;
@@ -207,9 +207,11 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
         // like flames licking up past the baseline.
         y: letter.anchor.y + (above
           ? -X_HEIGHT * range(rng, 0.5, 0.68)
-          : X_HEIGHT * range(rng, 0.6, 0.76)),
+          : kind === 'twig'
+            ? X_HEIGHT * range(rng, 0.4, 0.52)
+            : X_HEIGHT * range(rng, 0.6, 0.76)),
       },
-      size: X_HEIGHT * range(rng, 0.72, 0.94) * (hero ? 1.13 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1),
+      size: X_HEIGHT * range(rng, 0.72, 0.94) * (hero ? 1.13 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1) * (kind === 'coal' ? 0.62 : kind === 'twig' ? 0.82 : 1),
       rotation: side * range(rng, 3, 13) + range(rng, -4, 4),
       bend: range(rng, -1, 1),
       depth,

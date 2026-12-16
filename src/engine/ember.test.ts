@@ -221,7 +221,7 @@ describe('Ember rendering', () => {
   it('Themed derives hearth motifs from any palette, light included', () => {
     const html = markup('original', 'themed', BACKGROUNDS.butter);
     expect(html).toContain('data-ember-hearth="derived"');
-    expect(html).toContain(BACKGROUNDS.butter.leaf);
+    expect(html).toContain(BACKGROUNDS.butter.flower);
     expect(html).toContain(BACKGROUNDS.butter.flowerDeep);
   });
 

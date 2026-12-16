@@ -5,7 +5,7 @@
  * cache name is versioned; the previous version is kept so an
  * already-open tab can still load its lazy world/panel chunks
  * after a deploy. Nothing cross-origin is cached. */
-const CACHE = 'typeverse-v69';
+const CACHE = 'typeverse-v70';
 const CORE = [
   './',
   './index.html',
@@ -51,7 +51,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
       .then(async (cache) => {
-        await cache.addAll(CORE);
+        await Promise.all(CORE.map((asset) => cache.add(asset).catch(() => {})));
         await precacheBuildAssets(cache).catch(() => {});
       })
       .then(() => self.skipWaiting()),
@@ -102,18 +102,22 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    const network = fetch(request).then((response) => {
+      // Never let an error page replace the offline shell.
+      if (response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE)
+          .then((cache) => cache.put('./index.html', copy))
+          .catch(() => {});
+      }
+      return response;
+    });
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          // Never let an error page replace the offline shell.
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE)
-              .then((cache) => cache.put('./index.html', copy))
-              .catch(() => {});
-          }
-          return response;
-        })
+      Promise.race([
+        network,
+        new Promise((resolve) => setTimeout(() => resolve(null), 2800)),
+      ]).then((response) => response
+        || matchCurrentFirst('./index.html', true).then((cached) => cached || network))
         .catch(() => matchCurrentFirst('./index.html', true)),
     );
     return;

@@ -207,6 +207,20 @@ export function Poster({
     styleCommitTimerRef.current = 0;
   }, [styleMode, styleParams]);
   useEffect(() => () => window.clearTimeout(styleCommitTimerRef.current), []);
+  const flushPendingStyle = async () => {
+    const pending = pendingStyleRef.current;
+    if (!pending) return undefined;
+    window.clearTimeout(styleCommitTimerRef.current);
+    styleCommitTimerRef.current = 0;
+    pendingStyleRef.current = null;
+    setSliderDraft(null);
+    onStyleParamsChange?.(pending);
+    onStyleGestureEnd?.();
+    // Let the export source repaint with the committed slider
+    // value before it is serialised.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return pending;
+  };
   const focusPosterWords = () => {
     document.getElementById('poster-words')?.focus({ preventScroll: true });
   };
@@ -512,6 +526,7 @@ export function Poster({
 
   const exportPng = async () => {
     if (!hasWords || exportingRef.current) return;
+    await flushPendingStyle();
     exportingRef.current = 'busy';
     setExporting('Settled PNG');
     setExportPercent(40);
@@ -550,6 +565,7 @@ export function Poster({
 
   const exportVideo = async () => {
     if (!hasWords || exportingRef.current) return;
+    await flushPendingStyle();
     exportingRef.current = 'busy';
     const canvas = document.createElement('canvas');
     canvas.width = exportSize;
@@ -609,6 +625,7 @@ export function Poster({
 
   const exportFrames = async () => {
     if (!hasWords || exportingRef.current) return;
+    await flushPendingStyle();
     exportingRef.current = 'busy';
     setExporting('PNG frames');
     setExportPercent(0);
@@ -643,7 +660,7 @@ export function Poster({
         // Aggregate cap: quality tiers bound edge and fps, not
         // total memory. A detailed 70-frame set must fail with
         // words, not a frozen tab.
-        if (totalBytes > 120_000_000) {
+        if (totalBytes > (quality.tier === 'low' ? 48_000_000 : quality.tier === 'balanced' ? 80_000_000 : 120_000_000)) {
           throw new Error('Frames too large for this device. Try Loop video or Settled PNG');
         }
         entries.push({
@@ -791,7 +808,7 @@ export function Poster({
             </button>
             <button type="button" className="pill" onClick={() => { onClear?.(); window.requestAnimationFrame(focusPosterWords); }} disabled={Boolean(exporting) || !text} title={text ? 'Clear poster words. Undo restores them' : 'Nothing to clear yet'}>Clear</button>
             <button type="button" className="pill" onClick={(event) => { const button = event.currentTarget; onUndo?.(); window.requestAnimationFrame(() => { if (button.disabled || document.activeElement === document.body) focusPosterWords(); }); }} disabled={Boolean(exporting) || !canUndo} title={canUndo ? 'Undo the last change' : 'Nothing to undo yet'}>Undo</button>
-            <button ref={shareButtonRef} type="button" className="pill" onClick={() => { const pending = pendingStyleRef.current; window.clearTimeout(styleCommitTimerRef.current); styleCommitTimerRef.current = 0; pendingStyleRef.current = null; setSliderDraft(null); if (pending) { onStyleParamsChange?.(pending); onStyleGestureEnd?.(); } void Promise.resolve(onShare?.(pending ?? undefined)).finally(() => { if (document.activeElement === document.body) shareButtonRef.current?.focus({ preventScroll: true }); }); }} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} aria-disabled={!hasWords} title={hasWords ? 'Share this exact poster and motion' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : shareDone === 'copied' ? 'Copied' : shareDone === 'shared' ? 'Shared' : 'Share link'}</button>
+            <button ref={shareButtonRef} type="button" className="pill" onClick={() => { void flushPendingStyle().then((pending) => onShare?.(pending ?? undefined)).finally(() => { if (document.activeElement === document.body) shareButtonRef.current?.focus({ preventScroll: true }); }); }} disabled={Boolean(exporting)} aria-busy={shareBusy} aria-disabled={!hasWords} title={hasWords ? 'Share this exact poster and motion' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : shareDone === 'copied' ? 'Copied' : shareDone === 'shared' ? 'Shared' : 'Share link'}</button>
           </div>
           {!hasWords && (
             <p className="poster-note">Add a word to export.</p>
@@ -934,7 +951,7 @@ export function Poster({
           </div>
           <p className="poster-note">Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; other loops move the whole frame.</p>
           {reducedMotion && (
-            <p className="poster-note">Reduced motion holds the preview still.</p>
+            <p className="poster-note">Reduced motion holds the preview still. The saved loop still moves; Settled PNG does not.</p>
           )}
         </section>
 
@@ -1000,7 +1017,7 @@ export function Poster({
 
         <section className="poster-section" aria-labelledby="poster-export-heading">
           <h2 id="poster-export-heading">Export</h2>
-          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps, quality.posterZipFps)} PNG saves the settled artwork, with no motion. Video saves as {fileStem}-{presetId}.mp4 or .webm.{quality.tier !== 'high' ? ` ${quality.tier[0].toUpperCase()}${quality.tier.slice(1)} quality on this device.` : fullQuality ? ' Full quality export on. The stage stays adaptive.' : ''}</p>
+          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps, quality.posterZipFps)} PNG saves the settled artwork, with no motion. {loopRecordingSupported() ? `Video saves as ${fileStem}-${presetId}.mp4 or .webm.` : 'Video recording is not supported in this browser. PNG and frames still work.'}{quality.tier !== 'high' ? ` ${quality.tier[0].toUpperCase()}${quality.tier.slice(1)} quality on this device.` : fullQuality ? ' Full quality export on. The stage stays adaptive.' : ''}</p>
           {deviceQuality.tier !== 'high' && (
             <button type="button" className={fullQuality ? 'pill selected-chip' : 'pill'} aria-pressed={fullQuality} disabled={Boolean(exporting)} title="Use full-size, full-detail Poster preview and exports. Larger and slower on this device; the stage stays adaptive" onClick={() => { setFullQuality((full) => !full); announce(fullQuality ? 'Adaptive Poster quality restored' : 'Full quality Poster export on'); }}>Full quality export</button>
           )}

@@ -27,6 +27,7 @@ export function editKind(previous: string, next: string): EditKind {
 
 export interface EditBurst {
   at: number;
+  startedAt?: number;
   kind: 'append' | 'delete';
   count: number;
 }
@@ -41,10 +42,15 @@ export function shouldCoalesceEdit(
   last: EditBurst | null,
   kind: EditKind,
   now: number,
+  nextText = '',
 ): boolean {
   if (!last || kind === 'replace') return false;
   if (last.kind !== kind) return false;
   if (now - last.at >= 900) return false;
+  // A space ends the word burst, and even steady slow typing
+  // gets a fresh undo step after a few seconds.
+  if (kind === 'append' && nextText.endsWith(' ')) return false;
+  if (last.startedAt !== undefined && now - last.startedAt >= 2500) return false;
   return last.count < 24;
 }
 
