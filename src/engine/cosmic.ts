@@ -3,6 +3,9 @@ import {
   layoutText, MOBILE_LINE_HEIGHT, X_HEIGHT,
   type CharacterAnchor, type GlyphWidths, type Point,
 } from './scene';
+import {
+  DEFAULT_COSMIC_CONTROLS, clampCosmicControls, type CosmicControls,
+} from './themeControls';
 
 /**
  * Cosmic: each letter is a gravity anchor. A tilted orbit ring
@@ -143,7 +146,11 @@ function nebulaPath(centre: Point, radius: number, rng: () => number): string {
   return `${path} Z`;
 }
 
-function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
+function generateSystem(
+  anchor: CharacterAnchor,
+  seed: number,
+  controls: CosmicControls = DEFAULT_COSMIC_CONTROLS,
+): CosmicSystem {
   const rng = rngFor(['cosmic-system', seed, anchor.index, anchor.char]);
   // Alternate above the cap line and below the baseline, with the
   // same every-fourth drop Bloom uses, so the two worlds share a
@@ -166,7 +173,8 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
     x: (anchor.x + centre.x) / 2,
     y: (anchor.y - X_HEIGHT * 0.42) * 0.32 + centre.y * 0.68,
   };
-  const orbitRx = Math.max(anchor.width * range(rng, 0.52, 0.72), X_HEIGHT * 0.46);
+  const orbitScale = 0.35 + controls.orbit / 154;
+  const orbitRx = Math.max(anchor.width * range(rng, 0.52, 0.72), X_HEIGHT * 0.46) * orbitScale;
   const orbitRy = orbitRx * range(rng, 0.18, 0.3);
   const orbitTilt = range(rng, -18, 18) + (below ? 6 : -6);
   const bodyAngle = Math.atan2(
@@ -191,7 +199,8 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
       ? range(rng, 0.22, 0.36)
       : kind === 'ringed'
         ? range(rng, 0.26, 0.4)
-        : range(rng, 0.24, 0.45)) * X_HEIGHT * (0.86 + depth * 0.22) * (hero ? 1.18 : 1);
+        : range(rng, 0.24, 0.45)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * (hero ? 1.18 : 1) * (controls.planetSize / 100);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -305,11 +314,18 @@ function generateTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGa
 /** Star field around the words: seeded magnitudes, sparkle and
  * cross shapes mixed with dots, clustered denser near the line so
  * it reads as a chart plate, not confetti. */
-function generateField(seed: number, contentWidth: number, lineCount: number): FieldStar[] {
-  if (contentWidth <= 0) return [];
+function generateField(
+  seed: number,
+  contentWidth: number,
+  lineCount: number,
+  controls: CosmicControls = DEFAULT_COSMIC_CONTROLS,
+): FieldStar[] {
+  if (contentWidth <= 0 || controls.stars <= 0) return [];
   const rng = rngFor(['cosmic-field', seed]);
   const height = (lineCount - 1) * MOBILE_LINE_HEIGHT;
-  const count = Math.min(168, 52 + Math.round(contentWidth / 18));
+  const count = Math.min(280, Math.round(
+    Math.min(168, 52 + Math.round(contentWidth / 18)) * controls.stars / 100,
+  ));
   return Array.from({ length: count }, () => {
     const nearLine = rng() < 0.72;
     const y = nearLine
@@ -332,10 +348,12 @@ export function generateCosmicScene(
   seed: number,
   widths?: GlyphWidths,
   maxLineWidth = Number.POSITIVE_INFINITY,
+  rawControls: CosmicControls = DEFAULT_COSMIC_CONTROLS,
 ): CosmicScene {
+  const controls = clampCosmicControls(rawControls);
   const anchors = layoutText(text, widths, maxLineWidth);
   const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
-  const systems = letterAnchors.map((anchor) => generateSystem(anchor, seed));
+  const systems = letterAnchors.map((anchor) => generateSystem(anchor, seed, controls));
 
   const links: ConstellationLink[] = [];
   for (let i = 0; i < systems.length - 1; i += 1) {
@@ -373,7 +391,7 @@ export function generateCosmicScene(
     systems,
     links,
     tails,
-    field: generateField(seed, contentWidth, lineCount),
+    field: generateField(seed, contentWidth, lineCount, controls),
     contentWidth,
     lineCount,
     lineHeight: MOBILE_LINE_HEIGHT,
