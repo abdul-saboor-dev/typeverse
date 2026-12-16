@@ -55,7 +55,7 @@ function stageViewBox(width: number, height: number): StageViewBox {
  * 57.5 percent. Scale is case-aware (see typeFit); width
  * overflow condenses glyphs instead of shrinking type.
  */
-function fitScene(scene: Scene, viewBox: StageViewBox, fitInfo: TypeFit): SceneFit {
+function fitScene(scene: Scene, viewBox: StageViewBox, fitInfo: TypeFit, sliderRow = false): SceneFit {
   // Desktop leaves room for the right runner tail. On narrow
   // stages that padding pushed the first letter off the left edge.
   const lineWidth = scene.contentWidth > 0
@@ -67,6 +67,7 @@ function fitScene(scene: Scene, viewBox: StageViewBox, fitInfo: TypeFit): SceneF
     ? mobileGardenFit(
         scene.contentWidth, scene.lineCount, scene.lineHeight,
         viewBox.width, viewBox.height, fitInfo.scale,
+        sliderRow ? 52 : 0,
       )
     : null;
   const mobileScale = mobile ? mobile.scale : fitInfo.scale;
@@ -231,7 +232,10 @@ export default function App() {
   );
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
-  const fit = useMemo(() => fitScene(scene, viewBox, fitInfo), [scene, viewBox, fitInfo]);
+  const fit = useMemo(
+    () => fitScene(scene, viewBox, fitInfo, Boolean(sliderForStyle(styleMode))),
+    [scene, viewBox, fitInfo, styleMode],
+  );
   const exportFit = useMemo(() => {
     const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT);
     return fitScene(
@@ -1113,6 +1117,7 @@ export default function App() {
         type="button"
         aria-pressed={mode === 'type'}
         className={mode === 'type' ? 'selected' : undefined}
+        title="Type on the stage and grow the garden"
         onClick={() => switchMode('type')}
       >
         Type
@@ -1121,12 +1126,47 @@ export default function App() {
         type="button"
         aria-pressed={mode === 'poster'}
         className={mode === 'poster' ? 'selected' : undefined}
+        title="Poster studio: square artwork with motion presets"
         onClick={() => switchMode('poster')}
       >
         Poster
       </button>
     </div>
   );
+
+  // The active style slider is its own module: beside the style
+  // glyphs on desktop, a full-width row on phones. It never
+  // replaces or hides the world toggle.
+  const activeSlider = sliderForStyle(styleMode);
+  const styleSlider = activeSlider ? (() => {
+    const value = styleParams[activeSlider.key];
+    const inputValue = sliderInputValue(activeSlider, value);
+    const fill = ((inputValue - activeSlider.min) / (activeSlider.max - activeSlider.min)) * 100;
+    return (
+      <label className="style-slider">
+        <span>{activeSlider.label}</span>
+        <input
+          type="range"
+          data-style-param={activeSlider.key}
+          aria-label={activeSlider.ariaLabel}
+          aria-valuetext={activeSlider.format(value)}
+          title={activeSlider.ariaLabel}
+          min={activeSlider.min}
+          max={activeSlider.max}
+          step={activeSlider.step}
+          value={inputValue}
+          style={{ '--slider-fill': `${fill}%` } as React.CSSProperties}
+          onChange={(event) => {
+            setStyleParams((current) => clampStyleParams({
+              ...current,
+              [activeSlider.key]: sliderParamValue(activeSlider, Number.parseFloat(event.target.value)),
+            }));
+          }}
+        />
+        <output aria-hidden="true">{activeSlider.format(value)}</output>
+      </label>
+    );
+  })() : null;
 
   return (
     <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars}>
@@ -1214,67 +1254,51 @@ export default function App() {
         <>
         <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
-          <div className="pill-row" aria-label="Garden actions">
-            <button type="button" className="pill pill-primary" onClick={share} title="Copy a link to this exact garden">share</button>
-            <button type="button" className="pill" onClick={regrow} title="Grow the same words with a new seed">regrow</button>
-            <button type="button" className="pill" onClick={undo} disabled={history.length === 0} title="Undo the last change">undo</button>
+          <div className="chrome-group">
+            <span className="group-label" aria-hidden="true">garden</span>
+            <div className="segmented action-toggle" role="group" aria-label="Garden actions">
+              <button type="button" className="selected" onClick={share} aria-label="Share garden" title="Copy a link to this exact garden">share</button>
+              <button type="button" onClick={regrow} aria-label="Regrow garden" title="Grow the same words with a new seed">regrow</button>
+              <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title="Undo the last change (Ctrl+Z)">undo</button>
+            </div>
           </div>
           <p className="credit">typeverse by devjunex</p>
         </div>
 
         <div className={`chrome-top-right${chromeClass}`}>
           <div className="style-row">
-            {sliderForStyle(styleMode) && (() => {
-              const slider = sliderForStyle(styleMode)!;
-              const value = styleParams[slider.key];
-              const inputValue = sliderInputValue(slider, value);
-              const fill = ((inputValue - slider.min) / (slider.max - slider.min)) * 100;
-              return (
-              <label className="style-slider">
-                <span>{slider.label}</span>
-                <input
-                  type="range"
-                  data-style-param={slider.key}
-                  aria-label={slider.ariaLabel}
-                  aria-valuetext={slider.format(value)}
-                  min={slider.min}
-                  max={slider.max}
-                  step={slider.step}
-                  value={inputValue}
-                  style={{ '--slider-fill': `${fill}%` } as React.CSSProperties}
-                  onChange={(event) => {
-                    setStyleParams((current) => clampStyleParams({
-                      ...current,
-                      [slider.key]: sliderParamValue(slider, Number.parseFloat(event.target.value)),
-                    }));
-                  }}
-                />
-                <output aria-hidden="true">{slider.format(value)}</output>
-              </label>
-              );
-            })()}
-            <div className="segmented style-toggle" role="group" aria-label="Style">
-              {STYLE_ORDER.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={styleMode === id}
-                  aria-label={`${STYLE_LABELS[id]} style`}
-                  title={`${STYLE_LABELS[id]} style`}
-                  className={styleMode === id ? 'selected' : undefined}
-                  onClick={() => changeStyle(id)}
-                >
-                  {STYLE_GLYPHS[id]}
-                </button>
-              ))}
+            <div className="chrome-group chrome-group-right">
+              <span className="group-label" aria-hidden="true">style · {STYLE_LABELS[styleMode].toLowerCase()}</span>
+              <div className="segmented style-toggle" role="group" aria-label="Style">
+                {STYLE_ORDER.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={styleMode === id}
+                    aria-label={`${STYLE_LABELS[id]} style`}
+                    title={`${STYLE_LABELS[id]} style`}
+                    className={styleMode === id ? 'selected' : undefined}
+                    onClick={() => changeStyle(id)}
+                  >
+                    {STYLE_GLYPHS[id]}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
+          {styleSlider && <div className="slider-row">{styleSlider}</div>}
           <div className="chrome-second-row">
-            {modeToggle}
-            <div className="segmented world-toggle" role="group" aria-label="World">
-              <button type="button" aria-pressed="true" className="selected">bloom</button>
-              <button type="button" disabled title="Cosmic is coming soon" aria-label="Cosmic world, coming soon">cosmic</button>
-              <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon rain</button>
+            <div className="chrome-group">
+              <span className="group-label" aria-hidden="true">mode</span>
+              {modeToggle}
+            </div>
+            <div className="chrome-group chrome-group-right">
+              <span className="group-label" aria-hidden="true">world</span>
+              <div className="segmented world-toggle" role="group" aria-label="World">
+                <button type="button" aria-pressed="true" className="selected" aria-label="Bloom world" title="Bloom world: roses, leaves and vines">bloom</button>
+                <button type="button" disabled title="Cosmic is coming soon" aria-label="Cosmic world, coming soon">cosmic</button>
+                <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon rain</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1285,6 +1309,8 @@ export default function App() {
         </p>
 
         <div className={`chrome-bottom-right${chromeClass}`}>
+          <div className="chrome-group chrome-group-right background-group">
+          <span className="group-label" aria-hidden="true">background · {theme.label.toLowerCase()}</span>
           <div className="theme-dots" role="group" aria-label="Background">
             {BACKGROUND_ORDER.map((id) => {
               const option = BACKGROUNDS[id];
@@ -1311,9 +1337,11 @@ export default function App() {
               );
             })}
           </div>
+          </div>
           <button
             type="button"
-            className="pill export-pill"
+            className="pill pill-primary export-pill"
+            aria-label="Export garden"
             onClick={() => { cancelPreloader(); setExportOpen(true); }}
             disabled={Boolean(preloader)}
             title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Export loop, still or vector'}
