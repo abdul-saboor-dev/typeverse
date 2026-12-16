@@ -234,11 +234,11 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       characterIndex: letter.characterIndex,
       kind,
       root: {
-        x: letter.anchor.x + side * letter.width * range(rng, 0.6, 0.8),
+        x: letter.anchor.x + side * letter.width * range(rng, 0.68, 0.88),
         // Below forms still rise upward from a lower ember shelf,
         // like flames licking up past the baseline.
         y: letter.anchor.y + (above
-          ? -X_HEIGHT * range(rng, 0.16, 0.4)
+          ? -X_HEIGHT * range(rng, 0.3, 0.52)
           : kind === 'twig'
             ? X_HEIGHT * range(rng, 0.34, 0.48)
             : kind === 'coal'
@@ -251,14 +251,14 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       // black props under the baseline instead of hearth detail.
       // Cap and base pulled down so the rhythm survives: a third
       // of flames used to hit the cap and read as identical stamps.
-      size: Math.min(X_HEIGHT * 0.98, X_HEIGHT * range(rng, 0.74, 0.94) * rhythm * (hero ? 1.08 : 1) * (companion ? 0.92 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.78 : kind === 'twig' ? 0.86 : above ? 1.06 : 0.82)),
+      size: Math.min(X_HEIGHT * 0.86, X_HEIGHT * range(rng, 0.64, 0.84) * rhythm * (hero ? 1.04 : 1) * (companion ? 0.86 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.78 : kind === 'twig' ? 0.86 : above ? 1.0 : 0.72)),
       rotation: side * range(rng, 2, kind === 'flame' ? 17 : 11) + range(rng, -5, 5),
       bend: range(rng, -1, 1),
       depth,
       // About 30% of above flames weave in front, near Bloom's
       // rose share. More front ink plus front smoke covered
       // counters; heroes still cross the type.
-      layer: kind !== 'flame' || (above && (slot % 7 === 0 || slot % 7 === 3)) || (!above && slot % 5 === 3) ? 'front' : 'back',
+      layer: (kind !== 'flame' && slot % 2 === 0) || (above && slot % 9 === 0) || (!above && slot % 7 === 3) ? 'front' : 'back',
       above,
       tone: (slot % 3) as 0 | 1 | 2,
       delay: Math.min(letter.characterIndex, 14) * 70 + 180,

@@ -1111,33 +1111,37 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
                 }
               : {}),
           };
-          const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px) scale(${fit.condense}, ${glyphY})`;
+          // Translate lands with the growth; only condense glides.
+          // Transitioning the whole transform left glyphs behind
+          // their plants on wrap reflow.
+          const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px)`;
+          const glyphScale = `scale(${fit.condense}, ${glyphY})`;
           if (rs.mode === 'crayon') {
             return (
-              <g key={`${anchor.index}-${anchor.char}`} aria-hidden="true" style={{ transform, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
+              <g key={anchor.index} aria-hidden="true" style={{ transform }}><g style={{ transform: glyphScale, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
                 <text {...common} x={-1.6} y={1.1} fill={rs.text} stroke={rs.text}
                   strokeWidth={rs.crayonW * 1.5} opacity="0.58" filter={rs.quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
                 <text {...common} x={0.8} y={-0.6} fill={rs.text} stroke={rs.text}
                   strokeWidth={rs.crayonW * 0.9} opacity="1" filter={rs.quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
-              </g>
+              </g></g>
             );
           }
           const paint = rs.mode === 'cross-stitch'
             ? { fill: `url(#${uid}-stitch-text)`, stroke: `url(#${uid}-stitch-text)`, strokeWidth: rs.stitchCell * 0.58, strokeDasharray: undefined }
             : { fill: rs.text, stroke: 'none', strokeWidth: 0, strokeDasharray: undefined };
           return (
-            <text
-              key={`${anchor.index}-${anchor.char}`}
-              aria-hidden="true"
-              {...common}
-              {...paint}
-              style={{
-                transform,
-                transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)',
-              }}
-            >
-              {glyph}
-            </text>
+            <g key={anchor.index} aria-hidden="true" style={{ transform }}>
+              <text
+                {...common}
+                {...paint}
+                style={{
+                  transform: glyphScale,
+                  transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)',
+                }}
+              >
+                {glyph}
+              </text>
+            </g>
           );
         })}
         <g aria-hidden="true">

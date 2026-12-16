@@ -69,6 +69,17 @@ export function runDirection(value: string): 'ltr' | 'rtl' {
   return 'ltr';
 }
 
+/** Strong direction of one grapheme, or null for neutrals
+ * (punctuation, marks) that inherit their neighbours. Digits
+ * keep left-to-right internal order even inside RTL text. */
+export function graphemeDirection(value: string): 'ltr' | 'rtl' | null {
+  for (const char of value) {
+    if (RTL_STRONG.test(char)) return 'rtl';
+    if (LTR_STRONG.test(char)) return 'ltr';
+  }
+  return null;
+}
+
 export function isRtlRun(value: string): boolean {
   return runDirection(value) === 'rtl';
 }

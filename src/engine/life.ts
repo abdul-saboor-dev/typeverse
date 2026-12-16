@@ -175,17 +175,31 @@ function integrate(state: ButterflyState, dt: number) {
 
 function perchStep(state: ButterflyState, perch: Point, dt: number, timeSeconds: number) {
   const pose = state.pose;
-  pose.x = perch.x;
-  pose.y = perch.y;
-  pose.speed = 0;
+  // Typing recentres the garden and resamples perch roses, so
+  // the perch point can jump. Glide to it at flight speed
+  // instead of teleporting with the rose.
+  const dx = perch.x - pose.x;
+  const dy = perch.y - pose.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 0.5) {
+    const step = Math.min(dist, 260 * dt, Math.max(dist * dt * 2.4, 90 * dt));
+    pose.x += (dx / dist) * step;
+    pose.y += (dy / dist) * step;
+    pose.speed = dt > 0 ? step / dt : 0;
+  } else {
+    pose.x = perch.x;
+    pose.y = perch.y;
+    pose.speed = 0;
+  }
   pose.bank = lerp(pose.bank, Math.sin(timeSeconds * 0.7 + state.wanderSeed) * 4, dt * 2);
   const targetAngle = -90 + Math.sin(timeSeconds * 0.35 + state.wanderSeed) * 14;
   let angleDelta = targetAngle - pose.angle;
   while (angleDelta > 180) angleDelta -= 360;
   while (angleDelta < -180) angleDelta += 360;
   pose.angle += angleDelta * Math.min(1, dt * 1.5);
-  state.flapPhase += dt * Math.PI * 2 * 0.55;
-  pose.flapHz = 0.55;
+  const relocating = pose.speed > 24;
+  state.flapPhase += dt * Math.PI * 2 * (relocating ? 8 : 0.55);
+  pose.flapHz = relocating ? 8 : 0.55;
   pose.wingOpen = 0.38 + 0.34 * (0.5 + 0.5 * Math.sin(state.flapPhase));
 }
 
@@ -305,8 +319,9 @@ export function stepButterflyDuo(
     setMode(lonely, 'perch');
     lonely.vx = 0;
     lonely.vy = 0;
-    lonely.pose.x = perch.x;
-    lonely.pose.y = perch.y;
+    // Landing glides the last stretch in perchStep; snapping
+    // here popped the butterfly onto the rose.
+
   };
 
   // Garden gone: everyone flies out, then waits offscreen.
