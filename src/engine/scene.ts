@@ -522,8 +522,11 @@ export function condenseWidths(
 
 /** Phone garden fit: the whole garden, tails and edge roses
  * included, stays inside 94 percent of the width with safe
- * margins, and the wrapped block centres between the two-row
- * chrome and the hint instead of sinking toward the bottom. */
+ * margins, and the wrapped block centres between the chrome
+ * and the hint instead of sinking toward the bottom. The
+ * style slider gets its own chrome row on phones, so its
+ * height joins the top reserve instead of hiding the world
+ * toggle or overlapping the garden. */
 export function mobileGardenFit(
   contentWidth: number,
   lineCount: number,
@@ -531,9 +534,10 @@ export function mobileGardenFit(
   viewportWidth: number,
   viewportHeight: number,
   baseScale: number,
+  topReserveExtra = 0,
 ): { scale: number; baseline: number } {
   const short = viewportHeight < 500;
-  const topReserve = short ? 88 : 108;
+  const topReserve = (short ? 88 : 108) + topReserveExtra;
   const bottomReserve = short ? 78 : 114;
   const available = Math.max(180, viewportHeight - topReserve - bottomReserve);
   const topExtent = 285;

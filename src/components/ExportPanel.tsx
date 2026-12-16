@@ -409,6 +409,7 @@ export function ExportPanel({
             close
           </button>
         </div>
+        <p className="export-group-label" aria-hidden="true">format</p>
         <div className="export-chip-row" role="group" aria-label="Save as">
           {([
             ['loop', exportSaveLabel('loop', mp4Supported)],
@@ -427,6 +428,7 @@ export function ExportPanel({
             </button>
           ))}
         </div>
+        <p className="export-group-label" aria-hidden="true">frame</p>
         <div className="export-chip-row export-frame-row" role="group" aria-label="Frame">
           {EXPORT_FRAMES.map((item) => (
             <button
@@ -442,6 +444,8 @@ export function ExportPanel({
           ))}
         </div>
         {saveMode === 'loop' && (
+          <>
+          <p className="export-group-label" aria-hidden="true">motion</p>
           <div className="export-chip-row" role="group" aria-label="Motion">
             {EXPORT_MOTIONS.map((item) => (
               <button
@@ -456,6 +460,7 @@ export function ExportPanel({
               </button>
             ))}
           </div>
+          </>
         )}
         <p className="export-spec">
           {!hasWords ? 'Add a word first' : exportSpecLine(saveMode, frameId, motion, text)}

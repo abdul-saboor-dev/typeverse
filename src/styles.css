@@ -1416,3 +1416,214 @@ button:focus-visible {
   .hint { font-size: 0.62rem; white-space: nowrap; word-spacing: 0.6em; }
   .export-controls { max-height: calc(100dvh - 24px); }
 }
+
+/* V37 proper layout: every module is a labelled group with one
+   clear job. Garden actions, style plus its slider, mode, world,
+   background and Export read as separate units, all targets are
+   44px tall, and the phone slider takes its own full-width row
+   instead of hiding the world toggle. The garden stays hero:
+   chrome lives in the corners and the bottom dock only. */
+.chrome-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: auto;
+}
+.chrome-group-right { align-items: flex-end; }
+.group-label {
+  padding-left: 10px;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  color: var(--ui-muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.chrome-group-right .group-label { padding-left: 0; padding-right: 10px; }
+
+.segmented { overflow: visible; }
+.segmented button { min-height: 44px; }
+.segmented button:first-child { border-radius: 999px 0 0 999px; }
+.segmented button:last-child { border-radius: 0 999px 999px 0; }
+.segmented button:focus-visible,
+.pill:focus-visible,
+.theme-dot:focus-visible {
+  outline: 2px solid var(--ui-text);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 2;
+}
+.pill { min-height: 44px; }
+.action-toggle button { padding: 0 14px; font-size: 0.8rem; }
+.action-toggle .selected { font-weight: 600; }
+
+.chrome-top-right { gap: 8px; }
+.style-row { justify-content: flex-end; }
+.slider-row {
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+.style-slider { min-height: 44px; position: static; }
+.style-slider input[type="range"] { width: 110px; min-height: 44px; }
+.chrome-second-row { align-items: flex-start; gap: 8px; }
+.mode-toggle { width: 150px; height: 44px; }
+.mode-toggle button { min-height: 44px; }
+.world-toggle { transform: none; opacity: 1; }
+.world-toggle button { min-height: 44px; padding: 0 10px; font-size: 0.72rem; }
+.world-toggle button:disabled { font-size: 0.68rem; }
+.style-toggle button { min-width: 40px; min-height: 44px; }
+
+.chrome-bottom-right { align-items: flex-end; gap: 10px; }
+.theme-dots { height: 44px; padding: 0 8px; gap: 1px; }
+.theme-dot { width: 28px; height: 44px; }
+.theme-dot::after { inset: 0; }
+.dot-face { width: 24px; height: 24px; }
+.export-pill { min-width: 88px; min-height: 44px; padding: 0 16px; font-weight: 600; }
+.hint { max-width: calc(100vw - 560px); font-size: 0.72rem; line-height: 1.6; }
+.toast { top: 136px; }
+
+/* Export panel groups carry visible labels, chips are 44px. */
+.export-group-label {
+  margin: 12px 2px 0;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  color: var(--ui-text);
+  opacity: 0.75;
+}
+.export-chip-row { margin-top: 5px; }
+.export-controls .pill { min-height: 44px; }
+.export-controls { width: min(324px, calc(100vw - 32px)); }
+.export-save { min-height: 48px; }
+
+/* Poster panel: export actions share one row, all 44px. */
+.poster-export-row .pill { flex: 1 1 0; min-height: 44px; padding: 0 8px; white-space: nowrap; }
+.poster-regrow { min-height: 44px; }
+.poster-words { min-height: 48px; }
+.poster-toggle-wrap .mode-toggle { height: 44px; }
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .style-slider input[type="range"] { width: 72px; }
+  .world-toggle button { padding: 0 7px; }
+  .mode-toggle { width: 132px; }
+  .hint { max-width: 38vw; }
+}
+
+@media (max-width: 760px) {
+  .group-label { display: none; }
+  .chrome-top {
+    grid-template-areas:
+      "actions styles"
+      "second second"
+      "slider slider";
+    row-gap: 8px;
+    column-gap: 8px;
+  }
+  .slider-row { grid-area: slider; width: 100%; }
+  .style-slider {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 0.7rem;
+  }
+  .style-slider input[type="range"] { flex: 1; width: auto; min-height: 44px; }
+  .stage:has(.style-slider) .world-toggle { visibility: visible; }
+  .action-toggle button { padding: 0 10px; font-size: 0.72rem; min-height: 44px; }
+  .style-toggle button { min-width: 36px; min-height: 44px; }
+  .chrome-second-row { align-items: center; }
+  .mode-toggle { width: 116px; height: 44px; }
+  .mode-toggle button { min-height: 44px; font-size: 0.76rem; }
+  .world-toggle button { min-height: 44px; padding: 0 8px; font-size: 0.66rem; }
+  .world-toggle button:disabled { font-size: 0.62rem; }
+  .chrome-bottom-right {
+    left: 10px;
+    right: 10px;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .background-group { flex: 1; }
+  .theme-dots { width: 100%; height: 44px; padding: 0 6px; justify-content: space-between; }
+  .theme-dot { flex: 1 1 0; width: auto; min-width: 22px; height: 44px; }
+  .dot-face { width: 21px; height: 21px; }
+  .export-pill { min-width: 76px; padding: 0 12px; font-size: 0.76rem; }
+  .hint {
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px);
+    font-size: 0.62rem;
+    text-align: center;
+  }
+  .toast { top: 158px; }
+  .export-controls {
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    max-height: calc(100dvh - 24px);
+  }
+  .export-frame {
+    width: min(92vw, 520px, max(150px, calc((100dvh - 500px) * var(--frame-ratio, 0.8)))) !important;
+    margin-bottom: 372px;
+  }
+  .poster-preview { padding: 68px 12px 12px; }
+  .poster-panel { padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); }
+  .poster-toggle-wrap {
+    top: max(10px, env(safe-area-inset-top));
+    right: 10px;
+  }
+  .poster-toggle-wrap .mode-toggle { width: 132px; }
+}
+
+@media (max-width: 380px) {
+  .action-toggle button { padding: 0 7px; font-size: 0.66rem; }
+  .style-toggle button { min-width: 32px; font-size: 0.95rem; }
+  .mode-toggle { width: 104px; }
+  .mode-toggle button { font-size: 0.72rem; }
+  .world-toggle button { padding: 0 6px; font-size: 0.6rem; }
+  .world-toggle button:disabled { font-size: 0.56rem; }
+  .export-pill { min-width: 66px; padding: 0 9px; font-size: 0.72rem; }
+  .dot-face { width: 19px; height: 19px; }
+  .hint { font-size: 0.57rem; }
+}
+
+@media (max-height: 500px) and (min-width: 761px) {
+  .group-label { display: none; }
+  .chrome-top { top: max(10px, env(safe-area-inset-top)); }
+  .chrome-top-right { gap: 6px; }
+  .credit { display: none; }
+  .hint { max-width: 36vw; bottom: 12px; }
+  .chrome-bottom-right { bottom: 10px; transform: none; }
+  .toast { top: 108px; }
+  .poster-panel { padding: 16px 20px; }
+  .poster-section { margin-top: 18px; }
+}
+
+/* Research pass: selected segment reads by fill and weight, not
+   colour alone. Short landscape keeps two chrome rows with the
+   contextual slider inline, and the hint never runs under the
+   bottom dock. */
+.segmented .selected { font-weight: 600; }
+@media (max-height: 500px) and (min-width: 761px) {
+  .chrome-top-right {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-items: end;
+    column-gap: 8px;
+  }
+  .style-row { grid-column: 2; grid-row: 1; }
+  .slider-row { grid-column: 1; grid-row: 1; }
+  .chrome-second-row { grid-column: 1 / 3; grid-row: 2; }
+  .style-slider input[type="range"] { width: 64px; }
+  .hint {
+    max-width: 30vw;
+    font-size: 0.58rem;
+    word-spacing: 0.2em;
+    line-height: 1.7;
+  }
+}
+@media (max-height: 500px) and (min-width: 761px) {
+  .poster-preview { padding: 64px 24px 16px; }
+  .poster-square { width: min(92%, calc(100dvh - 112px)); }
+}

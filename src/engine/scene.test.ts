@@ -411,6 +411,15 @@ describe('type cap', () => {
       expect(top).toBeGreaterThan(108);
       expect(bottom).toBeLessThan(height - 114);
       expect(Math.abs((top - 108) - (height - 114 - bottom))).toBeLessThan(2);
+      // The style slider row joins the top reserve, so the
+      // garden centres below it instead of sliding underneath.
+      const withSlider = mobileGardenFit(
+        scene.contentWidth, scene.lineCount, scene.lineHeight, width, height, base.scale, 52,
+      );
+      const sliderTop = withSlider.baseline - 285 * withSlider.scale;
+      const sliderBottom = withSlider.baseline + (scene.lineHeight + 220) * withSlider.scale;
+      expect(sliderTop).toBeGreaterThan(160);
+      expect(Math.abs((sliderTop - 160) - (height - 114 - sliderBottom))).toBeLessThan(2);
     }
   });
 
