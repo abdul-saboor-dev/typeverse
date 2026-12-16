@@ -201,3 +201,25 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   }
   return result;
 }
+
+
+/** Same-tab draft for plain typing. A reload in the tab that
+ * typed the words restores them; a new tab still opens blank
+ * with the intro, and the address bar stays free of t until
+ * Share or Poster. The draft reuses share encoding, so seed,
+ * palette, style and pruned growth restore exactly. */
+export const SESSION_DRAFT_KEY = 'typeverse-session-draft-v1';
+
+export function encodeSessionDraft(state: SharedState): string | null {
+  if (!state.text.trim()) return null;
+  return new URL(encodeSharedState(
+    { ...state, mode: 'type', posterPreset: undefined },
+    'https://typeverse.invalid/',
+  )).search;
+}
+
+export function decodeSessionDraft(value: string | null): Partial<SharedState> | null {
+  if (!value) return null;
+  const draft = decodeSharedState(value);
+  return draft.text?.trim() ? draft : null;
+}

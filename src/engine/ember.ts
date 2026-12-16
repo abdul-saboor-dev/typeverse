@@ -78,8 +78,6 @@ export interface EmberRibbon {
   path: string;
   /** Lower translucent ember-bed ribbon under the word. */
   bedPath: string;
-  /** Fainter echo line under the bed. */
-  echoPath: string;
   /** Alternating weave segments. Front segments cross letters. */
   segments: EmberSmokeSegment[];
   nodes: Point[];
@@ -195,7 +193,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     // The first wisp is always a hero flame, so every word reads
     // as fire before the seeded coal and twig variety joins.
     const kind: EmberWispKind = slot === 0 ? 'flame'
-      : kindRoll < 0.52 ? 'flame' : kindRoll < 0.76 ? 'coal' : 'twig';
+      : kindRoll < 0.68 ? 'flame' : kindRoll < 0.84 ? 'coal' : 'twig';
     const above = kind !== 'twig' && slot % 2 === 0;
     const side = slot % 4 < 2 ? -1 : 1;
     const depth = Math.min(1, 0.34 + (slot % 3) * 0.24 + range(rng, 0, 0.14));
@@ -216,7 +214,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       },
       // Below-baseline flames stay small and rooted at the ember
       // bed. Full-size ones read as hanging droplets on light stages.
-      size: X_HEIGHT * range(rng, 0.68, 0.84) * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1) * (kind === 'coal' ? 0.62 : kind === 'twig' ? 0.82 : above ? 1 : 0.6),
+      size: X_HEIGHT * range(rng, 0.68, 0.84) * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1) * (kind === 'coal' ? 0.78 : kind === 'twig' ? 0.82 : above ? 1 : 0.72),
       rotation: side * range(rng, 3, 13) + range(rng, -4, 4),
       bend: range(rng, -1, 1),
       depth,
@@ -261,22 +259,6 @@ function bedPath(points: Point[], drop: number): string {
   const upper = smoothPath(points);
   const lowerReverse = smoothPath([...lower].reverse()).replace(/^M/, 'L');
   return `${upper} ${lowerReverse} Z`;
-}
-
-function echoPath(x1: number, x2: number, y: number, phase: number): string {
-  const width = Math.max(40, x2 - x1);
-  const segments = Math.max(2, Math.round(width / 150));
-  const step = width / segments;
-  const amp = Math.min(11, 5 + width * 0.008);
-  let path = `M ${f(x1)} ${f(y)}`;
-  for (let i = 0; i < segments; i += 1) {
-    const sx = x1 + step * i;
-    const direction = (i + Math.round(phase)) % 2 === 0 ? -1 : 1;
-    path += ` C ${f(sx + step * 0.3)} ${f(y + direction * amp)},`
-      + ` ${f(sx + step * 0.7)} ${f(y + direction * amp)},`
-      + ` ${f(sx + step)} ${f(y)}`;
-  }
-  return path;
 }
 
 function generateRibbons(
@@ -342,12 +324,6 @@ function generateRibbons(
       id: `ember-ribbon-${seed}-${first.characterIndex}`,
       path: smoothPath(nodes),
       bedPath: bedPath(bedPoints, X_HEIGHT * 0.11),
-      echoPath: echoPath(
-        Math.min(start.x, end.x) + 24,
-        Math.max(start.x, end.x) - 24,
-        baseline + EMBER_BED_DROP + X_HEIGHT * 0.34,
-        range(rng, 0, 2),
-      ),
       segments,
       nodes,
       sparks,

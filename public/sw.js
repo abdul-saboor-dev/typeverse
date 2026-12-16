@@ -5,7 +5,7 @@
  * cache name is versioned; the previous version is kept so an
  * already-open tab can still load its lazy world/panel chunks
  * after a deploy. Nothing cross-origin is cached. */
-const CACHE = 'typeverse-v72';
+const CACHE = 'typeverse-v73';
 const CORE = [
   './',
   './index.html',
@@ -32,13 +32,14 @@ async function precacheBuildAssets(cache) {
   await Promise.all(assets.map((asset) => cache.add(asset).catch(() => {})));
   const entry = assets.find((asset) => asset.endsWith('.js'));
   if (!entry) return;
-  // Save-Data and 2G visitors keep the shell and entry bundle,
+  // Save-Data, 2G and 3G visitors keep the shell and entry bundle,
   // but lazy world/panel chunks cache on use instead of being
   // precached against the connection they asked to spare.
   const connection = self.navigator && self.navigator.connection;
   if (connection && (connection.saveData
     || connection.effectiveType === '2g'
-    || connection.effectiveType === 'slow-2g')) return;
+    || connection.effectiveType === 'slow-2g'
+    || connection.effectiveType === '3g')) return;
   const script = await fetch(entry).then((res) => (res.ok ? res.text() : ''));
   const chunks = [...script.matchAll(/["'`](?:\.\/)?(?:assets\/)?([A-Za-z][\w-]*-[\w-]{6,}\.js)["'`]/g)]
     .map((match) => `./assets/${match[1]}`);

@@ -3,13 +3,19 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles.css';
 
+declare global {
+  interface Window {
+    __typeverseRecoveryUrl?: string;
+  }
+}
+
 interface ErrorBoundaryState {
   failed: boolean;
 }
 
 /** Last-resort boundary: a render failure should leave a way
- * back, not a blank stage. The garden itself lives in the URL
- * for shared links, so reloading is a real recovery path. */
+ * back, not a blank stage. App keeps an exact recovery URL in
+ * on window, so reloading restores the words too. */
 class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
   state: ErrorBoundaryState = { failed: false };
 
@@ -29,8 +35,22 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
       <main className="fatal-fallback" role="alert">
         <span aria-hidden="true">T</span>
         <h1>Typeverse hit a snag</h1>
-        <p>Reload to regrow the stage. Shared gardens stay in the link.</p>
-        <button type="button" onClick={() => window.location.reload()}>
+        <p>Reload to regrow the stage. Your words come back with it.</p>
+        <button
+          type="button"
+          onClick={() => {
+            try {
+              if (window.__typeverseRecoveryUrl) {
+                window.history.replaceState(
+                  window.history.state, '', window.__typeverseRecoveryUrl,
+                );
+              }
+            } catch {
+              // Reload still recovers the stage without it.
+            }
+            window.location.reload();
+          }}
+        >
           Reload Typeverse
         </button>
       </main>

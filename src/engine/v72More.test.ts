@@ -76,8 +76,8 @@ describe('v72 more', () => {
       caretStill: true,
       hideCaret: true,
     }));
-    expect(cosmic(390)).toContain('scale(0.88)');
-    expect(cosmic(1280)).not.toContain('scale(0.88)');
+    expect(cosmic(390)).toContain('scale(0.94)');
+    expect(cosmic(1280)).not.toContain('scale(0.94)');
 
     const ember = (width: number, theme = BACKGROUNDS.paper) => renderToStaticMarkup(
       createElement(EmberScene, {
@@ -93,14 +93,14 @@ describe('v72 more', () => {
         hideCaret: true,
       }),
     );
-    expect(ember(390)).toContain('stroke-width="16"');
-    expect(ember(1280)).toContain('stroke-width="22"');
-    // Light palettes separate flame tones instead of one flat red,
-    // and Tomato never turns its flames cream.
+    expect(ember(390)).toContain('stroke-width="24"');
+    expect(ember(1280)).toContain('stroke-width="30"');
+    // Light palettes separate flame tones instead of one flat red.
+    // Tomato flames are cream on red, never collapsed to black.
     const paper = ember(1280);
     expect(paper).toContain(BACKGROUNDS.paper.flower);
     const tomato = ember(1280, BACKGROUNDS.tomato);
-    expect(tomato).not.toContain(`fill="${BACKGROUNDS.tomato.flower}"`);
+    expect(tomato).toContain(`fill="${BACKGROUNDS.tomato.flower}"`);
   });
 
   it('commits IME drafts on blur and mode switch', () => {
@@ -151,7 +151,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v72');
+    expect(read('../../public/sw.js')).toContain('typeverse-v73');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');

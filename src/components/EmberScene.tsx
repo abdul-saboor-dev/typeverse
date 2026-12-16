@@ -112,23 +112,44 @@ function resolvePaint(
   const unit = 139 / Math.max(0.2, fitScale);
   const lightStage = isLightColour(theme.page);
   const hearth = themedHearth(theme);
-  const deep = (role: string) => (relativeLuminance(role) > 0.45 ? theme.text : role);
+  // A pale role is not automatically invisible: cream flames read
+  // clearly on Tomato red, while the same cream vanishes on Paper.
+  // Judge candidates against the page, not luminance alone, and
+  // deepen pale roles toward the contour instead of collapsing
+  // every Tomato flame and coal to black.
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)]
+      .sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const deep = (role: string) => (relativeLuminance(role) > 0.45
+    ? mixHex(role, theme.contour, 0.58) : role);
+  const flame = lightStage && relativeLuminance(theme.flower) > 0.45
+    && contrast(theme.flower, theme.page) < 2.5
+    ? deep(theme.flowerDeep) : theme.flower;
+  const amberBase = lightStage ? mixHex(theme.flower, theme.contour, 0.45)
+    : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.flower);
+  const amber = contrast(amberBase, theme.page) < 2
+    ? mixHex(theme.flower, '#ffb056', 0.55) : amberBase;
+  const smokeBase = lightStage ? mixHex(theme.flowerDeep, theme.page, 0.35) : theme.vine;
+  const smoke = contrast(smokeBase, theme.page) < 1.55
+    ? mixHex(smokeBase, theme.text, 0.38) : smokeBase;
   return {
     mode, uid,
     page: theme.page,
     text: theme.text,
-    smoke: lightStage ? mixHex(theme.flowerDeep, theme.page, 0.35) : theme.vine,
+    smoke,
     smokeDeep: lightStage ? deep(theme.flower) : theme.leaf,
-    flame: lightStage ? (relativeLuminance(theme.flower) > 0.45 ? deep(theme.flowerDeep) : theme.flower) : theme.flower,
+    flame,
     flameDeep: deep(theme.flowerDeep),
-    amber: lightStage ? mixHex(theme.flower, theme.contour, 0.45) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.flower),
+    amber,
     amberDeep: lightStage ? deep(theme.flower) : theme.flowerDeep,
     // Coals are dark rocks with hot cracks in every palette.
     // Mapping them to the leaf role made brown mounds on Ember
     // Night and green mounds on Butter.
     coal: lightStage ? theme.text : hearth.ash,
     coalDeep: lightStage ? deep(theme.flowerDeep) : hearth.deep,
-    ivory: lightStage ? theme.page : (relativeLuminance(theme.contour) > 0.3 ? theme.contour : '#ffffff'),
+    ivory: lightStage ? (contrast(theme.page, flame) < 1.8 ? mixHex(theme.flower, '#ffffff', 0.55) : theme.page) : (relativeLuminance(theme.contour) > 0.3 ? theme.contour : '#ffffff'),
     crayonW: params.crw * unit * 1.1,
     // Smooth factor: a step at fitScale 0.6 re-gridded every
     // stitch on one keystroke.
@@ -166,7 +187,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
   wind: Point | null;
 }) {
   const colours = wispColours(form, paint);
-  const s = (form.size / 112) * (paint.compact ? 0.86 : 1);
+  const s = (form.size / 112) * (paint.compact ? 0.94 : 1);
   const direction = 1;
   const pull = windPull(form.root, wind, 0.42 + form.depth * 0.25);
   const stitch = paint.mode === 'cross-stitch';
@@ -183,7 +204,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
       data-ember-wisp-form={form.kind}
       data-ember-layer={form.layer}
       transform={`translate(${f(form.root.x + pull.x)} ${f(form.root.y + pull.y)}) rotate(${f(form.rotation + pull.x * 0.035)}) scale(${f(s)} ${f(s * direction)})`}
-      opacity={0.72 + form.depth * 0.28}
+      opacity={0.85 + form.depth * 0.15}
       style={{
         transition: wind
           ? 'none'
@@ -204,7 +225,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
             : paint.quality.tier !== 'low'
               ? {
                 animationDelay: `${-form.phase * 100 / paint.controls.smokeSpeed}s`,
-                animationDuration: `${5.4 * 100 / paint.controls.smokeSpeed}s`,
+                animationDuration: `${3.8 * 100 / paint.controls.smokeSpeed}s`,
               }
               : undefined}
         filter={rough}
@@ -402,7 +423,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 4.8 : 5.5;
+    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 3.2 : 3.6;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
@@ -433,11 +454,11 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
       {paint.mode === 'original' && (
         // A soft body around the bright core, so the ribbon
         // reads as smoke rather than a single orange line.
-        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth={paint.compact ? 16 : 22}
-          strokeLinecap="round" opacity={paint.lightStage ? 0.1 : 0.14} />
+        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth={paint.compact ? 24 : 30}
+          strokeLinecap="round" opacity={paint.lightStage ? 0.13 : 0.19} />
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.62 : 0.82}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.42 : 0.55}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {
@@ -485,12 +506,12 @@ const EmberBackdrop = memo(function EmberBackdrop({ paint, viewBox, band }: {
         fill={`url(#${paint.uid}-hearth-glow-b)`} opacity={0.48 * strength} />
       {!band && (<>
         <g fill="none" stroke={paint.hearth.spark} strokeLinecap="round"
-          opacity={0.028 * strength} strokeWidth={Math.max(5, w * 0.009)}>
+          opacity={0.014 * strength} strokeWidth={Math.max(5, w * 0.009)}>
           <path d={`M${x + w * 0.16} ${y + h} C${x + w * 0.1} ${y + h * 0.66}, ${x + w * 0.24} ${y + h * 0.4}, ${x + w * 0.17} ${y + h * 0.08}`} />
           <path d={`M${x + w * 0.84} ${y + h} C${x + w * 0.9} ${y + h * 0.62}, ${x + w * 0.76} ${y + h * 0.38}, ${x + w * 0.83} ${y + h * 0.1}`} />
         </g>
         <g fill="none" stroke={paint.hearth.spark} strokeLinecap="round"
-          opacity={0.1 * strength} strokeWidth={Math.max(1.4, w * 0.0016)}>
+          opacity={0.045 * strength} strokeWidth={Math.max(1.4, w * 0.0016)}>
           <path d={`M${x + w * 0.08} ${y + h * 0.08} C${x + w * 0.24} ${y + h * 0.05}, ${x + w * 0.38} ${y + h * 0.11}, ${x + w * 0.54} ${y + h * 0.08}`} />
           <path d={`M${x + w * 0.48} ${y + h * 0.14} C${x + w * 0.64} ${y + h * 0.11}, ${x + w * 0.78} ${y + h * 0.17}, ${x + w * 0.94} ${y + h * 0.13}`} />
         </g>

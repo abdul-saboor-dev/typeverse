@@ -22,9 +22,10 @@ import {
   shouldRunPreloader,
   type PreloaderPhase,
 } from './engine/preloader';
-import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, normaliseTextInput, removeLastCodePoint, sanitiseText } from './engine/urlState';
+import { decodeSessionDraft, decodeSharedState, encodeSessionDraft, encodeSharedState, MAX_TEXT_LENGTH, normaliseTextInput, removeLastCodePoint, sanitiseText, SESSION_DRAFT_KEY, type SharedState } from './engine/urlState';
 import {
-  deleteLastWord, editKind, isComposingEvent, livePrunedIds, shouldCoalesceEdit, shouldHoldCompositionDraft,
+  deleteLastWord, editKind, isAltGrPrintable, isComposingEvent, livePrunedIds, shouldCoalesceEdit, shouldCoalesceLook, shouldHoldCompositionDraft,
+  type LookBurst, type LookKind,
   stripLeadingSpaces, type EditBurst,
 } from './engine/typing';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
@@ -258,24 +259,44 @@ function distanceToPolyline(point: Point, points: Point[]): number {
   return best;
 }
 
+function sessionDraft(): Partial<SharedState> | null {
+  try {
+    return decodeSessionDraft(window.sessionStorage.getItem(SESSION_DRAFT_KEY));
+  } catch { return null; }
+}
+
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
     return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}) };
   }
   const shared = decodeSharedState(window.location.search);
   const styleState = parseStyleUrl(window.location.search);
-  const world = shared.world ?? 'bloom';
+  // A shared garden or Poster link always wins. Otherwise a
+  // same-tab draft restores plain typing after reload, while
+  // explicit world, palette or style parameters in the address
+  // bar still override the draft look.
+  const draft = shared.text?.trim() || shared.mode === 'poster'
+    ? null : sessionDraft();
+  const params = new URLSearchParams(window.location.search);
+  const world = shared.world ?? draft?.world ?? 'bloom';
+  const draftBackgroundChosen = draft?.background !== undefined
+    && draft.backgroundChosen !== false;
+  const backgroundChosen = shared.background !== undefined
+    || draftBackgroundChosen;
+  const hasStyleParams = ['style', 's', 'spx', 'crw']
+    .some((key) => params.has(key));
   return {
-    text: shared.text ?? '',
-    seed: shared.seed ?? DEFAULT_SEED,
+    text: shared.text ?? draft?.text ?? '',
+    seed: shared.seed ?? draft?.seed ?? DEFAULT_SEED,
     background: shared.background
+      ?? (draftBackgroundChosen ? draft.background : undefined)
       ?? backgroundForWorldSwitch('rose-noir', world, false),
-    backgroundChosen: shared.background !== undefined,
-    backgroundMode: shared.backgroundMode ?? 'themed',
-    prunedIds: shared.text?.trim() ? (shared.prunedIds ?? []) : [],
+    backgroundChosen,
+    backgroundMode: shared.backgroundMode ?? draft?.backgroundMode ?? 'themed',
+    prunedIds: (shared.text?.trim() ? shared.prunedIds : draft?.prunedIds) ?? [],
     world,
-    styleMode: styleState.style,
-    styleParams: styleState.params,
+    styleMode: hasStyleParams ? styleState.style : draft?.style ?? styleState.style,
+    styleParams: hasStyleParams ? styleState.params : draft?.styleParams ?? styleState.params,
   };
 }
 
@@ -296,6 +317,7 @@ function initialPreloader(): PreloaderState | null {
   // once per load, in the palette and style the link carries.
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!shouldRunPreloader(window.location.search, reduced)) return null;
+  if (sessionDraft()) return null;
   return { letters: 0, phase: 'typing', chromeVisible: false };
 }
 
@@ -306,6 +328,7 @@ export default function App() {
   // chrome: the undo button stays the one visible control.
   const [future, setFuture] = useState<Snapshot[]>([]);
   const editBurstRef = useRef<EditBurst | null>(null);
+  const lookBurstRef = useRef<LookBurst | null>(null);
   const capAnnouncedAtRef = useRef(0);
   const [toast, setToast] = useState(() => {
     if (typeof window === 'undefined') return '';
@@ -324,6 +347,10 @@ export default function App() {
         return 'Updated. Your words are still here';
       }
     } catch { /* storage blocked: no recovery note */ }
+    if (!params.get('t')?.trim() && params.get('mode') !== 'poster'
+      && sessionDraft()) {
+      return 'Words restored from this tab';
+    }
     return '';
   });
   const [toastNonce, setToastNonce] = useState(0);
@@ -611,6 +638,22 @@ export default function App() {
     minY: (viewBox.y - fit.ty) / fit.scale,
     maxY: (viewBox.y + viewBox.height - fit.ty) / fit.scale,
   };
+
+  // Plain typing survives a reload in the same tab. Clearing
+  // the words clears the draft; a new tab opens blank.
+  useEffect(() => {
+    try {
+      const draft = encodeSessionDraft({
+        text: state.text, background: state.background,
+        backgroundChosen: state.backgroundChosen,
+        backgroundMode: state.backgroundMode, seed: state.seed,
+        style: styleMode, styleParams: pendingStyleRef.current ?? styleParams,
+        prunedIds: state.prunedIds, world: state.world,
+      });
+      if (draft) window.sessionStorage.setItem(SESSION_DRAFT_KEY, draft);
+      else window.sessionStorage.removeItem(SESSION_DRAFT_KEY);
+    } catch { /* storage blocked: typing still works */ }
+  }, [state, styleMode, styleParams, sliderDraft]);
 
   // Palette and style parameters live in the URL like the
   // reference, updating immediately and preserving other params.
@@ -1070,7 +1113,8 @@ export default function App() {
       connection?: { saveData?: boolean; effectiveType?: string };
     }).connection;
     if (connection?.saveData || connection?.effectiveType === '2g'
-      || connection?.effectiveType === 'slow-2g') return;
+      || connection?.effectiveType === 'slow-2g'
+      || connection?.effectiveType === '3g') return;
     const load = () => {
       void loadBloomScene(true).catch(() => {});
       void loadCosmicScene(true).catch(() => {});
@@ -1460,6 +1504,7 @@ export default function App() {
   }, [mode, exportOpen, helpOpen, moreOpen, focusStage]);
 
   const pushHistory = useCallback((snapshot: Snapshot) => {
+    lookBurstRef.current = null;
     setHistory((current) => [...current.slice(-49), snapshot]);
     setFuture([]);
   }, []);
@@ -1489,8 +1534,21 @@ export default function App() {
     styleParams: pendingStyleRef.current ?? state.styleParams,
   }), [state]);
 
-  const updateWithHistory = useCallback((next: Snapshot) => {
+  const updateWithHistory = useCallback((next: Snapshot, lookKind?: LookKind) => {
     editBurstRef.current = null;
+    const now = Date.now();
+    const coalesceLook = lookKind
+      ? shouldCoalesceLook(lookBurstRef.current, lookKind, now)
+      : false;
+    const nextLookBurst: LookBurst | null = lookKind
+      ? {
+        kind: lookKind,
+        at: now,
+        startedAt: coalesceLook
+          ? lookBurstRef.current!.startedAt
+          : now,
+      }
+      : null;
     const pending = pendingStyleRef.current;
     if (pending) {
       window.clearTimeout(styleCommitTimerRef.current);
@@ -1499,18 +1557,28 @@ export default function App() {
       sliderGestureRef.current = false;
       setSliderDraft(null);
     }
-    pushHistory({ ...state, styleParams: pending ?? state.styleParams });
+    if (!coalesceLook) {
+      pushHistory({ ...state, styleParams: pending ?? state.styleParams });
+    } else {
+      setFuture([]);
+    }
+    lookBurstRef.current = nextLookBurst;
     setState(pending && next.styleParams === state.styleParams
       ? { ...next, styleParams: pending }
       : next);
   }, [pushHistory, state]);
 
   const undo = useCallback(() => {
+    if (posterExporting) {
+      announce('Wait for the poster export to finish, or cancel it in the Poster panel');
+      return;
+    }
     const previous = history[history.length - 1];
     if (!previous) return;
     cancelPreloader();
     noteInteraction();
     editBurstRef.current = null;
+    lookBurstRef.current = null;
     posterEditHistoryRef.current = false;
     dragRef.current = null;
     cancelPendingStyle();
@@ -1546,14 +1614,19 @@ export default function App() {
     // Final Undo disables its own button; move focus before
     // it drops to the body.
     if (mode === 'type') focusStage(false, history.length === 1);
-  }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle]);
+  }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting]);
 
   const redo = useCallback(() => {
+    if (posterExporting) {
+      announce('Wait for the poster export to finish, or cancel it in the Poster panel');
+      return;
+    }
     const next = future[future.length - 1];
     if (!next) return;
     cancelPreloader();
     noteInteraction();
     editBurstRef.current = null;
+    lookBurstRef.current = null;
     posterEditHistoryRef.current = false;
     dragRef.current = null;
     cancelPendingStyle();
@@ -1575,7 +1648,7 @@ export default function App() {
       ? `Redone. ${STYLE_LABELS[next.styleMode]} style restored`
       : next.text.trim() ? 'Redone. Words restored' : 'Redone. Stage restored');
     if (mode === 'type') focusStage(false, future.length === 1);
-  }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle]);
+  }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting]);
 
   // Latest-handler refs: the listeners register once, instead
   // of tearing down and re-adding on every render (butterfly
@@ -1676,6 +1749,11 @@ export default function App() {
         // undo used to hijack it and revert a whole snapshot.
         if (exportOpen || target?.id === 'poster-words'
           || target?.tagName === 'TEXTAREA' || target?.isContentEditable) return;
+        if (posterExporting) {
+          event.preventDefault();
+          announce('Wait for the poster export to finish, or cancel it in the Poster panel');
+          return;
+        }
         event.preventDefault();
         setMoreOpen(false);
         // Ctrl+Shift+Z and Ctrl+Y redo what Ctrl+Z undid.
@@ -1705,7 +1783,7 @@ export default function App() {
       // Any keypress skips the preloader. A printable first
       // keystroke also lands as typing: fast typers used to lose
       // their first letter to the intro skip.
-      if (preloaderActiveRef.current && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (preloaderActiveRef.current && ((!event.metaKey && !event.ctrlKey && !event.altKey) || isAltGrPrintable(event))) {
         if ([...event.key].length === 1 || event.key === 'Backspace' || event.key === 'Enter' || event.key === 'Escape') {
           event.preventDefault();
           cancelPreloader();
@@ -1720,7 +1798,10 @@ export default function App() {
       const target = event.target as HTMLElement | null;
       // Poster mode has its own words field; stage typing stays off.
       if (mode === 'poster') return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // AltGr characters type wherever focus sits. Other
+      // Ctrl/Alt combinations stay shortcuts, not letters.
+      if ((event.metaKey || event.ctrlKey || event.altKey)
+        && !isAltGrPrintable(event)) return;
       const isStageInput = target === inputRef.current;
       if (isStageInput) return; // Native change handling types.
       const isRange = target instanceof HTMLInputElement && target.type === 'range';
@@ -1852,6 +1933,7 @@ export default function App() {
     const kind = editKind(state.text, nextText);
     const added = graphemeLength(nextText) - graphemeLength(state.text);
     const now = Date.now();
+    lookBurstRef.current = null;
     if (kind !== 'replace' && Math.abs(added) === 1
       && shouldCoalesceEdit(editBurstRef.current, kind, now, nextText)) {
       editBurstRef.current = {
@@ -1928,6 +2010,7 @@ export default function App() {
     commitComposition();
     flushPendingStyle();
     noteInteraction();
+    setMoreOpen(false);
     dragRef.current = null;
     setFallingRoses([]);
     setPopDrops([]);
@@ -1987,7 +2070,7 @@ export default function App() {
       popstateSyncRef.current = false;
       return;
     }
-    const desired = overlayLayers(mode, exportOpen, helpOpen, exportOrigin);
+    const desired = overlayLayers(mode, exportOpen, helpOpen, exportOrigin, moreOpen);
     const result = reconcileOverlayStack(
       overlayStackRef.current, desired, historyIndexRef.current,
     );
@@ -2010,7 +2093,7 @@ export default function App() {
       historyIndexRef.current -= result.back;
       window.history.go(-result.back);
     }
-  }, [mode, exportOpen, helpOpen, exportOrigin, layerUrl]);
+  }, [mode, exportOpen, helpOpen, exportOrigin, moreOpen, layerUrl]);
 
   const switchModeRef = useRef(switchMode);
   switchModeRef.current = switchMode;
@@ -2037,7 +2120,12 @@ export default function App() {
         historyIndexRef.current = targetIndex;
         popstateSyncRef.current = true;
         if (layer === 'help') setHelpOpen(true);
-        else if (layer === 'export') { if (stack.some((entry) => entry.layer === 'poster')) setMode('type'); setExportOpen(true); }
+        else if (layer === 'more') {
+          setMoreOpen(true);
+          window.setTimeout(
+            () => moreButtonRef.current?.focus({ preventScroll: true }), 0,
+          );
+        } else if (layer === 'export') { if (stack.some((entry) => entry.layer === 'poster')) setMode('type'); setExportOpen(true); }
         else switchModeRef.current('poster');
         return;
       }
@@ -2072,7 +2160,12 @@ export default function App() {
       overlayStackRef.current = stack.slice(0, -1);
       historyIndexRef.current = targetIndex;
       popstateSyncRef.current = true;
-      if (top.layer === 'help') {
+      if (top.layer === 'more') {
+        setMoreOpen(false);
+        window.setTimeout(
+          () => moreButtonRef.current?.focus({ preventScroll: true }), 0,
+        );
+      } else if (top.layer === 'help') {
         setHelpOpen(false);
         window.setTimeout(
           () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
@@ -2218,7 +2311,7 @@ export default function App() {
       // choice, so a world switch keeps it.
       if (!state.backgroundChosen) {
         noteInteraction();
-        updateWithHistory({ ...state, backgroundChosen: true });
+        updateWithHistory({ ...state, backgroundChosen: true }, 'background');
         announce(`${BACKGROUNDS[background].label} palette pinned`);
       }
       if (mode === 'type') focusStage();
@@ -2227,7 +2320,7 @@ export default function App() {
     // Palette switches instantly, garden preserved, like the
     // reference. The preloader only ever runs once, on load.
     noteInteraction();
-    updateWithHistory({ ...state, background, backgroundChosen: true });
+    updateWithHistory({ ...state, background, backgroundChosen: true }, 'background');
     announce(`${BACKGROUNDS[background].label} palette selected`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
@@ -2242,7 +2335,7 @@ export default function App() {
     // Palette colour stays the base theme either way. Minimal
     // removes the signature motifs; Themed tints them by palette.
     noteInteraction();
-    updateWithHistory({ ...state, backgroundMode });
+    updateWithHistory({ ...state, backgroundMode }, 'background-mode');
     announce(backgroundMode === 'minimal'
       ? `Minimal background, flat ${theme.label}`
       : `Themed background, ${isCosmic ? 'Cosmic sky' : isEmber ? 'Ember hearth' : 'Bloom garden'} in ${theme.label}`);
@@ -2268,7 +2361,7 @@ export default function App() {
     setWindTrail([]);
     windTrailRef.current = [];
     cancelPendingStyle();
-    updateWithHistory({ ...state, styleMode: next });
+    updateWithHistory({ ...state, styleMode: next }, 'style');
     announce(`${STYLE_LABELS[next]} style selected${next === 'original' ? '' : '. Adjust its slider under the style choices'}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
@@ -2287,6 +2380,7 @@ export default function App() {
     // events the drag or arrow keys produced.
     if (!sliderGestureRef.current) {
       sliderGestureRef.current = true;
+      lookBurstRef.current = null;
       pushHistory(currentSnapshot());
     }
     // A pause ends the gesture even while the slider keeps
@@ -2341,7 +2435,7 @@ export default function App() {
       background: backgroundForWorldSwitch(
         state.background, world, state.backgroundChosen,
       ),
-    });
+    }, 'world');
     announce(world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : world === 'ember' ? 'Ember world selected. Drag to stir the wind' : 'Bloom world selected. Drag across stems to prune');
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
@@ -3426,7 +3520,7 @@ export default function App() {
             aria-label={isCosmic ? 'Export system' : isEmber ? 'Export hearth' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(true).catch(() => {}); }}
             onFocus={() => { void loadExportPanel(true).catch(() => {}); }}
-            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); commitComposition(); flushPendingStyle(); clearClickMotion(); setExportOrigin('type'); setExportOpen(true); }}
+            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; setMoreOpen(false); cancelPreloader(); commitComposition(); flushPendingStyle(); clearClickMotion(); setExportOrigin('type'); setExportOpen(true); }}
             title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
           >

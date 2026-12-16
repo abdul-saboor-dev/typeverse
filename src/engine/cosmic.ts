@@ -158,10 +158,10 @@ function generateSystem(
   const below = shelf === 2 || shelf === 5;
   const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.3, 0.62),
+    x: anchor.x + side * anchor.width * range(rng, 0.22, 0.68),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.92, 1.24)
-      : -X_HEIGHT * range(rng, 1.52, 1.94)),
+      ? X_HEIGHT * range(rng, 0.86, 1.32)
+      : -X_HEIGHT * range(rng, 1.46, 2.0)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -189,14 +189,14 @@ function generateSystem(
         : 'planet';
   const depth = Math.min(1, 0.22 + (anchor.index % 3) * 0.3 + range(rng, 0, 0.2));
   const hero = anchor.index % 7 === 3;
-  const radius = (kind === 'star'
+  const radius = Math.min((kind === 'star'
     ? range(rng, 0.19, 0.3)
     : kind === 'moon'
-      ? range(rng, 0.24, 0.36)
+      ? range(rng, 0.2, 0.36)
       : kind === 'ringed'
         ? range(rng, 0.26, 0.37)
         : range(rng, 0.24, 0.38)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * (hero ? 1.04 : 1);
+    * (hero ? 1.18 : 1), X_HEIGHT * 0.43);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
