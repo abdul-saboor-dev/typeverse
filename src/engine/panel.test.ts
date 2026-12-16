@@ -33,7 +33,7 @@ describe('functional panel v46', () => {
 
   it('stage actions give feedback and no longer fake a selected share', () => {
     expect(app).not.toContain('className="selected" onClick={share}');
-    for (const copy of ['New Bloom arrangement grown', 'Undone.', 'Cleared. Undo', 'Panel guide', 'background-status', 'slider-reset', 'neon <span']) {
+    for (const copy of ['New Bloom arrangement grown', 'Undone.', 'Cleared. Undo', 'More actions', 'Clear words', 'Help and shortcuts', 'slider-reset']) {
       expect(app).toContain(copy);
     }
   });
@@ -42,7 +42,7 @@ describe('functional panel v46', () => {
     for (const copy of ['Cancel export', 'Pause preview', 'Restart', 'Type words', 'exportError']) {
       expect(exportPanel).toContain(copy);
     }
-    for (const copy of ['World and style', 'Cancel export', 'Pause preview', 'characters. Caps', 'onShare', 'onUndo']) {
+    for (const copy of ['Look', 'Cancel export', 'Pause preview', 'Caps and spaces are kept exactly', 'onShare', 'onUndo']) {
       expect(poster).toContain(copy);
     }
     expect(recorder).toContain('signal?.aborted');

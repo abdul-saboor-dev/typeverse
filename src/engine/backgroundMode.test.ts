@@ -118,14 +118,14 @@ describe('palette background modes', () => {
     expect(cosmic.length).toBeGreaterThan(cosmicMarkup('minimal').length);
   });
 
-  it('wires the grouped control through stage, Poster and Export', () => {
+  it('wires the single mode toggle through stage, Poster and Export', () => {
     const app = readFileSync('src/App.tsx', 'utf8');
     const poster = readFileSync('src/components/Poster.tsx', 'utf8');
     const exporter = readFileSync('src/components/ExportPanel.tsx', 'utf8');
-    expect(app).toContain('aria-label="Background mode"');
+    expect(app).toContain('aria-label={`Background mode:');
     expect(app).toContain('aria-label="Background palette"');
     expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(4);
-    expect(poster).toContain('aria-label="Background mode"');
+    expect(poster).toContain('aria-label={`Background mode:');
     expect(poster.match(/backgroundMode=\{backgroundMode\}/g)).toHaveLength(4);
     expect(exporter.match(/backgroundMode=\{backgroundMode\}/g)).toHaveLength(2);
   });

@@ -26,7 +26,7 @@ import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneMo
 import { hintForWorldStyle, type WorldId } from './engine/world';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
-  BACKGROUND_MODES, BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
+  BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
   backgroundForWorldSwitch, type BackgroundId, type BackgroundMode,
 } from './themes/backgrounds';
 import { undoActionState, wordsActionState } from './engine/panel';
@@ -230,6 +230,7 @@ export default function App() {
   const [shareBusy, setShareBusy] = useState(false);
   const [posterExporting, setPosterExporting] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [sliderDraft, setSliderDraft] = useState<number | null>(null);
   const pendingStyleRef = useRef<StyleParams | null>(null);
   const styleCommitTimerRef = useRef(0);
@@ -266,6 +267,8 @@ export default function App() {
   const toastTimer = useRef<number | undefined>(undefined);
   const helpCloseRef = useRef<HTMLButtonElement | null>(null);
   const helpReturnFocusRef = useRef<HTMLElement | null>(null);
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const clickBurstIdRef = useRef(0);
@@ -605,6 +608,19 @@ export default function App() {
   useEffect(() => {
     if (helpOpen) helpCloseRef.current?.focus({ preventScroll: true });
   }, [helpOpen]);
+
+  // Secondary actions live in one More menu. It closes on an
+  // outside tap or Escape and returns focus to its trigger.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!moreMenuRef.current?.contains(target)
+        && !moreButtonRef.current?.contains(target)) setMoreOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [moreOpen]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1040,7 +1056,14 @@ export default function App() {
       if ((event.ctrlKey || event.metaKey) && event.key === '/') {
         event.preventDefault();
         if (!helpOpen) helpReturnFocusRef.current = document.activeElement as HTMLElement | null;
+        setMoreOpen(false);
         setHelpOpen((open) => !open);
+        return;
+      }
+      if (moreOpen && event.key === 'Escape') {
+        event.preventDefault();
+        setMoreOpen(false);
+        moreButtonRef.current?.focus({ preventScroll: true });
         return;
       }
       if (helpOpen) {
@@ -1814,7 +1837,7 @@ export default function App() {
           }}
         />
         <output aria-label={`${activeSlider.label} value`}>{activeSlider.format(value)}</output>
-        <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); setSliderDraft(null); pendingStyleRef.current = null; setStyleParams((current) => ({ ...current, [activeSlider.key]: defaults[activeSlider.key] })); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); }}>reset</button>
+        <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); setSliderDraft(null); pendingStyleRef.current = null; setStyleParams((current) => ({ ...current, [activeSlider.key]: defaults[activeSlider.key] })); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); }}><span aria-hidden="true">↺</span></button>
       </label>
     );
   })() : null;
@@ -1959,37 +1982,72 @@ export default function App() {
         <>
         <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
-          <div className="chrome-group">
-            <span className="group-label" aria-hidden="true">{isCosmic ? 'system' : 'garden'}</span>
-            <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
-              <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : 'share'}</button>
-              <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
-              <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
-              <button type="button" onClick={clearGarden} aria-disabled={!state.text} aria-label="Clear words" title={state.text ? 'Clear the stage. Undo restores your words' : 'Nothing to clear yet'}>clear</button>
+          <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
+            <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : 'share'}</button>
+            <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
+            <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
+            <button
+              ref={moreButtonRef}
+              type="button"
+              className="more-button"
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              title="Clear, help and shortcuts"
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              <span aria-hidden="true">•••</span>
+            </button>
+          </div>
+          {moreOpen && (
+            <div
+              ref={moreMenuRef}
+              className="more-menu"
+              role="menu"
+              aria-label="More actions"
+              onPointerDown={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
+                const index = items.indexOf(document.activeElement as HTMLButtonElement);
+                const next = event.key === 'Home' ? 0
+                  : event.key === 'End' ? items.length - 1
+                    : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                items[next]?.focus({ preventScroll: true });
+              }}
+            >
               <button
                 type="button"
-                className="help-button"
-                aria-label="Keyboard shortcuts and help"
+                role="menuitem"
+                aria-disabled={!state.text}
+                title={state.text ? 'Clear the stage. Undo restores your words' : 'Nothing to clear yet'}
+                onClick={() => { setMoreOpen(false); clearGarden(); }}
+              >
+                Clear words
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 aria-haspopup="dialog"
-                aria-expanded={helpOpen}
                 aria-keyshortcuts="Control+/ Meta+/"
                 title="Keyboard shortcuts and help (Ctrl+/)"
                 onClick={(event) => {
-                  helpReturnFocusRef.current = event.currentTarget;
+                  helpReturnFocusRef.current = moreButtonRef.current ?? event.currentTarget;
+                  setMoreOpen(false);
                   setHelpOpen(true);
                 }}
               >
-                ?
+                Help and shortcuts
               </button>
+              <p className="more-credit">typeverse by devjunex</p>
             </div>
-          </div>
-          <p className="credit">typeverse by devjunex</p>
+          )}
         </div>
 
         <div className={`chrome-top-right${chromeClass}`}>
           <div className="style-row">
             <div className="chrome-group chrome-group-right">
-              <span className="group-label" aria-hidden="true">style · {STYLE_LABELS[styleMode].toLowerCase()}</span>
               <div className="segmented style-toggle" role="group" aria-label="Style">
                 {STYLE_ORDER.map((id) => (
                   <button
@@ -2001,7 +2059,7 @@ export default function App() {
                     className={styleMode === id ? 'selected' : undefined}
                     onClick={() => changeStyle(id)}
                   >
-                    <span aria-hidden="true">{STYLE_GLYPHS[id]}</span><span className="style-name">{id === 'cross-stitch' ? 'stitch' : id}</span>
+                    <span aria-hidden="true">{STYLE_GLYPHS[id]}</span>
                   </button>
                 ))}
               </div>
@@ -2010,19 +2068,15 @@ export default function App() {
           {styleSlider && <div className="slider-row">{styleSlider}</div>}
           <div className="chrome-second-row">
             <div className="chrome-group">
-              <span className="group-label" aria-hidden="true">mode</span>
               {modeToggle}
             </div>
             <div className="chrome-group chrome-group-right">
-              <span className="group-label" aria-hidden="true">world</span>
               <div className="segmented world-toggle" role="group" aria-label="World">
                 <button type="button" aria-pressed={!isCosmic} className={!isCosmic ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
                 <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(); }} onFocus={() => { void loadCosmicScene(); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
-                <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon <span className="soon-label">soon</span></button>
               </div>
             </div>
             <div className="chrome-group chrome-group-right visitor-trigger-group">
-              <span className="group-label" aria-hidden="true">visitor</span>
               <button
                 type="button"
                 className="pill visitor-trigger"
@@ -2034,41 +2088,36 @@ export default function App() {
                   : 'Call the butterfly visitor now (Alt+V)')}
                 onClick={() => { summonVisitor('button'); }}
               >
-                <span aria-hidden="true">{isCosmic ? '☄' : '✿'}</span> visitor
+                <span aria-hidden="true">{isCosmic ? '☄' : '✿'}</span>
               </button>
             </div>
           </div>
         </div>
         </div>
 
+        {!state.text && (
         <p className={`hint${chromeClass}`} role="note" aria-label={`Keyboard hints: ${hintForWorldStyle(state.world, styleMode).replace(/\s+/g, ' ')}`}>
           <span className="hint-full">{hintForWorldStyle(state.world, styleMode)}</span>
           <span className="hint-compact">{hintForWorldStyle(state.world, styleMode, true)}</span>
         </p>
+        )}
 
         <div className={`chrome-bottom-right${chromeClass}`}>
           <div className="chrome-group chrome-group-right background-group">
-          <span className="group-label" aria-hidden="true">background · {theme.label.toLowerCase()} · {state.backgroundMode}</span>
-          <p className="background-status" aria-live="polite">{theme.label} · {state.backgroundMode}</p>
           <div className="background-controls">
-          <div className="segmented background-mode-toggle" role="group" aria-label="Background mode">
-            {BACKGROUND_MODES.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={state.backgroundMode === id}
-                aria-label={`${BACKGROUND_MODE_LABELS[id]} background`}
-                aria-keyshortcuts="Alt+M"
-                title={id === 'minimal'
-                  ? `Minimal: flat ${theme.label} palette colour (Alt+M)`
-                  : `Themed: ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} tinted by ${theme.label} (Alt+M)`}
-                className={state.backgroundMode === id ? 'selected' : undefined}
-                onClick={() => changeBackgroundMode(id)}
-              >
-                {id}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            className="pill background-mode-toggle"
+            aria-pressed={state.backgroundMode === 'themed'}
+            aria-label={`Background mode: ${BACKGROUND_MODE_LABELS[state.backgroundMode]}. Switch to ${state.backgroundMode === 'minimal' ? 'Themed' : 'Minimal'}`}
+            aria-keyshortcuts="Alt+M"
+            title={state.backgroundMode === 'minimal'
+              ? `Minimal: flat ${theme.label}. Switch to Themed (Alt+M)`
+              : `Themed: ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}. Switch to Minimal (Alt+M)`}
+            onClick={() => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal')}
+          >
+            {state.backgroundMode}
+          </button>
           <div className="theme-dots" role="group" aria-label="Background palette">
             {BACKGROUND_ORDER.map((id) => {
               const option = BACKGROUNDS[id];
@@ -2190,15 +2239,6 @@ export default function App() {
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
               and Enter clears. Tap {isCosmic ? 'a planet to pulse its orbit and call the comet' : 'a rose to pop drops and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
             </p>
-            <h3>Panel guide</h3>
-            <ul className="panel-guide">
-              <li><strong>Share, regrow, undo, clear:</strong> act on the current words. Disabled undo means there is no earlier state.</li>
-              <li><strong>Style:</strong> Original is solid. Stitch and Crayon reveal a slider with a reset.</li>
-              <li><strong>World and background:</strong> independent choices. Palette colour stays; Minimal is flat, Themed adds the world motif.</li>
-              <li><strong>Visitor:</strong> call the butterfly or comet visitor now. Animations run at their authored pace in each world.</li>
-              <li><strong>Export:</strong> choose format, frame and motion, watch progress, or cancel without saving a partial file.</li>
-              <li><strong>Poster:</strong> edit words, world, style, motion and palette in one panel, then export.</li>
-            </ul>
             <h3>Shortcuts</h3>
             <dl className="shortcut-list">
               <div><dt><kbd>Ctrl</kbd> + <kbd>/</kbd></dt><dd>Open or close this help</dd></div>
@@ -2213,8 +2253,7 @@ export default function App() {
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels</dd></div>
             </dl>
             <p className="help-note">
-              Palette, background mode and style are independent choices. Minimal is the flat palette colour; Themed adds the world motif in that palette. Changing any of them keeps your words.
-              Typeverse also installs as an app and keeps working offline after the first visit.
+              World, style and background are independent. Changing one keeps your words.
             </p>
           </section>
         </div>
