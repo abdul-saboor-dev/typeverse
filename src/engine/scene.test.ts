@@ -137,3 +137,28 @@ describe('shared URL state', () => {
     expect(decodeSharedState('?bg=unknown&seed=nope')).toEqual({});
   });
 });
+
+describe('design enhancement layers', () => {
+  it('keeps glyph life, dew, pods and distant foliage stable when appending', () => {
+    const before = generateBloomScene('bloom', 42);
+    const after = generateBloomScene('blooms', 42);
+    expect(after.anchors.slice(0, 5)).toEqual(before.anchors);
+    expect(after.plants.slice(0, 5)).toEqual(before.plants);
+    expect(after.distantLeaves.slice(0, before.distantLeaves.length)).toEqual(before.distantLeaves);
+    for (const anchor of before.anchors) {
+      expect(Math.abs(anchor.baselineOffset)).toBeLessThanOrEqual(3.2);
+      expect(Math.abs(anchor.rotation)).toBeLessThanOrEqual(0.85);
+    }
+  });
+
+  it('caps dew and seed pods so detail never becomes clutter', () => {
+    const scene = generateBloomScene('blooming gardens everywhere', 9);
+    for (const plant of scene.plants) {
+      expect(plant.dew.length).toBeLessThanOrEqual(2);
+    }
+    const pods = scene.plants.filter((plant) => plant.seedPod).length;
+    expect(pods / scene.plants.length).toBeLessThanOrEqual(0.45);
+    expect(scene.ambientPetals.length).toBeLessThanOrEqual(3);
+    expect(scene.butterfly).not.toBeNull();
+  });
+});
