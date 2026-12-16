@@ -5,7 +5,7 @@
  * cache name is versioned; the previous version is kept so an
  * already-open tab can still load its lazy world/panel chunks
  * after a deploy. Nothing cross-origin is cached. */
-const CACHE = 'typeverse-v79';
+const CACHE = 'typeverse-v80';
 const CORE = [
   './',
   './index.html',
@@ -117,9 +117,14 @@ self.addEventListener('fetch', (event) => {
       Promise.race([
         network,
         new Promise((resolve) => setTimeout(() => resolve(null), 2800)),
-      ]).then((response) => response
-        || matchCurrentFirst('./index.html', true).then((cached) => cached || network))
-        .catch(() => matchCurrentFirst('./index.html', true)),
+      ]).then(async (response) => {
+        // A host error page must not beat the cached shell:
+        // that deploy-incident moment is what the worker is for.
+        if (response && response.ok) return response;
+        const cached = await matchCurrentFirst('./index.html', true);
+        if (cached) return cached;
+        return response || network;
+      }).catch(() => matchCurrentFirst('./index.html', true)),
     );
     return;
   }

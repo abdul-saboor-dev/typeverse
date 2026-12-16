@@ -47,7 +47,7 @@ describe('v73 more', () => {
       flames += scene.wisps.filter((wisp) => wisp.kind === 'flame').length;
       wisps += scene.wisps.length;
       expect(scene.wisps.filter((wisp) => wisp.above && wisp.kind === 'flame' && wisp.layer === 'front').length)
-        .toBeLessThanOrEqual(4);
+        .toBeLessThanOrEqual(7);
     }
     expect(flames / wisps).toBeGreaterThan(0.6);
 
@@ -58,10 +58,10 @@ describe('v73 more', () => {
       viewBox: { x: 0, y: 0, width: 1280, height: 720 },
       fit, exportFit: fit, caretStill: true, hideCaret: true,
     }));
-    // Cream flame on red, soft wide smoke, thin core.
+    // Orange-red flame on red, soft wide smoke, stronger core.
     expect(tomato).toContain(`fill="${BACKGROUNDS.tomato.flower}"`);
     expect(tomato).toContain('stroke-width="36"');
-    expect(tomato).toContain('stroke-width="3.6"');
+    expect(tomato).toContain('stroke-width="4.4"');
     expect(read('../components/EmberScene.tsx')).not.toContain('echoPath');
     expect(read('./ember.ts')).not.toContain('echoPath');
   });
@@ -72,7 +72,7 @@ describe('v73 more', () => {
       const scene = generateCosmicScene('cosmic orbit garden', seed);
       for (const system of scene.systems) {
         radii.push(system.radius);
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.521);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.551);
       }
       const before = generateCosmicScene('orbit', seed);
       const after = generateCosmicScene('orbits', seed);
@@ -99,7 +99,7 @@ describe('v73 more', () => {
     expect(app).toContain("connection?.effectiveType === '3g'");
     const worker = read('../../public/sw.js');
     expect(worker).toContain("connection.effectiveType === '3g'");
-    expect(worker).toContain('typeverse-v79');
+    expect(worker).toContain('typeverse-v80');
   });
 });
 

@@ -137,8 +137,8 @@ function resolvePaint(
     tones: [
       theme.flower,
       mixHex(theme.leaf, theme.vine, 0.45),
-      mixHex(theme.flower, theme.contour, 0.18),
-      mixHex(theme.flowerDeep, theme.contour, 0.18),
+      mixHex(theme.flower, theme.contour, 0.08),
+      mixHex(theme.flowerDeep, theme.contour, 0.08),
     ],
     deepTones: [
       theme.flowerDeep,
@@ -412,7 +412,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.64 : 0.68}
+            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.78 : 0.82}
             key={tapPulseNonce || undefined}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
             pathLength={1}
@@ -429,7 +429,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
       {part === 'front' && system.orbitStyle !== 'none' && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={(paint.lightStage ? 0.64 : 0.68) + system.depth * 0.24} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={Math.min(1, (paint.lightStage ? 0.78 : 0.82) + system.depth * 0.18)} strokeLinecap="round"
           key={tapPulseNonce || undefined}
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
           pathLength={1}
@@ -457,7 +457,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                 animationDuration: !tapPulseNonce && paint.controls.drift > 0
                   ? `${(5.2 + (1 - system.depth) * 5.5) * 100 / paint.controls.drift}s`
                   : undefined,
-                opacity: 0.88 + system.depth * 0.12,
+                opacity: 0.96 + system.depth * 0.04,
               }}>
               <PlanetBody system={system} paint={paint} mode={mode} />
               {thinParticles(system.moons, Math.max(0.5, paint.quality.particleScale)).map((moon, i) => (
@@ -808,7 +808,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         </>)}
         {paint.tones.map((tone, i) => (
           <radialGradient key={`planet-${i}`} id={`${uid}-planet-${i}`} cx="34%" cy="28%" r="82%">
-            <stop offset="0%" stopColor={mixHex(tone, paint.contour, 0.32)} />
+            <stop offset="0%" stopColor={mixHex(tone, paint.contour, 0.15)} />
             <stop offset="30%" stopColor={tone} />
             <stop offset="100%" stopColor={paint.deepTones[i]} />
           </radialGradient>

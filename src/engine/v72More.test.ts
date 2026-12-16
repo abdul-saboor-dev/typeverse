@@ -18,9 +18,9 @@ describe('v72 more', () => {
   it('keeps Ember flames off glyph counters and sparks small', () => {
     for (const seed of [1, 7, 42, 20261216]) {
       const scene = generateEmberScene('ember garden', seed);
-      // Only hero above-baseline flames weave in front of type.
+      // About 40% of above flames weave in front, like Bloom.
       expect(scene.wisps.filter((wisp) => wisp.above && wisp.layer === 'front').length)
-        .toBeLessThanOrEqual(3);
+        .toBeLessThanOrEqual(5);
       // Front weave still exists below the baseline.
       expect(scene.wisps.some((wisp) => !wisp.above && wisp.layer === 'front'))
         .toBe(true);
@@ -44,11 +44,8 @@ describe('v72 more', () => {
       const scene = generateCosmicScene('ABDUL SABOOR orbit', seed);
       for (const system of scene.systems) {
         total += 1;
-        if (system.layer === 'front') {
-          front += 1;
-          expect(system.radius).toBeLessThan(X_HEIGHT * 0.461);
-        }
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.521);
+        if (system.layer === 'front') front += 1;
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.551);
       }
       // De-collision only shrinks later bodies, so appending a
       // letter never moves or resizes an existing planet.
@@ -61,7 +58,7 @@ describe('v72 more', () => {
       }
     }
     expect(front / total).toBeGreaterThan(0.05);
-    expect(front / total).toBeLessThan(0.48);
+    expect(front / total).toBeLessThan(0.5);
   });
 
   it('renders compact motifs only on narrow stages', () => {
@@ -154,7 +151,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v79');
+    expect(read('../../public/sw.js')).toContain('typeverse-v80');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');

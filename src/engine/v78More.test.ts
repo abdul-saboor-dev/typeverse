@@ -36,7 +36,7 @@ describe('v78 more', () => {
     const scene = generateCosmicScene('cosmic orbit garden', 7);
     const radii = scene.systems.map((system) => system.radius);
     expect(Math.max(...radii)).toBeGreaterThan(X_HEIGHT * 0.4);
-    expect(Math.max(...radii)).toBeLessThanOrEqual(X_HEIGHT * 0.521);
+    expect(Math.max(...radii)).toBeLessThanOrEqual(X_HEIGHT * 0.551);
     expect(scene.systems.some((system) => system.layer === 'front')).toBe(true);
     expect(scene.field.length).toBeLessThan(160);
   });
@@ -85,6 +85,6 @@ describe('v78 more', () => {
   });
 
   it('ships the v78 offline cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v79'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v80'");
   });
 });

@@ -47,7 +47,7 @@ describe('v77 more', () => {
     const app = read('../App.tsx');
     expect(app).toContain('const world = shared.world ?? draft?.world');
     expect(app).toContain("if (shared.mode === 'poster') void loadPoster(true).catch(() => {});");
-    expect(app).toContain('tries < 40');
+    expect(app).toContain('focusPosterWords');
   });
 
   it('keeps dismissed keyboards down and breaks slider bursts', () => {
@@ -70,11 +70,11 @@ describe('v77 more', () => {
   it('gives Ember smoke and flame presence, calms Cosmic edges', () => {
     const ember = read('../components/EmberScene.tsx');
     expect(ember).toContain('paint.lightStage ? 0.62 : 0.72');
-    expect(ember).toContain('paint.compact ? 1.22 : 1');
+    expect(ember).toContain('paint.compact ? 1.12 : 1');
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('paint.compact ? 1.18 : 1');
     expect(cosmic).toContain('M 0 0 L -64 -14');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v79'");
+    expect(worker).toContain("const CACHE = 'typeverse-v80'");
   });
 });

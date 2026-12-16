@@ -124,9 +124,16 @@ function resolvePaint(
   };
   const deep = (role: string) => (relativeLuminance(role) > 0.45
     ? mixHex(role, theme.contour, 0.58) : role);
+  // Tomato's cream flower on red read as pale candle decals.
+  // A pale flower on a saturated light page burns orange-red
+  // from the palette's own contour role; cream stays
+  // only as the hot core. Paper and Butter flowers are already
+  // saturated, so they keep their colour.
   const flame = lightStage && relativeLuminance(theme.flower) > 0.45
-    && contrast(theme.flower, theme.page) < 2.5
-    ? deep(theme.flowerDeep) : theme.flower;
+    ? (contrast(theme.flower, theme.page) < 2.5
+      ? deep(theme.flowerDeep)
+      : mixHex(theme.contour, theme.flower, 0.22))
+    : theme.flower;
   const amberBase = lightStage ? mixHex(theme.flower, theme.contour, 0.45)
     : mixHex(theme.flower, theme.contour, 0.35);
   const amber = contrast(amberBase, theme.page) < 2
@@ -184,14 +191,15 @@ function wispColours(form: EmberWisp, paint: Paint) {
  * rose/planet scale with a deep underlay and a hot edge,
  * never as a pasted icon.
  */
-const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
+const WispForm = memo(function WispForm({ form, paint, mode, wind, birthStartIndex = 0 }: {
   form: EmberWisp;
   paint: Paint;
   mode: 'grow' | 'still' | 'ungrow';
   wind: Point | null;
+  birthStartIndex?: number;
 }) {
   const colours = wispColours(form, paint);
-  const s = (form.size / 112) * (paint.compact ? 1.22 : 1);
+  const s = (form.size / 112) * (paint.compact ? 1.12 : 1);
   const direction = 1;
   const pull = windPull(form.root, wind, 0.42 + form.depth * 0.25);
   const stitch = paint.mode === 'cross-stitch';
@@ -227,7 +235,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
             : paint.quality.tier !== 'low' ? 'ember-wisp-sway' : undefined}
         style={mode === 'grow'
           ? {
-            animationDelay: `${motionDelay(form.delay, paint.controls.birthSpeed)}ms`,
+            animationDelay: `${motionDelay(180 + Math.min(12, Math.max(0, form.characterIndex - birthStartIndex)) * 70, paint.controls.birthSpeed)}ms`,
             animationDuration: `${motionDuration(720, paint.controls.birthSpeed)}ms`,
           }
           : mode === 'ungrow'
@@ -254,12 +262,12 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
               fill={colours.deep} opacity="0.38" transform="translate(3 3)" />
             <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
               fill={fill} fillOpacity={paint.lightStage ? 0.94 : 0.98}
-              stroke={colours.deep} strokeWidth={paint.lightStage ? 4 : 3} strokeLinejoin="round" />
+              stroke={colours.deep} strokeWidth={3} strokeLinejoin="round" />
             {/* Mid tongue in amber, hot core in ivory. */}
             <path d={`M-24 12 C-30 -24 -16 ${f(-tall * 0.44)} ${f(bend + lean * 0.6)} ${f(-tall * 0.7)} C2 -58 12 -44 16 -20 C24 -40 28 ${f(-short * 0.5)} 25 ${f(-short * 0.66)} C40 -46 38 -12 24 12 C8 20 -12 20 -24 12 Z`}
-              fill={paint.amber} opacity={paint.lightStage ? 0.8 : 0.88} />
+              fill={paint.amber} opacity={paint.lightStage ? 0.55 : 0.65} />
             <path d={`M-11 12 C-14 -12 -6 ${f(-tall * 0.26)} ${f(bend + lean * 0.4 + 2)} ${f(-tall * 0.44)} C6 -34 12 -22 12 -6 C18 -20 20 ${f(-short * 0.28)} 18 ${f(-short * 0.38)} C28 -22 24 2 13 12 C4 17 -6 17 -11 12 Z`}
-              fill={paint.ivory} opacity={paint.lightStage ? 0.45 : 0.52} />
+              fill={paint.ivory} opacity={paint.lightStage ? 0.3 : 0.35} />
             <g fill={colours.light}>
               <circle cx={f(bend + lean - 18)} cy={f(-tall - 8)} r="4.6" />
               <circle cx="42" cy={f(-short - 6)} r="3.8" />
@@ -437,7 +445,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 3.8 : 3.6;
+    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 4.6 : 4.4;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
@@ -445,7 +453,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
               strokeWidth={mainWidth * 0.78} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.42 : 0.55} />
+              opacity={paint.lightStage ? 0.55 : 0.7} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
@@ -464,16 +472,16 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
         : undefined}>
       <path d={ribbon.bedPath} fill={paint.flame}
-        opacity={paint.lightStage ? 0.08 : 0.1} />
+        opacity={paint.lightStage ? 0.04 : 0.05} />
       {paint.mode === 'original' && (
         // Layered soft body around the bright core. One solid
         // wide stroke read as a brown pipe zigzagging through
         // the letters; two faint widths read as smoke.
         <g fill="none" stroke={paint.smoke} strokeLinecap="round">
           <path d={ribbon.path} strokeWidth={paint.compact ? 30 : 36}
-            opacity={paint.lightStage ? 0.07 : 0.09} />
+            opacity={paint.lightStage ? 0.1 : 0.13} />
           <path d={ribbon.path} strokeWidth={paint.compact ? 14 : 17}
-            opacity={paint.lightStage ? 0.09 : 0.11} />
+            opacity={paint.lightStage ? 0.13 : 0.16} />
         </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
@@ -775,7 +783,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
         </g>
         {scene.wisps.filter((form) => form.layer === 'back').map((form) => (
           <WispForm key={form.id} form={form} paint={paint}
-            mode={modeFor(form.id)} wind={wind} />
+            mode={modeFor(form.id)} wind={wind} birthStartIndex={birthStartIndex} />
         ))}
         {scene.ribbons.map((ribbon) => (
           <SmokeLayer key={ribbon.id} ribbon={ribbon} paint={paint}
@@ -792,7 +800,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
         ))}
         {scene.wisps.filter((form) => form.layer === 'front').map((form) => (
           <WispForm key={form.id} form={form} paint={paint}
-            mode={modeFor(form.id)} wind={wind} />
+            mode={modeFor(form.id)} wind={wind} birthStartIndex={birthStartIndex} />
         ))}
         {sparkLayer(true)}
       </g>
