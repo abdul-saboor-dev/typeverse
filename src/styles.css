@@ -1683,7 +1683,7 @@ button:focus-visible {
 .stage[data-world="cosmic"]:active { cursor: grabbing; }
 .cosmic-orbit-draw {
   stroke-dasharray: 1;
-  animation: cosmic-orbit-draw 820ms cubic-bezier(0.45, 0.1, 0.35, 1) both;
+  animation: cosmic-orbit-draw 950ms cubic-bezier(0.45, 0.1, 0.35, 1) both;
 }
 @keyframes cosmic-orbit-draw {
   from { stroke-dashoffset: 1; }
@@ -1712,9 +1712,9 @@ button:focus-visible {
   animation: cosmic-pop 720ms linear both;
 }
 @keyframes cosmic-pop {
-  0% { transform: scale(0.04) rotate(-12deg); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
+  0% { transform: scale(0.04) rotate(-7deg); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
   18% { transform: scale(0.55); animation-timing-function: cubic-bezier(0.25, 0.65, 0.35, 1); }
-  42% { transform: scale(1.07) rotate(2deg); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  42% { transform: scale(1.04) rotate(2deg); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
   70% { transform: scale(0.96) rotate(-2deg); animation-timing-function: ease-out; }
   100% { transform: scale(1) rotate(0deg); }
 }
@@ -1754,11 +1754,11 @@ button:focus-visible {
 .cosmic-twinkle {
   transform-box: fill-box;
   transform-origin: 50% 50%;
-  animation: cosmic-twinkle 3.4s ease-in-out infinite alternate;
+  animation: cosmic-twinkle 4.2s ease-in-out infinite alternate;
 }
 @keyframes cosmic-twinkle {
-  from { opacity: 0.6; transform: scale(0.9); }
-  to { opacity: 1; transform: scale(1.06); }
+  from { opacity: 0.72; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1.04); }
 }
 .cosmic-well-ring {
   transform-box: fill-box;
@@ -1895,6 +1895,21 @@ button:focus-visible {
   gap: 12px;
   align-content: center;
   justify-items: center;
+}
+/* A failed world chunk keeps chrome and typing alive: the
+   error sits on the stage, under the chrome layer. */
+.stage-chunk-error {
+  position: absolute;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  max-width: min(90vw, 420px);
+  padding: 20px 22px;
+  border: 1px solid var(--ui-border, currentColor);
+  border-radius: 16px;
+  text-align: center;
 }
 .panel-loading button {
   min-height: 44px;
@@ -2372,8 +2387,8 @@ button:active:not(:disabled),
   animation: cosmic-nebula-breathe 9s ease-in-out infinite alternate;
 }
 @keyframes cosmic-nebula-breathe {
-  from { opacity: 0.28; transform: scale(0.965) rotate(-0.6deg); }
-  to { opacity: 0.42; transform: scale(1.045) rotate(0.6deg); }
+  from { opacity: 0.16; transform: scale(0.98) rotate(-0.6deg); }
+  to { opacity: 0.26; transform: scale(1.025) rotate(0.6deg); }
 }
 .cosmic-ring-settle {
   transform-box: fill-box;
@@ -2574,11 +2589,11 @@ button:active:not(:disabled),
 .ember-wisp-birth {
   transform-box: fill-box;
   transform-origin: 50% 92%;
-  animation: ember-wisp-birth 720ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+  animation: ember-wisp-birth 840ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
 }
 @keyframes ember-wisp-birth {
-  0% { opacity: 0; transform: translateY(18px) scale(0.62) rotate(-3deg); }
-  62% { opacity: 1; transform: translateY(-4px) scale(1.06) rotate(1deg); }
+  0% { opacity: 0; transform: translateY(12px) scale(0.62) rotate(-3deg); }
+  62% { opacity: 1; transform: translateY(-4px) scale(1.03) rotate(1deg); }
   100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
 }
 .ember-wisp-sway {
@@ -2587,8 +2602,8 @@ button:active:not(:disabled),
   animation: ember-wisp-sway 3.8s ease-in-out infinite alternate;
 }
 @keyframes ember-wisp-sway {
-  from { transform: rotate(-1.2deg) translateY(1px) scaleY(0.99); }
-  to { transform: rotate(1.3deg) translateY(-2px) scaleY(1.02); }
+  from { transform: rotate(-1.8deg) translateY(1px) scale(1.01, 0.985); }
+  to { transform: rotate(2deg) translateY(-2px) scale(0.99, 1.035); }
 }
 .ember-spark-node {
   transform-box: fill-box;

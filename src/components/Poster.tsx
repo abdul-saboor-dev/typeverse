@@ -348,7 +348,8 @@ export function Poster({
     setProgress(0);
   }, [presetId, previewNonce, reducedMotion]);
   useEffect(() => {
-    if (reducedMotion || previewPaused || settledPreview || exporting) return;
+    // Help over Poster pauses the clock too, not just CSS.
+    if (reducedMotion || previewPaused || settledPreview || exporting || inert) return;
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
@@ -371,7 +372,7 @@ export function Poster({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [durationSeconds, presetId, reducedMotion, deviceQuality.previewFps, previewPaused, settledPreview, exporting]);
+  }, [durationSeconds, presetId, reducedMotion, deviceQuality.previewFps, previewPaused, settledPreview, exporting, inert]);
 
   const summonBlocker = reducedMotion
     ? 'Reduced motion is on, so visitors stay still'

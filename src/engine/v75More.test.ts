@@ -47,7 +47,7 @@ describe('v75 more', () => {
       expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(120);
     }
     const emberScene = read('../components/EmberScene.tsx');
-    expect(emberScene).toContain('strokeWidth={paint.compact ? 30 : 36}');
+    expect(emberScene).toContain('strokeWidth={paint.compact ? 26 : 30}');
   });
 
   it('varies Cosmic body sizes with a clear hierarchy', () => {
@@ -82,6 +82,6 @@ describe('v75 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v80'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v81'");
   });
 });

@@ -172,6 +172,9 @@ interface Snapshot {
    * that survives an undo of the words beneath it. */
   styleMode: StyleMode;
   styleParams: StyleParams;
+  /** Poster motion preset rides the snapshot too: Undo after a
+   * preset change used to revert the words instead. */
+  posterPreset: PosterPresetId;
 }
 
 interface PreloaderState {
@@ -244,6 +247,7 @@ function snapshotChangeLabel(previous: Snapshot, current: Snapshot, verb: 'Undon
   if (previous.backgroundMode !== current.backgroundMode) {
     return `${verb}. ${previous.backgroundMode === 'minimal' ? 'Minimal' : 'Themed'} background restored`;
   }
+  if (previous.posterPreset !== current.posterPreset) return `${verb}. Poster motion restored`;
   if (previous.styleMode !== current.styleMode) return `${verb}. ${STYLE_LABELS[previous.styleMode]} style restored`;
   if (JSON.stringify(previous.styleParams) !== JSON.stringify(current.styleParams)) return `${verb}. Style setting restored`;
   if (previous.text !== current.text) return previous.text.trim() ? `${verb}. Previous words restored` : `${verb}. Stage restored`;
@@ -285,9 +289,12 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
     : null;
   const wrappedDesktop = !mobile && scene.lineCount > 1
     ? (() => {
-        const topReserve = 190;
-        const bottomReserve = 96;
-        const available = Math.max(240, viewBox.height - topReserve - bottomReserve);
+        // Reserves scale with height: fixed 190/96 plus a 240px
+        // floor clipped wrapped phrases in short landscape and
+        // split-screen windows wider than the mobile breakpoint.
+        const topReserve = Math.min(190, Math.max(84, viewBox.height * 0.28));
+        const bottomReserve = Math.min(96, Math.max(56, viewBox.height * 0.16));
+        const available = Math.max(120, viewBox.height - topReserve - bottomReserve);
         const topExtent = 285;
         const extent = topExtent + (scene.lineCount - 1) * scene.lineHeight + 220;
         const scale = Math.min(
@@ -345,7 +352,7 @@ function sessionDraft(): Partial<SharedState> | null {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}) };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}), posterPreset: 'breathe' };
   }
   const shared = decodeSharedState(window.location.search);
   const styleState = parseStyleUrl(window.location.search);
@@ -364,7 +371,8 @@ function initialState(): Snapshot {
   const hasStyleParams = ['style', 's', 'spx', 'crw']
     .some((key) => params.has(key));
   return {
-    text: shared.text ?? draft?.text ?? '',
+    // An empty t= is no garden at all: it must not beat the draft.
+    text: shared.text?.trim() ? shared.text : draft?.text ?? '',
     seed: shared.seed ?? draft?.seed ?? DEFAULT_SEED,
     background: shared.background
       ?? (draftBackgroundChosen ? draft.background : undefined)
@@ -375,17 +383,13 @@ function initialState(): Snapshot {
     world,
     styleMode: hasStyleParams ? styleState.style : draft?.style ?? styleState.style,
     styleParams: hasStyleParams ? styleState.params : draft?.styleParams ?? styleState.params,
+    posterPreset: shared.posterPreset ?? 'breathe',
   };
 }
 
 function initialMode(): 'type' | 'poster' {
   if (typeof window === 'undefined') return 'type';
   return decodeSharedState(window.location.search).mode ?? 'type';
-}
-
-function initialPosterPreset(): PosterPresetId {
-  if (typeof window === 'undefined') return 'breathe';
-  return decodeSharedState(window.location.search).posterPreset ?? 'breathe';
 }
 
 function initialPreloader(): PreloaderState | null {
@@ -473,7 +477,7 @@ export default function App() {
       } | null,
   ));
   const [mode, setMode] = useState<'type' | 'poster'>(restoredOverlay.mode);
-  const [posterPreset, setPosterPreset] = useState<PosterPresetId>(initialPosterPreset);
+  const posterPreset = state.posterPreset;
   const styleMode = state.styleMode;
   const styleParams = state.styleParams;
   const setStyleParams = useCallback((
@@ -492,15 +496,26 @@ export default function App() {
   // Synchronous guard: state alone lets a held Alt+S repeat
   // double-fire the native sheet before React re-renders.
   const shareBusyRef = useRef(false);
-  const [hasTyped, setHasTyped] = useState(() => Boolean(state.text.trim()));
+  // Only local typing shortens the hint. Arriving on a shared
+  // garden, then clearing it, still teaches tap/drag/keys once.
+  const [hasTyped, setHasTyped] = useState(false);
   const [posterExporting, setPosterExporting] = useState(false);
   const [exportExporting, setExportExporting] = useState(false);
   const [posterAttempt, setPosterAttempt] = useState(0);
   const [exportAttempt, setExportAttempt] = useState(0);
+  const [worldAttempt, setWorldAttempt] = useState(0);
   const PosterLazy = useMemo(() => posterAttempt === 0 ? Poster
     : lazy(() => loadPoster().then((m) => ({ default: m.Poster }))), [posterAttempt]);
   const ExportLazy = useMemo(() => exportAttempt === 0 ? ExportPanel
     : lazy(() => loadExportPanel().then((m) => ({ default: m.ExportPanel }))), [exportAttempt]);
+  // Retry recreates the world lazy component, like Poster and
+  // Export: a rejected lazy promise stays cached forever.
+  const BloomLazy = useMemo(() => worldAttempt === 0 ? BloomScene
+    : lazy(() => loadBloomScene().then((m) => ({ default: m.BloomScene }))), [worldAttempt]);
+  const CosmicLazy = useMemo(() => worldAttempt === 0 ? CosmicScene
+    : lazy(() => loadCosmicScene().then((m) => ({ default: m.CosmicScene }))), [worldAttempt]);
+  const EmberLazy = useMemo(() => worldAttempt === 0 ? EmberScene
+    : lazy(() => loadEmberScene().then((m) => ({ default: m.EmberScene }))), [worldAttempt]);
   // One full-quality choice for Export and Poster this session.
   const [fullQualityExport, setFullQualityExport] = useState(false);
   const [helpOpen, setHelpOpen] = useState(restoredOverlay.helpOpen);
@@ -732,7 +747,33 @@ export default function App() {
   // Plain typing survives a reload in the same tab. Clearing
   // the words clears the draft; a new tab opens blank.
   const sessionDraftRef = useRef<string | null>(null);
+  // A shared or Poster arrival must not overwrite this tab's
+  // own unshared draft. The draft write arms only after the
+  // first local change away from the arrival snapshot.
+  const draftGuardRef = useRef<{ armed: boolean; arrival: string } | null>(null);
+  if (draftGuardRef.current === null) {
+    const params = typeof window === 'undefined'
+      ? new URLSearchParams() : new URLSearchParams(window.location.search);
+    const arrivedShared = Boolean(sanitiseText(params.get('t') ?? '').trim())
+      || params.get('mode') === 'poster';
+    draftGuardRef.current = {
+      armed: !arrivedShared,
+      arrival: JSON.stringify(state),
+    };
+  }
   useEffect(() => {
+    const guard = draftGuardRef.current!;
+    if (!guard.armed) {
+      if (JSON.stringify(state) === guard.arrival && !pendingStyleRef.current) {
+        // Keep the stored draft exactly as it was, pagehide
+        // flush included.
+        try {
+          sessionDraftRef.current = window.sessionStorage.getItem(SESSION_DRAFT_KEY);
+        } catch { sessionDraftRef.current = null; }
+        return;
+      }
+      guard.armed = true;
+    }
     const draft = encodeSessionDraft({
       text: state.text, background: state.background,
       backgroundChosen: state.backgroundChosen,
@@ -1146,7 +1187,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (state.text.trim()) setHasTyped(true);
     // Any look change makes a just-copied link stale.
     setShareDone('');
   }, [state, styleMode, styleParams, mode, posterPreset]);
@@ -1726,6 +1766,13 @@ export default function App() {
       : next);
   }, [pushHistory, state]);
 
+  // Preset taps are look changes: rapid browsing coalesces to
+  // one undo step, and Undo reverts the preset, not the words.
+  const changePosterPreset = useCallback((next: PosterPresetId) => {
+    if (next === state.posterPreset) return;
+    updateWithHistory({ ...state, posterPreset: next }, 'poster-preset');
+  }, [state, updateWithHistory]);
+
   const undo = useCallback(() => {
     if (posterExporting) {
       announce('Wait for the poster export to finish, or cancel it in the Poster panel');
@@ -2134,6 +2181,7 @@ export default function App() {
       // pop starts. Pops already falling finish on their own.
       suppressGhostOnce();
     }
+    if (nextText.trim()) setHasTyped(true);
     if (nextText.length > state.text.length) {
       setBirthStartIndex(graphemeLength(state.text));
     }
@@ -2292,13 +2340,27 @@ export default function App() {
     }
     setMode(next);
     announce(next === 'poster' ? 'Poster studio open. Words, world, style, motion, palette and export are in the panel' : 'Type mode open. Type anywhere on the stage');
+    // The toggle remounts in a new tree position, so focus fell
+    // to body on touch. Park it on the new toggle instead of
+    // reopening a dismissed keyboard or losing the SR place.
+    const focusModeToggle = () => {
+      document.querySelector<HTMLElement>(`[data-mode-toggle="${next}"]`)
+        ?.focus({ preventScroll: true });
+    };
     if (next === 'type') {
       posterFocusTokenRef.current += 1;
       // Respect a dismissed phone keyboard on return, like
       // every other route back to the stage.
-      window.setTimeout(() => focusStage(), 0);
-    } else if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      window.setTimeout(() => {
+        if (window.matchMedia('(pointer: coarse)').matches
+          && !viewportRef.current.keyboardOpen) focusModeToggle();
+        else focusStage();
+      }, 0);
+    } else if (window.matchMedia('(hover: hover) and (pointer: fine)').matches
+      || viewportRef.current.keyboardOpen) {
       focusPosterWords();
+    } else {
+      window.setTimeout(focusModeToggle, 0);
     }
   };
 
@@ -3299,6 +3361,7 @@ export default function App() {
     <div className="segmented mode-toggle" role="group" aria-label="Mode">
       <button
         type="button"
+        data-mode-toggle="type"
         aria-pressed={mode === 'type'}
         className={mode === 'type' ? 'selected' : undefined}
         title={posterExporting ? 'Finish or cancel the poster export before leaving Poster' : 'Type on the stage and grow the garden (Alt+P)'}
@@ -3309,6 +3372,7 @@ export default function App() {
       </button>
       <button
         type="button"
+        data-mode-toggle="poster"
         aria-pressed={mode === 'poster'}
         className={mode === 'poster' ? 'selected' : undefined}
         title="Poster studio: words, world, style, motion, palette and export (Alt+P)"
@@ -3445,7 +3509,7 @@ export default function App() {
               }, 700);
             }}
             presetId={posterPreset}
-            onPresetChange={setPosterPreset}
+            onPresetChange={changePosterPreset}
             onShare={share}
             shareBusy={shareBusy}
             shareDone={shareDone}
@@ -3503,9 +3567,15 @@ export default function App() {
           if (wasFocused) focusStage();
         }}
       >
+        <ChunkBoundary resetKey={worldAttempt} fallback={(
+          <div className="panel-loading stage-chunk-error" role="alert">
+            <span>{isCosmic ? 'Cosmic' : isEmber ? 'Ember' : 'Bloom'} did not load. Your words are still here.</span>
+            <button type="button" onClick={() => setWorldAttempt((n) => n + 1)}>Retry</button>
+          </div>
+        )}>
         <Suspense fallback={<div className="stage-loading" aria-hidden="true" />}>
         {isEmber && emberScene ? (
-        <EmberScene
+        <EmberLazy
           ref={svgRef}
           scene={emberScene}
           theme={theme}
@@ -3532,7 +3602,7 @@ export default function App() {
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
         ) : isCosmic && cosmicScene ? (
-        <CosmicScene
+        <CosmicLazy
           scene={cosmicScene}
           theme={theme}
           backgroundMode={state.backgroundMode}
@@ -3558,7 +3628,7 @@ export default function App() {
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
         ) : scene ? (
-        <BloomScene
+        <BloomLazy
           ref={svgRef}
           scene={scene}
           theme={theme}
@@ -3587,7 +3657,7 @@ export default function App() {
           tappedPlant={tappedPlant}
         />
         ) : null}
-        </Suspense>
+        </Suspense></ChunkBoundary>
 
         {/* Typing lives on the stage. This real input stays visually
             hidden so mobile keyboards open on tap, with its label and

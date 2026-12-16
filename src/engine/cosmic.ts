@@ -157,10 +157,10 @@ function generateSystem(
   const below = anchor.index % 4 === 3;
   const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.18, 0.42),
+    x: anchor.x + side * anchor.width * range(rng, 0.32, 0.58),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.38, 0.6)
-      : -X_HEIGHT * range(rng, 0.82, 1.05)),
+      ? X_HEIGHT * range(rng, 0.46, 0.7)
+      : -X_HEIGHT * range(rng, 1.0, 1.3)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -182,24 +182,26 @@ function generateSystem(
   // ringed planet, moons and a star, whatever the seed: variety
   // is guaranteed, placement stays seeded.
   const slot = anchor.index % 5;
+  // Star bodies at planet scale read as diamond badges; one in
+  // ten letters keeps the sparkle without the badge row.
   const kind: CosmicBodyKind = slot === 1 ? 'ringed'
     : slot === 3 ? 'moon'
-      : slot === 4 ? 'star'
+      : slot === 4 && anchor.index % 10 === 4 ? 'star'
         : 'planet';
   const depth = Math.min(1, 0.22 + (anchor.index % 3) * 0.3 + range(rng, 0, 0.2));
   const hero = anchor.index % 7 === 3;
   // Authored size rhythm: narrow seeded ranges made a row of
   // near-equal baubles. Neighbours now differ clearly, small
   // bodies fill gaps, and the hero still leads.
-  const rhythm = [0.78, 1.18, 0.74, 0.96, 0.76, 1.08, 0.84][anchor.index % 7];
+  const rhythm = [0.82, 1.12, 0.76, 0.98, 0.8, 1.06, 0.88][anchor.index % 7];
   const radius = Math.min((kind === 'star'
     ? range(rng, 0.27, 0.38)
     : kind === 'moon'
-      ? range(rng, 0.29, 0.42)
+      ? range(rng, 0.3, 0.44)
       : kind === 'ringed'
-        ? range(rng, 0.34, 0.46)
-        : range(rng, 0.32, 0.46)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * rhythm * (hero ? 1.3 : 1.08), X_HEIGHT * 0.55);
+        ? range(rng, 0.36, 0.48)
+        : range(rng, 0.34, 0.48)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * rhythm * (hero ? 1.24 : 1.04), X_HEIGHT * 0.55);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -220,7 +222,7 @@ function generateSystem(
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
     distance: radius * range(rng, 1.7, 2.15) + i * radius * 0.62,
-    radius: range(rng, 0.1, 0.15) * X_HEIGHT,
+    radius: range(rng, 0.08, 0.12) * X_HEIGHT,
     phase: range(rng, 0, Math.PI * 2),
   }));
   const sparks = Array.from({ length: 1 + Math.floor(rng() * 2) }, () => {
@@ -229,7 +231,7 @@ function generateSystem(
     return {
       x: point.x + range(rng, -14, 14),
       y: point.y + range(rng, -14, 14),
-      size: range(rng, 5, 9),
+      size: range(rng, 4, 7),
       phase: range(rng, 0, Math.PI * 2),
     };
   });
@@ -277,7 +279,7 @@ function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number): Const
   // line over or under the type instead of slashing counters.
   const oppositeShelves = (from.body.y < from.anchor.y) !== (to.body.y < to.anchor.y);
   const liftRange: [number, number] = oppositeShelves || bridgesGap
-    ? [64, 104] : [36, 64];
+    ? [84, 128] : [52, 84];
   for (let i = 1; i <= nodes; i += 1) {
     const t = i / (nodes + 1);
     const lift = from.body.y < from.anchor.y ? -1 : 1;
@@ -336,10 +338,12 @@ function generateField(
   const PER_TILE = 25;
   const stars: FieldStar[] = [];
   for (let i = 0; i < PER_TILE * 8; i += 1) {
+    // Index thinning keeps every surviving star in place.
+    if (i % 5 === 4) continue;
     const rng = rngFor(['cosmic-field', seed, i]);
     const x = Math.floor(i / PER_TILE) * TILE + range(rng, -90, TILE - 90);
     if (x > contentWidth + X_HEIGHT * 1.15) continue;
-    const nearLine = rng() < 0.72;
+    const nearLine = rng() < 0.62;
     const y = nearLine
       ? range(rng, -X_HEIGHT * 2.55, X_HEIGHT * 2.2)
       : range(rng, -X_HEIGHT * 3.9, X_HEIGHT * 3.4);
@@ -347,7 +351,7 @@ function generateField(
     stars.push({
       x,
       y,
-      size: roll < 0.16 ? range(rng, 6, 10) : range(rng, 1.8, 6.2),
+      size: roll < 0.16 ? range(rng, 5, 8) : range(rng, 1.8, 6.2),
       depth: range(rng, 0.15, 1),
       phase: range(rng, 0, Math.PI * 2),
       shape: (roll < 0.1 ? 1 : roll < 0.2 ? 2 : 0) as FieldStar['shape'],

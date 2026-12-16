@@ -56,7 +56,7 @@ export interface EditBurst {
  * snapshots were pushed out. A burst is same-direction edits
  * less than 900ms apart, capped so a long held key still
  * leaves a few steps behind. */
-export type LookKind = 'background' | 'background-mode' | 'style' | 'world';
+export type LookKind = 'background' | 'background-mode' | 'style' | 'world' | 'poster-preset';
 
 export interface LookBurst {
   kind: LookKind;

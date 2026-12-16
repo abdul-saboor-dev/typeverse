@@ -44,7 +44,7 @@ describe('v80 more', () => {
         if (system.kind === 'planet' || system.kind === 'ringed') {
           expect(system.moons.length).toBeGreaterThanOrEqual(1);
           for (const moon of system.moons) {
-            expect(moon.radius).toBeGreaterThanOrEqual(X_HEIGHT * 0.099);
+            expect(moon.radius).toBeGreaterThanOrEqual(X_HEIGHT * 0.079);
           }
         }
       }
@@ -66,8 +66,8 @@ describe('v80 more', () => {
       expect(scene.wisps.filter((wisp) => wisp.kind === 'twig').length)
         .toBeLessThanOrEqual(1);
     }
-    expect(front / above).toBeGreaterThan(0.3);
-    expect(front / above).toBeLessThan(0.55);
+    expect(front / above).toBeGreaterThan(0.15);
+    expect(front / above).toBeLessThan(0.4);
   });
 
   it('burns Tomato flames orange-red instead of cream decals', () => {
@@ -78,8 +78,8 @@ describe('v80 more', () => {
       viewBox: { x: 0, y: 0, width: 1280, height: 720 },
       fit, exportFit: fit, caretStill: true, hideCaret: true,
     }));
-    // mixHex(contour #e8260c, flower #fff3df, 0.22)
-    expect(tomato).toContain('fill="#ed533a"');
+    // mixHex(contour #e8260c, text #000000, 0.26)
+    expect(tomato).toContain('fill="#ac1c09"');
     expect(tomato).toContain('stroke-width="4.4"');
   });
 
@@ -107,7 +107,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v80'");
+    expect(worker).toContain("const CACHE = 'typeverse-v81'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');

@@ -60,7 +60,7 @@ describe('v73 more', () => {
     }));
     // Orange-red flame on red, soft wide smoke, stronger core.
     expect(tomato).toContain(`fill="${BACKGROUNDS.tomato.flower}"`);
-    expect(tomato).toContain('stroke-width="36"');
+    expect(tomato).toContain('stroke-width="30"');
     expect(tomato).toContain('stroke-width="4.4"');
     expect(read('../components/EmberScene.tsx')).not.toContain('echoPath');
     expect(read('./ember.ts')).not.toContain('echoPath');
@@ -86,7 +86,7 @@ describe('v73 more', () => {
 
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('motionDuration(850, controls.birthSpeed)');
-    expect(cosmic).toContain('delay + 140');
+    expect(cosmic).toContain('delay + 220');
     expect(cosmic).toContain('fill={paint.star}');
     const styles = read('../styles.css');
     expect(styles).toContain('scale(1.07)');
@@ -99,7 +99,7 @@ describe('v73 more', () => {
     expect(app).toContain("connection?.effectiveType === '3g'");
     const worker = read('../../public/sw.js');
     expect(worker).toContain("connection.effectiveType === '3g'");
-    expect(worker).toContain('typeverse-v80');
+    expect(worker).toContain('typeverse-v81');
   });
 });
 

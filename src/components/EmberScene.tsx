@@ -132,13 +132,14 @@ function resolvePaint(
   const flame = lightStage && relativeLuminance(theme.flower) > 0.45
     ? (contrast(theme.flower, theme.page) < 2.5
       ? deep(theme.flowerDeep)
-      : mixHex(theme.contour, theme.flower, 0.22))
+      : mixHex(theme.contour, theme.text, 0.26))
     : theme.flower;
   const amberBase = lightStage ? mixHex(theme.flower, theme.contour, 0.45)
     : mixHex(theme.flower, theme.contour, 0.35);
   const amber = contrast(amberBase, theme.page) < 2
-    ? mixHex(theme.flower, '#ffb056', 0.55) : amberBase;
-  const smokeBase = lightStage ? mixHex(theme.flowerDeep, theme.page, 0.35) : theme.vine;
+    ? mixHex(theme.contour, '#ffb056', 0.38) : amberBase;
+  const smokeBase = lightStage ? mixHex(theme.flowerDeep, theme.page, 0.18)
+    : mixHex(theme.vine, theme.leaf, 0.35);
   const smoke = contrast(smokeBase, theme.page) < 2
     ? mixHex(smokeBase, theme.text, 0.38) : smokeBase;
   return {
@@ -199,7 +200,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind, birthStartInd
   birthStartIndex?: number;
 }) {
   const colours = wispColours(form, paint);
-  const s = (form.size / 112) * (paint.compact ? 1.12 : 1);
+  const s = form.size / 112;
   const direction = 1;
   const pull = windPull(form.root, wind, 0.42 + form.depth * 0.25);
   const stitch = paint.mode === 'cross-stitch';
@@ -212,17 +213,17 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind, birthStartInd
   // Seeded silhouette variance: one fixed twin-tongue path made
   // every flame the same stamp. Tongue heights and lean now
   // follow the wisp phase, so no two flames share an outline.
-  const lean = Math.sin(form.phase) * 10;
-  const tall = 112 + Math.cos(form.phase * 1.7) * 18;
-  const short = 88 + Math.sin(form.phase * 2.3) * 26;
+  const lean = Math.sin(form.phase) * 14;
+  const tall = 112 + Math.cos(form.phase * 1.7) * 26;
+  const short = 88 + Math.sin(form.phase * 2.3) * 34;
   return (
     <g
       aria-hidden="true"
       data-growth-id={form.id}
       data-ember-wisp-form={form.kind}
       data-ember-layer={form.layer}
-      transform={`translate(${f(form.root.x + pull.x)} ${f(form.root.y + pull.y)}) rotate(${f(form.rotation + pull.x * 0.035)}) scale(${f(s * (0.84 + 0.22 * Math.abs(form.bend)))} ${f(s * direction * (1.04 - 0.14 * Math.abs(form.bend)))})`}
-      opacity={0.85 + form.depth * 0.15}
+      transform={`translate(${f(form.root.x + pull.x)} ${f(form.root.y + pull.y)}) rotate(${f(form.rotation + pull.x * 0.035)}) scale(${f(s * (0.7 + 0.16 * Math.abs(form.bend)))} ${f(s * direction * (1.04 - 0.14 * Math.abs(form.bend)))})`}
+      opacity={0.8 + form.depth * 0.16}
       style={{
         transition: wind
           ? 'none'
@@ -235,15 +236,15 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind, birthStartInd
             : paint.quality.tier !== 'low' ? 'ember-wisp-sway' : undefined}
         style={mode === 'grow'
           ? {
-            animationDelay: `${motionDelay(180 + Math.min(12, Math.max(0, form.characterIndex - birthStartIndex)) * 70, paint.controls.birthSpeed)}ms`,
-            animationDuration: `${motionDuration(720, paint.controls.birthSpeed)}ms`,
+            animationDelay: `${motionDelay(140 + Math.min(12, Math.max(0, form.characterIndex - birthStartIndex)) * 60, paint.controls.birthSpeed)}ms`,
+            animationDuration: `${motionDuration(840, paint.controls.birthSpeed)}ms`,
           }
           : mode === 'ungrow'
             ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
             : paint.quality.tier !== 'low'
               ? {
                 animationDelay: `${-form.phase * 100 / paint.controls.smokeSpeed}s`,
-                animationDuration: `${(3.4 + form.depth * 1.6) * 100 / paint.controls.smokeSpeed}s`,
+                animationDuration: `${(2.6 + form.depth * 1.8) * 100 / paint.controls.smokeSpeed}s`,
               }
               : undefined}
         filter={rough}
@@ -259,15 +260,15 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind, birthStartInd
               opacity={paint.lightStage ? 0.08 : 0.1} />
             {/* Outer tongue, deep underlay offset like Bloom roses. */}
             <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
-              fill={colours.deep} opacity="0.38" transform="translate(3 3)" />
+              fill={colours.deep} opacity="0.28" transform="translate(3 3)" />
             <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
-              fill={fill} fillOpacity={paint.lightStage ? 0.94 : 0.98}
-              stroke={colours.deep} strokeWidth={3} strokeLinejoin="round" />
+              fill={fill} fillOpacity={paint.lightStage ? 0.88 : 0.92}
+              stroke={colours.deep} strokeWidth={2.4} strokeLinejoin="round" />
             {/* Mid tongue in amber, hot core in ivory. */}
             <path d={`M-24 12 C-30 -24 -16 ${f(-tall * 0.44)} ${f(bend + lean * 0.6)} ${f(-tall * 0.7)} C2 -58 12 -44 16 -20 C24 -40 28 ${f(-short * 0.5)} 25 ${f(-short * 0.66)} C40 -46 38 -12 24 12 C8 20 -12 20 -24 12 Z`}
               fill={paint.amber} opacity={paint.lightStage ? 0.55 : 0.65} />
             <path d={`M-11 12 C-14 -12 -6 ${f(-tall * 0.26)} ${f(bend + lean * 0.4 + 2)} ${f(-tall * 0.44)} C6 -34 12 -22 12 -6 C18 -20 20 ${f(-short * 0.28)} 18 ${f(-short * 0.38)} C28 -22 24 2 13 12 C4 17 -6 17 -11 12 Z`}
-              fill={paint.ivory} opacity={paint.lightStage ? 0.3 : 0.35} />
+              fill={paint.ivory} opacity={paint.lightStage ? 0.22 : 0.35} />
             <g fill={colours.light}>
               <circle cx={f(bend + lean - 18)} cy={f(-tall - 8)} r="4.6" />
               <circle cx="42" cy={f(-short - 6)} r="3.8" />
@@ -445,15 +446,15 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 4.6 : 4.4;
+    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 4 : 4.4;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
         {ribbon.segments.filter((segment) => segment.layer === 'front').map((segment, i) => (
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
-              strokeWidth={mainWidth * 0.78} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.55 : 0.7} />
+              strokeWidth={mainWidth * 0.62} strokeLinecap="round"
+              opacity={paint.lightStage ? 0.38 : 0.48} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
@@ -472,20 +473,20 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
         : undefined}>
       <path d={ribbon.bedPath} fill={paint.flame}
-        opacity={paint.lightStage ? 0.04 : 0.05} />
+        opacity={paint.lightStage ? 0.07 : 0.08} />
       {paint.mode === 'original' && (
         // Layered soft body around the bright core. One solid
         // wide stroke read as a brown pipe zigzagging through
         // the letters; two faint widths read as smoke.
         <g fill="none" stroke={paint.smoke} strokeLinecap="round">
-          <path d={ribbon.path} strokeWidth={paint.compact ? 30 : 36}
-            opacity={paint.lightStage ? 0.1 : 0.13} />
-          <path d={ribbon.path} strokeWidth={paint.compact ? 14 : 17}
-            opacity={paint.lightStage ? 0.13 : 0.16} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 26 : 30}
+            opacity={paint.lightStage ? 0.08 : 0.1} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 12 : 14}
+            opacity={paint.lightStage ? 0.1 : 0.12} />
         </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.62 : 0.72}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.5 : 0.6}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {
@@ -677,7 +678,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
             animationDuration: `${(8.6 - spark.depth * 3.4) * 100 / controls.sparkSpeed}s`,
           } : undefined}>
           <circle cx={f(spark.x)} cy={f(spark.y)} r={f(spark.radius)}
-            fill={paint.amber} opacity={0.35 + spark.depth * 0.55} />
+            fill={paint.amber} opacity={0.3 + spark.depth * 0.48} />
           <circle cx={f(spark.x)} cy={f(spark.y)} r={f(Math.max(0.9, spark.radius * (paint.lightStage ? 0.3 : 0.45)))}
             fill={paint.ivory} opacity={paint.lightStage ? 0.35 : 0.4 + spark.depth * 0.35} />
         </g>
@@ -772,11 +773,11 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
               className={quality.tier !== 'low' ? 'ember-glow-pool' : undefined}
               style={{ animationDelay: `${-pool.phase}s` }}>
               <ellipse cx={f(pool.x)} cy={f(pool.y)} rx={f(pool.rx)} ry={f(pool.rx * 0.09)}
-                fill={paint.hearth.glowB} opacity={paint.lightStage ? 0.02 : 0.025} />
+                fill={paint.hearth.glowB} opacity={paint.lightStage ? 0.035 : 0.04} />
               {pool.paths.map((path, j) => (
                 <path key={j} d={path} fill="none" stroke={paint.hearth.spark}
                   strokeWidth={j === 1 ? 2.4 : 1.5} strokeLinecap="round"
-                  opacity={paint.lightStage ? 0.05 : 0.07} />
+                  opacity={paint.lightStage ? 0.065 : 0.09} />
               ))}
             </g>
           ))}
