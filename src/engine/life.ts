@@ -267,8 +267,11 @@ export function stepButterflyDuo(
   dtSeconds: number,
   timeSeconds: number,
   random: () => number = Math.random,
+  speedPercent = 100,
 ): ButterflyDuoState {
-  const dt = clamp(dtSeconds, 0, 0.05);
+  // Flight pace scales the whole lifecycle: entry, perch rests,
+  // hops, pair play, exits and wingbeats all share one clock.
+  const dt = clamp(dtSeconds, 0, 0.05) * clamp(speedPercent, 0, 200) / 100;
   const next: ButterflyDuoState = {
     ...duo,
     lonely: cloneButterfly(duo.lonely),
@@ -493,6 +496,10 @@ export interface FallingRose {
   spin: number;
   age: number;
   lifeSeconds: number;
+  /** Bloom pop energy, 0 gentle to 2 exuberant. */
+  popEnergy?: number;
+  /** Simulation clock scale from prune or pop motion. */
+  motionScale?: number;
   /** Fit the rose detached under, so recentring never moves it. */
   fit?: { scale: number; tx: number; ty: number };
 }
@@ -506,8 +513,12 @@ export function makeFallingRose(
   random: () => number = Math.random,
   fit?: { scale: number; tx: number; ty: number },
   kind: FallingKind = 'ambient',
+  popEnergy = 1,
+  motionScale = 1,
 ): FallingRose {
   fallingId += 1;
+  const energy = clamp(popEnergy, 0, 2);
+  const launch = 0.3 + energy * 0.7;
   return {
     id: fallingId,
     kind,
@@ -515,12 +526,15 @@ export function makeFallingRose(
     x,
     y,
     // Pops off the stem: a little jump up and out, then gravity.
-    vx: (random() - 0.5) * (kind === 'edit' ? 86 : 46),
-    vy: -(kind === 'edit' ? 58 + random() * 52 : 34 + random() * 30),
+    // Bloom pop scales the launch; zero still leaves gently.
+    vx: (random() - 0.5) * (kind === 'edit' ? 86 : 46) * launch,
+    vy: -(kind === 'edit' ? 58 + random() * 52 : 34 + random() * 30) * launch,
     rotation: flower.rotation,
-    spin: (random() - 0.5) * 130,
+    spin: (random() - 0.5) * 130 * launch,
     age: 0,
     lifeSeconds: kind === 'edit' ? 0.95 + random() * 0.25 : 1.7 + random() * 0.7,
+    popEnergy: energy,
+    motionScale: clamp(motionScale, 0.25, 2),
     fit,
   };
 }
@@ -528,9 +542,10 @@ export function makeFallingRose(
 /** Popped roses jump, tumble and fall under gravity. They never
  * drift and fade in place. */
 export function stepFallingRoses(roses: FallingRose[], dtSeconds: number): FallingRose[] {
-  const dt = clamp(dtSeconds, 0, 0.1);
+  const baseDt = clamp(dtSeconds, 0, 0.1);
   return roses
     .map((rose) => {
+      const dt = baseDt * (rose.motionScale ?? 1);
       const vy = rose.vy + 390 * dt;
       return {
         ...rose,
@@ -549,8 +564,9 @@ export function stepFallingRoses(roses: FallingRose[], dtSeconds: number): Falli
  * The shrink, not a fade, is what removes the flower. */
 export function fallingPopScale(rose: FallingRose): number {
   const t = rose.age;
-  if (t < 0.11) return 1 + 0.26 * (t / 0.11);
-  if (t < 0.3) return 1.26 - 0.34 * ((t - 0.11) / 0.19);
+  const overshoot = 0.26 * clamp(rose.popEnergy ?? 1, 0, 2);
+  if (t < 0.11) return 1 + overshoot * (t / 0.11);
+  if (t < 0.3) return 1 + overshoot - (0.08 + overshoot) * ((t - 0.11) / 0.19);
   const rest = clamp((t - 0.3) / Math.max(0.1, rose.lifeSeconds - 0.3), 0, 1);
   return Math.max(0.06, 0.92 * (1 - rest) + 0.06 * rest);
 }
@@ -575,6 +591,7 @@ export interface PopDrop {
   age: number;
   lifeSeconds: number;
   petal: boolean;
+  motionScale?: number;
   fit?: { scale: number; tx: number; ty: number };
 }
 
@@ -589,6 +606,7 @@ export function makePopDrops(
   random: () => number = Math.random,
   fit?: { scale: number; tx: number; ty: number },
   energy = 1,
+  motionScale = 1,
 ): PopDrop[] {
   return Array.from({ length: count }, (_, i) => {
     dropId += 1;
@@ -606,15 +624,17 @@ export function makePopDrops(
       age: 0,
       lifeSeconds: 0.78 + random() * 0.42,
       petal: i % 2 === 1,
+      motionScale: clamp(motionScale, 0.25, 2),
       fit,
     };
   });
 }
 
 export function stepPopDrops(drops: PopDrop[], dtSeconds: number): PopDrop[] {
-  const dt = clamp(dtSeconds, 0, 0.1);
+  const baseDt = clamp(dtSeconds, 0, 0.1);
   return drops
     .map((drop) => {
+      const dt = baseDt * (drop.motionScale ?? 1);
       const vy = drop.vy + 430 * dt;
       return {
         ...drop,

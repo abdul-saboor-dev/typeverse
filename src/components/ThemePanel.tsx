@@ -22,8 +22,9 @@ interface Props {
 }
 
 /**
- * Contextual world controls. Bloom and Cosmic each expose only
- * their own features, grouped by job, with live values. Changes
+ * Contextual motion controls. Bloom and Cosmic each expose only
+ * how their world moves, grouped by job, with live values. No
+ * density, size or visual-intensity sliders live here. Changes
  * are throttled to the device frame budget and flushed on blur,
  * so dragging a slider never rebuilds the scene faster than the
  * phone can paint it.
@@ -43,10 +44,10 @@ export function ThemePanel({
   draftRef.current = draft;
   onChangeRef.current = onChange;
   const isBloom = world === 'bloom';
-  const title = isBloom ? 'Bloom controls' : 'Cosmic controls';
+  const title = isBloom ? 'Bloom motion' : 'Cosmic motion';
   const subtitle = isBloom
-    ? 'Shape the garden, then tune its life.'
-    : 'Shape the system, then tune the sky.';
+    ? 'Growth, pop, sway and the living touches.'
+    : 'Orbits, drift, twinkle and the events between.';
 
   useEffect(() => {
     const previous = previousControlsRef.current;
@@ -155,7 +156,7 @@ export function ThemePanel({
     >
       <div className="theme-panel-head">
         <div>
-          <p className="theme-panel-kicker">{isBloom ? 'garden features' : 'system features'}</p>
+          <p className="theme-panel-kicker">{isBloom ? 'garden motion' : 'system motion'}</p>
           <h2>{title}</h2>
           <p>{subtitle}</p>
         </div>
@@ -186,26 +187,6 @@ export function ThemePanel({
                 spec.key, spec.label, spec.help, spec.min, spec.max, spec.step,
                 draft.cosmic[spec.key], (next) => setCosmic(spec.key, next),
               ))}
-            {isBloom && group === 'Life' && (
-              <div className="theme-toggle-row">
-                <div>
-                  <strong>Butterflies</strong>
-                  <p>Lonely perch, edge flights and pair play</p>
-                </div>
-                <button
-                  type="button"
-                  className={draft.bloom.butterfly ? 'theme-switch selected' : 'theme-switch'}
-                  disabled={disabled}
-                  aria-pressed={draft.bloom.butterfly}
-                  aria-label={`Butterflies ${draft.bloom.butterfly ? 'on' : 'off'}`}
-                  title={draft.bloom.butterfly ? 'Turn butterflies off' : 'Turn butterflies on'}
-                  onClick={() => setBloom('butterfly', !draft.bloom.butterfly)}
-                >
-                  <span aria-hidden="true" />
-                  {draft.bloom.butterfly ? 'on' : 'off'}
-                </button>
-              </div>
-            )}
           </fieldset>
         ))}
       </div>
@@ -234,7 +215,8 @@ export function ThemePanel({
         </button>
       </div>
       <p className="theme-panel-note">
-        Saved in share links. Undo restores the previous settings.
+        Motion only. Saved in share links. Undo restores the previous pace.
+        Reduced motion and low-end quality still win.
       </p>
     </section>
   );

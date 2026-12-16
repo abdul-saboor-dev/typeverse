@@ -8,6 +8,7 @@ import { measureGlyphs } from '../engine/glyphs';
 import {
   POSTER_PRESETS,
   posterFrame,
+  posterMotionPace,
   revealedText,
   zipStore,
   type PosterPresetId,
@@ -91,7 +92,6 @@ function posterLines(
   seed: number,
   size: number,
   world: WorldId = 'bloom',
-  themeControls: ThemeControls = DEFAULT_THEME_CONTROLS,
 ): PosterLine[] {
   const lines = wrapForFrame(value, '1:1');
   return lines.map((line, index) => {
@@ -101,8 +101,8 @@ function posterLines(
     const bandTop = (size - bandHeight * lines.length) / 2 + index * bandHeight;
     const fitInfo: TypeFit = typeFit(line, natural, size, Math.max(bandHeight, size * 0.42));
     const scene = world === 'cosmic'
-      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY, themeControls.cosmic)
-      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY, themeControls.bloom);
+      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
+      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
       lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,
@@ -152,6 +152,7 @@ export function Poster({
   useEffect(() => { onExportingChange?.(Boolean(exporting)); }, [exporting, onExportingChange]);
   const theme = BACKGROUNDS[background];
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
+  const motionPace = posterMotionPace(presetId, world, themeControls);
   const hasWords = text.trim().length > 0;
 
   // Looping preview clock. Reduced motion holds a still frame.
@@ -167,15 +168,15 @@ export function Poster({
       lastNow = now;
       if (!document.hidden && now - lastPaint >= interval) {
         lastPaint = now;
-        setProgress((elapsed / 1000 / preset.durationSeconds) % 1);
+        setProgress((elapsed / 1000 / motionPace.durationSeconds) % 1);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [preset.durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, previewNonce]);
+  }, [motionPace.durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, previewNonce]);
 
-  const frame = posterFrame(presetId, progress);
+  const frame = posterFrame(presetId, progress, motionPace.amplitude);
   const displayText = presetId === 'typed' && !reducedMotion
     ? revealedText(text, frame.reveal)
     : text;
@@ -191,19 +192,19 @@ export function Poster({
     ),
   }));
   const previewLines = useMemo(
-    () => decorateLines(posterLines(displayText, seed, POSTER_SIZE, world, themeControls), POSTER_SIZE),
+    () => decorateLines(posterLines(displayText, seed, POSTER_SIZE, world), POSTER_SIZE),
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayText, seed, glyphVersion, world, prunedIds, text, themeControls],
+    [displayText, seed, glyphVersion, world, prunedIds, text],
   );
   // Full-word lines for exports, so a Typed preview mid-reveal
   // never exports a partial word as the still. The hidden source
   // SVG mounts only on first export intent, halving Poster nodes
   // during preview on low-end devices.
   const exportLines = useMemo(
-    () => decorateLines(posterLines(text, seed, exportSize, world, themeControls), exportSize),
+    () => decorateLines(posterLines(text, seed, exportSize, world), exportSize),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, seed, glyphVersion, world, prunedIds, exportSize, themeControls],
+    [text, seed, glyphVersion, world, prunedIds, exportSize],
   );
   const ensureExportSource = async () => {
     if (exportSourceReady) return;
@@ -290,7 +291,7 @@ export function Poster({
     size: number,
     atProgress: number,
   ) => {
-    const motion = posterFrame(presetId, atProgress);
+    const motion = posterFrame(presetId, atProgress, motionPace.amplitude);
     context.save();
     context.fillStyle = theme.page;
     context.fillRect(0, 0, size, size);
@@ -356,7 +357,7 @@ export function Poster({
       const image = await loadExportImage();
       const recorded = await recordLoop({
         canvas,
-        durationMs: preset.durationSeconds * 1000,
+        durationMs: motionPace.durationSeconds * 1000,
         fps: quality.loopFps,
         isMounted: () => mountedRef.current,
         signal: controller.signal,
@@ -393,7 +394,7 @@ export function Poster({
       const image = await loadExportImage();
       const fps = quality.posterZipFps;
       const size = exportSize;
-      const frameCount = Math.round(preset.durationSeconds * fps);
+      const frameCount = Math.round(motionPace.durationSeconds * fps);
       const canvas = document.createElement('canvas');
       canvas.width = size;
       canvas.height = size;
@@ -429,7 +430,7 @@ export function Poster({
       <aside className="poster-panel" aria-label="Poster controls">
         <h1 className="poster-title">Poster</h1>
         <p className="poster-meta">
-          1:1 square · {preset.durationSeconds}s loop · {quality.loopFps} fps video
+          1:1 square · {motionPace.durationSeconds}s loop · {quality.loopFps} fps video
         </p>
 
         <section className="poster-section" aria-labelledby="poster-words-heading">
@@ -495,22 +496,25 @@ export function Poster({
         <section className="poster-section" aria-labelledby="poster-motion-heading">
           <h2 id="poster-motion-heading">Motion</h2>
           <div className="poster-cards">
-            {POSTER_PRESETS.map((item) => (
+            {POSTER_PRESETS.map((item) => {
+              const itemPace = posterMotionPace(item.id, world, themeControls);
+              return (
               <button
                 key={item.id}
                 type="button"
                 className={item.id === presetId ? 'poster-card selected' : 'poster-card'}
                 aria-pressed={item.id === presetId}
                 disabled={Boolean(exporting)}
-                title={`${item.label}: ${item.durationSeconds} second loop`}
+                title={`${item.label}: ${itemPace.durationSeconds} second loop`}
                 onClick={() => { setPresetId(item.id); setExportError(''); setPreviewPaused(false); setProgress(0); setPreviewNonce((n) => n + 1); }}
               >
                 <span className="poster-card-label">{item.label}</span>
-                <span className="poster-card-meta">{item.durationSeconds}s · {world === 'cosmic'
+                <span className="poster-card-meta">{itemPace.durationSeconds}s · {world === 'cosmic'
                       ? { breathe: 'Gentle drift and swell', 'grow-wither': 'Systems open, then settle back', typed: 'Letters orbit one by one', gust: 'Solar wind leans through the system', reach: 'Orbits stretch toward the light', scatter: 'Stardust drifts and fades', visitor: 'A comet crosses the system' }[item.id]
                       : item.description}</span>
               </button>
-            ))}
+              );
+            })}
           </div>
           <div className="poster-action-row">
             <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play preview' : 'Pause preview'}</button>
@@ -577,7 +581,7 @@ export function Poster({
 
         <section className="poster-section" aria-labelledby="poster-export-heading">
           <h2 id="poster-export-heading">Export</h2>
-          <p className="poster-note">{posterExportSummary(exportSize, preset.durationSeconds, quality.loopFps)} Video is MP4 where supported, WebM otherwise, labelled honestly.</p>
+          <p className="poster-note">{posterExportSummary(exportSize, motionPace.durationSeconds, quality.loopFps)} Video is MP4 where supported, WebM otherwise, labelled honestly.</p>
           <div className="poster-export-row">
             <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save one ${exportSize} by ${exportSize} PNG`}>
               PNG poster
@@ -650,7 +654,7 @@ export function Poster({
                     backgroundMode={backgroundMode}
                     quality={quality}
                     controls={themeControls.cosmic}
-                    comet={presetId === 'visitor' && !reducedMotion && themeControls.cosmic.comet > 0}
+                    comet={presetId === 'visitor' && !reducedMotion && themeControls.cosmic.cometSpeed > 0}
                   />
                 ) : (
                   <BloomScene
@@ -667,7 +671,7 @@ export function Poster({
                     ambientPhase="idle"
                     ambientCycle={0}
                     perchIndex={frame.perchStep}
-                    butterflyPoses={presetId === 'visitor' && themeControls.bloom.butterfly ? undefined : EMPTY_POSES}
+                    butterflyPoses={presetId === 'visitor' && themeControls.bloom.butterflyFlight > 0 ? undefined : EMPTY_POSES}
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
@@ -675,6 +679,7 @@ export function Poster({
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
+                    controls={themeControls.bloom}
                   />
                 )}
               </div>
@@ -732,6 +737,7 @@ export function Poster({
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
+                controls={themeControls.bloom}
               />
             )
           ))}

@@ -1,7 +1,4 @@
 import { range, rngFor } from './rng';
-import {
-  DEFAULT_BLOOM_CONTROLS, clampBloomControls, type BloomControls,
-} from './themeControls';
 
 export const STAGE_WIDTH = 1600;
 export const STAGE_HEIGHT = 900;
@@ -689,7 +686,6 @@ function headDiameter(rng: () => number): number {
 function generatePlant(
   anchor: CharacterAnchor,
   seed: number,
-  controls: BloomControls = DEFAULT_BLOOM_CONTROLS,
 ): PlantSystem {
   const rng = rngFor(['bloom-plant', seed, anchor.index, anchor.char]);
 
@@ -728,7 +724,7 @@ function generatePlant(
   // hanging detached under it. Upward heads run slightly larger,
   // so the colour sits over the type like the reference.
   const flowerDiameter = headDiameter(rng) * (direction === -1 ? 1.0 : 0.92)
-    * (anchor.char === 'X' ? 0.62 : 1) * (controls.bloomSize / 100);
+    * (anchor.char === 'X' ? 0.62 : 1);
   // Legibility first: heads sit over letter tops and edges or
   // crossing the baseline, offset from glyph centres, never over
   // counters or the main stems of the letterforms.
@@ -806,12 +802,12 @@ function generatePlant(
   // leaves pointing up too: flipped leaves hung in blue curtains
   // under the word. They unfold from their attachment with a
   // small stagger, complete within about 250ms.
-  const leafPairs = controls.leaves <= 0 ? 0 : controls.leaves > 125 ? 2 : 1;
+  const leafPairs = 1;
   const leaves: LeafSpec[] = [];
   for (let pair = 0; pair < leafPairs; pair += 1) {
     const t = 0.38 + pair * 0.24 + range(rng, -0.08, 0.08);
     const point = cubicPoint(p0, p1, p2, p3, Math.min(0.9, t));
-    const sides = controls.leaves < 65 && pair === 0 ? [anchor.index % 2 ? 1 : -1] as const : [-1, 1] as const;
+    const sides = [-1, 1] as const;
     for (const leafSide of sides) {
       const hanging = false;
       leaves.push({
@@ -820,7 +816,7 @@ function generatePlant(
         y: point.y,
         // About 40 percent shorter than the previous spray, so
         // leaves read as accents in negative space, not mass.
-        length: range(rng, 0.52, 0.78) * X_HEIGHT * (0.6 + controls.leaves / 250),
+        length: range(rng, 0.52, 0.78) * X_HEIGHT,
         rotation: hanging
           ? range(rng, 150, 195)
           : leafSide * range(rng, 34, 64) + range(rng, -8, 8),
@@ -870,16 +866,10 @@ function generatePlant(
     : isUpper
       ? (anchor.index % 3 !== 0 ? 1 : 0)
       : (anchor.index % 2 === 1 ? 1 : 0);
-  const companionCount = controls.density < 35
-    ? 0
-    : controls.density < 80
-      ? (baseCompanions && anchor.index % 3 !== 0 ? 1 : 0)
-      : baseCompanions
-        + (controls.density > 125 && anchor.index % 2 === 0 ? 1 : 0)
-        + (controls.density > 150 && anchor.index % 3 === 0 ? 1 : 0);
+  const companionCount = baseCompanions;
   for (let i = 0; i < companionCount; i += 1) {
     const diameter = (anchor.char === 'X' ? range(rng, 0.38, 0.5) : range(rng, 0.44, 0.66))
-      * X_HEIGHT * (controls.bloomSize / 100);
+      * X_HEIGHT;
     const clustered = rng() < 0.78;
     let centre: Point;
     if (clustered) {
@@ -944,7 +934,7 @@ function generatePlant(
     tipDot,
     // About 5px at desktop scale once fitted, like the reference
     // vine work.
-    stemWidth: range(rng, 2.4, 3.0) * (0.45 + controls.vine / 182),
+    stemWidth: range(rng, 2.4, 3.0) * (0.45 + 100 / 182),
     flower,
     bud,
     extraHeads,
@@ -1156,16 +1146,14 @@ export function generateBloomScene(
   seed: number,
   widths?: GlyphWidths,
   maxLineWidth = Number.POSITIVE_INFINITY,
-  rawControls: BloomControls = DEFAULT_BLOOM_CONTROLS,
 ): BloomScene {
-  const controls = clampBloomControls(rawControls);
   const anchors = layoutText(text, widths, maxLineWidth);
   // Every character grows a plant except spaces. A space grows
   // nothing: it advances the caret and pauses the runner. Only
   // the next typed character grows, and its runner segment
   // bridges back across the gap to the previous word.
   const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
-  const plants = letterAnchors.map((anchor) => generatePlant(anchor, seed, controls));
+  const plants = letterAnchors.map((anchor) => generatePlant(anchor, seed));
 
   const runners: RunnerSegment[] = [];
   // No flower to flower links. The runner is the only connection.
@@ -1194,7 +1182,7 @@ export function generateBloomScene(
     });
   }
 
-  const vineScale = 0.45 + controls.vine / 182;
+  const vineScale = 0.45 + 100 / 182;
   runners.forEach((runner) => { runner.stemWidth *= vineScale; });
   tails.forEach((tail) => { tail.stemWidth *= vineScale; });
 
@@ -1223,7 +1211,7 @@ export function generateBloomScene(
     x: plant.base.x + plant.flower!.x,
     y: plant.base.y + plant.flower!.y - plant.flower!.diameter * 0.6,
   }));
-  const butterfly = controls.butterfly && text.trim().length >= 3 && perches.length > 0
+  const butterfly = text.trim().length >= 3 && perches.length > 0
     ? {
         perches,
         // Small accent once fitted at desktop scale.

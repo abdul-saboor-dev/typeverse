@@ -134,9 +134,9 @@ button:focus-visible {
 @keyframes rose-pop {
   0% { transform: scale(0.08); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
   10% { transform: scale(0.42); animation-timing-function: cubic-bezier(0.25, 0.65, 0.35, 1); }
-  25% { transform: scale(1.04); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
-  42% { transform: scale(1.17); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
-  68% { transform: scale(0.97); animation-timing-function: ease-out; }
+  25% { transform: scale(calc(1 + 0.04 * var(--bloom-pop, 1))); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
+  42% { transform: scale(calc(1 + 0.17 * var(--bloom-pop, 1))); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  68% { transform: scale(calc(1 - 0.03 * var(--bloom-pop, 1))); animation-timing-function: ease-out; }
   100% { transform: scale(1); }
 }
 
@@ -163,7 +163,7 @@ button:focus-visible {
 
 @keyframes flower-ungrow {
   0% { transform: scale(1); }
-  22% { transform: scale(1.24); }
+  22% { transform: scale(calc(1 + 0.24 * var(--bloom-pop, 1))); }
   100% { transform: scale(0.05); }
 }
 
@@ -212,8 +212,8 @@ button:focus-visible {
 }
 
 @keyframes plant-sway {
-  from { transform: rotate(-1.15deg); }
-  to { transform: rotate(1.15deg); }
+  from { transform: rotate(calc(-1 * var(--sway-deg, 1.15deg))); }
+  to { transform: rotate(var(--sway-deg, 1.15deg)); }
 }
 
 /* Perched butterfly: wings upright, the faintest sway while resting. */
@@ -1697,9 +1697,9 @@ button:focus-visible {
   animation: cosmic-drift 7s ease-in-out infinite alternate;
 }
 @keyframes cosmic-drift {
-  from { transform: translate(-3px, -4px) rotate(-0.6deg); }
-  50% { transform: translate(3px, 1px); }
-  to { transform: translate(4px, 5px) rotate(0.6deg); }
+  from { transform: translate(calc(-0.75 * var(--drift-x, 4px)), calc(-0.8 * var(--drift-y, 5px))) rotate(calc(-1 * var(--drift-rot, 0.6deg))); }
+  50% { transform: translate(calc(0.75 * var(--drift-x, 4px)), calc(0.2 * var(--drift-y, 5px))); }
+  to { transform: translate(var(--drift-x, 4px), var(--drift-y, 5px)) rotate(var(--drift-rot, 0.6deg)); }
 }
 .cosmic-moon-orbit {
   transform-origin: 0 0;
@@ -1833,10 +1833,6 @@ button:focus-visible {
 .app[data-quality="low"] .export-controls {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-}
-.app[data-quality="balanced"] .cosmic-sky-drift,
-.app[data-quality="balanced"] .cosmic-aurora {
-  animation-duration: 60s;
 }
 .stage-loading {
   position: absolute;
@@ -2233,50 +2229,12 @@ button:focus-visible {
   outline-offset: 2px;
   border-radius: 999px;
 }
-.theme-control p,
-.theme-toggle-row p {
+.theme-control p {
   margin: -4px 0 0;
   color: var(--ui-muted);
   font-size: 0.68rem;
   line-height: 1.4;
 }
-.theme-toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0 10px;
-}
-.theme-toggle-row strong { font-size: 0.8rem; }
-.theme-toggle-row p { margin-top: 3px; }
-.theme-switch {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  min-width: 82px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ui-text);
-  font: inherit;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-.theme-switch span {
-  width: 12px;
-  height: 12px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-}
-.theme-switch.selected {
-  background: var(--selected-bg);
-  border-color: var(--selected-bg);
-  color: var(--selected-fg);
-}
-.theme-switch.selected span { background: currentColor; }
 .theme-panel-actions {
   display: flex;
   gap: 8px;
