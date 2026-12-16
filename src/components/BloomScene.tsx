@@ -14,7 +14,10 @@ import {
 } from '../engine/scene';
 import type { BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
-import { fallingOpacity, type ButterflyPose, type FallingRose } from '../engine/life';
+import {
+  fallingOpacity, fallingPopScale, popDropOpacity, popDropScale,
+  type ButterflyPose, type FallingRose, type PopDrop,
+} from '../engine/life';
 import { X_HEIGHT } from '../engine/scene';
 
 export interface StageViewBox { x: number; y: number; width: number; height: number; }
@@ -70,7 +73,10 @@ interface Props {
   styleMode?: StyleMode;
   styleParams?: StyleParams;
   butterflyPose?: ButterflyPose | null;
+  /** Live duo poses. Undefined keeps the poster perch fallback. */
+  butterflyPoses?: ButterflyPose[];
   fallingRoses?: FallingRose[];
+  popDrops?: PopDrop[];
   caretDim?: boolean;
   /** Character index where the newest growth starts. Rose delay is
    * measured from here, so one typed letter blooms promptly while
@@ -444,7 +450,7 @@ function Bud({ bud, theme, rs, direction, mode, delayOverride }: {
   );
 }
 
-function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0 }: {
+function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true }: {
   plant: PlantSystem;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -452,6 +458,9 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
   mode: GrowthMode;
   ambientPhase: AmbientPhase;
   birthStartIndex?: number;
+  /** Ghost layers hide heads: the flower itself pops off as a
+   * falling rose with drops, only stem and leaves un-grow. */
+  heads?: boolean;
 }) {
   const showBack = layer === 'back';
   const showFront = layer === 'front';
@@ -509,11 +518,11 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
             {plant.leaves.filter((leaf) => leaf.layer === 'back').map((leaf) => (
               <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={leaf.delay} />
             ))}
-            {plant.flower?.layer === 'back' && (
+            {heads && plant.flower?.layer === 'back' && (
               <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} />
             )}
-            {plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />}
-            {plant.extraHeads.filter((head) => head.layer === 'back').map((head, i) => (
+            {heads && plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />}
+            {heads && plant.extraHeads.filter((head) => head.layer === 'back').map((head, i) => (
               <Flower key={`extra-back-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} />
             ))}
           </>
@@ -533,13 +542,13 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
             {plant.leaves.filter((leaf) => leaf.layer === 'front').map((leaf) => (
               <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={leaf.delay} />
             ))}
-            {plant.flower?.layer === 'front' && (
+            {heads && plant.flower?.layer === 'front' && (
               <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} />
             )}
-            {plant.bud?.layer === 'front' && (
+            {heads && plant.bud?.layer === 'front' && (
               <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />
             )}
-            {plant.extraHeads.filter((head) => head.layer === 'front').map((head, i) => (
+            {heads && plant.extraHeads.filter((head) => head.layer === 'front').map((head, i) => (
               <Flower key={`extra-front-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} />
             ))}
           </>
@@ -638,20 +647,27 @@ function Butterfly({ scene, theme, rs, perchIndex, pose }: {
   perchIndex: number;
   pose?: ButterflyPose | null;
 }) {
-  if (!scene.butterfly || scene.butterfly.perches.length === 0) return null;
   const b = scene.butterfly;
-  const perch = b.perches[perchIndex % b.perches.length];
+  const perch = b?.perches[perchIndex % Math.max(1, b.perches.length)] ?? { x: 0, y: -160 };
   const live: ButterflyPose = pose ?? {
     x: perch.x, y: perch.y, angle: -90, bank: 0,
     wingOpen: 0.3, flapHz: 0.6, mode: 'perch', speed: 0,
+    role: 'lonely', visible: true,
   };
+  if (!live.visible) return null;
+  if (!pose && !b) return null;
+  const visitor = live.role === 'visitor';
   // Palette coloured and style rendered like the garden around it.
-  const wingFill = rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-flower)`
+  // The visitor wears the palette swapped, vine over flower, so
+  // the pair reads as two individuals while they play.
+  const wingFill = rs.mode === 'cross-stitch'
+    ? `url(#${rs.uid}-stitch-${visitor ? 'vine' : 'flower'})`
     : rs.mode === 'thread' || rs.mode === 'ink' ? 'none'
-    : rs.flower;
-  const wingAltFill = rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-vine)`
+    : visitor ? rs.vine : rs.flower;
+  const wingAltFill = rs.mode === 'cross-stitch'
+    ? `url(#${rs.uid}-stitch-${visitor ? 'flower' : 'vine'})`
     : rs.mode === 'thread' || rs.mode === 'ink' ? 'none'
-    : rs.vine;
+    : visitor ? rs.flower : rs.vine;
   const wingStroke = rs.mode === 'thread' || rs.mode === 'ink' || rs.mode === 'crayon'
     ? rs.flower : 'none';
   const wingStrokeWidth = rs.mode === 'thread' ? rs.threadW
@@ -661,10 +677,10 @@ function Butterfly({ scene, theme, rs, perchIndex, pose }: {
   const eye = rs.contour;
   const wingScale = 0.3 + live.wingOpen * 0.7;
   return (
-    <g aria-hidden="true" data-export-ignore="true">
+    <g aria-hidden="true" data-export-ignore="true" data-butterfly={live.role} data-butterfly-mode={live.mode}>
       <g
         style={{
-          transform: `translate(${f(live.x)}px, ${f(live.y)}px) rotate(${f(live.angle + 90)}deg) skewX(${f(live.bank * 0.35)}deg) scale(${b.scale})`,
+          transform: `translate(${f(live.x)}px, ${f(live.y)}px) rotate(${f(live.angle + 90)}deg) skewX(${f(live.bank * 0.35)}deg) scale(${(b?.scale ?? 0.78) * (visitor ? 0.86 : 1)})`,
         }}
       >
         <g style={{ transform: `scale(${f(wingScale)}, 1)`, transformOrigin: '0 0' }}>
@@ -701,7 +717,7 @@ function Butterfly({ scene, theme, rs, perchIndex, pose }: {
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, fallingRoses = [], caretDim, birthStartIndex = 0 },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0 },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -937,12 +953,16 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             />
           ))}
         </g>
-        {<Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} />}
+        {butterflyPoses
+          ? butterflyPoses.map((pose) => (
+            <Butterfly key={pose.role} scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={pose} />
+          ))
+          : <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} />}
        </g>
       </g>
-      {/* Backspace orphan roses: letter, vine and leaves go at
-          once, only the roses linger about two seconds where they
-          grew. Enter suppresses ghosts entirely in App. */}
+      {/* Removed growth: stem and leaves un-grow fast while the
+          flower pops off below as a falling rose with drops.
+          Nothing fades in place. */}
       {ghosts.map((ghost) => (
         <g
           key={ghost.key}
@@ -953,12 +973,15 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           transform={`translate(${f(ghost.fit.tx)} ${f(ghost.fit.ty)}) scale(${ghost.fit.scale})`}
         >
           {ghost.scene.plants.filter((plant) => ghost.ids.has(plant.id)).map((plant) => (
-            <g key={plant.id} transform={`translate(${f(plant.base.x)} ${f(plant.base.y)})`}>
-              {plant.flower && <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode="still" />}
-              {plant.extraHeads.map((head, i) => (
-                <Flower key={i} flower={head} theme={theme} rs={rs} direction={plant.direction} mode="still" />
-              ))}
-              {plant.bud && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode="still" />}
+            <g key={plant.id}>
+              <PlantLayer plant={plant} theme={theme} rs={rs} layer="back" mode="ungrow" ambientPhase="idle" heads={false} />
+              <PlantLayer plant={plant} theme={theme} rs={rs} layer="front" mode="ungrow" ambientPhase="idle" heads={false} />
+            </g>
+          ))}
+          {ghost.scene.runners.filter((runner) => ghost.ids.has(runner.id)).map((runner) => (
+            <g key={runner.id}>
+              <Runner runner={runner} theme={theme} rs={rs} part="main" mode="ungrow" />
+              <Runner runner={runner} theme={theme} rs={rs} part="front" mode="ungrow" />
             </g>
           ))}
         </g>
@@ -978,12 +1001,48 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             : `translate(${f(fit.tx)} ${f(fit.ty)}) scale(${fit.scale})`}
         >
           <Flower
-            flower={{ ...rose.flower, x: rose.x, y: rose.y, rotation: rose.rotation }}
+            flower={{
+              ...rose.flower,
+              x: rose.x, y: rose.y, rotation: rose.rotation,
+              diameter: rose.flower.diameter * fallingPopScale(rose),
+            }}
             theme={theme}
             rs={rs}
             direction={-1}
             mode="still"
           />
+        </g>
+      ))}
+      {popDrops.map((drop) => (
+        <g
+          key={drop.id}
+          aria-hidden="true"
+          data-export-ignore="true"
+          data-pop-drop="true"
+          opacity={popDropOpacity(drop)}
+          transform={drop.fit
+            ? `translate(${f(drop.fit.tx)} ${f(drop.fit.ty)}) scale(${drop.fit.scale})`
+            : `translate(${f(fit.tx)} ${f(fit.ty)}) scale(${fit.scale})`}
+        >
+          <g transform={`translate(${f(drop.x)} ${f(drop.y)}) rotate(${f(drop.rotation)}) scale(${f(popDropScale(drop))})`}>
+            {drop.petal ? (
+              <path
+                d={`M 0 ${f(-drop.size)} C ${f(drop.size * 0.85)} ${f(-drop.size * 0.35)}, ${f(drop.size * 0.7)} ${f(drop.size * 0.75)}, 0 ${f(drop.size)} C ${f(-drop.size * 0.7)} ${f(drop.size * 0.75)}, ${f(-drop.size * 0.85)} ${f(-drop.size * 0.35)}, 0 ${f(-drop.size)} Z`}
+                fill={rs.mode === 'thread' || rs.mode === 'ink' ? 'none' : rs.flower}
+                stroke={rs.flower}
+                strokeWidth={rs.mode === 'thread' ? rs.threadW : rs.mode === 'ink' ? rs.penW : 0}
+                strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.2} ${rs.threadW * 1.5}` : undefined}
+              />
+            ) : (
+              <path
+                d={`M 0 ${f(-drop.size * 1.15)} C ${f(drop.size * 0.62)} ${f(-drop.size * 0.1)}, ${f(drop.size * 0.48)} ${f(drop.size * 0.72)}, 0 ${f(drop.size * 0.88)} C ${f(-drop.size * 0.48)} ${f(drop.size * 0.72)}, ${f(-drop.size * 0.62)} ${f(-drop.size * 0.1)}, 0 ${f(-drop.size * 1.15)} Z`}
+                fill={rs.mode === 'thread' || rs.mode === 'ink' ? 'none' : rs.contour}
+                stroke={rs.flower}
+                strokeWidth={rs.mode === 'thread' ? rs.threadW : rs.mode === 'ink' ? rs.penW : 0}
+                strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.2} ${rs.threadW * 1.5}` : undefined}
+              />
+            )}
+          </g>
         </g>
       ))}
       {!hideCaret && (showCaret ?? displayText.length === 0) && (

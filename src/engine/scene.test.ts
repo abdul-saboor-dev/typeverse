@@ -515,7 +515,7 @@ describe('reference presentation', () => {
     expect(
       700 + BIRTH_TIMING.contourDelayMs + 3 * BIRTH_TIMING.contourStaggerMs + BIRTH_TIMING.contourMs,
     ).toBeLessThanOrEqual(3100);
-    expect(BIRTH_TIMING.unGrowMs).toBe(2000);
+    expect(BIRTH_TIMING.unGrowMs).toBe(520);
     const scene = generateBloomScene('bloom garden', 7);
     for (const plant of scene.plants) {
       const stagger = Math.min(plant.characterIndex, 14) * 150;

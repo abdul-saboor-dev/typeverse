@@ -20,11 +20,16 @@ import {
   wrapForFrame,
 } from './exportPanel';
 import {
+  duoPoses,
   fallingOpacity,
-  initialButterfly,
+  fallingPopScale,
+  initialButterflyDuo,
   makeFallingRose,
-  stepButterfly,
+  makePopDrops,
+  popDropOpacity,
+  stepButterflyDuo,
   stepFallingRoses,
+  stepPopDrops,
 } from './life';
 import { generateBloomScene } from './scene';
 
@@ -185,96 +190,125 @@ describe('export panel specs', () => {
   });
 });
 
-describe('butterfly flight', () => {
+describe('butterfly lifecycle', () => {
   const perches = [
     { x: 100, y: -180 },
     { x: 520, y: -210 },
     { x: 900, y: -160 },
   ];
+  const bounds = { minX: -420, maxX: 1420, minY: -560, maxY: 420 };
+  const step = (duo: ReturnType<typeof initialButterflyDuo>, seconds: number, from = 0) => {
+    let state = duo;
+    const frames = Math.round(seconds * 60);
+    for (let i = 0; i < frames; i += 1) {
+      state = stepButterflyDuo(state, perches, bounds, 1 / 60, from + i / 60, () => 0.5);
+    }
+    return state;
+  };
 
-  it('perches with lazy wing open-close, then takes off in an arc', () => {
-    let state = initialButterfly(perches, 3);
-    state = { ...state, perchFor: 0.2 };
-    const wings = new Set<number>();
-    for (let i = 0; i < 12; i += 1) {
-      state = stepButterfly(state, perches, 1 / 60, i / 60, () => 0.5);
-      wings.add(Math.round(state.pose.wingOpen * 20));
+  it('flies in from offscreen, perches lonely, then a visitor joins to play', () => {
+    let duo = initialButterflyDuo(perches, bounds, 4);
+    expect(duo.lonely.pose.x).toBeLessThan(bounds.minX);
+    expect(duo.lonely.pose.mode).toBe('enter');
+    expect(duo.visitor.pose.visible).toBe(false);
+    duo = step(duo, 8);
+    expect(duo.lonely.pose.mode).toBe('perch');
+    expect(duoPoses(duo)).toHaveLength(1);
+    // First perch event is a visit: two butterflies playing.
+    const phases = new Set<string>();
+    for (let i = 0; i < 60 * 30; i += 1) {
+      duo = stepButterflyDuo(duo, perches, bounds, 1 / 60, 8 + i / 60, () => 0.5);
+      phases.add(duo.phase);
+      if (duo.phase === 'play') break;
     }
-    expect(wings.size).toBeGreaterThan(1);
-    expect(state.pose.flapHz).toBeLessThan(1.5);
-    for (let i = 0; i < 40 && state.pose.mode === 'perch'; i += 1) {
-      state = stepButterfly(state, perches, 1 / 60, 1 + i / 60, () => 0.5);
-    }
-    expect(state.pose.mode).not.toBe('perch');
-    const yAtTakeoff = state.pose.y;
-    for (let i = 0; i < 30; i += 1) {
-      state = stepButterfly(state, perches, 1 / 60, 2 + i / 60, () => 0.5);
-    }
-    expect(state.pose.y).toBeLessThan(yAtTakeoff);
-    expect(state.pose.flapHz).toBeGreaterThan(6);
+    expect(phases.has('visitor-enter')).toBe(true);
+    expect(duo.phase).toBe('play');
+    expect(duoPoses(duo)).toHaveLength(2);
+    expect(duo.lonely.pose.mode).toBe('play');
+    expect(duo.visitor.pose.mode).toBe('play');
   });
 
-  it('flies a curved path, banks, and lands on another rose', () => {
-    let state = initialButterfly(perches, 5);
-    state = { ...state, perchFor: 0.01 };
-    const points: { x: number; y: number }[] = [];
-    let maxBank = 0;
-    let sawFlight = false;
-    for (let i = 0; i < 60 * 24; i += 1) {
-      state = stepButterfly(state, perches, 1 / 60, i / 60, () => 0.4);
-      if (state.pose.mode === 'flight' || state.pose.mode === 'land') {
-        sawFlight = true;
-        points.push({ x: state.pose.x, y: state.pose.y });
-        maxBank = Math.max(maxBank, Math.abs(state.pose.bank));
+  it('visitor leaves through the edge and lonely settles again', () => {
+    let duo = initialButterflyDuo(perches, bounds, 4);
+    duo = step(duo, 40);
+    // Run until play ends and the visitor is away, checking the
+    // visitor is only ever invisible once past the edge.
+    let sawPlay = duo.phase === 'play';
+    for (let i = 0; i < 60 * 60 && !(sawPlay && duo.visitor.pose.mode === 'away'); i += 1) {
+      duo = stepButterflyDuo(duo, perches, bounds, 1 / 60, 40 + i / 60, () => 0.5);
+      if (duo.phase === 'play') sawPlay = true;
+      if (!duo.visitor.pose.visible) {
+        expect(
+          duo.visitor.pose.x < bounds.minX || duo.visitor.pose.x > bounds.maxX,
+        ).toBe(true);
       }
-      if (sawFlight && state.pose.mode === 'perch') break;
     }
-    expect(sawFlight).toBe(true);
-    expect(state.pose.mode).toBe('perch');
-    expect(points.length).toBeGreaterThan(60);
-    // Curved: the path deviates from the straight start-end line.
-    const a = points[0];
-    const b = points[points.length - 1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length = Math.max(1, Math.hypot(dx, dy));
-    const deviation = Math.max(...points.map((point) =>
-      Math.abs((point.x - a.x) * dy - (point.y - a.y) * dx) / length));
-    expect(deviation).toBeGreaterThan(8);
-    expect(maxBank).toBeGreaterThan(2);
+    expect(sawPlay).toBe(true);
+    expect(duo.visitor.pose.mode).toBe('away');
+    duo = step(duo, 8, 100);
+    expect(duo.lonely.pose.visible).toBe(true);
+  });
+
+  it('flies out when the garden clears and returns when it regrows', () => {
+    let duo = initialButterflyDuo(perches, bounds, 4);
+    duo = step(duo, 14);
+    expect(duo.lonely.pose.mode).toBe('perch');
+    for (let i = 0; i < 60 * 20 && duo.lonely.pose.mode !== 'away'; i += 1) {
+      duo = stepButterflyDuo(duo, [], bounds, 1 / 60, 14 + i / 60, () => 0.5);
+      if (!duo.lonely.pose.visible) {
+        expect(
+          duo.lonely.pose.x < bounds.minX || duo.lonely.pose.x > bounds.maxX,
+        ).toBe(true);
+      }
+    }
+    expect(duo.lonely.pose.mode).toBe('away');
+    expect(duoPoses(duo)).toHaveLength(0);
+    duo = step(duo, 10, 40);
+    expect(duo.lonely.pose.visible).toBe(true);
+    expect(duo.lonely.pose.x).toBeGreaterThan(bounds.minX - 120);
   });
 });
 
-describe('shedding roses', () => {
-  it('ambient shedding falls slowly and stays bounded, edit roses clear in about a second', () => {
+describe('popping roses and drops', () => {
+  it('edit roses pop with overshoot, tumble, fall and shrink instead of fading', () => {
     const scene = generateBloomScene('ABDUL SABOOR', 20261216);
     const heads = scene.plants.flatMap((plant) => [
       ...(plant.flower ? [plant.flower] : []),
       ...plant.extraHeads,
     ]);
     expect(heads.length).toBeGreaterThanOrEqual(16);
-    expect(heads.length).toBeLessThanOrEqual(22);
-    const rose = makeFallingRose(heads[0], 100, -160, () => 0.5);
-    expect(rose.fallSpeed).toBeGreaterThanOrEqual(5);
-    expect(rose.fallSpeed).toBeLessThanOrEqual(10);
-    expect(rose.kind).toBe('ambient');
-    expect(rose.lifeSeconds).toBeGreaterThanOrEqual(9);
-    expect(rose.lifeSeconds).toBeLessThanOrEqual(15);
-    let roses = [rose];
-    for (let i = 0; i < 50; i += 1) roses = stepFallingRoses(roses, 0.1);
-    expect(roses).toHaveLength(1);
-    expect(roses[0].y).toBeGreaterThan(-160 + 20);
-    expect(roses[0].y).toBeLessThan(-160 + 55);
-    expect(fallingOpacity(roses[0])).toBeGreaterThan(0.8);
-    for (let i = 0; i < 200 && roses.length > 0; i += 1) {
+    const edit = makeFallingRose(heads[0], 100, -160, () => 0.5, undefined, 'edit');
+    expect(edit.vy).toBeLessThan(0);
+    let roses = [edit];
+    roses = stepFallingRoses(roses, 0.1);
+    expect(fallingPopScale(roses[0])).toBeGreaterThan(1.15);
+    expect(fallingOpacity(roses[0])).toBe(1);
+    expect(roses[0].y).toBeLessThan(-160);
+    for (let i = 0; i < 6; i += 1) roses = stepFallingRoses(roses, 0.1);
+    expect(roses[0].y).toBeGreaterThan(-160);
+    expect(fallingPopScale(roses[0])).toBeLessThan(0.8);
+    for (let i = 0; i < 8 && roses.length > 0; i += 1) {
       roses = stepFallingRoses(roses, 0.1);
     }
     expect(roses).toHaveLength(0);
-    const edit = makeFallingRose(heads[0], 100, -160, () => 0.5, undefined, 'edit');
-    expect(edit.lifeSeconds).toBeGreaterThanOrEqual(0.9);
-    expect(edit.lifeSeconds).toBeLessThanOrEqual(1.2);
-    let editRoses = [edit];
-    for (let i = 0; i < 13; i += 1) editRoses = stepFallingRoses(editRoses, 0.1);
-    expect(editRoses).toHaveLength(0);
+    const ambient = makeFallingRose(heads[0], 100, -160, () => 0.5);
+    expect(ambient.lifeSeconds).toBeGreaterThanOrEqual(1.7);
+    expect(ambient.lifeSeconds).toBeLessThanOrEqual(2.4);
+  });
+
+  it('drops pop off, scatter, fall and clear', () => {
+    let drops = makePopDrops(200, -180, 5, () => 0.5);
+    expect(drops).toHaveLength(5);
+    expect(drops.some((drop) => drop.petal)).toBe(true);
+    drops = stepPopDrops(drops, 0.12);
+    expect(drops.every((drop) => popDropOpacity(drop) === 1)).toBe(true);
+    const roseY = -180;
+    for (let i = 0; i < 5; i += 1) drops = stepPopDrops(drops, 0.1);
+    expect(drops.length).toBeGreaterThan(0);
+    expect(Math.max(...drops.map((drop) => drop.y))).toBeGreaterThan(roseY);
+    for (let i = 0; i < 12 && drops.length > 0; i += 1) {
+      drops = stepPopDrops(drops, 0.1);
+    }
+    expect(drops).toHaveLength(0);
   });
 });

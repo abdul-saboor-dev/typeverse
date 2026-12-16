@@ -24,9 +24,9 @@ export const ASCENDER = BASE_FONT_SIZE * 0.75;
  * percent of final size at 240ms, overshoot near 450ms, settled
  * by about 950ms, contours arriving last across 380 to 940ms.
  * Phrase heads stagger left to right, whole phrase blooming
- * inside about 1 to 1.5 seconds. Removal
- * is the same growth run backwards in about 150ms: flower shrinks
- * to a bud, leaves fold, stems retract. No fade, droop or fall.
+ * inside about 1 to 1.5 seconds. Removal pops: the flower
+ * bursts off with drops and falls while leaves fold and stems
+ * retract in about half a second. No plain fade.
  * CSS keyframes in styles.css mirror these numbers.
  */
 export const BIRTH_TIMING = {
@@ -37,7 +37,7 @@ export const BIRTH_TIMING = {
   contourDelayMs: 1100,
   contourStaggerMs: 180,
   contourMs: 650,
-  unGrowMs: 2000,
+  unGrowMs: 520,
 } as const;
 
 /** Natural advances, no vertical stretch and no sideways squash.
@@ -1078,7 +1078,7 @@ export function generateBloomScene(text: string, seed: number, widths?: GlyphWid
   const butterflyRng = rngFor(['bloom-butterfly', seed]);
   const perches = headed.slice(0, 10).map((plant) => ({
     x: plant.base.x + plant.flower!.x,
-    y: plant.base.y + plant.flower!.y - plant.flower!.diameter * 0.42,
+    y: plant.base.y + plant.flower!.y - plant.flower!.diameter * 0.6,
   }));
   const butterfly = text.trim().length >= 3 && perches.length > 0
     ? {
