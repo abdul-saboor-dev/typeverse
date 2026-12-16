@@ -210,7 +210,7 @@ function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }
   const l = length;
   // Almond blade, widest below the middle, about two fifths as wide
   // as long. Short and broad, never a willow spear.
-  const w = l * 0.22;
+  const w = l * 0.27;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the

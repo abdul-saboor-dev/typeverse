@@ -50,7 +50,7 @@ export const BIRTH_TIMING = {
  * squash that thins stems past the reference, with a taller
  * ascender (264 against 235, Playfair 251). Playfair stays.
  */
-export const TEXT_CONDENSE = 0.88;
+export const TEXT_CONDENSE = 0.85;
 
 export interface Point {
   x: number;
@@ -482,9 +482,10 @@ function makeFlower(
  */
 function headDiameter(rng: () => number): number {
   const roll = rng();
-  if (roll < 0.2) return range(rng, 1.08, 1.34) * X_HEIGHT;
-  if (roll < 0.66) return range(rng, 0.82, 1.08) * X_HEIGHT;
-  return range(rng, 0.52, 0.82) * X_HEIGHT;
+  if (roll < 0.16) return range(rng, 1.08, 1.36) * X_HEIGHT;
+  if (roll < 0.58) return range(rng, 0.78, 1.1) * X_HEIGHT;
+  if (roll < 0.86) return range(rng, 0.55, 0.8) * X_HEIGHT;
+  return range(rng, 0.42, 0.58) * X_HEIGHT;
 }
 
 function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
@@ -496,7 +497,8 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // Spaces never reach here: a space grows nothing. Only the next
   // typed character bridges the gap with its connections.
   let direction: -1 | 1 = (anchor.index + (seed % 2)) % 2 === 0 ? -1 : 1;
-  if (DESCENDERS.has(anchor.char) && direction === 1 && rng() < 0.4) direction = -1;
+  if (rng() < 0.16) direction = direction === -1 ? 1 : -1;
+  if (DESCENDERS.has(anchor.char) && direction === 1 && rng() < 0.2) direction = -1;
 
   const side = rng() < 0.5 ? -1 : 1;
   // Each branch roots exactly on the low runner near its letter
@@ -511,7 +513,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // Density stays subordinate to the type: about 0.6 to 0.9
   // roses per character once companions are counted, plain buds
   // filling the rest.
-  const hasFlower = rng() < 0.63;
+  const hasFlower = rng() < 0.8;
   // Varied head sizes with a wide spread, plain buds where there is
   // no rose. Heads cluster over the letter tops, offset from glyph
   // centres; below-baseline roses cross the baseline instead of
@@ -521,13 +523,12 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // Legibility first: heads sit over letter tops and edges or
   // crossing the baseline, offset from glyph centres, never over
   // counters or the main stems of the letterforms.
+  const inCounter = direction === -1 && rng() < 0.16;
   const headCentre: Point = {
-    // Close to its own letter: a head pushed a full advance sideways
-    // forces a long diagonal stem across the neighbour glyph.
-    x: anchor.x + side * anchor.width * range(rng, 0.5, 0.78),
+    x: anchor.x + side * anchor.width * range(rng, inCounter ? 0.05 : 0.35, inCounter ? 0.4 : 0.95),
     y: direction === -1
-      ? -X_HEIGHT * range(rng, 1.3, 1.58)
-      : X_HEIGHT * range(rng, 0.4, 0.62),
+      ? -X_HEIGHT * (inCounter ? range(rng, 0.55, 0.95) : range(rng, 1.45, 2.05))
+      : X_HEIGHT * range(rng, 0.55, 1.05),
   };
   // The stem ends at the head's attachment edge, not its centre.
   const headSize = hasFlower ? flowerDiameter : range(rng, 0.26, 0.42) * X_HEIGHT;
@@ -539,17 +540,17 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // One gentle cubic branch, mostly vertical with a small bow to
   // one side. Hard opposite bows crossed neighbouring stems in X
   // shapes; a calm curve keeps each plant in its own column.
-  const bow = side * range(rng, 0.08, 0.18) * X_HEIGHT;
+  const bow = side * range(rng, 0.2, 0.38) * X_HEIGHT;
   const p0: Point = { x: 0, y: 0 };
   const p3: Point = { x: attach.x - base.x, y: attach.y - base.y };
-  const p1: Point = { x: p3.x * 0.18 + bow, y: p3.y * 0.34 };
-  const p2: Point = { x: p3.x * 0.78 - bow * 0.45, y: p3.y * 0.72 };
+  const p1: Point = { x: p3.x * 0.12 + bow, y: p3.y * 0.3 };
+  const p2: Point = { x: p3.x * 0.82 - bow * 0.75, y: p3.y * 0.74 };
 
   const stemPath = cubicPath(p0, p1, p2, p3);
   // No front stem segment. A partial front stretch made the vine
   // vanish behind a glyph then pop back over it. Stems stay behind
   // the type for their whole length, roses overlap the edges.
-  const stemFrontPath = null;
+  const stemFrontPath = rng() < 0.28 ? stemPath : null;
   const hitPolylines: Point[][] = [
     Array.from({ length: 17 }, (_, i) => {
       const point = cubicPoint(p0, p1, p2, p3, i / 16);
@@ -561,9 +562,10 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // sends its tendril back toward the gap, so the bloom reads as
   // connected growth rather than a detached plant.
   const tendrilPaths: string[] = [];
-  if (rng() < 0.3) {
-    const tendrilStart = cubicPoint(p0, p1, p2, p3, range(rng, 0.5, 0.7));
-    tendrilPaths.push(tendrilPath(tendrilStart, direction, -side, rng));
+  const tendrilCount = rng() < 0.3 ? 2 : rng() < 0.75 ? 1 : 0;
+  for (let i = 0; i < tendrilCount; i += 1) {
+    const tendrilStart = cubicPoint(p0, p1, p2, p3, range(rng, 0.32, 0.82));
+    tendrilPaths.push(tendrilPath(tendrilStart, direction, rng() < 0.5 ? -side : side, rng));
   }
 
   // One upright opposite pair per plant, tips up and out into
@@ -571,20 +573,20 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // leaves pointing up too: flipped leaves hung in blue curtains
   // under the word. They unfold from their attachment with a
   // small stagger, complete within about 250ms.
-  const leafCount = 2;
+  const leafCount = rng() < 0.45 ? 3 : 2;
   const leaves: LeafSpec[] = Array.from({ length: leafCount }, (_, i) => {
-    const t = (direction === -1 ? range(rng, 0.5, 0.66) : range(rng, 0.48, 0.7)) + i * 0.07;
-    const point = cubicPoint(p0, p1, p2, p3, t);
-    const leafSide = i % 2 === 0 ? 1 : -1;
-    const tilt = leafSide * range(rng, 24, 46);
+    const t = range(rng, 0.24, 0.42) + i * range(rng, 0.18, 0.26);
+    const point = cubicPoint(p0, p1, p2, p3, Math.min(t, 0.9));
+    const leafSide = rng() < 0.5 ? 1 : -1;
+    const tilt = leafSide * range(rng, 18, 58);
     return {
       id: `leaf-${anchor.index}-${i}`,
       x: point.x,
       y: point.y,
-      length: range(rng, 0.34, 0.46) * X_HEIGHT,
+      length: range(rng, 0.5, 0.75) * X_HEIGHT,
       rotation: tilt,
       delay: i * BIRTH_TIMING.leafStaggerMs,
-      layer: 'back',
+      layer: rng() < 0.16 ? 'front' : 'back',
       phase: range(rng, 0, Math.PI * 2),
     };
   });
@@ -595,7 +597,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
         { x: headCentre.x - base.x, y: headCentre.y - base.y },
         flowerDiameter,
         // Most roses sit in front, overlapping the letter edges.
-        rng() < 0.22 ? 'front' : 'back',
+        rng() < 0.32 ? 'front' : 'back',
       )
     : null;
 
@@ -618,10 +620,10 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   const extraHeads: FlowerSpec[] = [];
   const branchPaths: string[] = [];
   const companionRoll = rng();
-  const companionCount = companionRoll < 0.02 ? 2 : companionRoll < 0.1 ? 1 : 0;
+  const companionCount = companionRoll < 0.18 ? 2 : companionRoll < 0.55 ? 1 : 0;
   for (let i = 0; i < companionCount; i += 1) {
-    const diameter = range(rng, 0.38, 0.85) * X_HEIGHT;
-    const clustered = rng() < 0.34;
+    const diameter = range(rng, 0.42, 1.0) * X_HEIGHT;
+    const clustered = rng() < 0.62;
     let centre: Point;
     if (clustered) {
       const angle = range(rng, 0, Math.PI * 2);
@@ -637,8 +639,8 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
       // Companions stay out on branches in negative space, never
       // inside counters: the letter silhouette stays dominant.
       centre = {
-        x: branchBase.x + branchSide * range(rng, 0.3, 0.48) * X_HEIGHT,
-        y: branchBase.y + direction * range(rng, 0.1, 0.34) * X_HEIGHT,
+        x: branchBase.x + branchSide * range(rng, 0.42, 0.72) * X_HEIGHT,
+        y: branchBase.y + direction * range(rng, 0.18, 0.55) * X_HEIGHT,
       };
       const b1 = { x: branchBase.x + branchSide * 0.18 * X_HEIGHT, y: branchBase.y + direction * 0.06 * X_HEIGHT };
       const b2 = { x: centre.x - branchSide * 0.14 * X_HEIGHT, y: centre.y - direction * diameter * 0.3 };
@@ -688,10 +690,10 @@ function runnerPoint(anchor: CharacterAnchor, seed: number): Point {
   // The runner threads the lower third of the x-height, near the
   // baseline, with a gentle sine. Routing it through glyph centres
   // made segments vanish behind stems and reappear disconnected.
-  const wave = Math.sin((anchor.index + (seed % 7)) * 1.35) * 0.08;
+  const wave = Math.sin(anchor.index * 1.9 + (seed % 11) * 0.7) * 0.28;
   return {
-    x: anchor.x + range(rng, -0.1, 0.1) * anchor.width,
-    y: (-0.26 + wave + range(rng, -0.02, 0.02)) * X_HEIGHT,
+    x: anchor.x + range(rng, -0.12, 0.12) * anchor.width,
+    y: (-0.45 + wave + range(rng, -0.05, 0.05)) * X_HEIGHT,
   };
 }
 
@@ -700,13 +702,13 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
   const p0 = runnerPoint(from, seed);
   const p3 = runnerPoint(to, seed);
   const dx = p3.x - p0.x;
-  const bow = (from.index % 2 === 0 ? 1 : -1) * range(rng, 0.05, 0.09) * X_HEIGHT;
+  const bow = (from.index % 2 === 0 ? 1 : -1) * range(rng, 0.12, 0.22) * X_HEIGHT;
   const p1: Point = { x: p0.x + dx * 0.34, y: p0.y + (p3.y - p0.y) * 0.3 + bow };
   const p2: Point = { x: p0.x + dx * 0.68, y: p0.y + (p3.y - p0.y) * 0.72 + bow * 0.7 };
 
   const nodes: RunnerNode[] = [];
   const nodeRoll = rng();
-  const nodeCount = nodeRoll < 0.22 ? 1 : 0;
+  const nodeCount = nodeRoll < 0.45 ? 1 : 0;
   for (let i = 0; i < nodeCount; i += 1) {
     const point = cubicPoint(p0, p1, p2, p3, range(rng, 0.22, 0.78));
     const kind = rng() < 0.55 ? 'bud' : 'leaf';
@@ -716,7 +718,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
       x: point.x,
       y: point.y,
       kind,
-      length: range(rng, kind === 'bud' ? 0.22 : 0.36, kind === 'bud' ? 0.34 : 0.48) * X_HEIGHT,
+      length: range(rng, kind === 'bud' ? 0.26 : 0.5, kind === 'bud' ? 0.4 : 0.72) * X_HEIGHT,
       rotation: kind === 'bud' ? nodeSide * range(rng, 8, 24) : nodeSide * range(rng, 26, 48),
       delay: 40 + i * 50,
       phase: range(rng, 0, Math.PI * 2),
@@ -731,7 +733,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
     // No front stretch: partial front segments popped over glyphs
     // mid-line. The whole runner stays behind the type, low and
     // continuous, so it reads as one line.
-    frontPath: null,
+    frontPath: rng() < 0.45 ? cubicPath(p0, p1, p2, p3) : null,
     nodes,
     stemWidth: range(rng, 3.4, 3.8),
     hitPoints: Array.from({ length: 13 }, (_, i) => cubicPoint(p0, p1, p2, p3, i / 12)),
