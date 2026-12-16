@@ -1,2 +1,69 @@
-# typeverse
-Living typography worlds that grow around your words.
+# Typeverse
+
+**Type. Watch worlds grow.**
+
+Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: flowers, roses, tulips, leaves, ferns, vines and occasional butterflies arranged deterministically around your text.
+
+## Try it
+
+- Type to grow Bloom around your words.
+- Press **Space** to separate words; vines do not connect across spaces.
+- Press **Backspace** to remove characters.
+- Press **Enter** to clear the garden. **Undo** brings it back.
+- Drag across flowers and leaves to prune them.
+- Use **Regrow** to keep the same words with a new composition.
+- Switch the **Background** independently from the world: Forest, Paper or Noir.
+- Use **Share** to copy a link containing the text, background and seed.
+- Download the artwork as **PNG** or **SVG**.
+
+Cosmic and Neon Rain are planned worlds. They appear in the selector as disabled “soon” options in this prototype rather than being simulated with recoloured Bloom artwork.
+
+## Local development
+
+```bash
+npm install
+npm run dev
+```
+
+Other commands:
+
+```bash
+npm test
+npm run typecheck
+npm run build
+npm run preview
+```
+
+## Architecture
+
+Typeverse is a React, Vite and TypeScript application with no heavy runtime dependencies.
+
+### World and background are separate
+
+- A **world theme** decides what grows, how it moves and how the user interacts with it. Bloom owns flowers, vines, sway and pruning.
+- A **background theme** decides the environment and colour roles. Forest, Paper and Noir remap text, artwork and interface colours for contrast without resetting the text or composition.
+
+That separation will allow future combinations such as Cosmic on Paper or Neon Rain on Forest without treating every combination as a separate theme.
+
+### Seeded scene generation
+
+The engine first creates a structured scene model from the text and seed. Character anchors are laid out on a normalised 1600 × 900 stage, then deterministic pseudo-random generation places entities around each glyph. The same text and seed produce the same Bloom composition; Regrow changes the seed.
+
+### Hybrid SVG + Canvas rendering
+
+- **SVG** renders typography and structured artwork: flowers, roses, tulips, leaves, ferns, vines and butterflies. This keeps the main artwork crisp and exportable as vector graphics.
+- **Canvas** renders atmosphere and transient effects: drifting pollen and falling petals after pruning.
+
+Animation respects `prefers-reduced-motion`, particle work is capped, and the particle loop avoids unnecessary work when the tab is hidden.
+
+### Sharing and export
+
+Share links encode text, background and seed in the URL. PNG export composites the SVG scene with the live particle canvas at a higher resolution. SVG export serialises the structured scene with its gradient definitions and font-family styling.
+
+## Roadmap
+
+1. **Bloom prototype** — current milestone.
+2. **Cosmic world** — planets, constellations, orbits and gravity interaction.
+3. **Neon Rain world** — rain, illuminated signs, reflections and glitch interaction.
+4. **Poster studio** — square, portrait and landscape formats with animated export.
+5. Additional backgrounds, saved creations and richer word-aware effects.
