@@ -504,8 +504,16 @@ export function summonButterflyVisitor(
   }
   if (next.phase === 'visitor-enter') return next;
   const side = next.lonely.pose.x < centre.x ? 1 : -1;
-  beginEnter(next.visitor, bounds, centre, side as -1 | 1);
-  if (next.lonely.pose.mode === 'away' || next.phase === 'away' || next.phase === 'lonely-exit') {
+  // A butterfly already on stage and leaving turns around in
+  // place. beginEnter would snap it to the edge, breaking the
+  // never-vanishes-mid-stage contract.
+  if (next.phase === 'visitor-exit' && next.visitor.pose.mode !== 'away') {
+    next.visitor.target = centre;
+    setMode(next.visitor, 'enter');
+  } else {
+    beginEnter(next.visitor, bounds, centre, side as -1 | 1);
+  }
+  if (next.lonely.pose.mode === 'away' || next.phase === 'away') {
     const perch = perches[next.lonely.perchIndex % perches.length];
     beginEnter(next.lonely, bounds, perch, (side * -1) as -1 | 1);
   } else {

@@ -28,7 +28,11 @@ let cachedXHeight: number | null = null;
 let playfairReady = false;
 
 export function setPlayfairReady(ready: boolean): void {
+  if (ready === playfairReady) return;
   playfairReady = ready;
+  // Fallback-serif measurements must not survive the real face
+  // arriving, whoever flips the flag.
+  clearGlyphCache();
 }
 
 function measureContext(): CanvasRenderingContext2D | null {

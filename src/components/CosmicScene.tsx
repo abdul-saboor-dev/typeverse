@@ -5,7 +5,7 @@ import {
   type CosmicScene as Scene,
   type CosmicSystem,
 } from '../engine/cosmic';
-import { themedSky, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
+import { isLightColour, relativeLuminance, themedSky, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   popDropOpacity, popDropScale, type PopDrop,
@@ -91,12 +91,6 @@ interface Paint {
   };
 }
 
-function luminance(hex: string): number {
-  const value = Number.parseInt(hex.slice(1), 16);
-  if (!Number.isFinite(value)) return 0;
-  return (((value >> 16) & 255) + ((value >> 8) & 255) + (value & 255)) / 3;
-}
-
 function mixHex(a: string, b: string, amount: number): string {
   const parse = (hex: string) => {
     const value = Number.parseInt(hex.slice(1), 16);
@@ -118,11 +112,11 @@ function resolvePaint(
   controls: CosmicMotion,
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
-  const lightStage = luminance(theme.page) > 150;
+  const lightStage = isLightColour(theme.page);
   return {
     mode, uid,
     page: theme.page,
-    text: mode === 'crayon' && luminance(theme.page) < 110 ? '#ffffff' : theme.text,
+    text: mode === 'crayon' && relativeLuminance(theme.page) < 0.1 ? '#ffffff' : theme.text,
     orbit: theme.vine,
     moon: theme.leaf,
     planet: theme.flower,
@@ -143,7 +137,10 @@ function resolvePaint(
       theme.flowerDeep,
     ],
     crayonW: params.crw * unit * 1.1,
-    stitchCell: (X_HEIGHT / params.spx) * 1.9 * (fitScale < 0.6 ? 1.45 : 1),
+    // Smooth factor: a step at fitScale 0.6 re-gridded every
+    // stitch on one keystroke.
+    stitchCell: (X_HEIGHT / params.spx) * 1.9
+      * Math.min(1.45, Math.max(1, 0.87 / Math.max(0.2, fitScale))),
     lightStage,
     star: lightStage ? theme.vine : theme.contour,
     signatureSky: Boolean(theme.sky),
@@ -366,7 +363,7 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, 
   const gravityTilt = gravityWell
     ? Math.max(-3, Math.min(3, (pull.x * 0.018) + (pull.y * 0.008)))
     : 0;
-  const delay = Math.max(0, system.characterIndex - birthStartIndex) * 90;
+  const delay = Math.min(12, Math.max(0, system.characterIndex - birthStartIndex)) * 90;
   const orbitPaint = paint.mode === 'cross-stitch'
     ? { stroke: `url(#${paint.uid}-stitch-orbit)`, strokeWidth: Math.max(2.4, paint.stitchCell * 0.55) }
     : paint.mode === 'crayon'

@@ -57,6 +57,19 @@ export interface RecordedLoop {
   isMp4: boolean;
 }
 
+/** Recording failures carry retry guidance: a lying encoder
+ * that dies at start may succeed on the next candidate, one
+ * that fails after a full take will fail the same way for its
+ * whole family, and hidden-tab/cancel failures must never
+ * retry at all (they used to re-record once per candidate). */
+export class RecordError extends Error {
+  retry: 'next' | 'family' | 'never';
+  constructor(message: string, retry: 'next' | 'family' | 'never') {
+    super(message);
+    this.retry = retry;
+  }
+}
+
 async function recordWithMime(
   mime: string,
   { canvas, durationMs, fps = 30, draw, isMounted, signal, onProgress }: RecordLoopOptions,
@@ -75,8 +88,9 @@ async function recordWithMime(
   const manual = typeof probeTrack?.requestFrame === 'function';
   const stream = manual ? probe : capture.call(canvas, fps);
   if (!manual) probe.getTracks().forEach((track) => track.stop());
+  let recorder: MediaRecorder | null = null;
   try {
-    const recorder = new MediaRecorder(stream, {
+    recorder = new MediaRecorder(stream, {
       mimeType: mime,
       videoBitsPerSecond: loopBitrate(canvas.width, canvas.height, fps),
     });
@@ -84,47 +98,70 @@ async function recordWithMime(
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data);
     };
+    const startedAt = performance.now();
     const stopped = new Promise<void>((resolve, reject) => {
-      recorder.onstop = () => resolve();
-      recorder.onerror = () => reject(new Error('Recorder failed'));
+      recorder!.onstop = () => resolve();
+      recorder!.onerror = () => reject(new RecordError(
+        'Recorder failed',
+        performance.now() - startedAt < 800 ? 'next' : 'family',
+      ));
     });
+    // The finally below may stop the recorder after an error
+    // already rejected this promise; never leave it unhandled.
+    stopped.catch(() => {});
     const track = stream.getVideoTracks()[0] as MediaStreamTrack & {
       requestFrame?: () => void;
     };
     recorder.start(200);
-    const startedAt = performance.now();
     await new Promise<void>((resolve, reject) => {
       let lastPercent = -1;
       const tick = () => {
-        if (!isMounted() || signal?.aborted) { resolve(); return; }
-        if (document.hidden) {
-          reject(new Error('Recording paused while the tab was hidden'));
-          return;
+        try {
+          if (!isMounted() || signal?.aborted) { resolve(); return; }
+          if (document.hidden) {
+            reject(new RecordError(
+              'Recording paused while the tab was hidden', 'never',
+            ));
+            return;
+          }
+          const elapsed = performance.now() - startedAt;
+          // Never draw progress exactly 1: motion engines wrap
+          // it to 0, so Reveal/Grow videos ended on a blank
+          // frame and sway loops duplicated their first frame.
+          const at = Math.min(0.999, elapsed / durationMs);
+          draw(at);
+          track.requestFrame?.();
+          const percent = Math.min(100, Math.round((elapsed / durationMs) * 100));
+          if (percent !== lastPercent && percent % 5 === 0) {
+            lastPercent = percent;
+            onProgress(percent);
+          }
+          if (elapsed < durationMs) window.setTimeout(tick, 1000 / fps);
+          else resolve();
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error('Recording failed'));
         }
-        const elapsed = performance.now() - startedAt;
-        const at = Math.min(1, elapsed / durationMs);
-        draw(at);
-        track.requestFrame?.();
-        const percent = Math.round(at * 100);
-        if (percent !== lastPercent && percent % 5 === 0) {
-          lastPercent = percent;
-          onProgress(percent);
-        }
-        if (elapsed < durationMs) window.setTimeout(tick, 1000 / fps);
-        else resolve();
       };
       tick();
     });
     if (recorder.state !== 'inactive') recorder.stop();
     await stopped;
-    if (!isMounted() || signal?.aborted) throw new Error('Recording cancelled');
+    if (!isMounted() || signal?.aborted) {
+      throw new RecordError('Recording cancelled', 'never');
+    }
     const realMime = recorder.mimeType || mime;
     const blob = new Blob(chunks, { type: realMime });
     // An empty or near-empty file is a failed recording, never a
-    // successful save.
-    if (blob.size < 1024) throw new Error('Recording produced no video');
+    // successful save. It cost a full take, so the whole family
+    // is skipped instead of re-recording per candidate.
+    if (blob.size < 1024) {
+      throw new RecordError('Recording produced no video', 'family');
+    }
     return { blob, mime: realMime, isMp4: loopExtension(realMime) === 'mp4' };
   } finally {
+    if (recorder && recorder.state !== 'inactive') {
+      try { recorder.stop(); } catch { /* already stopping */ }
+    }
     stream.getTracks().forEach((track) => track.stop());
   }
 }
@@ -140,13 +177,20 @@ export async function recordLoop(options: RecordLoopOptions): Promise<RecordedLo
   });
   if (candidates.length === 0) throw new Error('No supported video format');
   let lastError: unknown = null;
+  const skippedFamilies = new Set<string>();
   for (const mime of candidates) {
+    const family = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+    if (skippedFamilies.has(family)) continue;
     if (!options.isMounted() || options.signal?.aborted) throw new Error('Recording cancelled');
     try {
       return await recordWithMime(mime, options);
     } catch (error) {
       lastError = error;
       if (!options.isMounted() || options.signal?.aborted) throw error;
+      if (error instanceof RecordError) {
+        if (error.retry === 'never') throw error;
+        if (error.retry === 'family') skippedFamilies.add(family);
+      }
       options.onProgress(0);
     }
   }

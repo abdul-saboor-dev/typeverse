@@ -22,7 +22,11 @@ import {
   shouldRunPreloader,
   type PreloaderPhase,
 } from './engine/preloader';
-import { decodeSharedState, encodeSharedState, removeLastCodePoint, sanitiseText } from './engine/urlState';
+import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, removeLastCodePoint, sanitiseText } from './engine/urlState';
+import {
+  deleteLastWord, editKind, isComposingEvent, shouldCoalesceEdit,
+  stripLeadingSpaces, type EditBurst,
+} from './engine/typing';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
 import { generateEmberScene, emberGrowthIds, type EmberScene as EmberSceneModel } from './engine/ember';
 import { hintForWorldStyle, type WorldId } from './engine/world';
@@ -197,6 +201,11 @@ function initialPreloader(): PreloaderState | null {
 export default function App() {
   const [state, setState] = useState<Snapshot>(initialState);
   const [history, setHistory] = useState<Snapshot[]>([]);
+  // Redo stack, keyboard only (Ctrl+Shift+Z / Ctrl+Y). No new
+  // chrome: the undo button stays the one visible control.
+  const [future, setFuture] = useState<Snapshot[]>([]);
+  const editBurstRef = useRef<EditBurst | null>(null);
+  const capAnnouncedAtRef = useRef(0);
   const [toast, setToast] = useState('');
   // Growth restored by undo appears at final size instantly. Ids stay
   // in this set only while that growth is on stage, so deleting and
@@ -397,6 +406,10 @@ export default function App() {
   // reference, updating immediately and preserving other params.
   useEffect(() => {
     if (preloader) return;
+    // Trailing debounce: fast typing used to rewrite the address
+    // bar on every keystroke. Share builds its own URL, so a
+    // 250ms lag here is invisible and keeps keystrokes cheap.
+    const timer = window.setTimeout(() => {
     let url = applyStyleUrl(window.location.href, state.background, styleMode, styleParams);
     const worldUrl = new URL(url);
     if (state.world !== 'bloom') worldUrl.searchParams.set('w', state.world);
@@ -420,6 +433,8 @@ export default function App() {
       url = cleaned.toString();
     }
     window.history.replaceState(null, '', url);
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [state.background, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync]);
 
   // Caret hides once a word settles, full strength while typing
@@ -825,20 +840,31 @@ export default function App() {
     const update = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
+        // The visible height, not the layout height: when the
+        // mobile keyboard overlays the stage (iOS) the garden
+        // refits above it instead of hiding behind it. Pinch
+        // zoom reports a scale and is ignored, so zooming never
+        // refits the word under the fingers.
+        const visual = window.visualViewport;
+        const height = visual && visual.scale <= 1.01
+          ? Math.round(visual.height)
+          : window.innerHeight;
         setViewport((current) => (
-          current.width === window.innerWidth && current.height === window.innerHeight
+          current.width === window.innerWidth && current.height === height
             ? current
-            : { width: window.innerWidth, height: window.innerHeight }
+            : { width: window.innerWidth, height }
         ));
       });
     };
     update();
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
+    window.visualViewport?.addEventListener('resize', update);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
     };
   }, []);
 
@@ -1095,9 +1121,11 @@ export default function App() {
 
   const pushHistory = useCallback((snapshot: Snapshot) => {
     setHistory((current) => [...current.slice(-49), snapshot]);
+    setFuture([]);
   }, []);
 
   const updateWithHistory = useCallback((next: Snapshot) => {
+    editBurstRef.current = null;
     pushHistory(state);
     setState(next);
   }, [pushHistory, state]);
@@ -1107,7 +1135,9 @@ export default function App() {
     if (!previous) return;
     cancelPreloader();
     noteInteraction();
+    editBurstRef.current = null;
     setHistory((current) => current.slice(0, -1));
+    setFuture((current) => [...current.slice(-49), state]);
     // Undo restores instantly: anything coming back is marked still,
     // so its rose does not replay the pop.
     const visibleIds = (snapshot: Snapshot) => {
@@ -1151,8 +1181,41 @@ export default function App() {
     if (mode === 'type') focusStage();
   }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode]);
 
+  const redo = useCallback(() => {
+    const next = future[future.length - 1];
+    if (!next) return;
+    cancelPreloader();
+    noteInteraction();
+    editBurstRef.current = null;
+    setFuture((current) => current.slice(0, -1));
+    setHistory((current) => [...current.slice(-49), state]);
+    setStillIds(new Set(allGrowthIds(next.text, next.seed)));
+    suppressGhostRef.current = true;
+    setGhosts([]);
+    setCosmicGhosts([]);
+    setEmberGhosts([]);
+    setWindTrail([]);
+    windTrailRef.current = [];
+    setGravityWell(null);
+    setFallingRoses([]);
+    setPopDrops([]);
+    clearClickMotion();
+    setState(next);
+    announce(next.text.trim() ? 'Redone. Words and settings restored' : 'Redone. Stage restored');
+    if (mode === 'type') focusStage();
+  }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode]);
+
+  // Latest-handler refs: the listeners register once, instead
+  // of tearing down and re-adding on every render (butterfly
+  // frames included), while always seeing current state.
+  const keyDownRef = useRef<(event: KeyboardEvent) => void>(() => {});
+  const pasteRef = useRef<(event: ClipboardEvent) => void>(() => {});
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // IME composition owns its keys: Enter confirms the
+      // candidate, Backspace edits the composition. Neither may
+      // clear the garden or delete a planted letter.
+      if (isComposingEvent(event)) return;
       if ((event.ctrlKey || event.metaKey) && event.key === '/') {
         event.preventDefault();
         if (!helpOpen) helpReturnFocusRef.current = document.activeElement as HTMLElement | null;
@@ -1195,14 +1258,29 @@ export default function App() {
           return;
         }
       }
-      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
+      if (((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z')
+        || (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'y')) {
         const target = event.target as HTMLElement | null;
         // Poster words keep native text undo. The global garden
         // undo used to hijack it and revert a whole snapshot.
         if (mode === 'poster' || exportOpen
           || target?.tagName === 'TEXTAREA' || target?.isContentEditable) return;
         event.preventDefault();
-        undo();
+        // Ctrl+Shift+Z and Ctrl+Y redo what Ctrl+Z undid.
+        if (event.shiftKey || event.key.toLowerCase() === 'y') redo();
+        else undo();
+        return;
+      }
+      // Ctrl/Alt+Backspace deletes the last word, wherever focus
+      // sits. The hidden input gets the same rule in its own
+      // handler; buttons and sliders land here.
+      if ((event.ctrlKey || event.metaKey || event.altKey) && event.key === 'Backspace'
+        && mode === 'type' && !exportOpen && !helpOpen
+        && event.target !== inputRef.current) {
+        event.preventDefault();
+        cancelPreloader();
+        focusStage();
+        handleTextChange(deleteLastWord(state.text));
         return;
       }
       if (preloaderSettlingRef.current
@@ -1211,19 +1289,16 @@ export default function App() {
         // type normally instead of swallowing it as a skip.
         cancelPreloader();
       }
-      // Any keypress skips the preloader and restores the stage as it was.
+      // Any keypress skips the preloader. A printable first
+      // keystroke also lands as typing: fast typers used to lose
+      // their first letter to the intro skip.
       if (preloaderActiveRef.current && !event.metaKey && !event.ctrlKey && !event.altKey) {
         if (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Enter' || event.key === 'Escape') {
           event.preventDefault();
           cancelPreloader();
           inputRef.current?.focus({ preventScroll: true });
-          // Shift plus a letter is a deliberate first keystroke:
-          // it lands immediately instead of being consumed by
-          // the intro skip.
-          if (event.shiftKey && /^\p{Lu}$/u.test(event.key)) {
-            const seed = seedForNewWord(state.text, event.key, state.seed);
-            setBirthStartIndex(0);
-            updateWithHistory({ ...state, text: event.key, seed, prunedIds: [] });
+          if (event.key.length === 1 && event.key !== ' ') {
+            handleTextChange(state.text + event.key);
           }
         }
         return;
@@ -1247,6 +1322,8 @@ export default function App() {
         handleTextChange(removeLastCodePoint(state.text));
       } else if (event.key === 'Enter' && !onButton) {
         event.preventDefault();
+        // Holding Enter clears once, not a toast per repeat.
+        if (event.repeat) return;
         focusStage();
         clearGarden();
       } else if (event.key.length === 1 && !(onButton && event.key === ' ')) {
@@ -1266,7 +1343,7 @@ export default function App() {
         // Pasting skips the intro and plants the pasted words,
         // instead of silently discarding them.
         cancelPreloader();
-        const nextText = sanitiseText(pasted);
+        const nextText = stripLeadingSpaces(sanitiseText(pasted));
         if (nextText) {
           const seed = seedForNewWord('', nextText, state.seed);
           setBirthStartIndex(0);
@@ -1278,13 +1355,20 @@ export default function App() {
       inputRef.current?.focus({ preventScroll: true });
       handleTextChange(state.text + pasted);
     };
+    keyDownRef.current = onKeyDown;
+    pasteRef.current = onPaste;
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => keyDownRef.current(event);
+    const onPaste = (event: ClipboardEvent) => pasteRef.current(event);
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('paste', onPaste);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('paste', onPaste);
     };
-  });
+  }, []);
 
   const pruneStillIds = (nextText: string, nextSeed: number) => {
     setStillIds((current) => {
@@ -1301,8 +1385,24 @@ export default function App() {
       cancelPreloader();
       return;
     }
-    const nextText = sanitiseText(value);
-    if (nextText === state.text) return;
+    const nextText = stripLeadingSpaces(sanitiseText(value));
+    if (nextText === state.text) {
+      // At the 48-character cap extra typing used to vanish
+      // silently. Say so, at most once every few seconds.
+      if ([...value].length > MAX_TEXT_LENGTH
+        && [...nextText].length >= MAX_TEXT_LENGTH
+        && Date.now() - capAnnouncedAtRef.current > 4000) {
+        capAnnouncedAtRef.current = Date.now();
+        announce(`${MAX_TEXT_LENGTH} characters is the stage limit. Backspace or Enter makes room`);
+      }
+      return;
+    }
+    if ([...value].length > MAX_TEXT_LENGTH
+      && [...nextText].length >= MAX_TEXT_LENGTH
+      && Date.now() - capAnnouncedAtRef.current > 4000) {
+      capAnnouncedAtRef.current = Date.now();
+      announce(`Trimmed to ${MAX_TEXT_LENGTH} characters, the stage limit`);
+    }
     if (nextText.length < state.text.length && state.text.endsWith(' ')) {
       // Backspacing a trailing space removes no plant, so no new
       // pop starts. Pops already falling finish on their own.
@@ -1318,14 +1418,34 @@ export default function App() {
     // retyping grows a fresh garden instead of a canned repeat.
     const seed = seedForNewWord(state.text, nextText, state.seed);
     pruneStillIds(nextText, seed);
-    updateWithHistory({ ...state, text: nextText, seed, prunedIds: seed === state.seed ? state.prunedIds : [] });
+    const next = { ...state, text: nextText, seed, prunedIds: seed === state.seed ? state.prunedIds : [] };
+    // One undo step per typing burst. A paste is its own step
+    // and never absorbs the keystrokes after it.
+    const kind = editKind(state.text, nextText);
+    const added = [...nextText].length - [...state.text].length;
+    const now = Date.now();
+    if (kind !== 'replace' && added <= 1
+      && shouldCoalesceEdit(editBurstRef.current, kind, now)) {
+      editBurstRef.current = {
+        at: now, kind, count: (editBurstRef.current?.count ?? 0) + 1,
+      };
+      setFuture([]);
+      setState(next);
+      return;
+    }
+    updateWithHistory(next);
+    editBurstRef.current = kind !== 'replace' && added <= 1
+      ? { at: now, kind, count: 1 }
+      : null;
   };
 
   // Poster words update live without a history entry per keystroke.
   // Starting from empty rerolls the seed, same as typing on stage.
   const handlePosterText = (value: string) => {
-    const nextText = sanitiseText(value);
+    const nextText = stripLeadingSpaces(sanitiseText(value));
     if (nextText === state.text) return;
+    editBurstRef.current = null;
+    setFuture([]);
     setFallingRoses([]);
     setPopDrops([]);
     const seed = seedForNewWord(state.text, nextText, state.seed);
@@ -1392,24 +1512,53 @@ export default function App() {
     pruneStillIds('', state.seed);
     updateWithHistory({ ...state, text: '', prunedIds: [] });
     announce('Cleared. Undo brings your words back');
+    // Clearing from the More menu used to drop focus to the
+    // body and close the mobile keyboard.
+    if (mode === 'type') focusStage();
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // IME composition owns Enter and Backspace until it commits.
+    if (isComposingEvent(event.nativeEvent)) return;
     if (event.key === 'Backspace') {
       // Native deletion works in UTF-16 units and can leave a
       // lone surrogate behind for astral letters.
       event.preventDefault();
       if (preloaderActiveRef.current) { cancelPreloader(); return; }
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        handleTextChange(deleteLastWord(state.text));
+        return;
+      }
+      const { selectionStart, selectionEnd } = event.currentTarget;
+      if (selectionStart !== null && selectionEnd !== null
+        && selectionStart !== selectionEnd) {
+        // Ctrl+A then Backspace clears the selection, not one
+        // letter. Offsets are UTF-16, matching the input value.
+        handleTextChange(
+          state.text.slice(0, selectionStart) + state.text.slice(selectionEnd),
+        );
+        return;
+      }
       handleTextChange(removeLastCodePoint(state.text));
       return;
     }
     if (event.key === 'Enter') {
       event.preventDefault();
+      if (event.repeat) return;
       if (preloaderActiveRef.current) {
         cancelPreloader();
         return;
       }
       clearGarden();
+      return;
+    }
+    // The stage caret always sits at the end: typing appends.
+    // Arrow and Home keys used to drift the hidden caret into
+    // the middle, so the next letter planted mid-word while
+    // Backspace still removed from the end.
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+      'Home', 'End', 'PageUp', 'PageDown', 'Delete'].includes(event.key)) {
+      event.preventDefault();
     }
   };
 
@@ -1811,6 +1960,7 @@ export default function App() {
       detachRoses(scene, [cutId], fit);
     }
     if (dragRef.current && !dragRef.current.historyPushed) {
+      editBurstRef.current = null;
       pushHistory(state);
       dragRef.current.historyPushed = true;
     }
@@ -2184,6 +2334,7 @@ export default function App() {
           onKeyDown={handleInputKeyDown}
           autoComplete="off"
           autoCapitalize="off"
+          autoCorrect="off"
           spellCheck={false}
           aria-describedby="typeverse-help"
         />
@@ -2309,7 +2460,7 @@ export default function App() {
                   : isEmber
                     ? 'Call the fireflies now (Alt+V)'
                     : 'Call the butterfly visitor now (Alt+V)')}
-                onClick={() => { summonVisitor('button'); }}
+                onClick={() => { summonVisitor('button'); focusStage(); }}
               >
                 <span aria-hidden="true">{isCosmic ? '☄' : isEmber ? '✦' : '✿'}</span>
               </button>
@@ -2465,7 +2616,9 @@ export default function App() {
             <h3>Shortcuts</h3>
             <dl className="shortcut-list">
               <div><dt><kbd>Ctrl</kbd> + <kbd>/</kbd></dt><dd>Open or close this help</dd></div>
-              <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div>
+              <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo one typing burst</dd></div>
+              <div><dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>Redo</dd></div>
+              <div><dt><kbd>Ctrl</kbd> + <kbd>Backspace</kbd></dt><dd>Delete the last word</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>B</kbd> / <kbd>C</kbd> / <kbd>F</kbd></dt><dd>Bloom / Cosmic / Ember world</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>S</kbd></dt><dd>Share</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>R</kbd></dt><dd>Regrow</dd></div>

@@ -316,26 +316,33 @@ function generateField(
   lineCount: number,
 ): FieldStar[] {
   if (contentWidth <= 0) return [];
-  const rng = rngFor(['cosmic-field', seed]);
-  const height = (lineCount - 1) * MOBILE_LINE_HEIGHT;
-  const count = Math.min(280, Math.round(
-    Math.min(168, 52 + Math.round(contentWidth / 18)),
-  ));
-  return Array.from({ length: count }, () => {
+  void lineCount;
+  // Each star is seeded by index and placed in a fixed tile
+  // band, then filtered to the current width. Appending a
+  // letter reveals more sky instead of reshuffling every
+  // existing star, which read as the whole field jumping.
+  const TILE = 680;
+  const PER_TILE = 34;
+  const stars: FieldStar[] = [];
+  for (let i = 0; i < PER_TILE * 8; i += 1) {
+    const rng = rngFor(['cosmic-field', seed, i]);
+    const x = Math.floor(i / PER_TILE) * TILE + range(rng, -90, TILE - 90);
+    if (x > contentWidth + X_HEIGHT * 1.15) continue;
     const nearLine = rng() < 0.72;
     const y = nearLine
-      ? range(rng, -X_HEIGHT * 2.55, height + X_HEIGHT * 1.55)
-      : range(rng, -X_HEIGHT * 3.9, height + X_HEIGHT * 2.8);
+      ? range(rng, -X_HEIGHT * 2.55, X_HEIGHT * 2.2)
+      : range(rng, -X_HEIGHT * 3.9, X_HEIGHT * 3.4);
     const roll = rng();
-    return {
-      x: range(rng, -X_HEIGHT * 1.15, contentWidth + X_HEIGHT * 1.15),
+    stars.push({
+      x,
       y,
       size: roll < 0.16 ? range(rng, 7, 14) : range(rng, 1.8, 6.2),
       depth: range(rng, 0.15, 1),
       phase: range(rng, 0, Math.PI * 2),
       shape: (roll < 0.1 ? 1 : roll < 0.2 ? 2 : 0) as FieldStar['shape'],
-    };
-  });
+    });
+  }
+  return stars;
 }
 
 export function generateCosmicScene(
