@@ -128,18 +128,30 @@ button:focus-visible {
   to { transform: rotate(0.65deg); }
 }
 
-.butterfly-wing-left,
-.butterfly-wing-right {
-  transform-box: fill-box;
-  animation: butterfly-flap 240ms ease-in-out infinite alternate;
+/* Perched butterfly: wings upright, the faintest sway while resting. */
+.butterfly-perch {
+  transform-origin: 0 0;
+  animation: butterfly-perch 3.8s ease-in-out infinite alternate;
 }
 
-.butterfly-wing-left { transform-origin: 100% 50%; }
-.butterfly-wing-right { transform-origin: 0% 50%; }
+@keyframes butterfly-perch {
+  from { transform: rotate(-2.4deg); }
+  to { transform: rotate(2.4deg); }
+}
 
-@keyframes butterfly-flap {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0.42); }
+/* Ambient drops shed during the idle bloom and wither: fall a short
+   distance and fade out. Rare, subtle, never during typing. */
+.ambient-drop {
+  opacity: 0;
+  animation-name: ambient-drop-fall;
+  animation-timing-function: ease-in;
+  animation-fill-mode: both;
+}
+
+@keyframes ambient-drop-fall {
+  0% { opacity: 0; transform: translate(0, 0); }
+  18% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(var(--drop-drift, 0px), 64px); }
 }
 
 /* Tall caret, hard blink on a roughly one second cycle. */
@@ -215,7 +227,8 @@ button:focus-visible {
 }
 
 .pill {
-  min-height: 44px;
+  position: relative;
+  min-height: 38px;
   padding: 0 16px;
   border: 1px solid var(--ui-border);
   border-radius: 999px;
@@ -223,6 +236,13 @@ button:focus-visible {
   color: var(--ui-text);
   font-size: 0.78rem;
   transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+/* Visual pill is 38px like the reference; the hit area stays 44px. */
+.pill::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
 }
 
 .pill:hover:not(:disabled) {
@@ -237,7 +257,7 @@ button:focus-visible {
 }
 
 .segmented button {
-  min-height: 44px;
+  min-height: 38px;
   padding: 0 15px;
   border: 0;
   background: transparent;

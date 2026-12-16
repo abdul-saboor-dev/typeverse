@@ -14,8 +14,6 @@ export interface BackgroundTheme {
   flower: string;
   contour: string;
   vine: string;
-  /** Dark centre vein drawn on leaves. */
-  vein: string;
   /** Two-tone theme dot: flower half and vine half. */
   dotFlower: string;
   dotVine: string;
@@ -40,7 +38,6 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     flower: '#ff1400',
     contour: '#ffb4a8',
     vine: '#3257ff',
-    vein: '#101d6b',
     dotFlower: '#ff1400',
     dotVine: '#3257ff',
   },
@@ -56,7 +53,6 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     flower: '#ff5a3c',
     contour: '#ffc9b8',
     vine: '#2fbf71',
-    vein: '#0d4d2a',
     dotFlower: '#ff5a3c',
     dotVine: '#2fbf71',
   },
@@ -72,7 +68,6 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     flower: '#e01a08',
     contour: '#ffb4a8',
     vine: '#2456d6',
-    vein: '#12275e',
     dotFlower: '#e01a08',
     dotVine: '#2456d6',
   },

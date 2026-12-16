@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import {
   ASCENDER,
+  type AmbientPhase,
   type BloomScene as Scene,
   type BudSpec,
   type FlowerSpec,
@@ -32,19 +33,32 @@ interface Props {
   exportFit: SceneFit;
   /** Reduced motion: caret stays steady instead of blinking. */
   caretStill: boolean;
+  /** Idle bloom cycle phase. Roses scale up, hold, then shrink back. */
+  ambientPhase: AmbientPhase;
+  /** Increments each ambient cycle so falling drops replay. */
+  ambientCycle: number;
+  /** Which rose top the butterfly is perched on. */
+  perchIndex: number;
 }
 
 const f = (n: number) => n.toFixed(1);
 
-/** Irregular scalloped rose silhouette from deterministic uneven lobes. */
+/** Irregular scalloped rose silhouette from deterministic uneven
+ * lobes: uneven radii, uneven spacing, uneven valley depth, so the
+ * outline is an organic blob and never a regular disc. */
 function flowerPath(flower: FlowerSpec): string {
   const radius = flower.diameter / 2;
+  const count = flower.lobes.length;
+  const peakAngle = (i: number) =>
+    (i / count) * Math.PI * 2 - Math.PI / 2 + flower.lobes[i].jitter;
   const points = flower.lobes.flatMap((lobe, i) => {
-    const peakAngle = (i / flower.lobes.length) * Math.PI * 2 - Math.PI / 2;
-    const valleyAngle = peakAngle + Math.PI / flower.lobes.length;
+    const angle = peakAngle(i);
+    const nextAngle = peakAngle((i + 1) % count) + (i === count - 1 ? Math.PI * 2 : 0);
+    const valleyAngle = angle + (nextAngle - angle) * 0.52;
+    const valleyRadius = radius * lobe.radius * lobe.valley;
     return [
-      { x: Math.cos(peakAngle) * radius * lobe, y: Math.sin(peakAngle) * radius * lobe },
-      { x: Math.cos(valleyAngle) * radius * lobe * 0.965, y: Math.sin(valleyAngle) * radius * lobe * 0.965 },
+      { x: Math.cos(angle) * radius * lobe.radius, y: Math.sin(angle) * radius * lobe.radius },
+      { x: Math.cos(valleyAngle) * valleyRadius, y: Math.sin(valleyAngle) * valleyRadius },
     ];
   });
   let path = `M ${f(points[0].x)} ${f(points[0].y)}`;
@@ -60,33 +74,68 @@ function flowerPath(flower: FlowerSpec): string {
   return `${path} Z`;
 }
 
-/** Incomplete inner contour arc, like a petal folding into the centre. */
-function innerArc(radius: number, startDeg: number, sweepDeg: number, cx = 0, cy = 0): string {
-  const start = (startDeg * Math.PI) / 180;
-  const end = ((startDeg + sweepDeg) * Math.PI) / 180;
-  const x0 = cx + Math.cos(start) * radius;
-  const y0 = cy + Math.sin(start) * radius;
-  const x1 = cx + Math.cos(end) * radius;
-  const y1 = cy + Math.sin(end) * radius;
-  return `M ${f(x0)} ${f(y0)} A ${f(radius)} ${f(radius)} 0 ${sweepDeg > 180 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`;
+/** Broken inner contour arc, like a petal folding into the centre.
+ * Wavy arcs wobble in radius, reading as a scallop line near the
+ * petal edge rather than a drawn circle. */
+function innerArc(
+  radius: number,
+  startDeg: number,
+  sweepDeg: number,
+  cx = 0,
+  cy = 0,
+  wavy = false,
+): string {
+  if (!wavy) {
+    const start = (startDeg * Math.PI) / 180;
+    const end = ((startDeg + sweepDeg) * Math.PI) / 180;
+    const x0 = cx + Math.cos(start) * radius;
+    const y0 = cy + Math.sin(start) * radius;
+    const x1 = cx + Math.cos(end) * radius;
+    const y1 = cy + Math.sin(end) * radius;
+    return `M ${f(x0)} ${f(y0)} A ${f(radius)} ${f(radius)} 0 ${sweepDeg > 180 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`;
+  }
+  const steps = 26;
+  let path = '';
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const angle = ((startDeg + sweepDeg * t) * Math.PI) / 180;
+    const r = radius * (1 + 0.085 * Math.sin(angle * 5 + startDeg));
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    path += `${i === 0 ? 'M' : 'L'} ${f(x)} ${f(y)} `;
+  }
+  return path.trim();
 }
 
-function Flower({ flower, theme, direction, animate }: {
+function Flower({ flower, theme, direction, animate, ambientPhase = 'idle', ambientExtra = false }: {
   flower: FlowerSpec;
   theme: BackgroundTheme;
   direction: -1 | 1;
   animate: boolean;
+  ambientPhase?: AmbientPhase;
+  /** Extra ambient rose: grows from nothing, shrinks away in place. */
+  ambientExtra?: boolean;
 }) {
+  const ambientOn = ambientPhase === 'bloom' || ambientPhase === 'hold';
+  const ambientScale = ambientExtra ? (ambientOn ? 1 : 0.01) : ambientOn ? 1.4 : 1;
+  const ambientMs = ambientPhase === 'bloom' ? 5500 : ambientPhase === 'wither' ? 6000 : 900;
   const radius = flower.diameter / 2;
-  // Three clear pale spiral arcs winding into the centre.
-  const arcs = [
-    { r: 0.7, start: -58, sweep: 228, cx: -0.07, cy: 0.05 },
-    { r: 0.48, start: 128, sweep: 222, cx: 0.05, cy: -0.04 },
-    { r: 0.27, start: -128, sweep: 246, cx: -0.02, cy: 0.02 },
-    { r: 0.11, start: 40, sweep: 260, cx: 0, cy: 0 },
-  ].slice(0, flower.contours + 1);
+  // Broken uneven arcs only: a wavy scallop line near the edge and
+  // partial spiral arcs winding in. Never complete rings.
+  const arcs = flower.contours;
   return (
-    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 0.87)`}>
+    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 0.8)`}>
+      {/* Ambient idle bloom: roses scale up about 1.4x over 5 to 6
+          seconds, hold, then shrink back. Stems and leaves stay. */}
+      <g
+        data-ambient="true"
+        style={{
+          transform: `scale(${ambientScale})`,
+          transformBox: 'fill-box',
+          transformOrigin: direction === -1 ? '50% 100%' : '50% 0%',
+          transition: `transform ${ambientMs}ms ease-in-out`,
+        }}
+      >
       {/* The rose is the only slow element: it pops from a bud dot at
           the stem tip with a spring overshoot, no fade or rotation. */}
       <g
@@ -95,17 +144,30 @@ function Flower({ flower, theme, direction, animate }: {
       >
         {/* One flat rose: opaque fill, thin contour arcs, nothing else. */}
         <path d={flowerPath(flower)} fill={theme.flower} />
-        <g fill="none" stroke={theme.contour} strokeLinecap="round">
+        {/* Contours lead the ambient bloom slightly. */}
+        <g
+          data-ambient="true"
+          fill="none"
+          stroke={theme.contour}
+          strokeLinecap="round"
+          style={{
+            transform: `scale(${ambientOn && !ambientExtra ? 1.07 : 1})`,
+            transformBox: 'fill-box',
+            transformOrigin: '50% 50%',
+            transition: `transform ${Math.round(ambientMs * 0.78)}ms ease-in-out`,
+          }}
+        >
           {arcs.map((arc, i) => (
             <path
               key={i}
               className={animate ? 'contour-in' : undefined}
               style={animate ? { animationDelay: `${500 + i * 60}ms` } : undefined}
-              d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy)}
-              strokeWidth={Math.max(2.1, radius * 0.052)}
+              d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy, arc.wavy)}
+              strokeWidth={Math.max(1.7, radius * 0.042)}
             />
           ))}
         </g>
+      </g>
       </g>
     </g>
   );
@@ -113,10 +175,12 @@ function Flower({ flower, theme, direction, animate }: {
 
 function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }) {
   const l = length;
-  const w = l * 0.21;
+  // Narrow lanceolate blade, about a third as wide as long.
+  const w = l * 0.15;
   return (
     <>
-      {/* Pointed lanceolate blade, flat vine colour, one dark centre vein. */}
+      {/* Flat vine colour with one thin centre vein cut in the stage
+          colour, so no extra navy hue enters the palette. */}
       <path
         d={`M 0 0 C ${f(-w * 1.05)} ${f(-l * 0.26)}, ${f(-w * 0.78)} ${f(-l * 0.7)}, 0 ${f(-l)} C ${f(w * 0.78)} ${f(-l * 0.7)}, ${f(w * 1.05)} ${f(-l * 0.26)}, 0 0 Z`}
         fill={theme.vine}
@@ -124,8 +188,8 @@ function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }
       <path
         d={`M 0 ${f(-l * 0.06)} C ${f(l * 0.012)} ${f(-l * 0.4)}, ${f(l * 0.008)} ${f(-l * 0.7)}, 0 ${f(-l * 0.93)}`}
         fill="none"
-        stroke={theme.vein}
-        strokeWidth={Math.max(1.4, l * 0.038)}
+        stroke={theme.page}
+        strokeWidth={Math.max(1.1, l * 0.022)}
         strokeLinecap="round"
       />
     </>
@@ -164,11 +228,12 @@ function Bud({ bud, theme, direction, animate }: {
   );
 }
 
-function PlantLayer({ plant, theme, layer, animate }: {
+function PlantLayer({ plant, theme, layer, animate, ambientPhase }: {
   plant: PlantSystem;
   theme: BackgroundTheme;
   layer: 'back' | 'front';
   animate: boolean;
+  ambientPhase: AmbientPhase;
 }) {
   const showBack = layer === 'back';
   const showFront = layer === 'front';
@@ -190,13 +255,23 @@ function PlantLayer({ plant, theme, layer, animate }: {
               strokeWidth={plant.stemWidth}
               strokeLinecap="round"
             />
+            {plant.branchPaths.map((branch, i) => (
+              <path
+                key={`branch-${i}`}
+                d={branch}
+                fill="none"
+                stroke={theme.vine}
+                strokeWidth={plant.stemWidth * 0.82}
+                strokeLinecap="round"
+              />
+            ))}
             {plant.tendrilPaths.map((tendril, i) => (
               <path
                 key={i}
                 d={tendril}
                 fill="none"
                 stroke={theme.vine}
-                strokeWidth={2.6}
+                strokeWidth={3}
                 strokeLinecap="round"
               />
             ))}
@@ -207,9 +282,12 @@ function PlantLayer({ plant, theme, layer, animate }: {
               <Leaf key={leaf.id} leaf={leaf} theme={theme} />
             ))}
             {plant.flower?.layer === 'back' && (
-              <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} />
+              <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} ambientPhase={ambientPhase} />
             )}
             {plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} direction={plant.direction} animate={animate} />}
+            {plant.extraHeads.filter((head) => head.layer === 'back').map((head, i) => (
+              <Flower key={`extra-back-${i}`} flower={head} theme={theme} direction={plant.direction} animate={animate} ambientPhase={ambientPhase} />
+            ))}
           </>
         )}
         {showFront && (
@@ -227,11 +305,14 @@ function PlantLayer({ plant, theme, layer, animate }: {
               <Leaf key={leaf.id} leaf={leaf} theme={theme} />
             ))}
             {plant.flower?.layer === 'front' && (
-              <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} />
+              <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} ambientPhase={ambientPhase} />
             )}
             {plant.bud?.layer === 'front' && (
               <Bud bud={plant.bud} theme={theme} direction={plant.direction} animate={animate} />
             )}
+            {plant.extraHeads.filter((head) => head.layer === 'front').map((head, i) => (
+              <Flower key={`extra-front-${i}`} flower={head} theme={theme} direction={plant.direction} animate={animate} ambientPhase={ambientPhase} />
+            ))}
           </>
         )}
       </g>
@@ -309,26 +390,35 @@ function Runner({ runner, theme, part, animate }: {
   );
 }
 
-/** Tiny white butterfly that occasionally crosses the garden. */
-function Butterfly({ scene, theme }: { scene: Scene; theme: BackgroundTheme }) {
-  if (!scene.butterfly) return null;
+/** Small white butterfly perched on top of a rose, wings upright
+ * with dark eye dots. It occasionally relocates to another rose,
+ * gliding over about a second. Never exported. */
+function Butterfly({ scene, theme, perchIndex }: {
+  scene: Scene;
+  theme: BackgroundTheme;
+  perchIndex: number;
+}) {
+  if (!scene.butterfly || scene.butterfly.perches.length === 0) return null;
   const b = scene.butterfly;
+  const perch = b.perches[perchIndex % b.perches.length];
   const wing = theme.id === 'paper' ? '#141414' : '#ffffff';
+  const eye = theme.id === 'paper' ? '#ffffff' : '#141414';
   return (
-    <g aria-hidden="true" data-export-ignore="true" opacity="0">
-      <animate attributeName="opacity" values="0;0;0.95;0.95;0" keyTimes="0;0.06;0.14;0.86;1" dur={`${b.duration}s`} begin={`${b.delay}s`} repeatCount="indefinite" />
-      <g>
-        <animateMotion dur={`${b.duration}s`} begin={`${b.delay}s`} repeatCount="indefinite" path={b.path} rotate="auto" />
-        <g transform={`scale(${b.scale})`}>
-          <g className="butterfly-wing-left">
-            <path d="M 0 0 C -16 -18, -34 -16, -32 -2 C -30 10, -14 10, 0 2 Z" fill={wing} />
-            <path d="M 0 3 C -12 6, -20 16, -14 22 C -7 27, -1 14, 0 5 Z" fill={wing} />
-          </g>
-          <g className="butterfly-wing-right">
-            <path d="M 0 0 C 16 -18, 34 -16, 32 -2 C 30 10, 14 10, 0 2 Z" fill={wing} />
-            <path d="M 0 3 C 12 6, 20 16, 14 22 C 7 27, 1 14, 0 5 Z" fill={wing} />
-          </g>
-          <ellipse cx="0" cy="4" rx="3" ry="13" fill={wing} />
+    <g aria-hidden="true" data-export-ignore="true">
+      <g
+        style={{
+          transform: `translate(${f(perch.x)}px, ${f(perch.y)}px) scale(${b.scale})`,
+          transition: 'transform 1400ms ease-in-out',
+        }}
+      >
+        <g className="butterfly-perch">
+          {/* Upright wings, folded up like a resting butterfly. */}
+          <path d="M 0 0 C -4 -26, -20 -40, -27 -34 C -33 -28, -22 -6, -3 3 Z" fill={wing} />
+          <path d="M 0 0 C 4 -26, 20 -40, 27 -34 C 33 -28, 22 -6, 3 3 Z" fill={wing} />
+          <circle cx="-17" cy="-24" r="3.4" fill={eye} />
+          <circle cx="17" cy="-24" r="3.4" fill={eye} />
+          <ellipse cx="0" cy="-6" rx="3" ry="15" fill={wing} />
+          <path d="M -1 -20 C -7 -30, -12 -34, -17 -36 M 1 -20 C 7 -30, 12 -34, 17 -36" fill="none" stroke={wing} strokeWidth="2" strokeLinecap="round" />
         </g>
       </g>
     </g>
@@ -336,7 +426,7 @@ function Butterfly({ scene, theme }: { scene: Scene; theme: BackgroundTheme }) {
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, displayText, viewBox, fit, exportFit, caretStill },
+  { scene, theme, prunedIds, stillIds, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex },
   ref,
 ) {
   // Removal is instant and simultaneous: pruned or deleted growth is
@@ -379,7 +469,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             <Runner key={`${runner.id}-main`} runner={runner} theme={theme} part="main" animate={!stillIds.has(runner.id)} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} layer="back" animate={!stillIds.has(plant.id)} />
+            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} layer="back" animate={!stillIds.has(plant.id)} ambientPhase={ambientPhase} />
           ))}
         </g>
         <text
@@ -400,7 +490,35 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             <Runner key={`${runner.id}-front`} runner={runner} theme={theme} part="front" animate={!stillIds.has(runner.id)} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} layer="front" animate={!stillIds.has(plant.id)} />
+            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} layer="front" animate={!stillIds.has(plant.id)} ambientPhase={ambientPhase} />
+          ))}
+        </g>
+        {/* Ambient extra roses and falling drops. Both are idle-only
+            life and are excluded from exports. */}
+        <g aria-hidden="true" data-export-ignore="true">
+          {scene.ambientHeads.map((head) => (
+            <Flower
+              key={head.id}
+              flower={head.flower}
+              theme={theme}
+              direction={head.direction}
+              animate={false}
+              ambientPhase={ambientPhase}
+              ambientExtra
+            />
+          ))}
+          {(ambientPhase === 'bloom' || ambientPhase === 'wither') && scene.ambient.map((drop) => (
+            <path
+              key={`${ambientCycle}-${ambientPhase}-${drop.id}`}
+              className="ambient-drop"
+              style={{
+                animationDelay: `${drop.delay}s`,
+                animationDuration: `${drop.duration}s`,
+                ['--drop-drift' as string]: `${drop.drift}px`,
+              }}
+              d={`M ${f(drop.x)} ${f(drop.y - drop.size)} C ${f(drop.x + drop.size * 0.62)} ${f(drop.y + drop.size * 0.2)}, ${f(drop.x + drop.size * 0.4)} ${f(drop.y + drop.size)}, ${f(drop.x)} ${f(drop.y + drop.size)} C ${f(drop.x - drop.size * 0.4)} ${f(drop.y + drop.size)}, ${f(drop.x - drop.size * 0.62)} ${f(drop.y + drop.size * 0.2)}, ${f(drop.x)} ${f(drop.y - drop.size)} Z`}
+              fill={theme.flower}
+            />
           ))}
         </g>
         {/* Tall white caret after the last letter, dead centre when empty.
@@ -410,12 +528,12 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           data-export-ignore="true"
           className={caretStill ? 'stage-caret still' : 'stage-caret'}
           x={f(caretX)}
-          y={f(-ASCENDER)}
-          width="4"
-          height={f(ASCENDER)}
+          y={f(-ASCENDER * 1.06)}
+          width="4.2"
+          height={f(ASCENDER * 1.06)}
           fill={theme.text}
         />
-        <Butterfly scene={scene} theme={theme} />
+        <Butterfly scene={scene} theme={theme} perchIndex={perchIndex} />
       </g>
     </svg>
   );
