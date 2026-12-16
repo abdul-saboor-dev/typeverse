@@ -42,7 +42,8 @@ export interface PreloaderFrame {
  */
 export function shouldRunPreloader(search: string, reducedMotion: boolean): boolean {
   if (reducedMotion) return false;
-  return !new URLSearchParams(search).has('t');
+  const shared = new URLSearchParams(search).get('t');
+  return !shared?.trim();
 }
 
 export function preloaderDuration(timing: PreloaderTiming): number {

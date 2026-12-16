@@ -14,14 +14,32 @@ export const MAX_TEXT_LENGTH = 48;
 export function sanitiseText(value: string): string {
   // Case is preserved exactly as typed, so state, share links and
   // exports all carry what is shown on stage, caps included.
-  return value.replace(/[\r\n\t]+/g, ' ').slice(0, MAX_TEXT_LENGTH);
+  // Control characters and pictographs are dropped: they have no
+  // glyph in the serif and rendered as giant colour emoji that
+  // broke the line layout. Slicing by code point never splits a
+  // surrogate pair at the length cap.
+  const cleaned = value
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/\ufe0f/g, '');
+  return [...cleaned].slice(0, MAX_TEXT_LENGTH).join('');
 }
 
 export function encodeSharedState(state: SharedState, baseUrl: string): string {
   const url = new URL(baseUrl);
-  url.searchParams.set('t', state.text);
-  url.searchParams.set('bg', state.background);
-  url.searchParams.set('seed', String(state.seed >>> 0));
+  // p is the one palette parameter. An older bg beside it went
+  // stale after palette changes and won on reload, restoring the
+  // wrong palette, so it is always removed here.
+  url.searchParams.delete('bg');
+  url.searchParams.set('p', state.background);
+  if (state.text.trim()) {
+    url.searchParams.set('t', state.text);
+    url.searchParams.set('seed', String(state.seed >>> 0));
+  } else {
+    url.searchParams.delete('t');
+    url.searchParams.delete('seed');
+  }
   url.hash = '';
   if (state.style && state.styleParams) {
     return applyStyleUrl(url.toString(), state.background, state.style, state.styleParams);
@@ -34,17 +52,17 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   const result: Partial<SharedState> = {};
   const text = params.get('t');
   if (text !== null) result.text = sanitiseText(text);
-  const background = params.get('bg');
-  const resolved = resolveBackgroundId(background);
-  if (resolved) result.background = resolved;
   const styleState = parseStyleUrl(search);
-  if (!result.background && styleState.background) result.background = styleState.background;
+  // p wins over the legacy bg when both are present: p is what
+  // the app keeps current as palettes change.
+  const resolved = styleState.background ?? resolveBackgroundId(params.get('bg'));
+  if (resolved) result.background = resolved;
   result.style = styleState.style;
   result.styleParams = styleState.params;
   const seed = params.get('seed');
-  if (seed !== null) {
-    const parsed = Number.parseInt(seed, 10);
-    if (Number.isFinite(parsed)) result.seed = parsed >>> 0;
+  if (seed !== null && /^\d+$/.test(seed)) {
+    const parsed = Number(seed);
+    if (parsed <= 0xffffffff) result.seed = parsed >>> 0;
   }
   return result;
 }

@@ -126,7 +126,7 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
     }
   }
   if (current) lines.push(current);
-  return lines.slice(0, 6);
+  return lines;
 }
 
 export type ExportSaveMode = 'loop' | 'still' | 'vector';

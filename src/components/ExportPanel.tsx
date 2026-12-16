@@ -46,7 +46,7 @@ function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 /**
@@ -66,6 +66,7 @@ export function ExportPanel({
   const [exportPercent, setExportPercent] = useState(0);
   const lineRefs = useRef<(SVGSVGElement | null)[]>([]);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   const spec = frameSpec(frameId);
   const duration = exportDuration(motion, text);
   const hasWords = text.trim().length > 0;
@@ -81,6 +82,26 @@ export function ExportPanel({
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
+      }
+      if (event.key === 'Tab') {
+        // Modal dialog: Tab cycles inside the panel instead of
+        // escaping to the stage controls behind it.
+        const focusable = [...(overlayRef.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled)',
+        ) ?? [])];
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        } else if (!overlayRef.current?.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -192,7 +213,7 @@ export function ExportPanel({
       });
       return image;
     } finally {
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
   };
 
@@ -261,8 +282,9 @@ export function ExportPanel({
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) chunks.push(event.data);
       };
-      const stopped = new Promise<void>((resolve) => {
+      const stopped = new Promise<void>((resolve, reject) => {
         recorder.onstop = () => resolve();
+        recorder.onerror = () => reject(new Error('Recorder failed'));
       });
       const durationMs = duration * 1000;
       const startedAt = performance.now();
@@ -294,6 +316,7 @@ export function ExportPanel({
       });
       recorder.stop();
       await stopped;
+      stream.getTracks().forEach((track) => track.stop());
       downloadBlob(
         new Blob(chunks, { type: mime }),
         isMp4 ? 'typeverse-garden.mp4' : 'typeverse-garden.webm',
@@ -308,7 +331,16 @@ export function ExportPanel({
   };
 
   return (
-    <div className="export-overlay" role="dialog" aria-modal="true" aria-label="Export garden">
+    <div
+      ref={overlayRef}
+      className="export-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Export garden"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
         className="export-frame"
         style={{

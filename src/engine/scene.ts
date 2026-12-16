@@ -405,19 +405,24 @@ export function typeFit(
   // Trace scale: about 17 percent larger than the previous fit.
   // A 12-character phrase fills about 85 percent of the width with
   // cap and x-height near 163px at 959 tall.
-  const target = (viewportHeight * 150) / 959;
+  // Narrow stages cap type by width as well as height: a tall
+  // phone otherwise gets desktop-height letters squeezed into a
+  // ribbon with roses wider than the word.
+  const target = viewportWidth < 700
+    ? Math.min((viewportHeight * 150) / 959, viewportWidth * 0.27)
+    : (viewportHeight * 150) / 959;
   const baseScale = hasLower ? target / X_HEIGHT : target / CAP_HEIGHT;
   let scale = baseScale;
   let condense = TEXT_CONDENSE;
   if (naturalWidth > 0) {
     // Narrow stages budget for runner tails too, so curls
     // stay on screen instead of cropping at the edges.
-    const maxWidth = viewportWidth * (viewportWidth < 700 ? 0.92 : 0.797);
+    const maxWidth = viewportWidth * (viewportWidth < 700 ? 0.84 : 0.797);
     if (naturalWidth * scale < maxWidth) {
       // Short words grow toward filling the stage instead of
       // sitting small at the phrase cap. The cap keeps a single
       // character from becoming a poster on its own.
-      scale = Math.min((viewportWidth * 0.797) / naturalWidth, baseScale);
+      scale = Math.min((viewportWidth * (viewportWidth < 700 ? 0.84 : 0.797)) / naturalWidth, baseScale);
     } else {
       const raw = TEXT_CONDENSE * (maxWidth / (naturalWidth * scale));
       if (raw < TEXT_CONDENSE) {

@@ -365,6 +365,14 @@ describe('background palettes', () => {
 });
 
 describe('type cap', () => {
+  it('caps type by width on narrow stages', () => {
+    const natural = layoutText('bloom').reduce((sum, a) => sum + a.width, 0);
+    const phone = typeFit('bloom', natural, 390, 844);
+    const desktop = typeFit('bloom', natural, 1920, 959);
+    expect(X_HEIGHT * phone.scale).toBeLessThanOrEqual(390 * 0.27 + 1);
+    expect(phone.scale).toBeLessThan(desktop.scale);
+  });
+
   it('renders Midnight reference scale for caps and lowercase', () => {
     const height = 959;
     const width = 1920;
@@ -562,6 +570,35 @@ describe('reference presentation', () => {
     expect(cleared).toContain(before.plants[0].id);
     // Appending only retires the old right tail, never a plant.
     expect(removedGrowthIds(after, before)).toEqual(['tail-7-3-1']);
+  });
+
+  it('drops pictographs and controls, never splits a surrogate pair', () => {
+    expect(sanitiseText('a\u{1f339}\u{1f339}b')).toBe('ab');
+    expect(sanitiseText('a\u0000b\u007fc')).toBe('abc');
+    expect([...sanitiseText('x'.repeat(47) + '\u{1d11e}y')]).toHaveLength(48);
+  });
+
+  it('keeps one current palette parameter in share links', () => {
+    const url = encodeSharedState(
+      { text: 'bloom', background: 'butter', seed: 5 },
+      'https://example.com/typeverse?t=old&bg=rose-noir&p=rose-noir&seed=1',
+    );
+    const params = new URL(url).searchParams;
+    expect(params.get('p')).toBe('butter');
+    expect(params.has('bg')).toBe(false);
+    // p wins over a stale legacy bg already in a link.
+    expect(decodeSharedState('?t=bloom&p=butter&bg=rose-noir').background).toBe('butter');
+    // Empty gardens carry no shared text or seed.
+    const empty = new URL(encodeSharedState(
+      { text: '  ', background: 'paper', seed: 5 },
+      'https://example.com/typeverse?t=bloom&seed=5',
+    ));
+    expect(empty.searchParams.has('t')).toBe(false);
+    expect(empty.searchParams.has('seed')).toBe(false);
+    // Malformed seeds are ignored instead of wrapping around.
+    expect(decodeSharedState('?seed=-5').seed).toBeUndefined();
+    expect(decodeSharedState('?seed=12abc').seed).toBeUndefined();
+    expect(decodeSharedState('?seed=4294967296').seed).toBeUndefined();
   });
 
   it('round-trips a trailing space in share links', () => {
