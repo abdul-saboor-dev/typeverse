@@ -15,6 +15,7 @@ import {
 } from '../engine/poster';
 import { exportFileStem, mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
+import { graphemeLength, graphemeUnits } from '../engine/textUnits';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
   type BackgroundId, type BackgroundMode,
@@ -51,7 +52,9 @@ interface Props {
   onWorldChange?: (world: WorldId) => void;
   onStyleChange?: (style: StyleMode) => void;
   onStyleParamsChange?: (params: StyleParams) => void;
-  onShare?: () => void;
+  onStyleParamsReset?: (params: StyleParams) => void;
+  onStyleGestureEnd?: () => void;
+  onShare?: (params?: StyleParams) => Promise<void> | void;
   shareBusy?: boolean;
   shareDone?: '' | 'copied' | 'shared';
   onUndo?: () => void;
@@ -62,6 +65,7 @@ interface Props {
   prunedIds?: string[];
   world?: WorldId;
   quality?: QualityProfile;
+  inert?: boolean;
 }
 
 const POSTER_SIZE = 1000;
@@ -112,36 +116,47 @@ function posterLines(
   world: WorldId = 'bloom',
 ): PosterLine[] {
   const lines = wrapForFrame(value, '1:1');
-  return lines.map((line, index) => {
+  const bandHeight = size * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
+  const prepared = lines.map((line) => {
     const glyphs = measureGlyphs(line);
-    const natural = [...line].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
-    const bandHeight = size * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
-    const bandTop = (size - bandHeight * lines.length) / 2 + index * bandHeight;
-    const fitInfo: TypeFit = typeFit(line, natural, size, Math.max(bandHeight, size * 0.42));
+    const natural = graphemeUnits(line).reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
+    return {
+      line,
+      glyphs,
+      fitInfo: typeFit(line, natural, size, Math.max(bandHeight, size * 0.42)) as TypeFit,
+    };
+  });
+  // One scale and condense for the whole block. Per-line fits
+  // made a short last line jump far larger than the first.
+  const commonCondense = Math.min(...prepared.map((item) => item.fitInfo.condense));
+  const commonCapSquash = Math.min(...prepared.map((item) => item.fitInfo.capSquash));
+  const entries = prepared.map(({ line, glyphs, fitInfo }, index) => {
     const scene = world === 'cosmic'
-      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
+      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY)
       : world === 'ember'
-        ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
-        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
+        ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY)
+        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
       lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,
-      bandHeight * 0.0051,
+      bandHeight * (lines.length <= 2 ? 0.0051 : 0.0036),
     );
-    return {
-      line,
-      scene,
-      bandHeight,
-      bandTop,
-      fit: {
-        scale,
-        tx: size / 2 - scale * (lineWidth / 2),
-        ty: bandHeight * 0.58,
-        condense: fitInfo.condense,
-        capSquash: fitInfo.capSquash,
-      },
-    };
+    return { line, scene, lineWidth, scale, index };
   });
+  const commonScale = Math.min(...entries.map((entry) => entry.scale));
+  return entries.map(({ line, scene, lineWidth, index }) => ({
+    line,
+    scene,
+    bandHeight,
+    bandTop: (size - bandHeight * lines.length) / 2 + index * bandHeight,
+    fit: {
+      scale: commonScale,
+      tx: size / 2 - commonScale * (lineWidth / 2),
+      ty: bandHeight * 0.58,
+      condense: commonCondense,
+      capSquash: commonCapSquash,
+    },
+  }));
 }
 
 /**
@@ -152,7 +167,7 @@ function posterLines(
  */
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
+  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onStyleParamsReset, onStyleGestureEnd, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high, inert = false,
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>(savedPresetId);
   const [progress, setProgress] = useState(0);
@@ -164,6 +179,20 @@ export function Poster({
   const [previewNonce, setPreviewNonce] = useState(0);
   const [visitorLoop, setVisitorLoop] = useState(0);
   const lastPosterSummonRef = useRef(0);
+  const shareButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [sliderDraft, setSliderDraft] = useState<number | null>(null);
+  const pendingStyleRef = useRef<StyleParams | null>(null);
+  const styleCommitTimerRef = useRef(0);
+  useEffect(() => {
+    setSliderDraft(null);
+    pendingStyleRef.current = null;
+    window.clearTimeout(styleCommitTimerRef.current);
+    styleCommitTimerRef.current = 0;
+  }, [styleMode, styleParams]);
+  useEffect(() => () => window.clearTimeout(styleCommitTimerRef.current), []);
+  const focusPosterWords = () => {
+    document.getElementById('poster-words')?.focus({ preventScroll: true });
+  };
   useEffect(() => { savedPresetId = presetId; }, [presetId]);
   const abortRef = useRef<AbortController | null>(null);
   const cancelFramesRef = useRef(false);
@@ -602,7 +631,7 @@ export function Poster({
   };
 
   return (
-    <div className="poster-layout">
+    <div className="poster-layout" inert={inert || undefined}>
       <aside className="poster-panel" aria-label="Poster controls">
         <h1 className="poster-title">Poster</h1>
         <p className="poster-meta">
@@ -627,14 +656,14 @@ export function Poster({
             placeholder="Type a word"
             title="Caps are kept. Leading spaces and emoji are removed, 48 character limit"
           />
-          <p className="poster-count" aria-hidden="true">{[...text].length} / {MAX_TEXT_LENGTH}</p>
+          <p className="poster-count" aria-hidden="true">{graphemeLength(text)} / {MAX_TEXT_LENGTH}</p>
           <div className="poster-action-row">
             <button type="button" className="pill" onClick={onRegrow} disabled={Boolean(exporting)} title={hasWords ? 'Same words, new arrangement' : 'Add a word first, then regrow it'}>
               Regrow
             </button>
-            <button type="button" className="pill" onClick={onClear} disabled={Boolean(exporting) || !text} title={text ? 'Clear poster words. Undo restores them' : 'Nothing to clear yet'}>Clear</button>
-            <button type="button" className="pill" onClick={onUndo} disabled={Boolean(exporting) || !canUndo} title={canUndo ? 'Undo the last change' : 'Nothing to undo yet'}>Undo</button>
-            <button type="button" className="pill" onClick={onShare} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} aria-disabled={!hasWords} title={hasWords ? 'Share these words and look' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : shareDone === 'copied' ? 'Copied' : shareDone === 'shared' ? 'Shared' : 'Share link'}</button>
+            <button type="button" className="pill" onClick={() => { onClear?.(); window.requestAnimationFrame(focusPosterWords); }} disabled={Boolean(exporting) || !text} title={text ? 'Clear poster words. Undo restores them' : 'Nothing to clear yet'}>Clear</button>
+            <button type="button" className="pill" onClick={(event) => { const button = event.currentTarget; onUndo?.(); window.requestAnimationFrame(() => { if (button.disabled || document.activeElement === document.body) focusPosterWords(); }); }} disabled={Boolean(exporting) || !canUndo} title={canUndo ? 'Undo the last change' : 'Nothing to undo yet'}>Undo</button>
+            <button ref={shareButtonRef} type="button" className="pill" onClick={() => { const pending = pendingStyleRef.current; window.clearTimeout(styleCommitTimerRef.current); styleCommitTimerRef.current = 0; pendingStyleRef.current = null; setSliderDraft(null); if (pending) { onStyleParamsChange?.(pending); onStyleGestureEnd?.(); } void Promise.resolve(onShare?.(pending ?? undefined)).finally(() => { if (document.activeElement === document.body) shareButtonRef.current?.focus({ preventScroll: true }); }); }} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} aria-disabled={!hasWords} title={hasWords ? 'Share these words and look' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : shareDone === 'copied' ? 'Copied' : shareDone === 'shared' ? 'Shared' : 'Share link'}</button>
           </div>
           {!hasWords && (
             <p className="poster-note">Add a word to export.</p>
@@ -655,9 +684,11 @@ export function Poster({
           </div>
           {(() => {
             const slider = sliderForStyle(styleMode ?? 'original');
-            if (!slider) return null;
+            if (!slider) {
+              return <div className="style-slider-slot" aria-hidden="true" />;
+            }
             const params = styleParams ?? DEFAULT_STYLE_PARAMS;
-            const value = params[slider.key];
+            const value = sliderDraft ?? params[slider.key];
             const inputValue = sliderInputValue(slider, value);
             const fill = ((inputValue - slider.min) / (slider.max - slider.min)) * 100;
             return (
@@ -679,9 +710,30 @@ export function Poster({
                     const nextValue = sliderParamValue(
                       slider, Number.parseFloat(event.target.value),
                     );
-                    onStyleParamsChange?.(clampStyleParams({
-                      ...params, [slider.key]: nextValue,
-                    }));
+                    setSliderDraft(nextValue);
+                    pendingStyleRef.current = clampStyleParams({
+                      ...(pendingStyleRef.current ?? params),
+                      [slider.key]: nextValue,
+                    });
+                    if (!styleCommitTimerRef.current) {
+                      styleCommitTimerRef.current = window.setTimeout(() => {
+                        styleCommitTimerRef.current = 0;
+                        if (pendingStyleRef.current) {
+                          onStyleParamsChange?.(pendingStyleRef.current);
+                        }
+                        pendingStyleRef.current = null;
+                      }, Math.max(16, quality.frameIntervalMs));
+                    }
+                  }}
+                  onBlur={() => {
+                    window.clearTimeout(styleCommitTimerRef.current);
+                    styleCommitTimerRef.current = 0;
+                    if (pendingStyleRef.current) {
+                      onStyleParamsChange?.(pendingStyleRef.current);
+                    }
+                    pendingStyleRef.current = null;
+                    setSliderDraft(null);
+                    onStyleGestureEnd?.();
                   }}
                 />
                 <output aria-hidden="true">{slider.format(value)}</output>
@@ -693,7 +745,11 @@ export function Poster({
                   aria-label={`Reset ${slider.label.toLowerCase()} slider`}
                   onClick={(event) => {
                     event.preventDefault();
-                    onStyleParamsChange?.(clampStyleParams({
+                    window.clearTimeout(styleCommitTimerRef.current);
+                    styleCommitTimerRef.current = 0;
+                    pendingStyleRef.current = null;
+                    setSliderDraft(null);
+                    (onStyleParamsReset ?? onStyleParamsChange)?.(clampStyleParams({
                       ...params, [slider.key]: DEFAULT_STYLE_PARAMS[slider.key],
                     }));
                     announce(`${slider.label} reset to ${slider.format(DEFAULT_STYLE_PARAMS[slider.key])}`);
@@ -780,6 +836,22 @@ export function Poster({
                   aria-label={`${option.label} palette: ${option.description}`}
                   disabled={Boolean(exporting)}
                   title={`${option.label}: ${option.description}`}
+                  data-palette-id={id}
+                  tabIndex={!exporting && id === background ? 0 : -1}
+                  onKeyDown={(event) => {
+                    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const index = BACKGROUND_ORDER.indexOf(id);
+                    const nextIndex = event.key === 'Home' ? 0
+                      : event.key === 'End' ? BACKGROUND_ORDER.length - 1
+                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + BACKGROUND_ORDER.length) % BACKGROUND_ORDER.length;
+                    const nextId = BACKGROUND_ORDER[nextIndex];
+                    setExportError('');
+                    onBackgroundChange(nextId);
+                    event.currentTarget.parentElement
+                      ?.querySelector<HTMLButtonElement>(`[data-palette-id="${nextId}"]`)
+                      ?.focus({ preventScroll: true });
+                  }}
                   onClick={() => { setExportError(''); onBackgroundChange(id); }}
                 >
                   <span

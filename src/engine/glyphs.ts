@@ -5,6 +5,7 @@ import {
   TEXT_CONDENSE,
   type GlyphWidths,
 } from './scene';
+import { graphemeUnits } from './textUnits';
 
 /** The display serif stack. Playfair Display is a Didone chosen for
  * its high-contrast hairlines; fallbacks keep the same character. */
@@ -64,7 +65,7 @@ export function clearGlyphCache(): void {
 export function measureGlyphs(text: string): GlyphMetrics {
   const ctx = playfairReady ? measureContext() : null;
   const widths: Record<string, number> = {};
-  for (const char of new Set(text)) {
+  for (const char of new Set(graphemeUnits(text))) {
     let width = widthCache.get(char);
     if (width === undefined) {
       if (ctx) {

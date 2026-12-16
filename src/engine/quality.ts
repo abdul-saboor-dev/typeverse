@@ -16,7 +16,11 @@ export interface QualityProfile {
   particleScale: number;
   /** Full-screen SVG blur and grain are the first things to go. */
   filters: boolean;
-  /** Crayon displacement is per-node; low keeps colour, drops warp. */
+  /** Full-frame grain, the largest sky blur and text glow.
+   * Balanced keeps gradients and medium blur, drops these. */
+  heavyFilters: boolean;
+  /** Crayon displacement is per-node; balanced and low keep
+   * the waxy colour and stroke, drop the warp. */
   crayonWarp: boolean;
   /** Minimum milliseconds between React animation-state updates. */
   frameIntervalMs: number;
@@ -38,19 +42,19 @@ export interface QualityProfile {
 
 export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
   high: {
-    tier: 'high', particleScale: 1, filters: true, crayonWarp: true,
+    tier: 'high', particleScale: 1, filters: true, heavyFilters: true, crayonWarp: true,
     frameIntervalMs: 16, previewFps: 30, loopFps: 30, loopMaxEdge: 1920,
     stillMaxPixels: 9_000_000, posterExportEdge: 1080, posterZipFps: 10,
     maxPopDrops: 48, maxFalling: 16, prefetch: true,
   },
   balanced: {
-    tier: 'balanced', particleScale: 0.62, filters: true, crayonWarp: true,
+    tier: 'balanced', particleScale: 0.62, filters: true, heavyFilters: false, crayonWarp: false,
     frameIntervalMs: 33, previewFps: 24, loopFps: 24, loopMaxEdge: 1440,
     stillMaxPixels: 5_200_000, posterExportEdge: 900, posterZipFps: 8,
     maxPopDrops: 28, maxFalling: 10, prefetch: true,
   },
   low: {
-    tier: 'low', particleScale: 0.34, filters: false, crayonWarp: false,
+    tier: 'low', particleScale: 0.34, filters: false, heavyFilters: false, crayonWarp: false,
     frameIntervalMs: 50, previewFps: 15, loopFps: 20, loopMaxEdge: 1080,
     stillMaxPixels: 2_600_000, posterExportEdge: 720, posterZipFps: 6,
     maxPopDrops: 16, maxFalling: 6, prefetch: false,

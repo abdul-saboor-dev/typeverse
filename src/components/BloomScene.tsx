@@ -4,6 +4,7 @@ import {
   BIRTH_TIMING,
   caretXFor,
   caretYFor,
+  glyphRuns,
   type AmbientPhase,
   type BloomScene as Scene,
   type BudSpec,
@@ -1063,7 +1064,11 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             vertically in mixed case while lowercase keeps the
             tall Didone x-height. Condense transitions with the
             recentring glide, never a scale jump. */}
-        {scene.anchors.map((anchor) => {
+        {glyphRuns(scene.anchors).map((run) => {
+          const anchor = {
+            char: run.text, index: run.startIndex, x: run.x, y: run.y,
+            width: run.width, direction: run.direction,
+          };
           const isCap = /[\p{Lu}0-9]/u.test(anchor.char);
           const glyphY = isCap ? fit.capSquash : 1;
           const glyph = anchor.char === ' ' ? '\u00A0' : anchor.char;
@@ -1075,6 +1080,13 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             // and hairlines at stage scale.
             fontWeight: 500,
             textAnchor: 'middle' as const,
+            direction: run.direction,
+            ...(run.direction === 'rtl' && run.endIndex > run.startIndex
+              ? {
+                  textLength: run.width / Math.max(0.1, fit.condense),
+                  lengthAdjust: 'spacingAndGlyphs' as const,
+                }
+              : {}),
           };
           const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px) scale(${fit.condense}, ${glyphY})`;
           if (rs.mode === 'crayon') {

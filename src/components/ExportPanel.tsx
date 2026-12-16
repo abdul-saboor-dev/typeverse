@@ -12,6 +12,7 @@ import {
   typeFit,
 } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
+import { graphemeUnits } from '../engine/textUnits';
 import {
   EXPORT_FRAMES,
   EXPORT_MOTIONS,
@@ -223,46 +224,58 @@ export function ExportPanel({
     ? exportMotionFrame(motion, progress, 1, world)
     : { scale: 1, rotateDeg: 0, translateX: 0, translateY: 0, opacity: 1, reveal: 1 };
 
-  const lineScenes = useMemo(() => lines.map((line, index) => {
-    const glyphs = measureGlyphs(line);
-    const natural = [...line].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
-    // Lines form one centred block. Two lines in a square frame
-    // stay large, like a poster, instead of shrinking to slices.
+  const lineScenes = useMemo(() => {
     const bandHeight = spec.height * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
-    const bandTop = (spec.height - bandHeight * lines.length) / 2 + index * bandHeight;
-    const fitInfo = typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42));
-    const scene = world === 'cosmic'
-      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
-      : world === 'ember'
-        ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
-        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
-    const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
-    // Fill the frame width like a poster, capped by band height so
-    // heads stay inside their line.
-    const scale = Math.min(
-      lineWidth > 0 ? (spec.width * 0.88) / lineWidth : fitInfo.scale,
-      bandHeight * 0.0051,
-    );
-    const fit: SceneFit = {
-      scale,
-      tx: spec.width / 2 - scale * (lineWidth / 2),
-      ty: bandHeight * 0.58,
-      condense: fitInfo.condense,
-      capSquash: fitInfo.capSquash,
-    };
-    return {
-      line, scene, fit, bandHeight, bandTop,
-      viewBox: { x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) },
-      stillIds: new Set(world === 'cosmic'
-        ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
+    const prepared = lines.map((line) => {
+      const glyphs = measureGlyphs(line);
+      const natural = graphemeUnits(line).reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
+      return {
+        line,
+        glyphs,
+        fitInfo: typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42)),
+      };
+    });
+    // One scale and condense for the whole block, so a short
+    // last line never jumps larger than the lines above it.
+    const commonCondense = Math.min(...prepared.map((item) => item.fitInfo.condense));
+    const commonCapSquash = Math.min(...prepared.map((item) => item.fitInfo.capSquash));
+    const entries = prepared.map(({ line, glyphs, fitInfo }, index) => {
+      const scene = world === 'cosmic'
+        ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY)
         : world === 'ember'
-          ? emberGrowthIds(scene as ReturnType<typeof generateEmberScene>)
-          : growthIds(scene as ReturnType<typeof generateBloomScene>)),
-      prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed),
-    };
+          ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY)
+          : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY);
+      const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
+      const scale = Math.min(
+        lineWidth > 0 ? (spec.width * 0.88) / lineWidth : fitInfo.scale,
+        bandHeight * (lines.length <= 2 ? 0.0051 : 0.0036),
+      );
+      return { line, scene, lineWidth, scale, index };
+    });
+    const commonScale = Math.min(...entries.map((entry) => entry.scale));
+    return entries.map(({ line, scene, lineWidth, index }) => {
+      const fit: SceneFit = {
+        scale: commonScale,
+        tx: spec.width / 2 - commonScale * (lineWidth / 2),
+        ty: bandHeight * 0.58,
+        condense: commonCondense,
+        capSquash: commonCapSquash,
+      };
+      return {
+        line, scene, fit, bandHeight,
+        bandTop: (spec.height - bandHeight * lines.length) / 2 + index * bandHeight,
+        viewBox: { x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) },
+        stillIds: new Set(world === 'cosmic'
+          ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
+          : world === 'ember'
+            ? emberGrowthIds(scene as ReturnType<typeof generateEmberScene>)
+            : growthIds(scene as ReturnType<typeof generateBloomScene>)),
+        prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed),
+      };
+    });
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [lines, seed, spec, glyphVersion, world, prunedIds, text]);
+  }, [lines, seed, spec, glyphVersion, world, prunedIds, text]);
 
   /** Outer SVG at frame spec, one nested garden SVG per line. */
   const serialiseFrameSvg = (): string | null => {

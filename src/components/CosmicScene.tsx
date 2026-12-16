@@ -1,5 +1,5 @@
 import { forwardRef, memo, useId } from 'react';
-import { ASCENDER, X_HEIGHT, type Point } from '../engine/scene';
+import { ASCENDER, X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
 import {
   gravityPull,
   type CosmicScene as Scene,
@@ -569,7 +569,7 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
               rx={f(cloud.rx)} ry={f(cloud.ry)}
               fill={`url(#${paint.uid}-sky-${cloud.tone === 0 ? 'nebula-a' : cloud.tone === 1 ? 'dust' : 'nebula-b'})`}
               opacity={(cloud.tone === 1 ? 0.09 : 0.15) * strength}
-              filter={paint.quality.filters ? `url(#${paint.uid}-sky-blur-lg)` : undefined} />
+              filter={paint.quality.heavyFilters ? `url(#${paint.uid}-sky-blur-lg)` : paint.quality.filters ? `url(#${paint.uid}-sky-blur-md)` : undefined} />
           ))}
           <path
             d={`M ${f(x - w * 0.12)} ${f(centreY + h * 0.018)} C ${f(x + w * 0.24)} ${f(centreY - h * 0.045)}, ${f(x + w * 0.58)} ${f(centreY + h * 0.052)}, ${f(x + w * 1.12)} ${f(centreY - h * 0.02)}`}
@@ -622,7 +622,7 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
         fill={`url(#${paint.uid}-sky-vignette)`}
         opacity={band ? 0.55 : 1} />
       {/* Fine grain breaks up dark-gradient banding. */}
-      {paint.quality.filters && (
+      {paint.quality.heavyFilters && (
         <rect x={x} y={y} width={w} height={h} fill="#ffffff"
           opacity={paint.lightStage ? 0.014 : 0.022}
           filter={`url(#${paint.uid}-sky-grain)`} />
@@ -682,7 +682,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   const controls = COSMIC_MOTION;
   const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls);
   const caretAnchor = scene.anchors[scene.anchors.length - 1];
-  const caretX = caretAnchor ? caretAnchor.x + caretAnchor.width / 2 + 10 : 0;
+  const caretX = caretAnchor ? caretAnchor.x + (caretAnchor.direction === 'rtl' ? -caretAnchor.width / 2 - 10 : caretAnchor.width / 2 + 10) : 0;
   const caretY = caretAnchor?.y ?? 0;
   const stitch = (color: string) => (
     <path d={`M ${f(paint.stitchCell * 0.12)} ${f(paint.stitchCell * 0.12)} L ${f(paint.stitchCell * 0.88)} ${f(paint.stitchCell * 0.88)} M ${f(paint.stitchCell * 0.88)} ${f(paint.stitchCell * 0.12)} L ${f(paint.stitchCell * 0.12)} ${f(paint.stitchCell * 0.88)}`}
@@ -777,21 +777,23 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <stop offset="100%" stopColor={paint.orbit} stopOpacity="0" />
         </linearGradient>
         {quality.filters && backgroundMode === 'themed' && (<>
+        {quality.heavyFilters && (
         <filter id={`${uid}-sky-blur-lg`} x="-35%" y="-35%" width="170%" height="170%">
           <feGaussianBlur stdDeviation="34" />
-        </filter>
+        </filter>)}
         <filter id={`${uid}-sky-blur-md`} x="-25%" y="-25%" width="150%" height="150%">
           <feGaussianBlur stdDeviation="16" />
         </filter>
         <filter id={`${uid}-sky-blur-sm`} x="-25%" y="-25%" width="150%" height="150%">
           <feGaussianBlur stdDeviation="6" />
         </filter>
+        {quality.heavyFilters && (
         <filter id={`${uid}-sky-grain`}>
           <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" stitchTiles="stitch" />
           <feColorMatrix type="saturate" values="0" />
-        </filter>
+        </filter>)}
         </>)}
-        {quality.filters && (
+        {quality.heavyFilters && (
         <filter id={`${uid}-text-glow`} x="-18%" y="-18%" width="136%" height="136%">
           <feGaussianBlur stdDeviation="7" result="blur" />
           <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
@@ -910,7 +912,11 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapPulseNonce={tappedSystem?.id === system.id ? tappedSystem.nonce : 0} />
           ))}
         </g>
-        {scene.anchors.map((anchor) => {
+        {glyphRuns(scene.anchors).map((run) => {
+          const anchor = {
+            char: run.text, index: run.startIndex, x: run.x, y: run.y,
+            width: run.width, direction: run.direction,
+          };
           const isCap = /[\p{Lu}0-9]/u.test(anchor.char);
           const glyphY = isCap ? fit.capSquash : 1;
           const glyph = anchor.char === ' ' ? '\u00A0' : anchor.char;
@@ -920,6 +926,13 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
             fontSize: scene.fontSize,
             fontWeight: 500,
             textAnchor: 'middle' as const,
+            direction: run.direction,
+            ...(run.direction === 'rtl' && run.endIndex > run.startIndex
+              ? {
+                  textLength: run.width / Math.max(0.1, fit.condense),
+                  lengthAdjust: 'spacingAndGlyphs' as const,
+                }
+              : {}),
           };
           const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px) scale(${fit.condense}, ${glyphY})`;
           if (paint.mode === 'crayon') {

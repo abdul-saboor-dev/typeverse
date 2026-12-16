@@ -33,6 +33,7 @@ export interface EmberLetter {
   centre: Point;
   anchor: Point;
   width: number;
+  direction: 'ltr' | 'rtl';
   wordIndex: number;
   /** Tiny seeded tilt and lift, like heat shimmer over coals. */
   tilt: number;
@@ -162,6 +163,7 @@ function generateLetters(anchors: CharacterAnchor[], seed: number): EmberLetter[
       centre: { x: anchor.x, y: anchor.y - X_HEIGHT * 0.52 },
       anchor: { x: anchor.x, y: anchor.y },
       width: anchor.width,
+      direction: anchor.direction,
       wordIndex,
       tilt: range(rng, -0.9, 0.9),
       lift: range(rng, -3, 3),
@@ -283,20 +285,22 @@ function generateRibbons(
     const last = run[run.length - 1];
     const baseline = first.anchor.y;
     const rng = rngFor(['ember-smoke', seed, first.characterIndex]);
+    const startSide = first.direction === 'rtl' ? 1 : -1;
+    const endSide = last.direction === 'rtl' ? -1 : 1;
     const start: Point = {
-      x: first.anchor.x - first.width * 0.78,
+      x: first.anchor.x + startSide * first.width * 0.78,
       y: baseline - X_HEIGHT * range(rng, 0.12, 0.34),
     };
     const curlIn: Point = {
-      x: first.anchor.x - first.width * 0.58,
+      x: first.anchor.x + startSide * first.width * 0.58,
       y: baseline - X_HEIGHT * range(rng, 0.48, 0.72),
     };
     const end: Point = {
-      x: last.anchor.x + last.width * 0.82,
+      x: last.anchor.x + endSide * last.width * 0.82,
       y: baseline - X_HEIGHT * range(rng, 0.1, 0.3),
     };
     const curlOut: Point = {
-      x: last.anchor.x + last.width * 0.62,
+      x: last.anchor.x + endSide * last.width * 0.62,
       y: baseline - X_HEIGHT * range(rng, 0.44, 0.68),
     };
     const nodes = [start, curlIn, ...run.map((letter) => letter.smokeNode), curlOut, end];
@@ -316,9 +320,9 @@ function generateRibbons(
       y: baseline + EMBER_BED_DROP + Math.sin(i * 1.7 + seed) * 5,
     }));
     const bedPoints = [
-      { x: start.x + 18, y: baseline + EMBER_BED_DROP + 4 },
+      { x: start.x - startSide * 18, y: baseline + EMBER_BED_DROP + 4 },
       ...bedTop,
-      { x: end.x - 18, y: baseline + EMBER_BED_DROP + 2 },
+      { x: end.x - endSide * 18, y: baseline + EMBER_BED_DROP + 2 },
     ];
     const sparks = nodes.slice(1, -1).map((node, i) => ({
       x: node.x + range(rng, -7, 7),
@@ -331,8 +335,8 @@ function generateRibbons(
       path: smoothPath(nodes),
       bedPath: bedPath(bedPoints, X_HEIGHT * 0.16),
       echoPath: echoPath(
-        start.x + 24,
-        end.x - 24,
+        Math.min(start.x, end.x) + 24,
+        Math.max(start.x, end.x) - 24,
         baseline + EMBER_BED_DROP + X_HEIGHT * 0.34,
         range(rng, 0, 2),
       ),

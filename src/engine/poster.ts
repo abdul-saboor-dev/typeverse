@@ -8,6 +8,7 @@
  * preview, video export and frame export all move the same way.
  */
 import type { WorldId } from './world';
+import { graphemeUnits } from './textUnits';
 
 export type PosterPresetId =
   | 'breathe'
@@ -177,7 +178,7 @@ export function posterFrame(
  * letter after them so the bridge connection appears whole. */
 export function revealedText(text: string, reveal: number): string {
   if (reveal >= 1) return text;
-  const letters = [...text].filter((char) => char.trim()).length;
+  const letters = graphemeUnits(text).filter((char) => char.trim()).length;
   if (letters === 0) return text;
   const shown = Math.max(0, Math.ceil(reveal * letters));
   let count = 0;

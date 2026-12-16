@@ -369,10 +369,15 @@ export function generateCosmicScene(
     const lines = [...new Set(letterAnchors.map((anchor) => anchor.y))];
     lines.forEach((y, lineIndex) => {
       const lineSystems = systems.filter((_, i) => letterAnchors[i].y === y);
-      tails.push(generateTail(lineSystems[0], seed, -1));
+      const visual = [...lineSystems].sort((a, b) => a.anchor.x - b.anchor.x);
       const trailingSpace = lineIndex === lines.length - 1
         && anchors.length > 0 && !anchors[anchors.length - 1].char.trim();
-      tails.push(generateTail(lineSystems[lineSystems.length - 1], seed, 1, trailingSpace));
+      const trailingRtl = trailingSpace
+        && anchors[anchors.length - 1].direction === 'rtl';
+      tails.push(generateTail(visual[0], seed, -1, trailingRtl));
+      tails.push(generateTail(
+        visual[visual.length - 1], seed, 1, trailingSpace && !trailingRtl,
+      ));
     });
   }
 

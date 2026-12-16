@@ -82,7 +82,7 @@ describe('export and poster trust v61', () => {
   it('poster carries the style slider its announcement promises', () => {
     expect(poster).toContain('poster-style-slider');
     expect(poster).toContain('onStyleParamsChange');
-    expect(app).toContain('onStyleParamsChange={setStyleParams}');
+    expect(app).toContain('onStyleParamsChange={(next) => handleStyleParamsChange(next)}');
     expect(app).toContain('Adjust its slider under the style choices');
   });
 

@@ -1,5 +1,5 @@
 import { forwardRef, memo, useId } from 'react';
-import { ASCENDER, X_HEIGHT, type Point } from '../engine/scene';
+import { ASCENDER, X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
 import {
   windPull,
   type EmberLetter,
@@ -300,6 +300,13 @@ function LetterLayer({ letter, paint, fit, mode, wind, birthStartIndex, tapNonce
     fontSize: 220,
     fontWeight: 500,
     textAnchor: 'middle' as const,
+    direction: letter.direction,
+    ...(letter.direction === 'rtl' && [...letter.char].length > 1
+      ? {
+          textLength: letter.width / Math.max(0.1, fit.condense),
+          lengthAdjust: 'spacingAndGlyphs' as const,
+        }
+      : {}),
   };
   return (
     <g data-growth-id={letter.id} data-ember-letter="true"
@@ -548,7 +555,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
   const controls = EMBER_MOTION;
   const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls);
   const caretAnchor = scene.anchors[scene.anchors.length - 1];
-  const caretX = caretAnchor ? caretAnchor.x + caretAnchor.width / 2 + 12 : 0;
+  const caretX = caretAnchor ? caretAnchor.x + (caretAnchor.direction === 'rtl' ? -caretAnchor.width / 2 - 12 : caretAnchor.width / 2 + 12) : 0;
   const caretY = caretAnchor?.y ?? 0;
   const wind = windTrail.length > 0 ? windTrail[windTrail.length - 1] : null;
   const stitch = (color: string) => (
@@ -680,11 +687,26 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
           <SmokeLayer key={ribbon.id} ribbon={ribbon} paint={paint}
             mode={modeFor(ribbon.id)} layer="back" />
         ))}
-        {scene.letters.map((letter) => (
-          <LetterLayer key={letter.id} letter={letter} paint={paint} fit={fit}
-            mode={modeFor(letter.id)} wind={wind} birthStartIndex={birthStartIndex}
-            tapNonce={tappedLetter?.id === letter.id ? tappedLetter.nonce : 0} />
-        ))}
+        {glyphRuns(scene.anchors).flatMap((run) => {
+          const letter = scene.letters.find(
+            (item) => item.characterIndex === run.startIndex,
+          );
+          if (!letter) return [];
+          const displayLetter = run.direction === 'rtl' && run.endIndex > run.startIndex
+            ? {
+                ...letter,
+                char: run.text,
+                anchor: { x: run.x, y: run.y },
+                width: run.width,
+                centre: { x: run.x, y: run.y - 70 },
+              }
+            : letter;
+          return [(
+            <LetterLayer key={letter.id} letter={displayLetter} paint={paint} fit={fit}
+              mode={modeFor(letter.id)} wind={wind} birthStartIndex={birthStartIndex}
+              tapNonce={tappedLetter?.id === letter.id ? tappedLetter.nonce : 0} />
+          )];
+        })}
         {scene.ribbons.map((ribbon) => (
           <SmokeLayer key={`front-${ribbon.id}`} ribbon={ribbon} paint={paint}
             mode={modeFor(ribbon.id)} layer="front" />

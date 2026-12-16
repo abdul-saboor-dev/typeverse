@@ -13,7 +13,7 @@ import {
   type ButterflyBounds, type ButterflyDuoState, type ButterflyPose,
   type FallingKind, type FallingRose, type PopDrop,
 } from './engine/life';
-import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, layoutText, MOBILE_MAX_LINE_WIDTH, mobileGardenFit, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
+import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, layoutText, desktopWrapLineWidth, mobileGardenFit, mobileWrapLineWidth, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -44,6 +44,7 @@ import {
 import {
   BLOOM_MOTION, COSMIC_MOTION, EMBER_MOTION, motionDuration, stripLegacyMotionParams,
 } from './engine/authoredMotion';
+import { graphemeLength, graphemeUnits } from './engine/textUnits';
 import {
   clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap, nearestEmberTap,
   isVisitorWord, visitorSummonReady, type ClickBurst,
@@ -98,6 +99,10 @@ interface Snapshot {
   backgroundMode: BackgroundMode;
   prunedIds: string[];
   world: WorldId;
+  /** Style is part of the look undo restores, not a side state
+   * that survives an undo of the words beneath it. */
+  styleMode: StyleMode;
+  styleParams: StyleParams;
 }
 
 interface PreloaderState {
@@ -115,7 +120,7 @@ const DEFAULT_SEED = 20261216;
  * still without generating the inactive world's scene. */
 function allGrowthIds(text: string, seed: number): string[] {
   const ids: string[] = [];
-  [...text].forEach((char, index) => {
+  graphemeUnits(text).forEach((char, index) => {
     if (char === ' ') return;
     ids.push(`plant-${seed}-${index}-${char}`);
     ids.push(`runner-${seed}-${index}`);
@@ -142,7 +147,7 @@ function stageViewBox(width: number, height: number): StageViewBox {
  * 57.5 percent. Scale is case-aware (see typeFit); width
  * overflow condenses glyphs instead of shrinking type.
  */
-function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, sliderRow = false, cosmic = false): SceneFit {
+function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, cosmic = false): SceneFit {
   // Desktop leaves room for the right runner tail. On narrow
   // stages that padding pushed the first letter off the left edge.
   const lineWidth = scene.contentWidth > 0
@@ -154,14 +159,39 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
     ? mobileGardenFit(
         scene.contentWidth, scene.lineCount, scene.lineHeight,
         viewBox.width, viewBox.height, fitInfo.scale,
-        sliderRow ? 52 : 0,
+        52,
         48,
       )
     : null;
-  const mobileScale = mobile ? mobile.scale * (cosmic && scene.lineCount <= 2 ? 1.02 : 1) : fitInfo.scale;
+  const wrappedDesktop = !mobile && scene.lineCount > 1
+    ? (() => {
+        const topReserve = 190;
+        const bottomReserve = 96;
+        const available = Math.max(240, viewBox.height - topReserve - bottomReserve);
+        const topExtent = 285;
+        const extent = topExtent + (scene.lineCount - 1) * scene.lineHeight + 220;
+        const scale = Math.min(
+          0.72,
+          scene.contentWidth > 0
+            ? (viewBox.width * 0.88) / (scene.contentWidth + 110)
+            : fitInfo.scale,
+          available / extent,
+        );
+        return {
+          scale,
+          baseline: topReserve
+            + Math.max(0, (available - extent * scale) / 2)
+            + topExtent * scale,
+        };
+      })()
+    : null;
+  const mobileScale = mobile
+    ? mobile.scale * (cosmic && scene.lineCount <= 2 ? 1.02 : 1)
+    : wrappedDesktop?.scale ?? fitInfo.scale;
   const baseline = mobile
     ? mobile.baseline
-    : viewBox.height * BASELINE_FRACTION;
+    : wrappedDesktop?.baseline
+      ?? viewBox.height * BASELINE_FRACTION + (viewBox.width <= 760 ? 26 : 0);
   return {
     scale: mobileScale,
     tx: viewBox.width / 2 - mobileScale * (lineWidth / 2),
@@ -189,9 +219,10 @@ function distanceToPolyline(point: Point, points: Point[]): number {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom' };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}) };
   }
   const shared = decodeSharedState(window.location.search);
+  const styleState = parseStyleUrl(window.location.search);
   const world = shared.world ?? 'bloom';
   return {
     text: shared.text ?? '',
@@ -202,6 +233,8 @@ function initialState(): Snapshot {
     backgroundMode: shared.backgroundMode ?? 'themed',
     prunedIds: shared.text?.trim() ? (shared.prunedIds ?? []) : [],
     world,
+    styleMode: styleState.style,
+    styleParams: styleState.params,
   };
 }
 
@@ -268,12 +301,16 @@ export default function App() {
   const [interactionNonce, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
   const [mode, setMode] = useState<'type' | 'poster'>('type');
-  const [styleMode, setStyleMode] = useState<StyleMode>(() =>
-    typeof window === 'undefined' ? 'original' : parseStyleUrl(window.location.search).style);
-  const [styleParams, setStyleParams] = useState<StyleParams>(() =>
-    typeof window === 'undefined'
-      ? clampStyleParams({})
-      : parseStyleUrl(window.location.search).params);
+  const styleMode = state.styleMode;
+  const styleParams = state.styleParams;
+  const setStyleParams = useCallback((
+    next: StyleParams | ((current: StyleParams) => StyleParams),
+  ) => {
+    setState((current) => ({
+      ...current,
+      styleParams: typeof next === 'function' ? next(current.styleParams) : next,
+    }));
+  }, []);
   const [exportOpen, setExportOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareDone, setShareDone] = useState<'' | 'copied' | 'shared'>('');
@@ -285,6 +322,7 @@ export default function App() {
   const [sliderDraft, setSliderDraft] = useState<number | null>(null);
   const pendingStyleRef = useRef<StyleParams | null>(null);
   const styleCommitTimerRef = useRef(0);
+  const sliderGestureRef = useRef(false);
   // Once a garden arrives by share link or is shared, the address
   // bar keeps t and seed current as it changes, so a reload
   // restores the garden on screen instead of the stale shared one.
@@ -379,15 +417,23 @@ export default function App() {
   );
   // The preloader word stays on one line, scaled down whole.
   const mobileLayout = viewport.width < 700 && !preloader;
+  const stageLineWidth = useMemo(() => {
+    if (preloader) return Number.POSITIVE_INFINITY;
+    if (mobileLayout) return mobileWrapLineWidth(displayText);
+    const whole = graphemeUnits(displayText)
+      .reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
+    return desktopWrapLineWidth(displayText, whole, viewport.width);
+  }, [displayText, glyphs, mobileLayout, preloader, viewport.width]);
   const naturalWidth = useMemo(() => {
-    if (!mobileLayout) {
-      return [...displayText].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
+    if (!Number.isFinite(stageLineWidth)) {
+      return graphemeUnits(displayText).reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
     }
     // Fit the widest wrapped line, not the whole phrase. Fitting
-    // the phrase is what squeezed every glyph to 0.45 on phones.
-    return layoutText(displayText, glyphs.widths, MOBILE_MAX_LINE_WIDTH)
+    // the phrase is what squeezed every glyph to 0.45 on phones
+    // and condensed long desktop phrases into one ribbon.
+    return layoutText(displayText, glyphs.widths, stageLineWidth)
       .reduce((widest, anchor) => Math.max(widest, anchor.x + anchor.width / 2), 0);
-  }, [displayText, glyphs, mobileLayout]);
+  }, [displayText, glyphs, stageLineWidth]);
   const fitInfo = useMemo(
     () => typeFit(displayText, naturalWidth, viewport.width, viewport.height),
     [displayText, naturalWidth, viewport],
@@ -402,34 +448,34 @@ export default function App() {
       displayText,
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
-      mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
+      stageLineWidth,
     )),
-    [isCosmic, isEmber, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+    [isCosmic, isEmber, displayText, state.seed, glyphs, fitInfo.condense, stageLineWidth],
   );
   const cosmicScene = useMemo(
     () => (isCosmic ? generateCosmicScene(
       displayText,
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
-      mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
+      stageLineWidth,
     ) : null),
-    [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+    [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, stageLineWidth],
   );
   const emberScene = useMemo(
     () => (isEmber ? generateEmberScene(
       displayText,
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
-      mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
+      stageLineWidth,
     ) : null),
-    [isEmber, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+    [isEmber, displayText, state.seed, glyphs, fitInfo.condense, stageLineWidth],
   );
   const activeScene = isCosmic ? cosmicScene : isEmber ? emberScene : scene;
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
   const fit = useMemo(
-    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, Boolean(sliderForStyle(styleMode)), isCosmic || isEmber),
-    [activeScene, viewBox, fitInfo, styleMode, isCosmic, isEmber],
+    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, isCosmic || isEmber),
+    [activeScene, viewBox, fitInfo, isCosmic, isEmber],
   );
   const exportFit = useMemo(() => {
     const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT);
@@ -1241,10 +1287,45 @@ export default function App() {
     setFuture([]);
   }, []);
 
+  const cancelPendingStyle = useCallback(() => {
+    window.clearTimeout(styleCommitTimerRef.current);
+    styleCommitTimerRef.current = 0;
+    pendingStyleRef.current = null;
+    sliderGestureRef.current = false;
+    setSliderDraft(null);
+  }, []);
+
+  const flushPendingStyle = useCallback((): StyleParams => {
+    const pending = pendingStyleRef.current;
+    if (!pending) return styleParams;
+    window.clearTimeout(styleCommitTimerRef.current);
+    styleCommitTimerRef.current = 0;
+    pendingStyleRef.current = null;
+    sliderGestureRef.current = false;
+    setSliderDraft(null);
+    setStyleParams(pending);
+    return pending;
+  }, [setStyleParams, styleParams]);
+
+  const currentSnapshot = useCallback((): Snapshot => ({
+    ...state,
+    styleParams: pendingStyleRef.current ?? state.styleParams,
+  }), [state]);
+
   const updateWithHistory = useCallback((next: Snapshot) => {
     editBurstRef.current = null;
-    pushHistory(state);
-    setState(next);
+    const pending = pendingStyleRef.current;
+    if (pending) {
+      window.clearTimeout(styleCommitTimerRef.current);
+      styleCommitTimerRef.current = 0;
+      pendingStyleRef.current = null;
+      sliderGestureRef.current = false;
+      setSliderDraft(null);
+    }
+    pushHistory({ ...state, styleParams: pending ?? state.styleParams });
+    setState(pending && next.styleParams === state.styleParams
+      ? { ...next, styleParams: pending }
+      : next);
   }, [pushHistory, state]);
 
   const undo = useCallback(() => {
@@ -1255,6 +1336,7 @@ export default function App() {
     editBurstRef.current = null;
     posterEditHistoryRef.current = false;
     dragRef.current = null;
+    cancelPendingStyle();
     setHistory((current) => current.slice(0, -1));
     setFuture((current) => [...current.slice(-49), state]);
     // Undo restores instantly: anything coming back is marked still,
@@ -1296,9 +1378,11 @@ export default function App() {
     setPopDrops([]);
     clearClickMotion();
     setState(previous);
-    announce(previous.text.trim() ? 'Undone. Previous words restored' : 'Undone. Stage restored');
+    announce(previous.styleMode !== state.styleMode
+      ? `Undone. ${STYLE_LABELS[previous.styleMode]} style restored`
+      : previous.text.trim() ? 'Undone. Previous words restored' : 'Undone. Stage restored');
     if (mode === 'type') focusStage();
-  }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode]);
+  }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle]);
 
   const redo = useCallback(() => {
     const next = future[future.length - 1];
@@ -1308,6 +1392,7 @@ export default function App() {
     editBurstRef.current = null;
     posterEditHistoryRef.current = false;
     dragRef.current = null;
+    cancelPendingStyle();
     setFuture((current) => current.slice(0, -1));
     setHistory((current) => [...current.slice(-49), state]);
     setStillIds(new Set(allGrowthIds(next.text, next.seed)));
@@ -1322,9 +1407,11 @@ export default function App() {
     setPopDrops([]);
     clearClickMotion();
     setState(next);
-    announce(next.text.trim() ? 'Redone. Words restored' : 'Redone. Stage restored');
+    announce(next.styleMode !== state.styleMode
+      ? `Redone. ${STYLE_LABELS[next.styleMode]} style restored`
+      : next.text.trim() ? 'Redone. Words restored' : 'Redone. Stage restored');
     if (mode === 'type') focusStage();
-  }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode]);
+  }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle]);
 
   // Latest-handler refs: the listeners register once, instead
   // of tearing down and re-adding on every render (butterfly
@@ -1363,7 +1450,9 @@ export default function App() {
         if (event.key === 'Escape') {
           event.preventDefault();
           setHelpOpen(false);
-          helpReturnFocusRef.current?.focus({ preventScroll: true });
+          window.setTimeout(
+            () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+          );
         }
         return;
       }
@@ -1393,7 +1482,7 @@ export default function App() {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
           f: () => changeWorld('ember'),
-          e: () => { cancelPreloader(); clearClickMotion(); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
+          e: () => { cancelPreloader(); flushPendingStyle(); clearClickMotion(); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
           m: () => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal'),
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
           r: regrow,
@@ -1403,6 +1492,7 @@ export default function App() {
         };
         if (actions[key]) {
           event.preventDefault();
+          setMoreOpen(false);
           actions[key]();
           return;
         }
@@ -1412,9 +1502,10 @@ export default function App() {
         const target = event.target as HTMLElement | null;
         // Poster words keep native text undo. The global garden
         // undo used to hijack it and revert a whole snapshot.
-        if (mode === 'poster' || exportOpen
+        if (exportOpen || target?.id === 'poster-words'
           || target?.tagName === 'TEXTAREA' || target?.isContentEditable) return;
         event.preventDefault();
+        setMoreOpen(false);
         // Ctrl+Shift+Z and Ctrl+Y redo what Ctrl+Z undid.
         if (event.shiftKey || event.key.toLowerCase() === 'y') redo();
         else undo();
@@ -1427,13 +1518,14 @@ export default function App() {
         && mode === 'type' && !exportOpen && !helpOpen
         && event.target !== inputRef.current) {
         event.preventDefault();
+        setMoreOpen(false);
         cancelPreloader();
         focusStage();
         handleTextChange(deleteLastWord(state.text));
         return;
       }
       if (preloaderSettlingRef.current
-        && (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Enter')) {
+        && ([...event.key].length === 1 || event.key === 'Backspace' || event.key === 'Enter')) {
         // Settle beat: end the intro and let the keystroke
         // type normally instead of swallowing it as a skip.
         cancelPreloader();
@@ -1442,11 +1534,11 @@ export default function App() {
       // keystroke also lands as typing: fast typers used to lose
       // their first letter to the intro skip.
       if (preloaderActiveRef.current && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        if (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Enter' || event.key === 'Escape') {
+        if ([...event.key].length === 1 || event.key === 'Backspace' || event.key === 'Enter' || event.key === 'Escape') {
           event.preventDefault();
           cancelPreloader();
           inputRef.current?.focus({ preventScroll: true });
-          if (event.key.length === 1 && event.key !== ' ') {
+          if ([...event.key].length === 1 && event.key !== ' ') {
             handleTextChange(state.text + event.key);
           }
         }
@@ -1466,16 +1558,19 @@ export default function App() {
       const onButton = target?.tagName === 'BUTTON';
       if (event.key === 'Backspace') {
         event.preventDefault();
+        setMoreOpen(false);
         focusStage();
         handleTextChange(removeLastCodePoint(state.text));
       } else if (event.key === 'Enter' && !onButton) {
         event.preventDefault();
         // Holding Enter clears once, not a toast per repeat.
         if (event.repeat) return;
+        setMoreOpen(false);
         focusStage();
         clearGarden();
-      } else if (event.key.length === 1 && !(onButton && event.key === ' ')) {
+      } else if ([...event.key].length === 1 && !(onButton && event.key === ' ')) {
         event.preventDefault();
+        setMoreOpen(false);
         focusStage();
         handleTextChange(state.text + event.key);
       }
@@ -1537,16 +1632,16 @@ export default function App() {
     if (nextText === state.text) {
       // At the 48-character cap extra typing used to vanish
       // silently. Say so, at most once every few seconds.
-      if ([...value].length > MAX_TEXT_LENGTH
-        && [...nextText].length >= MAX_TEXT_LENGTH
+      if (graphemeLength(value) > MAX_TEXT_LENGTH
+        && graphemeLength(nextText) >= MAX_TEXT_LENGTH
         && Date.now() - capAnnouncedAtRef.current > 4000) {
         capAnnouncedAtRef.current = Date.now();
         announce(`${MAX_TEXT_LENGTH} characters is the stage limit. Backspace or Enter makes room`);
       }
       return;
     }
-    if ([...value].length > MAX_TEXT_LENGTH
-      && [...nextText].length >= MAX_TEXT_LENGTH
+    if (graphemeLength(value) > MAX_TEXT_LENGTH
+      && graphemeLength(nextText) >= MAX_TEXT_LENGTH
       && Date.now() - capAnnouncedAtRef.current > 4000) {
       capAnnouncedAtRef.current = Date.now();
       announce(`Trimmed to ${MAX_TEXT_LENGTH} characters, the stage limit`);
@@ -1557,7 +1652,7 @@ export default function App() {
       suppressGhostRef.current = true;
     }
     if (nextText.length > state.text.length) {
-      setBirthStartIndex([...state.text].length);
+      setBirthStartIndex(graphemeLength(state.text));
     }
     // Backspace: the letter and recentring are instant. The
     // removed flower pops off with drops, handled by the ghost
@@ -1570,7 +1665,7 @@ export default function App() {
     // One undo step per typing burst. A paste is its own step
     // and never absorbs the keystrokes after it.
     const kind = editKind(state.text, nextText);
-    const added = [...nextText].length - [...state.text].length;
+    const added = graphemeLength(nextText) - graphemeLength(state.text);
     const now = Date.now();
     if (kind !== 'replace' && added <= 1
       && shouldCoalesceEdit(editBurstRef.current, kind, now)) {
@@ -1578,7 +1673,15 @@ export default function App() {
         at: now, kind, count: (editBurstRef.current?.count ?? 0) + 1,
       };
       setFuture([]);
-      setState(next);
+      const pending = pendingStyleRef.current;
+      if (pending) {
+        window.clearTimeout(styleCommitTimerRef.current);
+        styleCommitTimerRef.current = 0;
+        pendingStyleRef.current = null;
+        sliderGestureRef.current = false;
+        setSliderDraft(null);
+      }
+      setState(pending ? { ...next, styleParams: pending } : next);
       return;
     }
     updateWithHistory(next);
@@ -1591,8 +1694,8 @@ export default function App() {
   // Starting from empty rerolls the seed, same as typing on stage.
   const handlePosterText = (value: string) => {
     const nextText = stripLeadingSpaces(sanitiseText(value));
-    if ([...value].length > MAX_TEXT_LENGTH
-      && [...nextText].length >= MAX_TEXT_LENGTH
+    if (graphemeLength(value) > MAX_TEXT_LENGTH
+      && graphemeLength(nextText) >= MAX_TEXT_LENGTH
       && Date.now() - capAnnouncedAtRef.current > 4000) {
       capAnnouncedAtRef.current = Date.now();
       announce(`${MAX_TEXT_LENGTH} characters is the limit. Backspace makes room`);
@@ -1620,6 +1723,7 @@ export default function App() {
       return;
     }
     cancelPreloader();
+    flushPendingStyle();
     noteInteraction();
     dragRef.current = null;
     setFallingRoses([]);
@@ -1806,12 +1910,32 @@ export default function App() {
     setEmberGhosts([]);
     setWindTrail([]);
     windTrailRef.current = [];
-    setSliderDraft(null);
-    pendingStyleRef.current = null;
-    setFuture([]);
-    setStyleMode(next);
+    cancelPendingStyle();
+    updateWithHistory({ ...state, styleMode: next });
     announce(`${STYLE_LABELS[next]} style selected${next === 'original' ? '' : '. Adjust its slider under the style choices'}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
+  };
+
+  const handleStyleParamsChange = (next: StyleParams, immediate = false) => {
+    cancelPreloader();
+    noteInteraction();
+    if (immediate) {
+      cancelPendingStyle();
+      if (next.spx === styleParams.spx && next.crw === styleParams.crw) return;
+      updateWithHistory({ ...state, styleParams: next });
+      return;
+    }
+    // One undo step per slider gesture, however many input
+    // events the drag or arrow keys produced.
+    if (!sliderGestureRef.current) {
+      sliderGestureRef.current = true;
+      pushHistory(currentSnapshot());
+    }
+    setStyleParams(next);
+  };
+
+  const endStyleGesture = () => {
+    sliderGestureRef.current = false;
   };
 
   const changeWorld = (world: WorldId) => {
@@ -1854,7 +1978,7 @@ export default function App() {
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
-  const share = async () => {
+  const share = async (overrideStyleParams?: StyleParams) => {
     if (shareBusy) return;
     cancelPreloader();
     if (!state.text.trim()) {
@@ -1866,8 +1990,9 @@ export default function App() {
     }
     setShareBusy(true);
     setSharedSync(true);
+    const effectiveStyleParams = overrideStyleParams ?? flushPendingStyle();
     const url = encodeSharedState(
-      { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
+      { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: state.prunedIds, world: state.world },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -2189,7 +2314,7 @@ export default function App() {
     }
     if (dragRef.current && !dragRef.current.historyPushed) {
       editBurstRef.current = null;
-      pushHistory(state);
+      pushHistory(currentSnapshot());
       dragRef.current.historyPushed = true;
     }
     // Cut growth leaves the live garden the moment the scissors
@@ -2226,7 +2351,7 @@ export default function App() {
       detachRoses(scene, [plant.id], fit);
     }
     editBurstRef.current = null;
-    pushHistory(state);
+    pushHistory(currentSnapshot());
     setState((current) => ({
       ...current,
       prunedIds: [...new Set([...current.prunedIds, plant.id])],
@@ -2428,6 +2553,10 @@ export default function App() {
           style={{ '--slider-fill': `${fill}%` } as React.CSSProperties}
           onChange={(event) => {
             const nextValue = sliderParamValue(activeSlider, Number.parseFloat(event.target.value));
+            if (!sliderGestureRef.current) {
+              sliderGestureRef.current = true;
+              pushHistory(currentSnapshot());
+            }
             setSliderDraft(nextValue);
             pendingStyleRef.current = clampStyleParams({
               ...(pendingStyleRef.current ?? styleParams),
@@ -2446,11 +2575,12 @@ export default function App() {
             styleCommitTimerRef.current = 0;
             if (pendingStyleRef.current) setStyleParams(pendingStyleRef.current);
             pendingStyleRef.current = null;
+            sliderGestureRef.current = false;
             setSliderDraft(null);
           }}
         />
         <output aria-hidden="true">{activeSlider.format(value)}</output>
-        <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); setSliderDraft(null); pendingStyleRef.current = null; setStyleParams((current) => ({ ...current, [activeSlider.key]: defaults[activeSlider.key] })); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); }}><span aria-hidden="true">↺</span></button>
+        <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); handleStyleParamsChange({ ...styleParams, [activeSlider.key]: defaults[activeSlider.key] }, true); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); }}><span aria-hidden="true">↺</span></button>
       </label>
     );
   })() : null;
@@ -2476,8 +2606,10 @@ export default function App() {
             onBackgroundChange={changeBackground}
             onWorldChange={changeWorld}
             onStyleChange={changeStyle}
-            onStyleParamsChange={setStyleParams}
-            onShare={() => { void share(); }}
+            onStyleParamsChange={(next) => handleStyleParamsChange(next)}
+            onStyleParamsReset={(next) => handleStyleParamsChange(next, true)}
+            onStyleGestureEnd={endStyleGesture}
+            onShare={share}
             shareBusy={shareBusy}
             shareDone={shareDone}
             onUndo={undo}
@@ -2488,14 +2620,16 @@ export default function App() {
             prunedIds={state.prunedIds}
             world={state.world}
             quality={quality}
+            inert={helpOpen}
           />
           </Suspense>
-          <div className="poster-toggle-wrap">{modeToggle}</div>
+          <div className="poster-toggle-wrap" inert={helpOpen || undefined}>{modeToggle}</div>
         </>
       ) : (
       <section
         ref={stageRef}
         className="stage"
+        inert={helpOpen || exportOpen || undefined}
         data-style-mode={styleMode}
         data-world={state.world}
         data-background-mode={state.backgroundMode}
@@ -2644,7 +2778,7 @@ export default function App() {
         <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
           <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : isEmber ? 'Hearth actions' : 'Garden actions'}>
-            <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : isEmber ? 'Share hearth' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isEmber ? 'Share this exact hearth (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
+            <button type="button" className="action-primary" onClick={() => { void share(); }} disabled={shareBusy} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : isEmber ? 'Share hearth' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isEmber ? 'Share this exact hearth (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
             <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : isEmber ? 'Regrow hearth' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
             <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
             <button
@@ -2655,6 +2789,17 @@ export default function App() {
               aria-expanded={moreOpen}
               title="Clear, help and shortcuts"
               onClick={() => setMoreOpen((open) => !open)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+                event.preventDefault();
+                setMoreOpen(true);
+                window.requestAnimationFrame(() => {
+                  const items = moreMenuRef.current
+                    ?.querySelectorAll<HTMLButtonElement>('button');
+                  items?.[event.key === 'ArrowDown' ? 0 : items.length - 1]
+                    ?.focus({ preventScroll: true });
+                });
+              }}
             >
               <span aria-hidden="true">•••</span>
             </button>
@@ -2722,13 +2867,13 @@ export default function App() {
                     onClick={() => changeStyle(id)}
                   >
                     <span aria-hidden="true">{STYLE_GLYPHS[id]}</span>
-                    {styleMode === id && <span className="style-selected-name" aria-hidden="true">{id === 'cross-stitch' ? 'stitch' : id}</span>}
+                    <span className="style-selected-name" data-selected={styleMode === id || undefined} aria-hidden="true">{id === 'cross-stitch' ? 'stitch' : id}</span>
                   </button>
                 ))}
               </div>
             </div>
           </div>
-          {styleSlider && <div className="slider-row">{styleSlider}</div>}
+          <div className="slider-row">{styleSlider ?? <div className="style-slider-slot" aria-hidden="true" />}</div>
           <div className="chrome-second-row">
             <div className="chrome-group">
               {modeToggle}
@@ -2798,6 +2943,21 @@ export default function App() {
                   aria-pressed={selected}
                   aria-label={`${option.label} background: ${option.description}`}
                   title={`${option.label}: ${option.description}`}
+                  data-palette-id={id}
+                  tabIndex={selected ? 0 : -1}
+                  onKeyDown={(event) => {
+                    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const index = BACKGROUND_ORDER.indexOf(id);
+                    const nextIndex = event.key === 'Home' ? 0
+                      : event.key === 'End' ? BACKGROUND_ORDER.length - 1
+                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + BACKGROUND_ORDER.length) % BACKGROUND_ORDER.length;
+                    const nextId = BACKGROUND_ORDER[nextIndex];
+                    changeBackground(nextId);
+                    event.currentTarget.parentElement
+                      ?.querySelector<HTMLButtonElement>(`[data-palette-id="${nextId}"]`)
+                      ?.focus({ preventScroll: true });
+                  }}
                   onClick={() => changeBackground(id)}
                 >
                   <span
@@ -2820,7 +2980,7 @@ export default function App() {
             aria-label={isCosmic ? 'Export system' : isEmber ? 'Export hearth' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(); }}
             onFocus={() => { void loadExportPanel(); }}
-            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); clearClickMotion(); setExportOpen(true); }}
+            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); flushPendingStyle(); clearClickMotion(); setExportOpen(true); }}
             title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
           >
@@ -2868,7 +3028,9 @@ export default function App() {
           onPointerDown={(event) => {
             if (event.target === event.currentTarget) {
               setHelpOpen(false);
-              helpReturnFocusRef.current?.focus({ preventScroll: true });
+              window.setTimeout(
+                () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+              );
             }
           }}
         >
@@ -2887,7 +3049,8 @@ export default function App() {
               if (focusable.length === 0) return;
               const first = focusable[0];
               const last = focusable[focusable.length - 1];
-              if (event.shiftKey && document.activeElement === first) {
+              if (event.shiftKey && (document.activeElement === first
+                || document.activeElement === event.currentTarget)) {
                 event.preventDefault();
                 last.focus();
               } else if (!event.shiftKey && document.activeElement === last) {
@@ -2905,7 +3068,9 @@ export default function App() {
                 aria-label="Close help"
                 onClick={() => {
                   setHelpOpen(false);
-                  helpReturnFocusRef.current?.focus({ preventScroll: true });
+                  window.setTimeout(
+                    () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+                  );
                 }}
               >
                 ×
