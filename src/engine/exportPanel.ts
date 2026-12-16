@@ -56,8 +56,8 @@ const easeInOut = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
 export function exportMotionLabel(motion: ExportMotionId, world: WorldId): string {
-  if (world === 'ocean') {
-    return { sway: 'Tide sway', grow: 'Surface', typed: 'Reveal' }[motion];
+  if (world === 'ember') {
+    return { sway: 'Ember sway', grow: 'Kindle', typed: 'Reveal' }[motion];
   }
   if (world === 'cosmic') {
     return { sway: 'Orbit drift', grow: 'Open and settle', typed: 'Reveal' }[motion];
@@ -76,7 +76,7 @@ export function exportMotionFrame(
   switch (motion) {
     case 'sway': {
       const step = Math.sin(t * Math.PI * 4 + 0.7);
-      return world === 'ocean' ? {
+      return world === 'ember' ? {
         scale: 1 + 0.009 * wave * amplitude,
         rotateDeg: 0.3 * amplitude * Math.sin(t * Math.PI * 2 + 0.5),
         translateX: (7 * wave + 2 * step) * amplitude,
@@ -107,8 +107,8 @@ export function exportMotionFrame(
       const bloom = easeInOut(clamp01(t / 0.5)) * (1 - easeInOut(clamp01((t - 0.68) / 0.32)));
       return {
         scale: 1 + (-0.04 + 0.05 * bloom) * amplitude,
-        rotateDeg: world === 'cosmic' ? (-1.1 + 1.7 * bloom) * amplitude : world === 'ocean' ? 0.2 * bloom * amplitude : 0.35 * bloom * amplitude,
-        translateX: world === 'cosmic' ? 8 * bloom * amplitude : world === 'ocean' ? 6 * bloom * amplitude : 2 * bloom * amplitude,
+        rotateDeg: world === 'cosmic' ? (-1.1 + 1.7 * bloom) * amplitude : world === 'ember' ? 0.2 * bloom * amplitude : 0.35 * bloom * amplitude,
+        translateX: world === 'cosmic' ? 8 * bloom * amplitude : world === 'ember' ? 6 * bloom * amplitude : 2 * bloom * amplitude,
         translateY: -4 * bloom * amplitude,
         opacity: 1,
         reveal,

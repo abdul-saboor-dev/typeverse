@@ -4,25 +4,25 @@ import type { StyleMode } from './styleModes';
  * grows and how it behaves, a background is the palette it grows
  * in. Switching world preserves the words, seed, background and
  * style, so the same phrase transforms live. */
-export type WorldId = 'bloom' | 'cosmic' | 'ocean';
+export type WorldId = 'bloom' | 'cosmic' | 'ember';
 
-export const WORLD_ORDER: WorldId[] = ['bloom', 'cosmic', 'ocean'];
+export const WORLD_ORDER: WorldId[] = ['bloom', 'cosmic', 'ember'];
 
 export const WORLD_LABELS: Record<WorldId, string> = {
   bloom: 'Bloom',
   cosmic: 'Cosmic',
-  ocean: 'Ocean',
+  ember: 'Ember',
 };
 
 export function isWorldId(value: string | null): value is WorldId {
-  return value === 'bloom' || value === 'cosmic' || value === 'ocean';
+  return value === 'bloom' || value === 'cosmic' || value === 'ember';
 }
 
-/** Neon Rain was deleted in v55 and replaced by Ocean, so its
- * old share links land in Ocean with the same words and seed. */
+/** Neon Rain and Ocean were deleted and replaced by Ember, so
+ * their old share links land in Ember, words and seed intact. */
 export function resolveWorldId(value: string | null): WorldId | null {
   if (isWorldId(value)) return value;
-  if (value === 'neon-rain' || value === 'neon') return 'ocean';
+  if (value === 'neon-rain' || value === 'neon' || value === 'ocean') return 'ember';
   return null;
 }
 
@@ -39,14 +39,14 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
     }[style];
     return `type to grow      tap a rose      space cuts      backspace ${verb}      enter clears`;
   }
-  if (world === 'ocean') {
+  if (world === 'ember') {
     const verb = {
-      original: 'pops',
+      original: 'ashes',
       'cross-stitch': 'unstitches',
       crayon: 'rubs out',
     }[style];
-    if (compact) return 'type to float    tap a letter    drag current    enter clears';
-    return `type to float      tap a letter      space calms      backspace ${verb}      drag current      enter clears`;
+    if (compact) return 'type to kindle    tap a letter    drag wind    enter clears';
+    return `type to kindle      tap a letter      space calms      backspace ${verb}      drag wind      enter clears`;
   }
   const verb = {
     original: 'collapses',

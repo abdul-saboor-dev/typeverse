@@ -22,7 +22,7 @@ describe('simplify v52', () => {
     for (const source of [app, poster]) {
       expect(source).not.toContain('group-label');
       expect(source).not.toContain('soon');
-      expect(source).not.toContain('ocean <span');
+      expect(source).not.toContain('ember <span');
     }
     expect(app).not.toContain('background-status');
     expect(app).not.toContain('Panel guide');

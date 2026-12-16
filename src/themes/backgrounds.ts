@@ -1,5 +1,5 @@
 export type BackgroundId =
-  | 'deep-reef'
+  | 'ember-night'
   | 'void-nebula'
   | 'rose-noir'
   | 'paper'
@@ -71,16 +71,16 @@ export interface BackgroundTheme {
     aurora: string;
     star: string;
   };
-  /** Authored signature reef values where a palette has them.
-   * Themed mode derives the same deep water from palette roles
+  /** Authored signature hearth values where a palette has them.
+   * Themed mode derives the same fire night from palette roles
    * for every other palette; Minimal mode renders none of it. */
-  reef?: {
+  hearth?: {
     deep: string;
-    water: string;
+    smoke: string;
     glowA: string;
     glowB: string;
-    sand: string;
-    bubble: string;
+    ash: string;
+    spark: string;
   };
 }
 
@@ -128,22 +128,22 @@ function palette(
  * readable contrast. Ten palettes keep their sampled reference values.
  * Void Nebula is Cosmic's minimal signature stage:
  * blue-black void, warm starlight, coral planets and blue orbits.
- * Rose noir is Bloom's minimal signature garden and Deep Reef
- * is Ocean's minimal signature water. Each is only the
+ * Rose noir is Bloom's minimal signature garden and Ember Night
+ * is Ember's minimal signature fire night. Each is only the
  * untouched default for its world. Once a background is explicitly
  * chosen, switching world preserves that choice.
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
-  'deep-reef': {
-    ...palette('deep-reef', 'Deep Reef', 'Deep teal water, coral and pearl',
-      '#04161d', '#f2fbff', '#2dd4bf', '#0e7490', '#ff7a59', '#d94f3d', '#ffe8d6'),
-    reef: {
-      deep: '#020b10',
-      water: '#0a2e3a',
-      glowA: '#ff7a59',
-      glowB: '#2dd4bf',
-      sand: '#173f45',
-      bubble: '#c9f4ff',
+  'ember-night': {
+    ...palette('ember-night', 'Ember Night', 'Fire night, amber smoke and warm ivory',
+      '#170b06', '#fff4e0', '#ffb056', '#c96a2b', '#ff7a36', '#d94f1e', '#ffe7c4'),
+    hearth: {
+      deep: '#0d0503',
+      smoke: '#2a140b',
+      glowA: '#ff7a36',
+      glowB: '#ffb056',
+      ash: '#3a2115',
+      spark: '#ffd9a0',
     },
   },
   'void-nebula': {
@@ -191,7 +191,7 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
 };
 
 export const BACKGROUND_ORDER: BackgroundId[] = [
-  'deep-reef',
+  'ember-night',
   'void-nebula',
   'rose-noir',
   'paper',
@@ -224,7 +224,7 @@ function luminance(hex: string): number {
 
 export type ThemedGarden = NonNullable<BackgroundTheme['garden']>;
 export type ThemedSky = NonNullable<BackgroundTheme['sky']>;
-export type ThemedReef = NonNullable<BackgroundTheme['reef']>;
+export type ThemedHearth = NonNullable<BackgroundTheme['hearth']>;
 
 /** Bloom's glow, soil horizon and pollen in any palette.
  * Rose noir keeps its authored values; light palettes stay close
@@ -260,19 +260,19 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
   };
 }
 
-/** Ocean's deep water, twin glows and sandy floor in any
- * palette. Deep Reef keeps its authored values; light palettes
- * stay close to their paper colour so type contrast holds. */
-export function themedReef(theme: BackgroundTheme): ThemedReef {
-  if (theme.reef) return theme.reef;
+/** Ember's smoke, twin glows and ash floor in any palette.
+ * Ember Night keeps its authored values; light palettes stay
+ * close to their paper colour so type contrast holds. */
+export function themedHearth(theme: BackgroundTheme): ThemedHearth {
+  if (theme.hearth) return theme.hearth;
   const light = luminance(theme.page) > 150;
   return {
     deep: light ? mixHex(theme.page, theme.text, 0.08) : mixHex(theme.page, '#000000', 0.55),
-    water: light ? mixHex(theme.page, theme.vine, 0.1) : mixHex(theme.page, theme.leaf, 0.24),
+    smoke: light ? mixHex(theme.page, theme.vine, 0.1) : mixHex(theme.page, theme.leaf, 0.24),
     glowA: theme.flower,
     glowB: theme.vine,
-    sand: light ? mixHex(theme.page, theme.flower, 0.14) : mixHex(theme.page, theme.vine, 0.26),
-    bubble: light ? mixHex(theme.text, theme.vine, 0.4) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
+    ash: light ? mixHex(theme.page, theme.flower, 0.14) : mixHex(theme.page, theme.vine, 0.26),
+    spark: light ? mixHex(theme.text, theme.vine, 0.4) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
   };
 }
 
@@ -286,9 +286,10 @@ const LEGACY_BACKGROUNDS: Record<string, BackgroundId> = {
   noir: 'rose-noir',
   forest: 'moss',
   paper: 'paper',
-  // Neon Rain was deleted in v55. Its signature palette lands
-  // on Deep Reef so old links keep a dark water stage.
-  'neon-alley': 'deep-reef',
+  // Neon Rain and Ocean were deleted. Their signature palettes
+  // land on Ember Night so old links keep a dark warm stage.
+  'neon-alley': 'ember-night',
+  'deep-reef': 'ember-night',
 };
 
 export function resolveBackgroundId(value: string | null): BackgroundId | null {
@@ -299,17 +300,17 @@ export function resolveBackgroundId(value: string | null): BackgroundId | null {
 
 export const BLOOM_DEFAULT_BACKGROUND: BackgroundId = 'rose-noir';
 export const COSMIC_DEFAULT_BACKGROUND: BackgroundId = 'void-nebula';
-export const OCEAN_DEFAULT_BACKGROUND: BackgroundId = 'deep-reef';
+export const EMBER_DEFAULT_BACKGROUND: BackgroundId = 'ember-night';
 
 /** Signature defaults apply only before an explicit background
  * choice. After that, world and background stay independent. */
 export function backgroundForWorldSwitch(
   current: BackgroundId,
-  world: 'bloom' | 'cosmic' | 'ocean',
+  world: 'bloom' | 'cosmic' | 'ember',
   explicitlyChosen: boolean,
 ): BackgroundId {
   if (explicitlyChosen) return current;
   if (world === 'cosmic') return COSMIC_DEFAULT_BACKGROUND;
-  if (world === 'ocean') return OCEAN_DEFAULT_BACKGROUND;
+  if (world === 'ember') return EMBER_DEFAULT_BACKGROUND;
   return BLOOM_DEFAULT_BACKGROUND;
 }

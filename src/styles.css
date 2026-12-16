@@ -2492,155 +2492,156 @@ button:active:not(:disabled),
   .more-menu { animation: none !important; }
 }
 
-/* Ocean world: a connected tide weaves through pearl letters,
-   hero reef forms sway from glyph edges, bubbles layer by depth,
-   caustics branch low, and fish visitors swim edge to edge. */
-.stage[data-world="ocean"] { cursor: grab; }
-.ocean-surface {
-  animation: ocean-surface 820ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+/* Ember world: a connected smoke ribbon weaves through warm
+   letters, hero flame wisps sway from glyph edges, sparks layer
+   by depth, glow pools branch low, and fireflies cross edge to edge. */
+.stage[data-world="ember"] { cursor: grab; }
+.ember-kindle {
+  animation: ember-kindle 820ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
 }
-@keyframes ocean-surface {
+@keyframes ember-kindle {
   0% { opacity: 0; transform: translateY(26px) scale(0.94); }
   60% { opacity: 1; transform: translateY(-5px) scale(1.015); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
-.ocean-pop {
+.ember-ash-pop {
   transform-box: fill-box;
   transform-origin: 50% 55%;
-  animation: ocean-pop 560ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+  animation: ember-ash-pop 560ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }
-@keyframes ocean-pop {
+@keyframes ember-ash-pop {
   0% { opacity: 1; transform: scale(1); }
   35% { opacity: 0.95; transform: scale(1.12) translateY(-8px); }
   100% { opacity: 0; transform: scale(0.55) translateY(-30px); }
 }
-.ocean-reef-birth {
+.ember-wisp-birth {
   transform-box: fill-box;
   transform-origin: 50% 92%;
-  animation: ocean-reef-birth 900ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+  animation: ember-wisp-birth 900ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
 }
-@keyframes ocean-reef-birth {
+@keyframes ember-wisp-birth {
   0% { opacity: 0; transform: translateY(18px) scale(0.62) rotate(-3deg); }
   62% { opacity: 1; transform: translateY(-4px) scale(1.06) rotate(1deg); }
   100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
 }
-.ocean-reef-sway {
+.ember-wisp-sway {
   transform-box: fill-box;
   transform-origin: 50% 92%;
-  animation: ocean-reef-sway 5.4s ease-in-out infinite alternate;
+  animation: ember-wisp-sway 5.4s ease-in-out infinite alternate;
 }
-@keyframes ocean-reef-sway {
+@keyframes ember-wisp-sway {
   from { transform: rotate(-1.15deg) translateY(1px); }
   to { transform: rotate(1.25deg) translateY(-2px); }
 }
-.ocean-foam {
+.ember-spark-node {
   transform-box: fill-box;
   transform-origin: 50% 50%;
-  animation: ocean-foam 2.8s ease-in-out infinite alternate;
+  animation: ember-spark-node 2.8s ease-in-out infinite alternate;
 }
-@keyframes ocean-foam {
+@keyframes ember-spark-node {
   from { transform: translateY(2px) scale(0.86); opacity: 0.55; }
   to { transform: translateY(-3px) scale(1.12); opacity: 0.92; }
 }
-.ocean-bob { animation: ocean-bob 4.6s ease-in-out infinite alternate; }
-@keyframes ocean-bob {
+.ember-shimmer { animation: ember-shimmer 4.6s ease-in-out infinite alternate; }
+@keyframes ember-shimmer {
   from { transform: translateY(-3px) rotate(-0.25deg); }
   to { transform: translateY(4px) rotate(0.25deg); }
 }
-.ocean-wave-draw {
+.ember-smoke-draw {
   stroke-dasharray: 1;
-  animation: ocean-wave-draw 760ms ease-out both;
+  animation: ember-smoke-draw 760ms ease-out both;
 }
-@keyframes ocean-wave-draw {
+@keyframes ember-smoke-draw {
   from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
 }
-.ocean-bubble-rise { animation: ocean-bubble-rise 7s linear infinite; }
-@keyframes ocean-bubble-rise {
+.ember-spark-rise { animation: ember-spark-rise 7s linear infinite; }
+@keyframes ember-spark-rise {
   0% { transform: translate(0, 60px); opacity: 0; }
   18% { opacity: 1; }
   82% { opacity: 1; }
-  100% { transform: translate(14px, -150px); opacity: 0; }
+  100% { transform: translate(26px, -170px); opacity: 0; }
 }
-.ocean-caustic {
+.ember-glow-pool {
   transform-box: fill-box;
   transform-origin: 50% 50%;
-  animation: ocean-caustic 5.2s ease-in-out infinite alternate;
+  animation: ember-glow-pool 5.2s ease-in-out infinite alternate;
 }
-@keyframes ocean-caustic {
+@keyframes ember-glow-pool {
   from { transform: translateX(-10px) scaleX(0.94); }
   to { transform: translateX(10px) scaleX(1.06); }
 }
-.ocean-gap-bubbles { animation: ocean-gap-bubbles 2.6s ease-in-out infinite alternate; }
-@keyframes ocean-gap-bubbles {
+.ember-gap-sparks { animation: ember-gap-sparks 2.6s ease-in-out infinite alternate; }
+@keyframes ember-gap-sparks {
   from { transform: translateY(3px); opacity: 0.75; }
   to { transform: translateY(-5px); opacity: 1; }
 }
-.ocean-tap-ripple {
+.ember-tap-flare {
   transform-box: fill-box;
   transform-origin: 50% 55%;
-  animation: ocean-tap-ripple 720ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  animation: ember-tap-flare 720ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
 }
-@keyframes ocean-tap-ripple {
+@keyframes ember-tap-flare {
   0% { transform: scale(1); }
   35% { transform: scale(1.07) translateY(-5px); }
   70% { transform: scale(0.99) translateY(2px); }
   100% { transform: scale(1); }
 }
-.ocean-current-flow { animation: ocean-current-flow 620ms linear infinite; }
-@keyframes ocean-current-flow {
+.ember-wind-flow { animation: ember-wind-flow 620ms linear infinite; }
+@keyframes ember-wind-flow {
   from { stroke-dashoffset: 0; }
   to { stroke-dashoffset: -32; }
 }
-.ocean-fish {
+.ember-firefly {
   opacity: 0;
-  animation: ocean-fish-swim 24s linear 2.5s infinite both;
+  animation: ember-firefly-flight 24s linear 2.5s infinite both;
 }
-@keyframes ocean-fish-swim {
-  0% { opacity: 0; transform: translate(-180px, 190px); }
+@keyframes ember-firefly-flight {
+  0% { opacity: 0; transform: translate(-90px, 230px); }
   3% { opacity: 1; }
-  9% { transform: translate(38vw, 150px); }
-  14% { opacity: 1; transform: translate(78vw, 205px); }
-  17%, 100% { opacity: 0; transform: translate(112vw, 175px); }
+  7% { transform: translate(30vw, 170px); }
+  11% { transform: translate(58vw, 235px); }
+  14% { opacity: 1; transform: translate(82vw, 185px); }
+  17%, 100% { opacity: 0; transform: translate(108vw, 220px); }
 }
-.ocean-fish-body { animation: ocean-fish-body 1.15s ease-in-out infinite alternate; }
-@keyframes ocean-fish-body {
+.ember-firefly-body { animation: ember-firefly-body 1.15s ease-in-out infinite alternate; }
+@keyframes ember-firefly-body {
   from { transform: translateY(-4px) rotate(-1.2deg); }
   to { transform: translateY(5px) rotate(1.4deg); }
 }
-.ocean-fish-companion { animation: ocean-fish-companion 1.55s ease-in-out infinite alternate; }
-@keyframes ocean-fish-companion {
-  from { transform: translate(-150px, 48px) scale(0.62) rotate(2deg); }
-  to { transform: translate(-132px, 72px) scale(0.62) rotate(-2.4deg); }
+.ember-firefly-companion { animation: ember-firefly-companion 1.55s ease-in-out infinite alternate; }
+@keyframes ember-firefly-companion {
+  from { transform: translate(-120px, 44px) scale(0.72) rotate(2deg); }
+  to { transform: translate(-102px, 68px) scale(0.72) rotate(-2.4deg); }
 }
-.ocean-fish-tail {
+.ember-firefly-wing {
   transform-box: fill-box;
-  transform-origin: 92% 50%;
-  animation: ocean-fish-tail 0.58s ease-in-out infinite alternate;
+  transform-origin: 50% 90%;
+  animation: ember-firefly-wing 0.34s ease-in-out infinite alternate;
 }
-@keyframes ocean-fish-tail {
-  from { transform: rotate(-7deg); }
-  to { transform: rotate(8deg); }
+@keyframes ember-firefly-wing {
+  from { transform: scaleY(0.55); }
+  to { transform: scaleY(1.08); }
 }
-.app[data-quality="low"] .ocean-bob,
-.app[data-quality="low"] .ocean-reef-sway,
-.app[data-quality="low"] .ocean-foam,
-.app[data-quality="low"] .ocean-bubble-rise,
-.app[data-quality="low"] .ocean-caustic,
-.app[data-quality="low"] .ocean-gap-bubbles,
-.app[data-quality="low"] .ocean-fish-body,
-.app[data-quality="low"] .ocean-fish-companion,
-.app[data-quality="low"] .ocean-fish-tail {
+.app[data-quality="low"] .ember-shimmer,
+.app[data-quality="low"] .ember-wisp-sway,
+.app[data-quality="low"] .ember-spark-node,
+.app[data-quality="low"] .ember-spark-rise,
+.app[data-quality="low"] .ember-glow-pool,
+.app[data-quality="low"] .ember-gap-sparks,
+.app[data-quality="low"] .ember-firefly-body,
+.app[data-quality="low"] .ember-firefly-companion,
+.app[data-quality="low"] .ember-firefly-wing {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ocean-surface, .ocean-pop, .ocean-bob, .ocean-reef-birth,
-  .ocean-reef-sway, .ocean-foam, .ocean-bubble-rise,
-  .ocean-caustic, .ocean-gap-bubbles, .ocean-fish,
-  .ocean-fish-body, .ocean-fish-companion, .ocean-fish-tail {
+  .ember-kindle, .ember-ash-pop, .ember-shimmer, .ember-wisp-birth,
+  .ember-wisp-sway, .ember-spark-node, .ember-spark-rise,
+  .ember-glow-pool, .ember-gap-sparks, .ember-firefly,
+  .ember-firefly-body, .ember-firefly-companion, .ember-firefly-wing {
     animation: none !important;
   }
-  .ocean-fish { opacity: 0 !important; }
+  .ember-firefly { opacity: 0 !important; }
 }
 
 /* Twelve palette dots and three world buttons still fit 320px. */
