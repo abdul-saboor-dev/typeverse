@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BloomScene } from './components/BloomScene';
+import { BloomScene, type StageViewBox } from './components/BloomScene';
 import { ParticleCanvas, type ParticleCanvasHandle } from './components/ParticleCanvas';
 import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH } from './engine/scene';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
@@ -14,6 +14,19 @@ interface Snapshot {
 }
 
 const DEFAULT_SEED = 20261216;
+
+function stageViewBox(width: number, height: number): StageViewBox {
+  const aspect = Math.max(0.32, width / Math.max(1, height));
+  const viewWidth = aspect < 1.2 ? 980 : STAGE_WIDTH;
+  const viewHeight = viewWidth / aspect;
+  const centreY = aspect < 0.8 ? 500 : STAGE_HEIGHT / 2;
+  return {
+    x: (STAGE_WIDTH - viewWidth) / 2,
+    y: centreY - viewHeight / 2,
+    width: viewWidth,
+    height: viewHeight,
+  };
+}
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
@@ -45,6 +58,10 @@ export default function App() {
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [toast, setToast] = useState('');
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
+    height: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
+  }));
   const inputRef = useRef<HTMLInputElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const particlesRef = useRef<ParticleCanvasHandle | null>(null);
@@ -56,6 +73,7 @@ export default function App() {
   const displayText = state.isDemo ? 'bloom' : state.text;
   const scene = useMemo(() => generateBloomScene(displayText, state.seed), [displayText, state.seed]);
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
+  const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -69,6 +87,17 @@ export default function App() {
     update();
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    const update = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
   }, []);
 
   useEffect(() => {
@@ -161,6 +190,7 @@ export default function App() {
     if (!svg) return null;
     const clone = svg.cloneNode(true) as SVGSVGElement;
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('viewBox', `0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`);
     clone.setAttribute('width', String(STAGE_WIDTH));
     clone.setAttribute('height', String(STAGE_HEIGHT));
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
@@ -218,12 +248,9 @@ export default function App() {
   const toStagePoint = (event: React.PointerEvent) => {
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return null;
-    const scale = Math.min(rect.width / STAGE_WIDTH, rect.height / STAGE_HEIGHT);
-    const offsetX = (rect.width - STAGE_WIDTH * scale) / 2;
-    const offsetY = (rect.height - STAGE_HEIGHT * scale) / 2;
     return {
-      x: (event.clientX - rect.left - offsetX) / scale,
-      y: (event.clientY - rect.top - offsetY) / scale,
+      x: viewBox.x + ((event.clientX - rect.left) / rect.width) * viewBox.width,
+      y: viewBox.y + ((event.clientY - rect.top) / rect.height) * viewBox.height,
     };
   };
 
@@ -298,7 +325,7 @@ export default function App() {
         onPointerUp={onStagePointerUp}
         onPointerCancel={() => { dragRef.current = null; }}
       >
-        <BloomScene ref={svgRef} scene={scene} theme={theme} prunedIds={prunedSet} displayText={displayText} />
+        <BloomScene ref={svgRef} scene={scene} theme={theme} prunedIds={prunedSet} displayText={displayText} viewBox={viewBox} />
         <ParticleCanvas ref={particlesRef} pollenColour={theme.pollen} reducedMotion={reducedMotion} />
 
         <header className="brand">

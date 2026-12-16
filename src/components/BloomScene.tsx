@@ -2,11 +2,14 @@ import { forwardRef } from 'react';
 import { STAGE_HEIGHT, STAGE_WIDTH, type BloomScene as Scene, type SceneEntity } from '../engine/scene';
 import type { BackgroundTheme } from '../themes/backgrounds';
 
+export interface StageViewBox { x: number; y: number; width: number; height: number; }
+
 interface Props {
   scene: Scene;
   theme: BackgroundTheme;
   prunedIds: ReadonlySet<string>;
   displayText: string;
+  viewBox: StageViewBox;
 }
 
 function Flower({ entity, theme }: { entity: SceneEntity; theme: BackgroundTheme }) {
@@ -147,7 +150,7 @@ function EntityNode({ entity, theme }: { entity: SceneEntity; theme: BackgroundT
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, displayText },
+  { scene, theme, prunedIds, displayText, viewBox },
   ref,
 ) {
   const visible = scene.entities.filter((entity) => !prunedIds.has(entity.id));
@@ -158,7 +161,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
     <svg
       ref={ref}
       className="bloom-svg"
-      viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`}
+      viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label={displayText ? `The word ${displayText} surrounded by generated flowers and leaves` : 'An empty Typeverse garden waiting for a word'}
@@ -175,7 +178,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           <stop offset="100%" stopColor="#000000" stopOpacity="0.24" />
         </radialGradient>
       </defs>
-      <rect width={STAGE_WIDTH} height={STAGE_HEIGHT} fill="url(#typeverse-bg)" />
+      <rect x="-900" y="-1400" width="3400" height="3400" fill="url(#typeverse-bg)" />
       <circle cx="800" cy="430" r="330" fill={theme.accent} opacity="0.055" />
       <g aria-hidden="true">
         {back.map((entity) => <EntityNode key={entity.id} entity={entity} theme={theme} />)}
@@ -212,7 +215,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
       <g aria-hidden="true">
         {front.map((entity) => <EntityNode key={entity.id} entity={entity} theme={theme} />)}
       </g>
-      <rect width={STAGE_WIDTH} height={STAGE_HEIGHT} fill="url(#typeverse-vignette)" pointerEvents="none" />
+      <rect x="-900" y="-1400" width="3400" height="3400" fill="url(#typeverse-vignette)" pointerEvents="none" />
     </svg>
   );
 });

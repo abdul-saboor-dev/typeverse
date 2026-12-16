@@ -386,7 +386,7 @@ input:focus-visible {
 
   .hint {
     left: 18px;
-    bottom: 178px;
+    bottom: 242px;
     font-size: 0.7rem;
   }
 
@@ -400,20 +400,32 @@ input:focus-visible {
   }
 
   .control-group {
-    grid-template-columns: 82px 1fr;
-    align-items: center;
+    grid-template-columns: 1fr;
+    gap: 5px;
   }
 
   .segmented,
   .backgrounds {
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
 
-  .segmented::-webkit-scrollbar,
-  .backgrounds::-webkit-scrollbar {
+  .segmented button,
+  .background-option {
+    min-width: 0;
+    padding: 0 6px;
+    justify-content: center;
+    font-size: 0.78rem;
+  }
+
+  .segmented small {
     display: none;
+  }
+
+  .swatch {
+    width: 14px;
+    height: 14px;
   }
 
   .type-box {
@@ -425,7 +437,7 @@ input:focus-visible {
   }
 
   .toast {
-    bottom: 188px;
+    bottom: 252px;
   }
 }
 
