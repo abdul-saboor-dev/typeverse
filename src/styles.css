@@ -101,7 +101,8 @@ button:focus-visible {
    stay perceptible instead of finishing in the first frames. The
    rose is the slow element: a tiny bud dot first, still small at
    120ms, about 90 percent of final size at 300ms, overshoot near
-   550ms, settled by 1.2s. Theirs blooms; it must not simply
+   450ms, settled by about 950ms, heads
+   staggering left to right across a phrase. Theirs blooms; it must not simply
    appear. No fade, no rotation. */
 .stem-draw {
   stroke-dasharray: 1;
@@ -127,7 +128,7 @@ button:focus-visible {
 
 .flower-grow {
   transform-box: fill-box;
-  animation: rose-pop 1200ms linear both;
+  animation: rose-pop 950ms linear both;
 }
 
 @keyframes rose-pop {
@@ -140,10 +141,10 @@ button:focus-visible {
 }
 
 /* Contour arcs lag the rose: they only appear once it is near full
-   size, fading in across roughly 500 to 1300ms after the
+   size, fading in across roughly 380 to 940ms after the
    keystroke. Young buds have no contours. */
 .contour-in {
-  animation: contour-in 500ms ease-out both;
+  animation: contour-in 420ms ease-out both;
 }
 
 @keyframes contour-in {
@@ -196,12 +197,17 @@ button:focus-visible {
   to { opacity: 0; }
 }
 
-/* No idle plant sway. Rotating each plant about its base moved
-   stems and heads against the static runner, so vines looked
-   detached and popped in and out behind glyphs. The garden is
-   still at idle; only the ambient rose scale moves, slowly. */
+/* Subtle idle sway about each stem base. The base point itself
+   never moves, so stems stay attached to the connection network
+   while heads and leaves breathe a fraction of a degree. */
 .plant-sway {
   transform-origin: 0 0;
+  animation: plant-sway ease-in-out infinite alternate;
+}
+
+@keyframes plant-sway {
+  from { transform: rotate(-0.35deg); }
+  to { transform: rotate(0.35deg); }
 }
 
 /* Perched butterfly: wings upright, the faintest sway while resting. */

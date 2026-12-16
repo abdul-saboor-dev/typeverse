@@ -37,8 +37,8 @@ function stageViewBox(width: number, height: number): StageViewBox {
 }
 
 /**
- * Reference proportions: rendered x-height capped near 160px at
- * 959 tall however short the word, baseline about 61.5 percent
+ * Reference proportions: rendered x-height capped near 125px at
+ * 959 tall however short the word, baseline about 57.5 percent
  * down, optically centred. The whole garden, runner tails and
  * caret included, fits inside 88 percent of the width.
  */
