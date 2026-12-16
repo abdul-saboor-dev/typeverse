@@ -14,6 +14,7 @@ import {
   fitScale,
   gardenWidthFor,
   layoutText,
+  MOBILE_MAX_LINE_WIDTH,
   typeFit,
   generateBloomScene,
   seedForNewWord,
@@ -371,6 +372,22 @@ describe('type cap', () => {
     const desktop = typeFit('bloom', natural, 1920, 959);
     expect(X_HEIGHT * phone.scale).toBeLessThanOrEqual(390 * 0.27 + 1);
     expect(phone.scale).toBeLessThan(desktop.scale);
+  });
+
+  it('wraps mobile phrases instead of condensing glyphs sideways', () => {
+    for (const [width, height] of [[390, 844], [360, 800], [320, 700]] as const) {
+      const scene = generateBloomScene('ABDUL SABOOR', 7, undefined, MOBILE_MAX_LINE_WIDTH);
+      const fit = typeFit('ABDUL SABOOR', scene.contentWidth, width, height);
+      expect(scene.lineCount).toBe(2);
+      expect(fit.condense).toBe(1);
+      expect(scene.contentWidth * fit.scale).toBeLessThanOrEqual(width * 0.9 + 1);
+      expect(CAP_HEIGHT * fit.scale).toBeGreaterThan(48);
+      // No runner slashes from one wrapped line to the next.
+      const letterY = new Map(scene.anchors.map((a) => [a.index, a.y]));
+      expect(scene.runners.every((runner) => letterY.get(runner.fromIndex) === letterY.get(runner.toIndex))).toBe(true);
+    }
+    const long = generateBloomScene('blooming gardens everywhere', 7, undefined, MOBILE_MAX_LINE_WIDTH);
+    expect(long.lineCount).toBeGreaterThanOrEqual(3);
   });
 
   it('renders Midnight reference scale for caps and lowercase', () => {

@@ -13,7 +13,7 @@ import {
   type ButterflyBounds, type ButterflyDuoState, type ButterflyPose,
   type FallingKind, type FallingRose, type PopDrop,
 } from './engine/life';
-import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, growthIds, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
+import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, growthIds, layoutText, MOBILE_MAX_LINE_WIDTH, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -59,12 +59,23 @@ function fitScene(scene: Scene, viewBox: StageViewBox, fitInfo: TypeFit): SceneF
   // Desktop leaves room for the right runner tail. On narrow
   // stages that padding pushed the first letter off the left edge.
   const lineWidth = scene.contentWidth > 0
-    ? scene.contentWidth + (viewBox.width < 700 ? -30 : 44)
+    ? scene.contentWidth + (viewBox.width < 700 ? 0 : 44)
     : 0;
-  const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * BASELINE_FRACTION;
+  // Wrapped mobile lines form one centred block between the top
+  // chrome and the hint, at natural glyph proportions.
+  const mobileScale = viewBox.width < 700
+    ? Math.min(
+        fitInfo.scale,
+        Math.max(240, viewBox.height - 330)
+          / ((scene.lineCount - 1) * scene.lineHeight + 430),
+      )
+    : fitInfo.scale;
+  const baseline = viewBox.width < 700
+    ? viewBox.height * 0.56 - ((scene.lineCount - 1) * scene.lineHeight * mobileScale) / 2
+    : viewBox.height * BASELINE_FRACTION;
   return {
-    scale: fitInfo.scale,
-    tx: viewBox.width / 2 - fitInfo.scale * (lineWidth / 2),
+    scale: mobileScale,
+    tx: viewBox.width / 2 - mobileScale * (lineWidth / 2),
     ty: baseline,
     condense: fitInfo.condense,
     capSquash: fitInfo.capSquash,
@@ -183,17 +194,29 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [displayText, glyphVersion],
   );
-  const naturalWidth = useMemo(
-    () => [...displayText].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0),
-    [displayText, glyphs],
-  );
+  // The preloader word stays on one line, scaled down whole.
+  const mobileLayout = viewport.width < 700 && !preloader;
+  const naturalWidth = useMemo(() => {
+    if (!mobileLayout) {
+      return [...displayText].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
+    }
+    // Fit the widest wrapped line, not the whole phrase. Fitting
+    // the phrase is what squeezed every glyph to 0.45 on phones.
+    return layoutText(displayText, glyphs.widths, MOBILE_MAX_LINE_WIDTH)
+      .reduce((widest, anchor) => Math.max(widest, anchor.x + anchor.width / 2), 0);
+  }, [displayText, glyphs, mobileLayout]);
   const fitInfo = useMemo(
     () => typeFit(displayText, naturalWidth, viewport.width, viewport.height),
     [displayText, naturalWidth, viewport],
   );
   const scene = useMemo(
-    () => generateBloomScene(displayText, state.seed, condenseWidths(glyphs.widths, fitInfo.condense)),
-    [displayText, state.seed, glyphs, fitInfo.condense],
+    () => generateBloomScene(
+      displayText,
+      state.seed,
+      condenseWidths(glyphs.widths, fitInfo.condense),
+      mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
+    ),
+    [displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
   );
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
@@ -203,7 +226,7 @@ export default function App() {
     return fitScene(
       scene,
       { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT },
-      { ...stage, condense: fitInfo.condense, capSquash: fitInfo.capSquash },
+      { ...stage, condense: stage.condense, capSquash: stage.capSquash },
     );
   }, [scene, displayText, naturalWidth, fitInfo]);
   sceneRef.current = scene;

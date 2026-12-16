@@ -1235,3 +1235,36 @@ button:focus-visible {
     transform-origin: right bottom;
   }
 }
+
+/* Mobile wrapped garden: compact chrome leaves the stage to the
+   type. Touch targets stay 40px tall, credit yields its row. */
+@media (max-width: 760px) {
+  .credit { display: none; }
+  .chrome-top-left { top: max(10px, env(safe-area-inset-top)); left: 10px; }
+  .chrome-top-right {
+    top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+    right: 10px;
+    gap: 6px;
+  }
+  .pill, .segmented button { min-height: 40px; }
+  .style-toggle button { min-width: 32px; min-height: 40px; }
+  .style-slider { min-height: 40px; }
+  .style-slider input[type="range"] { width: 64px; min-height: 40px; }
+  .hint {
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 48px);
+    font-size: 0.58rem;
+    line-height: 1.5;
+    white-space: normal;
+    word-spacing: 0.45em;
+  }
+  .chrome-bottom-right { right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 380px) {
+  .chrome-second-row { gap: 6px; }
+  .chrome-second-row .segmented button { padding: 0 7px; font-size: 0.68rem; }
+  .world-toggle { transform: scale(0.86); transform-origin: right center; }
+  .hint { max-width: none; }
+}
