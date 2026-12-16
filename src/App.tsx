@@ -29,6 +29,7 @@ import {
   BACKGROUND_MODES, BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
   backgroundForWorldSwitch, type BackgroundId, type BackgroundMode,
 } from './themes/backgrounds';
+import { undoActionState, wordsActionState } from './engine/panel';
 import {
   QUALITY_PROFILES, browserQualitySignals, initialQualityTier,
   qualityAfterFrames, type QualityTier,
@@ -219,6 +220,8 @@ export default function App() {
       ? clampStyleParams({})
       : parseStyleUrl(window.location.search).params);
   const [exportOpen, setExportOpen] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [posterExporting, setPosterExporting] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [sliderDraft, setSliderDraft] = useState<number | null>(null);
   const pendingStyleRef = useRef<StyleParams | null>(null);
@@ -948,8 +951,9 @@ export default function App() {
     setFallingRoses([]);
     setPopDrops([]);
     setState(previous);
-    focusStage();
-  }, [cancelPreloader, history, state, noteInteraction, focusStage]);
+    announce(previous.text.trim() ? 'Undone. Previous words and settings restored' : 'Undone. Stage restored');
+    if (mode === 'type') focusStage();
+  }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -974,7 +978,7 @@ export default function App() {
         const actions: Record<string, () => void> = {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
-          e: () => { if (mode === 'type') { cancelPreloader(); setExportOpen(true); } },
+          e: () => { cancelPreloader(); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
           m: () => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal'),
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
           r: regrow,
@@ -1124,6 +1128,11 @@ export default function App() {
   };
 
   const switchMode = (next: 'type' | 'poster') => {
+    if (next === mode) return;
+    if (posterExporting) {
+      announce('Wait for the poster export to finish, or cancel it in the Poster panel');
+      return;
+    }
     cancelPreloader();
     noteInteraction();
     setFallingRoses([]);
@@ -1140,13 +1149,14 @@ export default function App() {
       setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     }
     setMode(next);
+    announce(next === 'poster' ? 'Poster studio open. Words, world, style, motion, palette and export are in the panel' : 'Type mode open. Type anywhere on the stage');
     if (next === 'type') {
       window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
     }
   };
 
   const clearGarden = () => {
-    if (!state.text) return;
+    if (!state.text) { announce('Nothing to clear yet. Type a word first'); return; }
     // Enter: letters clear instantly to the centred caret while
     // every flower pops off with drops and falls away. The
     // butterflies fly out through the edges on their own.
@@ -1166,6 +1176,7 @@ export default function App() {
     setCaretDim(false);
     pruneStillIds('', state.seed);
     updateWithHistory({ ...state, text: '', prunedIds: [] });
+    announce('Cleared. Undo brings your words back');
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1189,6 +1200,11 @@ export default function App() {
 
   const regrow = () => {
     cancelPreloader();
+    if (!state.text.trim()) {
+      announce('Add a word first, then regrow its arrangement');
+      if (mode === 'type') focusStage();
+      return;
+    }
     noteInteraction();
     suppressGhostRef.current = true;
     setGhosts([]);
@@ -1199,6 +1215,7 @@ export default function App() {
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
+    announce(isCosmic ? 'New Cosmic arrangement grown' : 'New Bloom arrangement grown');
     if (mode === 'type') inputRef.current?.focus({ preventScroll: true });
   };
 
@@ -1208,8 +1225,8 @@ export default function App() {
     // reference. The preloader only ever runs once, on load.
     noteInteraction();
     updateWithHistory({ ...state, background, backgroundChosen: true });
-    focusStage();
-    window.setTimeout(focusStage, 0);
+    announce(`${BACKGROUNDS[background].label} palette selected`);
+    if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
   const changeBackgroundMode = (backgroundMode: BackgroundMode) => {
@@ -1221,8 +1238,7 @@ export default function App() {
     announce(backgroundMode === 'minimal'
       ? `Minimal background, flat ${theme.label}`
       : `Themed background, ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}`);
-    focusStage();
-    window.setTimeout(focusStage, 0);
+    if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
   const changeStyle = (next: StyleMode) => {
@@ -1238,8 +1254,8 @@ export default function App() {
     setSliderDraft(null);
     pendingStyleRef.current = null;
     setStyleMode(next);
-    focusStage();
-    window.setTimeout(focusStage, 0);
+    announce(`${STYLE_LABELS[next]} style selected${next === 'original' ? '' : '. Adjust its slider beside the style controls'}`);
+    if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
   const changeWorld = (world: WorldId) => {
@@ -1263,17 +1279,19 @@ export default function App() {
         state.background, world, state.backgroundChosen,
       ),
     });
-    focusStage();
-    window.setTimeout(focusStage, 0);
+    announce(world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : 'Bloom world selected. Drag across stems to prune');
+    if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
   const share = async () => {
+    if (shareBusy) return;
     cancelPreloader();
     if (!state.text.trim()) {
       announce(isCosmic ? 'Add a word first, then share the system' : 'Add a word first, then share the garden');
       focusStage();
       return;
     }
+    setShareBusy(true);
     setSharedSync(true);
     const url = encodeSharedState(
       { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
@@ -1292,14 +1310,17 @@ export default function App() {
             : `Growing “${state.text}” in Typeverse Bloom`,
           url,
         });
-        announce('Share sheet opened');
-        focusStage();
+        announce('Shared from the share sheet');
+        setShareBusy(false);
+        if (mode === 'type') focusStage();
         return;
       } catch (error) {
         // Cancelling the sheet is a choice, not an error, and
         // must not fall through to a surprise clipboard copy.
         if (error instanceof DOMException && error.name === 'AbortError') {
-          focusStage();
+          announce('Share cancelled. Nothing was copied');
+          setShareBusy(false);
+          if (mode === 'type') focusStage();
           return;
         }
       }
@@ -1308,9 +1329,11 @@ export default function App() {
       await navigator.clipboard.writeText(url);
       announce('Share link copied');
     } catch {
-      announce('Share link is in the address bar');
+      announce('Copy was blocked. The share link is ready in the address bar');
+    } finally {
+      setShareBusy(false);
     }
-    focusStage();
+    if (mode === 'type') focusStage();
   };
 
   const toScenePoint = (clientX: number, clientY: number): Point | null => {
@@ -1504,7 +1527,8 @@ export default function App() {
         type="button"
         aria-pressed={mode === 'type'}
         className={mode === 'type' ? 'selected' : undefined}
-        title="Type on the stage and grow the garden"
+        title={posterExporting ? 'Finish or cancel the poster export before leaving Poster' : 'Type on the stage and grow the garden (Alt+P)'}
+        disabled={posterExporting && mode === 'poster'}
         onClick={() => switchMode('type')}
       >
         Type
@@ -1513,7 +1537,7 @@ export default function App() {
         type="button"
         aria-pressed={mode === 'poster'}
         className={mode === 'poster' ? 'selected' : undefined}
-        title="Poster studio: square artwork with motion presets"
+        title="Poster studio: words, world, style, motion, palette and export (Alt+P)"
         onMouseEnter={() => { void loadPoster(); }}
         onFocus={() => { void loadPoster(); }}
         onClick={() => switchMode('poster')}
@@ -1568,7 +1592,8 @@ export default function App() {
             setSliderDraft(null);
           }}
         />
-        <output aria-hidden="true">{activeSlider.format(value)}</output>
+        <output aria-label={`${activeSlider.label} value`}>{activeSlider.format(value)}</output>
+        <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); setSliderDraft(null); pendingStyleRef.current = null; setStyleParams((current) => ({ ...current, [activeSlider.key]: defaults[activeSlider.key] })); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); }}>reset</button>
       </label>
     );
   })() : null;
@@ -1592,6 +1617,14 @@ export default function App() {
             onTextChange={handlePosterText}
             onRegrow={regrow}
             onBackgroundChange={changeBackground}
+            onWorldChange={changeWorld}
+            onStyleChange={changeStyle}
+            onShare={() => { void share(); }}
+            shareBusy={shareBusy}
+            onUndo={undo}
+            onClear={clearGarden}
+            canUndo={history.length > 0}
+            onExportingChange={setPosterExporting}
             announce={announce}
             prunedIds={state.prunedIds}
             world={state.world}
@@ -1702,9 +1735,10 @@ export default function App() {
           <div className="chrome-group">
             <span className="group-label" aria-hidden="true">{isCosmic ? 'system' : 'garden'}</span>
             <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
-              <button type="button" className="selected" onClick={share} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)'} aria-keyshortcuts="Alt+S">share</button>
-              <button type="button" onClick={regrow} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title="Grow the same words with a new seed (Alt+R)" aria-keyshortcuts="Alt+R">regrow</button>
-              <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title="Undo the last change (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z">undo</button>
+              <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : 'share'}</button>
+              <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
+              <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
+              <button type="button" onClick={clearGarden} aria-disabled={!state.text} aria-label="Clear words" title={state.text ? 'Clear the stage. Undo restores your words' : 'Nothing to clear yet'}>clear</button>
               <button
                 type="button"
                 className="help-button"
@@ -1736,11 +1770,11 @@ export default function App() {
                     type="button"
                     aria-pressed={styleMode === id}
                     aria-label={`${STYLE_LABELS[id]} style`}
-                    title={`${STYLE_LABELS[id]} style`}
+                    title={`${STYLE_LABELS[id]} style${id === 'original' ? ': solid artwork, no slider' : ': slider appears below'}`}
                     className={styleMode === id ? 'selected' : undefined}
                     onClick={() => changeStyle(id)}
                   >
-                    {STYLE_GLYPHS[id]}
+                    <span aria-hidden="true">{STYLE_GLYPHS[id]}</span><span className="style-name">{id === 'cross-stitch' ? 'stitch' : id}</span>
                   </button>
                 ))}
               </div>
@@ -1757,7 +1791,7 @@ export default function App() {
               <div className="segmented world-toggle" role="group" aria-label="World">
                 <button type="button" aria-pressed={!isCosmic} className={!isCosmic ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
                 <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(); }} onFocus={() => { void loadCosmicScene(); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
-                <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon rain</button>
+                <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon <span className="soon-label">soon</span></button>
               </div>
             </div>
           </div>
@@ -1772,6 +1806,7 @@ export default function App() {
         <div className={`chrome-bottom-right${chromeClass}`}>
           <div className="chrome-group chrome-group-right background-group">
           <span className="group-label" aria-hidden="true">background · {theme.label.toLowerCase()} · {state.backgroundMode}</span>
+          <p className="background-status" aria-live="polite">{theme.label} · {state.backgroundMode}</p>
           <div className="background-controls">
           <div className="segmented background-mode-toggle" role="group" aria-label="Background mode">
             {BACKGROUND_MODES.map((id) => (
@@ -1826,8 +1861,7 @@ export default function App() {
             onMouseEnter={() => { void loadExportPanel(); }}
             onFocus={() => { void loadExportPanel(); }}
             onClick={() => { cancelPreloader(); setExportOpen(true); }}
-            disabled={Boolean(preloader)}
-            title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Export loop, still or vector (Alt+E)'}
+            title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
           >
             Export
@@ -1913,6 +1947,15 @@ export default function App() {
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
               and Enter clears. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
             </p>
+            <h3>Panel guide</h3>
+            <ul className="panel-guide">
+              <li><strong>Share, regrow, undo, clear:</strong> act on the current words. Disabled undo means there is no earlier state.</li>
+              <li><strong>Style:</strong> Original is solid. Stitch and Crayon reveal a slider with a reset.</li>
+              <li><strong>World and background:</strong> independent choices. Palette colour stays; Minimal is flat, Themed adds the world motif.</li>
+              <li><strong>Export:</strong> choose format, frame and motion, watch progress, or cancel without saving a partial file.</li>
+              <li><strong>Poster:</strong> edit words, world, style, motion and palette in one panel, then export.</li>
+            </ul>
+            <h3>Shortcuts</h3>
             <dl className="shortcut-list">
               <div><dt><kbd>Ctrl</kbd> + <kbd>/</kbd></dt><dd>Open or close this help</dd></div>
               <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div>
@@ -1933,7 +1976,8 @@ export default function App() {
       )}
 
       <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite" aria-atomic="true">
-        {toast}
+        <span>{toast}</span>
+        {toast && <button type="button" aria-label="Dismiss message" onClick={() => setToast('')}>×</button>}
       </div>
     </main>
   );

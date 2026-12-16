@@ -29,6 +29,7 @@ import type { StyleMode, StyleParams } from '../engine/styleModes';
 import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
 import { mp4Claimed, recordLoop } from '../engine/recordLoop';
 import type { BackgroundMode, BackgroundTheme } from '../themes/backgrounds';
+import { EXPORT_FORMAT_HELP, EXPORT_MOTION_HELP, exportStatusLine } from '../engine/panel';
 import {
   QUALITY_PROFILES, loopCanvasSize, stillPngScale, type QualityProfile,
 } from '../engine/quality';
@@ -78,6 +79,10 @@ export function ExportPanel({
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
+  const [exportError, setExportError] = useState('');
+  const [previewPaused, setPreviewPaused] = useState(false);
+  const [previewNonce, setPreviewNonce] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
   const lineRefs = useRef<(SVGSVGElement | null)[]>([]);
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
@@ -95,7 +100,8 @@ export function ExportPanel({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        if (abortRef.current) abortRef.current.abort();
+        else onClose();
       }
       if (event.key === 'Tab') {
         // Modal dialog: Tab cycles inside the panel instead of
@@ -129,10 +135,7 @@ export function ExportPanel({
       setProgress(0.5);
       return;
     }
-    if (reducedMotion) {
-      setProgress(0.5);
-      return;
-    }
+    if (reducedMotion || previewPaused) return;
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
@@ -149,7 +152,7 @@ export function ExportPanel({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [duration, motion, reducedMotion, saveMode, quality.previewFps]);
+  }, [duration, motion, reducedMotion, saveMode, quality.previewFps, previewPaused, previewNonce]);
 
   const frame = saveMode === 'loop'
     ? exportMotionFrame(motion, progress)
@@ -268,20 +271,32 @@ export function ExportPanel({
   };
 
   const saveSvg = async () => {
-    const raw = serialiseFrameSvg();
-    if (!raw) {
-      announce('Vector SVG failed. The frame was not ready');
-      return;
+    if (!hasWords || exporting) return;
+    setExporting('Vector SVG');
+    setExportPercent(40);
+    setExportError('');
+    try {
+      const raw = serialiseFrameSvg();
+      if (!raw) throw new Error('Frame not ready');
+      const markup = embedFontInSvg(raw, await loadFontEmbedCss(text));
+      setExportPercent(90);
+      downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg');
+      announce(`Vector SVG saved, ${spec.width} by ${spec.height} viewBox`);
+    } catch {
+      const message = 'Vector SVG failed. Try Still PNG, or reopen Export and retry';
+      setExportError(message);
+      announce(message);
+    } finally {
+      setExporting('');
+      setExportPercent(0);
     }
-    const markup = embedFontInSvg(raw, await loadFontEmbedCss(text));
-    downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg');
-    announce(`Vector SVG saved, ${spec.width} by ${spec.height} viewBox`);
   };
 
   const savePng = async () => {
     if (!hasWords || exporting) return;
     setExporting('Still PNG');
     setExportPercent(40);
+    setExportError('');
     try {
       const image = await loadFrameImage();
       const canvas = document.createElement('canvas');
@@ -298,7 +313,9 @@ export function ExportPanel({
       downloadBlob(blob, world === 'cosmic' ? 'typeverse-cosmic.png' : 'typeverse-garden.png');
       announce(`Still PNG saved, ${canvas.width} by ${canvas.height}`);
     } catch {
-      announce('PNG export failed. Try Vector SVG instead');
+      const message = 'PNG export failed. Try Vector SVG instead';
+      setExportError(message);
+      announce(message);
     } finally {
       setExporting('');
       setExportPercent(0);
@@ -318,6 +335,9 @@ export function ExportPanel({
     }
     setExporting(mp4Supported ? 'Loop MP4' : 'Loop WebM');
     setExportPercent(0);
+    setExportError('');
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const image = await loadFrameImage();
       const recorded = await recordLoop({
@@ -325,6 +345,7 @@ export function ExportPanel({
         durationMs: duration * 1000,
         fps: quality.loopFps,
         isMounted: () => mountedRef.current,
+        signal: controller.signal,
         onProgress: setExportPercent,
         draw: (at) => {
           const motionFrame = exportMotionFrame(motion, at);
@@ -350,11 +371,16 @@ export function ExportPanel({
         : `Loop WebM saved, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps. MP4 recording is not supported here`);
     } catch (error) {
       if (mountedRef.current) {
-        announce(error instanceof Error && error.message.includes('hidden')
-          ? 'Loop export stopped because the tab was hidden. Keep Typeverse in front and try again'
-          : 'Loop export failed. Still PNG and Vector SVG still work');
+        const message = controller.signal.aborted
+          ? 'Loop export cancelled. No partial file was saved'
+          : error instanceof Error && error.message.includes('hidden')
+            ? 'Loop export stopped because the tab was hidden. Keep Typeverse in front and try again'
+            : 'Loop export failed. Still PNG and Vector SVG still work';
+        if (!controller.signal.aborted) setExportError(message);
+        announce(message);
       }
     } finally {
+      abortRef.current = null;
       if (mountedRef.current) { setExporting(''); setExportPercent(0); }
     }
   };
@@ -367,7 +393,7 @@ export function ExportPanel({
       aria-modal="true"
       aria-label={world === 'cosmic' ? 'Export system' : 'Export garden'}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !exporting) onClose();
       }}
     >
       <div
@@ -379,6 +405,7 @@ export function ExportPanel({
           background: theme.page,
         }}
       >
+        {!hasWords && <div className="export-empty"><strong>Add a word first</strong><span>Choose format and frame now, then close Export and type on the stage.</span><button type="button" className="pill pill-primary" onClick={onClose}>Type words</button></div>}
         <div
           className="export-frame-motion"
           style={{
@@ -455,6 +482,8 @@ export function ExportPanel({
             type="button"
             className="pill"
             onClick={onClose}
+            disabled={Boolean(exporting)}
+            title={exporting ? 'Cancel the export before closing' : 'Close Export (Esc)'}
             aria-label="Close export panel"
           >
             close
@@ -473,12 +502,14 @@ export function ExportPanel({
               className={saveMode === id ? 'pill selected-chip' : 'pill'}
               aria-pressed={saveMode === id}
               disabled={Boolean(exporting)}
-              onClick={() => setSaveMode(id)}
+              title={EXPORT_FORMAT_HELP[id]}
+              onClick={() => { setSaveMode(id); setExportError(''); setPreviewPaused(false); }}
             >
               {label}
             </button>
           ))}
         </div>
+        <p className="export-help">{EXPORT_FORMAT_HELP[saveMode]}</p>
         <p className="export-group-label" aria-hidden="true">frame</p>
         <div className="export-chip-row export-frame-row" role="group" aria-label="Frame">
           {EXPORT_FRAMES.map((item) => (
@@ -488,12 +519,15 @@ export function ExportPanel({
               className={item.id === frameId ? 'pill selected-chip' : 'pill'}
               aria-pressed={item.id === frameId}
               disabled={Boolean(exporting)}
-              onClick={() => setFrameId(item.id)}
+              title={`${item.label} frame, ${item.width} by ${item.height}`}
+              aria-label={`${item.label} frame, ${item.width} by ${item.height}`}
+              onClick={() => { setFrameId(item.id); setExportError(''); }}
             >
               {item.label}
             </button>
           ))}
         </div>
+        {saveMode !== 'loop' && <p className="export-help">Motion applies to Loop video. {exportSaveLabel(saveMode)} saves the settled artwork.</p>}
         {saveMode === 'loop' && (
           <>
           <p className="export-group-label" aria-hidden="true">motion</p>
@@ -505,33 +539,49 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                onClick={() => setMotion(item.id)}
+                title={EXPORT_MOTION_HELP[item.id]}
+                onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
                 {item.label}
               </button>
             ))}
           </div>
+          <p className="export-help">{EXPORT_MOTION_HELP[motion]}</p>
+          <div className="export-preview-actions">
+            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play preview' : 'Pause preview'}</button>
+            <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
+          </div>
           </>
         )}
-        <p className="export-spec">
-          {!hasWords ? 'Add a word first' : saveMode === 'loop'
-            ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps`
-            : saveMode === 'still'
-              ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG`
-              : exportSpecLine(saveMode, frameId, motion, text)}
+        <p className={exportError ? 'export-spec export-error' : 'export-spec'} role={exportError ? 'alert' : 'status'} aria-live="polite">
+          {exportStatusLine({
+            hasWords,
+            exporting,
+            percent: exportPercent,
+            error: exportError,
+            summary: saveMode === 'loop'
+              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps · ${world === 'cosmic' ? 'typeverse-cosmic' : 'typeverse-garden'}.${mp4Supported ? 'mp4' : 'webm'}`
+              : saveMode === 'still'
+                ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${world === 'cosmic' ? 'typeverse-cosmic.png' : 'typeverse-garden.png'}`
+                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg'}`,
+          })}
         </p>
         <button
           type="button"
           className="pill pill-primary export-save"
           disabled={!hasWords || Boolean(exporting)}
+          title={!hasWords ? 'Add a word first' : exporting ? 'Export already running. Cancel it before starting another' : `Save ${exportSaveLabel(saveMode, mp4Supported)}`}
           onClick={() => {
             if (saveMode === 'loop') void saveLoop();
             else if (saveMode === 'still') void savePng();
             else void saveSvg();
           }}
         >
-          {exporting ? `${exporting} ${exportPercent}%` : exportSaveButtonLabel(saveMode, mp4Supported)}
+          {exporting ? `${exporting} ${exportPercent}%` : !hasWords ? 'Add a word to save' : exportSaveButtonLabel(saveMode, mp4Supported)}
         </button>
+        {exporting && (
+          <button type="button" className="pill export-cancel" onClick={() => abortRef.current?.abort()} disabled={!abortRef.current} title={abortRef.current ? 'Stop recording and discard the partial video' : 'This export finishes quickly and cannot be cancelled'}>Cancel export</button>
+        )}
         {exporting && (
           <div
             className="poster-progress-bar"
