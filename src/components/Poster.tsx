@@ -519,6 +519,8 @@ export function Poster({
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
+                    backdrop="band"
+                    backdropIndex={index}
                   />
                 )}
               </div>
@@ -568,6 +570,8 @@ export function Poster({
                 styleMode={styleMode}
                 styleParams={styleParams}
                 hideCaret
+                backdrop="band"
+                backdropIndex={index}
               />
             )
           ))}

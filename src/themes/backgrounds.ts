@@ -32,8 +32,17 @@ export interface BackgroundTheme {
   /** Two-tone theme dot: flower half and vine half. */
   dotFlower: string;
   dotVine: string;
-  /** Optional signature sky for Cosmic. Other palettes derive a
-   * quieter sky from their own colour roles in CosmicScene. */
+  /** Optional minimal signature garden for Bloom. Only Rose noir
+   * carries it; other Bloom palettes stay flat and quiet. */
+  garden?: {
+    deep: string;
+    horizon: string;
+    roseGlow: string;
+    leafGlow: string;
+    pollen: string;
+  };
+  /** Optional minimal signature sky for Cosmic. Other palettes
+   * derive a quieter sky from their own roles in CosmicScene. */
   sky?: {
     deep: string;
     horizon: string;
@@ -87,14 +96,15 @@ function palette(
  * Background themes are independent from world themes. A world decides
  * what grows and how it behaves; a background remaps colour roles for
  * readable contrast. Ten palettes keep their sampled reference values.
- * Void Nebula is the eleventh, Cosmic's signature deep-space stage:
+ * Void Nebula is the eleventh, Cosmic's minimal signature stage:
  * blue-black void, warm starlight, coral planets and blue orbits.
- * It is only the untouched Cosmic default. Once a background is
- * explicitly chosen, switching world preserves that choice.
+ * Rose noir is Bloom's minimal signature garden. Each is only the
+ * untouched default for its world. Once a background is explicitly
+ * chosen, switching world preserves that choice.
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
   'void-nebula': {
-    ...palette('void-nebula', 'Void Nebula', 'Deep space, coral planets, blue orbits',
+    ...palette('void-nebula', 'Void Nebula', 'Minimal deep space, coral planets, blue orbits',
       '#030612', '#f7f3ff', '#8fb7ff', '#4968d8', '#ff6b57', '#c93b5f', '#ffe8d6'),
     sky: {
       deep: '#01020a',
@@ -106,8 +116,17 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
       star: '#fff3df',
     },
   },
-  'rose-noir': palette('rose-noir', 'Rose noir', 'Black stage, red roses, blue vines',
-    '#000000', '#ffffff', '#5b7bff', '#3350d6', '#ff2a1a', '#c40f04', '#ffc2b4'),
+  'rose-noir': {
+    ...palette('rose-noir', 'Rose noir', 'Minimal black garden, red roses, blue vines',
+      '#000000', '#ffffff', '#5b7bff', '#3350d6', '#ff2a1a', '#c40f04', '#ffc2b4'),
+    garden: {
+      deep: '#020203',
+      horizon: '#160609',
+      roseGlow: '#8f130d',
+      leafGlow: '#1d2f7d',
+      pollen: '#ffd9c9',
+    },
+  },
   paper: palette('paper', 'Paper', 'Warm paper, scarlet roses, deep blue vines',
     '#f3eee4', '#111111', '#2a3fa8', '#16266e', '#f43a1e', '#c22410', '#fff3e2'),
   midnight: palette('midnight', 'Midnight', 'Deep navy, coral roses, pale blue vines',

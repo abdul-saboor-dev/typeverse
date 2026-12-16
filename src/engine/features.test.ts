@@ -7,6 +7,7 @@ import {
   sliderForStyle,
   sliderInputValue,
   sliderParamValue,
+  STYLE_ORDER,
 } from './styleModes';
 import {
   EXPORT_FRAMES,
@@ -38,6 +39,10 @@ import { LOOP_MIME_CANDIDATES, loopBitrate, loopExtension } from './recordLoop';
 import { embedFontInSvg } from './fontEmbed';
 
 describe('style modes and URL params', () => {
+  it('keeps only Original, Cross-stitch and Crayon', () => {
+    expect(STYLE_ORDER).toEqual(['original', 'cross-stitch', 'crayon']);
+  });
+
   it('parses the Midnight reference URL', () => {
     const parsed = parseStyleUrl('?p=midnight&spx=20.0&crw=0.018&tw=0.0220');
     expect(parsed.background).toBe('midnight');
@@ -46,25 +51,24 @@ describe('style modes and URL params', () => {
     expect(parsed.style).toBe('original');
   });
 
-  it('lands legacy Thread links on Original and drops tw', () => {
-    const parsed = parseStyleUrl('?p=rose-noir&style=thread&tw=0.0220');
+  it('lands legacy Thread and Ink links on Original and drops old params', () => {
+    const parsed = parseStyleUrl('?p=rose-noir&style=ink&tw=0.0220&pw=0.014&pen=0.009');
     expect(parsed.style).toBe('original');
-    const url = applyStyleUrl('https://example.com/?style=thread&tw=0.0220',
+    const url = applyStyleUrl('https://example.com/?style=ink&tw=0.0220&pw=0.014&pen=0.009',
       'rose-noir', parsed.style, parsed.params);
     const rewritten = new URL(url);
     expect(rewritten.searchParams.get('style')).toBe('original');
     expect(rewritten.searchParams.has('tw')).toBe(false);
+    expect(rewritten.searchParams.has('pw')).toBe(false);
+    expect(rewritten.searchParams.has('pen')).toBe(false);
   });
 
   it('clamps out-of-range slider values and resets invalid ones', () => {
-    const clamped = clampStyleParams({ spx: 99, crw: 0, pw: Number.NaN });
+    const clamped = clampStyleParams({ spx: 99, crw: 0 });
     expect(clamped.spx).toBe(36);
     expect(clamped.crw).toBe(0.018);
-    expect(clamped.pw).toBe(0.011);
     expect(clampStyleParams({ spx: 1 }).spx).toBe(4);
     expect(clampStyleParams({ crw: 0.09 }).crw).toBe(0.04);
-    expect(clampStyleParams({ pw: 0.001 }).pw).toBe(0.007);
-    expect(clampStyleParams({ pw: 0.09 }).pw).toBe(0.018);
   });
 
   it('writes params immediately while preserving other URL state', () => {
@@ -72,7 +76,7 @@ describe('style modes and URL params', () => {
       'https://example.com/typeverse?t=bloom&seed=42',
       'midnight',
       'crayon',
-      { spx: 12, crw: 0.03, pw: 0.011 },
+      { spx: 12, crw: 0.03 },
     );
     const parsed = new URL(url);
     expect(parsed.searchParams.get('t')).toBe('bloom');
@@ -82,21 +86,22 @@ describe('style modes and URL params', () => {
     expect(parsed.searchParams.get('spx')).toBe('12.0');
     expect(parsed.searchParams.get('crw')).toBe('0.030');
     expect(parsed.searchParams.has('tw')).toBe(false);
-    expect(parsed.searchParams.get('pw')).toBe('0.0110');
+    expect(parsed.searchParams.has('pw')).toBe(false);
     expect(parsed.searchParams.has('pen')).toBe(false);
     const roundTrip = parseStyleUrl(parsed.search);
     expect(roundTrip.style).toBe('crayon');
     expect(roundTrip.background).toBe('midnight');
   });
 
-  it('migrates the legacy pen param to pw', () => {
-    expect(parseStyleUrl('?pen=0.014').params.pw).toBeCloseTo(0.014);
-    expect(parseStyleUrl('?pw=0.009&pen=0.014').params.pw).toBeCloseTo(0.009);
-    const url = applyStyleUrl('https://example.com/?pen=0.014', 'midnight', 'ink',
-      { spx: 20, crw: 0.018, pw: 0.014 });
-    const parsed = new URL(url);
-    expect(parsed.searchParams.get('pw')).toBe('0.0140');
-    expect(parsed.searchParams.has('pen')).toBe(false);
+  it('drops legacy pen params and lands Ink on Original', () => {
+    const parsed = parseStyleUrl('?style=ink&pw=0.009&pen=0.014');
+    expect(parsed.style).toBe('original');
+    const url = applyStyleUrl('https://example.com/?style=ink&pw=0.009&pen=0.014',
+      'midnight', parsed.style, parsed.params);
+    const rewritten = new URL(url);
+    expect(rewritten.searchParams.get('style')).toBe('original');
+    expect(rewritten.searchParams.has('pw')).toBe(false);
+    expect(rewritten.searchParams.has('pen')).toBe(false);
   });
 
   it('gives each style its slider and backspace verb', () => {
@@ -105,14 +110,10 @@ describe('style modes and URL params', () => {
     expect(sliderForStyle('cross-stitch')?.ariaLabel).toBe('Stitches per x-height');
     expect(sliderForStyle('cross-stitch')?.showValue).toBe(true);
     expect(sliderForStyle('cross-stitch')?.format(20)).toBe('20.0');
-    expect(sliderForStyle('ink')?.label).toBe('Pen');
-    expect(sliderForStyle('ink')?.key).toBe('pw');
-    expect(sliderForStyle('ink')?.showValue).toBe(true);
     expect(sliderForStyle('crayon')?.label).toBe('Crayon');
     expect(sliderForStyle('crayon')?.showValue).toBe(true);
     expect(hintForStyle('original')).toContain('type to grow      space cuts      backspace withers      enter clears');
     expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
-    expect(hintForStyle('ink')).toContain('backspace erases');
     expect(hintForStyle('crayon')).toContain('backspace rubs out');
   });
 

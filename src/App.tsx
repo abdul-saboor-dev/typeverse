@@ -1247,8 +1247,8 @@ export default function App() {
   const chromeVisible = !preloader || preloader.chromeVisible;
   const chromeClass = chromePop ? ' chrome-pop' : '';
 
-  // Ink keeps the selected palette ground, so chrome stays in the
-  // palette too and remains readable on light and dark stages.
+  // Chrome stays in the selected palette, readable on light and
+  // dark stages and over each world's minimal signature backdrop.
   const cssVars = {
     '--page-bg': theme.page,
     '--ui-border': theme.uiBorder,

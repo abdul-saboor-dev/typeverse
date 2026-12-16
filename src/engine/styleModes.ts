@@ -1,42 +1,36 @@
 import { resolveBackgroundId, type BackgroundId } from '../themes/backgrounds';
 
-export type StyleMode = 'original' | 'cross-stitch' | 'ink' | 'crayon';
+export type StyleMode = 'original' | 'cross-stitch' | 'crayon';
 
 export interface StyleParams {
   /** Stitches per x-height in Cross-stitch. */
   spx: number;
   /** Crayon weight, as a fraction of x-height. */
   crw: number;
-  /** Pen weight in Ink, as a fraction of x-height. URL key is pw. */
-  pw: number;
 }
 
-export const STYLE_ORDER: StyleMode[] = ['original', 'cross-stitch', 'ink', 'crayon'];
+export const STYLE_ORDER: StyleMode[] = ['original', 'cross-stitch', 'crayon'];
 
 export const STYLE_LABELS: Record<StyleMode, string> = {
   original: 'Original',
   'cross-stitch': 'Cross-stitch',
-  ink: 'Ink',
   crayon: 'Crayon',
 };
 
 export const STYLE_GLYPHS: Record<StyleMode, string> = {
   original: 'a',
   'cross-stitch': '×',
-  ink: '✒',
   crayon: '✎',
 };
 
 export const DEFAULT_STYLE_PARAMS: StyleParams = {
   spx: 20,
   crw: 0.018,
-  pw: 0.011,
 };
 
 export const STYLE_RANGES = {
   spx: { min: 4, max: 36, step: 0.1 },
   crw: { min: 0.018, max: 0.04, step: 0.001 },
-  pw: { min: 0.007, max: 0.018, step: 0.0005 },
 } as const;
 
 const clamp = (value: number, min: number, max: number) =>
@@ -49,8 +43,6 @@ export function clampStyleParams(params: Partial<StyleParams>): StyleParams {
       STYLE_RANGES.spx.min, STYLE_RANGES.spx.max),
     crw: clamp(Number.isFinite(merged.crw) ? merged.crw : DEFAULT_STYLE_PARAMS.crw,
       STYLE_RANGES.crw.min, STYLE_RANGES.crw.max),
-    pw: clamp(Number.isFinite(merged.pw) ? merged.pw : DEFAULT_STYLE_PARAMS.pw,
-      STYLE_RANGES.pw.min, STYLE_RANGES.pw.max),
   };
 }
 
@@ -73,8 +65,9 @@ function readNumber(params: URLSearchParams, key: keyof StyleParams): number | u
 
 /** Palette and style parameters from a reference-style URL.
  * Unknown or out-of-range values clamp or reset to defaults.
- * Legacy Thread links (style=thread, tw=...) land on Original:
- * that dotted style was removed in v35. */
+ * Legacy Thread and Ink links land on Original: Thread was
+ * removed in v35 and the Pen/Ink style in v41, leaving Original,
+ * Cross-stitch and Crayon. Their old parameters are dropped. */
 export function parseStyleUrl(search: string): StyleUrlState {
   const params = new URLSearchParams(search);
   const styleRaw = params.get('style') ?? params.get('s');
@@ -83,9 +76,6 @@ export function parseStyleUrl(search: string): StyleUrlState {
     params: clampStyleParams({
       spx: readNumber(params, 'spx'),
       crw: readNumber(params, 'crw'),
-      // pw is the current key. Older links used pen, so read that
-      // as a fallback and let applyStyleUrl rewrite it as pw.
-      pw: readNumber(params, 'pw') ?? readNumber(params, 'pen' as keyof StyleParams),
     }),
     background: resolveBackgroundId(params.get('p')),
   };
@@ -106,7 +96,7 @@ export function applyStyleUrl(
   url.searchParams.set('spx', clamped.spx.toFixed(1));
   url.searchParams.set('crw', clamped.crw.toFixed(3));
   url.searchParams.delete('tw');
-  url.searchParams.set('pw', clamped.pw.toFixed(4));
+  url.searchParams.delete('pw');
   url.searchParams.delete('pen');
   url.searchParams.delete('bg');
   return url.toString();
@@ -116,7 +106,6 @@ export function hintForStyle(style: StyleMode): string {
   const verb = {
     original: 'withers',
     'cross-stitch': 'unstitches',
-    ink: 'erases',
     crayon: 'rubs out',
   }[style];
   return `type to grow      space cuts      backspace ${verb}      enter clears`;
@@ -150,12 +139,6 @@ export function sliderForStyle(style: StyleMode): StyleSlider | null {
         key: 'spx', label: 'Stitch', ariaLabel: 'Stitches per x-height',
         showValue: true, reversed: true,
         ...STYLE_RANGES.spx, format: (v) => v.toFixed(1),
-      };
-    case 'ink':
-      return {
-        key: 'pw', label: 'Pen', ariaLabel: 'Pen weight',
-        showValue: true, reversed: false,
-        ...STYLE_RANGES.pw, format: (v) => v.toFixed(4),
       };
     case 'crayon':
       return {

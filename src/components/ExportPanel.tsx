@@ -415,6 +415,8 @@ export function ExportPanel({
                 perchIndex={0}
                 butterflyPoses={[]}
                 hideCaret
+                backdrop="band"
+                backdropIndex={index}
               />
               )}
             </div>
