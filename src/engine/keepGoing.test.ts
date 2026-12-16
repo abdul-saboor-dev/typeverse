@@ -141,7 +141,7 @@ describe('keep going v67', () => {
     expect(indexHtml).toContain('hasOwnProperty.call(palettes, key)');
     expect(indexHtml).toContain("noir: '#170a0e'");
     expect(indexHtml).toContain("forest: '#133a2a'");
-    expect(worker).toContain("const CACHE = 'typeverse-v68'");
+    expect(worker).toContain("const CACHE = 'typeverse-v69'");
     expect(worker).toContain('matchCurrentFirst');
     expect(worker).toContain('connection.saveData');
     expect(emberScene).toContain('coal: lightStage ? theme.text : hearth.ash');

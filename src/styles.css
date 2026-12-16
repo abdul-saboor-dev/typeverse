@@ -1911,6 +1911,12 @@ button:focus-visible {
   line-height: 1.55;
 }
 .help-dialog-head {
+  position: sticky;
+  top: -22px;
+  z-index: 1;
+  padding: 22px 0 10px;
+  margin-top: -22px;
+  background: var(--page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3012,6 +3018,10 @@ button:active:not(:disabled),
    moving artwork in preview, matching the saved loop. */
 .export-backdrop-line,
 .poster-backdrop-line { pointer-events: none; }
+/* The saved backdrop is still, so its preview is still too:
+   Cosmic sky drift, aurora and twinkle pause in this layer. */
+.export-backdrop-line *,
+.poster-backdrop-line * { animation: none !important; }
 
 /* Palette dock: twelve dots cannot share one phone row with
    the mode toggle and Export without shrinking below a usable
@@ -3079,13 +3089,8 @@ button:active:not(:disabled),
     padding: 0 6px;
     font-size: 0.72rem;
   }
-  .app[data-keyboard-open="true"] .theme-dots {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-    height: 40px;
-    padding: 0 2px;
-  }
-  .app[data-keyboard-open="true"] .theme-dot { min-width: 15px; height: 40px; }
-  .app[data-keyboard-open="true"] .dot-face { width: 14px; height: 14px; }
+  /* Twelve dots cannot stay tappable beside mode and Export
+     while typing. Hide the tray until the keyboard closes;
+     the full-width tray returns at 44px tall. */
+  .app[data-keyboard-open="true"] .theme-dots { display: none; }
 }

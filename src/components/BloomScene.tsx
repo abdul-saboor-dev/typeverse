@@ -341,7 +341,8 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
   const radius = flower.diameter / 2;
   // Broken uneven arcs only: a wavy scallop line near the edge and
   // partial spiral arcs winding in. Never complete rings.
-  const arcs = flower.contours;
+  const arcs = rs.quality.tier === 'low' ? flower.contours.slice(0, 2) : flower.contours;
+  const headPath = flowerPath(flower, compact);
   return (
     <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(${compact ? 0.9 : 1} ${f((compact ? 0.9 : 1) * (compact ? Math.min(0.94, flower.squash + 0.07) : flower.squash))})`}>
       {/* Ambient idle bloom: roses scale up about 1.4x over 5 to 6
@@ -364,9 +365,9 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
         className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : tapPulseNonce ? 'flower-tap-pop' : undefined}
         style={headMotionStyle(rs, mode, birthDelay, direction)}
       >
-        {(rs.mode === 'original' || rs.mode === 'crayon') && (
+        {(rs.mode === 'original' || rs.mode === 'crayon') && rs.quality.tier !== 'low' && (
           <path
-            d={flowerPath(flower, compact)}
+            d={headPath}
             transform={`translate(${f(radius * 0.05)} ${f(radius * 0.07)}) scale(0.97)`}
             fill={rs.flowerDeep}
             opacity="0.55"
@@ -374,7 +375,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
           />
         )}
         <path
-          d={flowerPath(flower, compact)}
+          d={headPath}
           fill={
             rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-flower)`
             : rs.flower
@@ -388,7 +389,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
         {(rs.mode === 'crayon') && [0.8, 0.58, 0.36].map((scale) => (
           <path
             key={scale}
-            d={flowerPath(flower, compact)}
+            d={headPath}
             transform={`scale(${scale})`}
             fill="none"
             stroke={rs.flower}
@@ -397,9 +398,9 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
             filter={rs.mode === 'crayon' && rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
           />
         ))}
-        {rs.mode === 'original' && (
+        {rs.mode === 'original' && rs.quality.tier !== 'low' && (
           <path
-            d={flowerPath(flower, compact)}
+            d={headPath}
             transform={`translate(${f(-radius * 0.1)} ${f(-radius * 0.12)}) scale(0.7)`}
             fill={rs.flowerDeep}
             opacity="0.32"
@@ -469,14 +470,14 @@ function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: 
         stroke={rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-vine)` : rs.mode === 'crayon' ? rs.leaf : 'none'}
         strokeWidth={rs.mode === 'cross-stitch' ? rs.stitchCell * 0.62 : rs.crayonW * 0.55}
       />
-      <path
+      {rs.quality.tier !== 'low' && <path
         d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.02 + bend * 0.3)} ${f(-l * 0.38)}, ${f(l * 0.045 + bend * 0.7)} ${f(-l * 0.68)}, ${f(l * 0.055 + bend)} ${f(-l * 0.92)}`}
         fill="none"
         stroke={rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-contour)` : rs.mode === 'crayon' ? rs.contour : rs.vein}
         strokeWidth={rs.mode === 'cross-stitch' ? Math.max(1.8, rs.stitchCell * 0.5)
           : Math.max(1.2, l * 0.024)}
         strokeLinecap="round"
-      />
+      />}
     </>
   );
 }

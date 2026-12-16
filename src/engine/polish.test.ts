@@ -61,7 +61,7 @@ describe('v43 polish shell', () => {
 
   it('keeps offline caching network-first for navigations', () => {
     const worker = text('public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v68'");
+    expect(worker).toContain("const CACHE = 'typeverse-v69'");
     expect(worker).toContain('playfair-500-ext.woff2');
     expect(worker).toContain("request.mode === 'navigate'");
     expect(worker).toContain('ignoreSearch: true');
