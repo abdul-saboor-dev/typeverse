@@ -201,16 +201,6 @@ button:focus-visible {
 /* Subtle idle sway about each stem base. The base point itself
    never moves, so stems stay attached to the connection network
    while heads and leaves breathe a fraction of a degree. */
-.thread-letter {
-  animation: thread-letter-in 1650ms ease-out both;
-}
-
-@keyframes thread-letter-in {
-  from { opacity: 0; clip-path: inset(0 100% 0 0); }
-  35% { opacity: 1; }
-  to { opacity: 1; clip-path: inset(0 0 0 0); }
-}
-
 .orphan-roses {
   /* No fade: parts pop and shrink, then the layer is removed. */
   opacity: 1;
@@ -1035,11 +1025,7 @@ button:focus-visible {
   border-radius: 16px;
   backdrop-filter: blur(10px);
   background: rgba(13, 27, 76, 0.88);
-  color: #f2f2f2;
-  --ui-border: rgba(255, 255, 255, 0.4);
-  --ui-text: #f2f2f2;
-  --selected-bg: #ffffff;
-  --selected-fg: #111111;
+  color: var(--ui-text);
 }
 
 .export-controls-head {
@@ -1372,4 +1358,61 @@ button:focus-visible {
   .chrome-bottom-right .pill,
   .export-pill { min-width: 56px; padding: 0 9px; font-size: 0.68rem; }
   .hint { font-size: 0.64rem; }
+}
+
+/* V35 panel and chrome fixes. Toast sits above the export
+   overlay so save feedback is visible where it matters. Export
+   controls take the palette ground instead of hard-coded navy.
+   Short landscape frames never collapse to a negative width. */
+.toast { z-index: 30; }
+.export-controls {
+  background: color-mix(in srgb, var(--page-bg) 88%, transparent);
+  color: var(--ui-text);
+  --ui-border: color-mix(in srgb, var(--ui-text) 45%, transparent);
+  --selected-bg: var(--ui-text);
+  --selected-fg: var(--page-bg);
+}
+.export-controls .pill { border-color: var(--ui-border); color: var(--ui-text); }
+.export-controls .pill-primary,
+.export-controls .selected-chip {
+  background: var(--ui-text);
+  border-color: var(--ui-text);
+  color: var(--page-bg);
+}
+.export-spec { color: var(--ui-text); opacity: 0.82; }
+.export-controls .pill:disabled { opacity: 0.45; }
+@media (max-height: 700px) and (min-width: 761px) {
+  .export-frame { max-height: 72dvh; }
+  .export-controls { bottom: 16px; width: min(280px, calc(100vw - 32px)); }
+}
+@media (max-width: 760px) {
+  .export-frame {
+    width: min(92vw, 520px, max(170px, calc((100dvh - 430px) * var(--frame-ratio, 0.8)))) !important;
+  }
+  /* Bigger tap targets, no scaled-down world toggle, one-line hint. */
+  .style-toggle button { min-width: 34px; }
+  .world-toggle { transform: none; }
+  .world-toggle button { min-height: 40px; padding: 0 6px; font-size: 0.62rem; }
+  .theme-dot { height: 40px; }
+  .hint {
+    font-size: 0.6rem;
+    white-space: nowrap;
+    word-spacing: 0.08em;
+  }
+  .toast { top: 104px; }
+}
+@media (max-width: 380px) {
+  .world-toggle { transform: none; }
+  .world-toggle button { padding: 0 5px; font-size: 0.58rem; }
+  .hint { font-size: 0.55rem; }
+  .theme-dot { width: 22px; height: 38px; }
+}
+@media (max-width: 760px) {
+  .style-slider { min-height: 44px; }
+  .style-slider input[type="range"] { min-height: 24px; height: 24px; }
+}
+@media (max-height: 500px) and (min-width: 761px) {
+  .credit { display: none; }
+  .hint { font-size: 0.62rem; white-space: nowrap; word-spacing: 0.6em; }
+  .export-controls { max-height: calc(100dvh - 24px); }
 }

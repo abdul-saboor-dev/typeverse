@@ -186,7 +186,7 @@ function perchStep(state: ButterflyState, perch: Point, dt: number, timeSeconds:
   pose.angle += angleDelta * Math.min(1, dt * 1.5);
   state.flapPhase += dt * Math.PI * 2 * 0.55;
   pose.flapHz = 0.55;
-  pose.wingOpen = 0.16 + 0.3 * (0.5 + 0.5 * Math.sin(state.flapPhase));
+  pose.wingOpen = 0.38 + 0.34 * (0.5 + 0.5 * Math.sin(state.flapPhase));
 }
 
 type DuoPhase =

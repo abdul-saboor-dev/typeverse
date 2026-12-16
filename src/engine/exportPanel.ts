@@ -103,8 +103,10 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   const aspect = frameSpec(frame).width / frameSpec(frame).height;
   // Square frames wrap phrases into two large lines instead of
   // shrinking one ribbon across the middle.
+  // Portrait 4:5 wraps phrases into two large lines too: one
+  // ribbon across a tall frame left most of it empty.
   const maxChars = frame === '1:1' ? 7
-    : aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 18 : 7;
+    : aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 9 : 7;
   if ([...trimmed].length <= maxChars) return [trimmed];
   const lines: string[] = [];
   let current = '';

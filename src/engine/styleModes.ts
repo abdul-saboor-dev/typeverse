@@ -1,24 +1,21 @@
 import { resolveBackgroundId, type BackgroundId } from '../themes/backgrounds';
 
-export type StyleMode = 'original' | 'cross-stitch' | 'thread' | 'ink' | 'crayon';
+export type StyleMode = 'original' | 'cross-stitch' | 'ink' | 'crayon';
 
 export interface StyleParams {
   /** Stitches per x-height in Cross-stitch. */
   spx: number;
   /** Crayon weight, as a fraction of x-height. */
   crw: number;
-  /** Thread weight, as a fraction of x-height. */
-  tw: number;
   /** Pen weight in Ink, as a fraction of x-height. URL key is pw. */
   pw: number;
 }
 
-export const STYLE_ORDER: StyleMode[] = ['original', 'cross-stitch', 'thread', 'ink', 'crayon'];
+export const STYLE_ORDER: StyleMode[] = ['original', 'cross-stitch', 'ink', 'crayon'];
 
 export const STYLE_LABELS: Record<StyleMode, string> = {
   original: 'Original',
   'cross-stitch': 'Cross-stitch',
-  thread: 'Thread',
   ink: 'Ink',
   crayon: 'Crayon',
 };
@@ -26,7 +23,6 @@ export const STYLE_LABELS: Record<StyleMode, string> = {
 export const STYLE_GLYPHS: Record<StyleMode, string> = {
   original: 'a',
   'cross-stitch': '×',
-  thread: '┄',
   ink: '✒',
   crayon: '✎',
 };
@@ -34,14 +30,12 @@ export const STYLE_GLYPHS: Record<StyleMode, string> = {
 export const DEFAULT_STYLE_PARAMS: StyleParams = {
   spx: 20,
   crw: 0.018,
-  tw: 0.022,
   pw: 0.011,
 };
 
 export const STYLE_RANGES = {
   spx: { min: 4, max: 36, step: 0.1 },
   crw: { min: 0.018, max: 0.04, step: 0.001 },
-  tw: { min: 0.009, max: 0.022, step: 0.0005 },
   pw: { min: 0.007, max: 0.018, step: 0.0005 },
 } as const;
 
@@ -55,8 +49,6 @@ export function clampStyleParams(params: Partial<StyleParams>): StyleParams {
       STYLE_RANGES.spx.min, STYLE_RANGES.spx.max),
     crw: clamp(Number.isFinite(merged.crw) ? merged.crw : DEFAULT_STYLE_PARAMS.crw,
       STYLE_RANGES.crw.min, STYLE_RANGES.crw.max),
-    tw: clamp(Number.isFinite(merged.tw) ? merged.tw : DEFAULT_STYLE_PARAMS.tw,
-      STYLE_RANGES.tw.min, STYLE_RANGES.tw.max),
     pw: clamp(Number.isFinite(merged.pw) ? merged.pw : DEFAULT_STYLE_PARAMS.pw,
       STYLE_RANGES.pw.min, STYLE_RANGES.pw.max),
   };
@@ -80,7 +72,9 @@ function readNumber(params: URLSearchParams, key: keyof StyleParams): number | u
 }
 
 /** Palette and style parameters from a reference-style URL.
- * Unknown or out-of-range values clamp or reset to defaults. */
+ * Unknown or out-of-range values clamp or reset to defaults.
+ * Legacy Thread links (style=thread, tw=...) land on Original:
+ * that dotted style was removed in v35. */
 export function parseStyleUrl(search: string): StyleUrlState {
   const params = new URLSearchParams(search);
   const styleRaw = params.get('style') ?? params.get('s');
@@ -89,7 +83,6 @@ export function parseStyleUrl(search: string): StyleUrlState {
     params: clampStyleParams({
       spx: readNumber(params, 'spx'),
       crw: readNumber(params, 'crw'),
-      tw: readNumber(params, 'tw'),
       // pw is the current key. Older links used pen, so read that
       // as a fallback and let applyStyleUrl rewrite it as pw.
       pw: readNumber(params, 'pw') ?? readNumber(params, 'pen' as keyof StyleParams),
@@ -112,7 +105,7 @@ export function applyStyleUrl(
   url.searchParams.set('style', style);
   url.searchParams.set('spx', clamped.spx.toFixed(1));
   url.searchParams.set('crw', clamped.crw.toFixed(3));
-  url.searchParams.set('tw', clamped.tw.toFixed(4));
+  url.searchParams.delete('tw');
   url.searchParams.set('pw', clamped.pw.toFixed(4));
   url.searchParams.delete('pen');
   url.searchParams.delete('bg');
@@ -123,7 +116,6 @@ export function hintForStyle(style: StyleMode): string {
   const verb = {
     original: 'withers',
     'cross-stitch': 'unstitches',
-    thread: 'unstitches',
     ink: 'erases',
     crayon: 'rubs out',
   }[style];
@@ -158,12 +150,6 @@ export function sliderForStyle(style: StyleMode): StyleSlider | null {
         key: 'spx', label: 'Stitch', ariaLabel: 'Stitches per x-height',
         showValue: true, reversed: true,
         ...STYLE_RANGES.spx, format: (v) => v.toFixed(1),
-      };
-    case 'thread':
-      return {
-        key: 'tw', label: 'Thread', ariaLabel: 'Thread weight',
-        showValue: true, reversed: false,
-        ...STYLE_RANGES.tw, format: (v) => v.toFixed(4),
       };
     case 'ink':
       return {

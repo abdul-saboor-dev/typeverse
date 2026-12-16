@@ -16,9 +16,11 @@ Typeverse is a living-typography experience by **DevJunex**. Type a word or phra
 - Press **Enter** to clear the garden. **Undo** brings it back.
 - Drag across stems with the scissors cursor to prune them quietly.
 - Use **Regrow** to keep the same words with a new composition.
-- Switch the **Background** independently from the world with the two-tone dots: Rose noir (default), Forest or Paper. The palette changes instantly and your garden stays exactly as it was.
-- Use **Share** to copy a link containing the text, background and seed.
-- Download the artwork as **PNG** or **SVG**.
+- Switch the **Background** independently from the world with the two-tone dots: ten palettes from Rose noir (default) to Paper, Midnight, Citrus, Orchid, Moss, Tomato, Butter, Blush and Mono. The palette changes instantly and your garden stays exactly as it was.
+- Switch the drawing **Style**: Original, Cross-stitch, Ink or Crayon, each with its own intensity slider. The old dotted Thread style was removed; legacy links carrying it land on Original.
+- Use **Share** to copy a link containing the text, background, style and seed.
+- Use **Export** for a looping MP4 (WebM where MP4 recording is unsupported, labelled honestly), a still PNG, or a vector SVG, in Screen, 1:1, 4:5, 9:16 or 16:9 frames.
+- Use **Poster** for a square poster studio with motion presets, PNG, loop video and PNG frame zip exports.
 
 Cosmic and Neon Rain are planned worlds. They appear in the selector as disabled “coming soon” options in this prototype rather than being simulated with recoloured Bloom artwork.
 
@@ -45,7 +47,7 @@ Typeverse is a React, Vite and TypeScript application with no heavy runtime depe
 ### World and background are separate
 
 - A **world theme** decides what grows, how it moves and how the user interacts with it. Bloom owns flowers, vines, sway and pruning.
-- A **background theme** is a flat palette. Rose noir is a black stage with white type, red roses and blue vines. Forest and Paper remap the same flat colour roles for contrast without resetting the text or composition.
+- A **background theme** is a flat palette. Rose noir is a black stage with white type, red roses and blue vines. The ten palettes remap the same colour roles, flower, deep shade, contour, vine and leaf, for contrast without resetting the text or composition.
 
 That separation will allow future combinations such as Cosmic on Paper or Neon Rain on Forest without treating every combination as a separate theme.
 
@@ -61,7 +63,7 @@ Animation respects `prefers-reduced-motion`.
 
 ### Sharing and export
 
-Share links encode text, background and seed in the URL. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene, with animation classes stripped, and with its flat colours and font-family styling.
+Share links encode text, background, style and seed in the URL. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene with animation classes stripped. Playfair Display and IBM Plex Mono are self-hosted under the SIL Open Font License (public/fonts), and exports embed Playfair as a data URI so exported letters keep their metrics on any machine. Loop video records through MediaRecorder, trying MP4 candidates first and falling back to WebM with an honest label when MP4 recording fails.
 
 ## Roadmap
 

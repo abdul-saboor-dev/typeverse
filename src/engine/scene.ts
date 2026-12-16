@@ -291,7 +291,7 @@ export type GlyphWidths = Readonly<Record<string, number>>;
  * here depends on the total word length, so existing anchors are
  * identical when a character is appended.
  */
-export const MOBILE_LINE_HEIGHT = 380;
+export const MOBILE_LINE_HEIGHT = 460;
 export const MOBILE_MAX_LINE_WIDTH = 980;
 
 export function layoutText(

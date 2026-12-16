@@ -25,6 +25,8 @@ import {
   type ExportSaveMode,
 } from '../engine/exportPanel';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
+import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
+import { mp4Claimed, recordLoop } from '../engine/recordLoop';
 import type { BackgroundTheme } from '../themes/backgrounds';
 
 interface Props {
@@ -48,7 +50,7 @@ function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 /**
@@ -76,9 +78,7 @@ export function ExportPanel({
   const hasWords = text.trim().length > 0;
   const lines = useMemo(() => wrapForFrame(text, frameId), [text, frameId]);
 
-  const mp4Supported = typeof MediaRecorder !== 'undefined'
-    && ['video/mp4;codecs=avc1.42E01E', 'video/mp4']
-      .some((mime) => MediaRecorder.isTypeSupported(mime));
+  const mp4Supported = mp4Claimed();
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -183,7 +183,27 @@ export function ExportPanel({
       clone.setAttribute('width', String(spec.width));
       clone.setAttribute('height', String(Math.round(bandHeight * 1.6)));
       clone.setAttribute('viewBox', `0 ${Math.round(-bandHeight * 0.3)} ${spec.width} ${Math.round(bandHeight * 1.6)}`);
+      clone.setAttribute('overflow', 'visible');
       clone.removeAttribute('class');
+      // Ground, aida and margin cover the whole frame, not just
+      // the line band, so patterned styles have no band seam.
+      // The outer frame rect is the ground. A per-line ground
+      // rect would paint over the line above it, so only the
+      // transparent pattern rect expands to cover the frame.
+      clone.querySelectorAll(':scope > rect').forEach((rect) => {
+        if ((rect.getAttribute('fill') ?? '').startsWith('url(')) {
+          rect.setAttribute('y', String(-2000));
+          rect.setAttribute('height', '4000');
+        } else {
+          rect.remove();
+        }
+      });
+      clone.querySelectorAll(':scope > line').forEach((line) => {
+        if (line.getAttribute('x1') === line.getAttribute('x2')) {
+          line.setAttribute('y1', String(-spec.height));
+          line.setAttribute('y2', String(spec.height * 2));
+        }
+      });
       clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
       const fitGroup = clone.querySelector('.scene-fit');
       if (fitGroup) {
@@ -200,13 +220,15 @@ export function ExportPanel({
       parts.push(new XMLSerializer().serializeToString(clone));
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${spec.width} ${spec.height}" width="${spec.width}" height="${spec.height}">`
+      + `<defs><clipPath id="frame-clip"><rect width="${spec.width}" height="${spec.height}"/></clipPath></defs>`
       + `<rect width="${spec.width}" height="${spec.height}" fill="${theme.page}"/>`
-      + parts.join('')
+      + `<g clip-path="url(#frame-clip)">` + parts.join('') + '</g>'
       + '</svg>';
   };
 
   const loadFrameImage = async (): Promise<HTMLImageElement> => {
-    const markup = serialiseFrameSvg();
+    const raw = serialiseFrameSvg();
+    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss()) : null;
     if (!markup) throw new Error('Frame not ready');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
     try {
@@ -222,9 +244,13 @@ export function ExportPanel({
     }
   };
 
-  const saveSvg = () => {
-    const markup = serialiseFrameSvg();
-    if (!markup) return;
+  const saveSvg = async () => {
+    const raw = serialiseFrameSvg();
+    if (!raw) {
+      announce('Vector SVG failed. The frame was not ready');
+      return;
+    }
+    const markup = embedFontInSvg(raw, await loadFontEmbedCss());
     downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), 'typeverse-garden.svg');
     announce(`Vector SVG saved, ${spec.width} by ${spec.height} viewBox`);
   };
@@ -261,50 +287,21 @@ export function ExportPanel({
     canvas.width = spec.width;
     canvas.height = spec.height;
     const context = canvas.getContext('2d');
-    const capture = (canvas as HTMLCanvasElement & {
-      captureStream?: (fps: number) => MediaStream;
-    }).captureStream;
-    if (!context || !capture || typeof MediaRecorder === 'undefined') {
+    if (!context) {
       announce('Loop export is not supported in this browser. Still PNG and Vector SVG still work');
       return;
     }
-    const mime = [
-      'video/mp4;codecs=avc1.42E01E',
-      'video/mp4',
-      'video/webm;codecs=vp9',
-      'video/webm',
-    ].find((candidate) => MediaRecorder.isTypeSupported(candidate));
-    if (!mime) {
-      announce('Loop export is not supported in this browser. Still PNG and Vector SVG still work');
-      return;
-    }
-    const isMp4 = mime.startsWith('video/mp4');
-    setExporting(isMp4 ? 'Loop MP4' : 'Loop WebM');
+    setExporting(mp4Supported ? 'Loop MP4' : 'Loop WebM');
     setExportPercent(0);
-    let stream: MediaStream | null = null;
     try {
       const image = await loadFrameImage();
-      stream = capture.call(canvas, 0);
-      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10_000_000 });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunks.push(event.data);
-      };
-      const stopped = new Promise<void>((resolve, reject) => {
-        recorder.onstop = () => resolve();
-        recorder.onerror = () => reject(new Error('Recorder failed'));
-      });
-      const durationMs = duration * 1000;
-      const startedAt = performance.now();
-      recorder.start(200);
-      const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
-      await new Promise<void>((resolve) => {
-        let lastPercent = -1;
-        const tick = () => {
-          const now = performance.now();
-          if (!mountedRef.current) { resolve(); return; }
-          const elapsed = now - startedAt;
-          const at = Math.min(1, elapsed / durationMs);
+      const recorded = await recordLoop({
+        canvas,
+        durationMs: duration * 1000,
+        fps: EXPORT_FPS,
+        isMounted: () => mountedRef.current,
+        onProgress: setExportPercent,
+        draw: (at) => {
           const motionFrame = exportMotionFrame(motion, at);
           context.save();
           context.fillStyle = theme.page;
@@ -320,33 +317,19 @@ export function ExportPanel({
           }
           context.drawImage(image, -spec.width / 2, -spec.height / 2, spec.width, spec.height);
           context.restore();
-          track.requestFrame?.();
-          const percent = Math.round(at * 100);
-          if (percent !== lastPercent && percent % 5 === 0) {
-            lastPercent = percent;
-            setExportPercent(percent);
-          }
-          if (elapsed < durationMs) window.setTimeout(tick, 1000 / 30);
-          else resolve();
-        };
-        tick();
+        },
       });
-      if (!mountedRef.current) {
-        if (recorder.state !== 'inactive') recorder.stop();
-        await stopped.catch(() => undefined);
-        return;
+      downloadBlob(recorded.blob, recorded.isMp4 ? 'typeverse-garden.mp4' : 'typeverse-garden.webm');
+      announce(recorded.isMp4
+        ? 'Loop MP4 saved'
+        : 'Loop WebM saved, MP4 recording is not supported here');
+    } catch (error) {
+      if (mountedRef.current) {
+        announce(error instanceof Error && error.message.includes('hidden')
+          ? 'Loop export stopped because the tab was hidden. Keep Typeverse in front and try again'
+          : 'Loop export failed. Still PNG and Vector SVG still work');
       }
-      recorder.stop();
-      await stopped;
-      downloadBlob(
-        new Blob(chunks, { type: mime }),
-        isMp4 ? 'typeverse-garden.mp4' : 'typeverse-garden.webm',
-      );
-      announce(isMp4 ? 'Loop MP4 saved' : 'Loop WebM saved, MP4 is not supported here');
-    } catch {
-      if (mountedRef.current) announce('Loop export failed. Still PNG and Vector SVG still work');
     } finally {
-      stream?.getTracks().forEach((track) => track.stop());
       if (mountedRef.current) { setExporting(''); setExportPercent(0); }
     }
   };
@@ -437,6 +420,7 @@ export function ExportPanel({
               type="button"
               className={saveMode === id ? 'pill selected-chip' : 'pill'}
               aria-pressed={saveMode === id}
+              disabled={Boolean(exporting)}
               onClick={() => setSaveMode(id)}
             >
               {label}
@@ -450,6 +434,7 @@ export function ExportPanel({
               type="button"
               className={item.id === frameId ? 'pill selected-chip' : 'pill'}
               aria-pressed={item.id === frameId}
+              disabled={Boolean(exporting)}
               onClick={() => setFrameId(item.id)}
             >
               {item.label}
@@ -464,6 +449,7 @@ export function ExportPanel({
                 type="button"
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
+                disabled={Boolean(exporting)}
                 onClick={() => setMotion(item.id)}
               >
                 {item.label}
@@ -481,7 +467,7 @@ export function ExportPanel({
           onClick={() => {
             if (saveMode === 'loop') void saveLoop();
             else if (saveMode === 'still') void savePng();
-            else saveSvg();
+            else void saveSvg();
           }}
         >
           {exporting ? `${exporting} ${exportPercent}%` : exportSaveButtonLabel(saveMode, mp4Supported)}

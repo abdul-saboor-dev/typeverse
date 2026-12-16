@@ -20,10 +20,14 @@ export interface BackgroundTheme {
   muted: string;
   uiBorder: string;
   uiText: string;
-  /** Flat artwork hues: one flower hue, its contour tint, one vine hue. */
+  /** Flat artwork hues: flower, its deep shade and contour tint,
+   * vine stem and the deeper leaf fill, so roses and leaves carry
+   * two tones instead of one flat fill. */
   flower: string;
+  flowerDeep: string;
   contour: string;
   vine: string;
+  leaf: string;
   /** Two-tone theme dot: flower half and vine half. */
   dotFlower: string;
   dotVine: string;
@@ -43,7 +47,9 @@ function palette(
   page: string,
   text: string,
   vine: string,
+  leaf: string,
   flower: string,
+  flowerDeep: string,
   contour: string,
 ): BackgroundTheme {
   return {
@@ -56,10 +62,12 @@ function palette(
     uiBorder: rgba(text, 0.68),
     uiText: text,
     flower,
+    flowerDeep,
     contour,
     vine,
+    leaf,
     dotFlower: flower,
-    dotVine: vine,
+    dotVine: leaf,
   };
 }
 
@@ -68,30 +76,32 @@ function palette(
  * what grows and how it behaves; a background is a flat palette that
  * remaps colour roles for readable contrast. Ten palettes aligned to
  * sampled reference values (stage, type, stem, rose, contour), each
- * checked for type and chrome contrast on its stage. Rose noir is
- * the default: black stage, white type, red roses, blue vines.
+ * checked for type and chrome contrast on its stage. V35 deepened
+ * each palette with a leaf tone and a rose shade so the artwork
+ * reads richer on phones without losing stage contrast. Rose noir
+ * is the default: black stage, white type, red roses, blue vines.
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
   'rose-noir': palette('rose-noir', 'Rose noir', 'Black stage, red roses, blue vines',
-    '#000000', '#ffffff', '#3257ff', '#ff1400', '#ffb4a8'),
+    '#000000', '#ffffff', '#5b7bff', '#3350d6', '#ff2a1a', '#c40f04', '#ffc2b4'),
   paper: palette('paper', 'Paper', 'Warm paper, scarlet roses, deep blue vines',
-    '#f3eee4', '#111111', '#1c2b8f', '#ff3b1f', '#fff8ee'),
+    '#f3eee4', '#111111', '#2a3fa8', '#16266e', '#f43a1e', '#c22410', '#fff3e2'),
   midnight: palette('midnight', 'Midnight', 'Deep navy, coral roses, pale blue vines',
-    '#0d1b4c', '#ffffff', '#9fb4ff', '#ff5a4e', '#fff3e8'),
+    '#0d1b4c', '#ffffff', '#a9bfff', '#7d97f2', '#ff6a55', '#d63c2a', '#fff0e2'),
   citrus: palette('citrus', 'Citrus', 'Dark green, orange roses, green vines',
-    '#0e1a12', '#fff6e8', '#1fa463', '#ff8a00', '#fff3e0'),
+    '#0e1a12', '#fff6e8', '#2fbf7f', '#147a4b', '#ff9518', '#d96f00', '#fff0d6'),
   orchid: palette('orchid', 'Orchid', 'Deep orchid, magenta roses, teal vines',
-    '#140a1f', '#ffffff', '#2fb8a6', '#e63cff', '#ffffff'),
+    '#140a1f', '#ffffff', '#3fd2ba', '#1d9484', '#ec55ff', '#b81fd6', '#ffe9ff'),
   moss: palette('moss', 'Moss', 'Moss green, blush roses, bright vines',
-    '#133a2a', '#f6f1e7', '#7fd18b', '#ffb7c5', '#ffffff'),
+    '#133a2a', '#f6f1e7', '#8fdc9a', '#57b368', '#ffa8bc', '#e0708c', '#ffffff'),
   tomato: palette('tomato', 'Tomato', 'Tomato red, cream roses, black vines',
-    '#ff1400', '#000000', '#0b0b0b', '#fff1e0', '#ff1400'),
+    '#f92c12', '#000000', '#141414', '#2e2e2e', '#fff3df', '#f0d3ac', '#e8260c'),
   butter: palette('butter', 'Butter', 'Butter yellow, red roses, deep green vines',
-    '#ffe9a8', '#1a1a1a', '#0f5132', '#e4002b', '#fff8ee'),
+    '#ffe9a8', '#1a1a1a', '#176b44', '#0b4a2c', '#e8112d', '#b30d22', '#fff6e8'),
   blush: palette('blush', 'Blush', 'Pale blush, crimson roses, blue vines',
-    '#fad4d8', '#1a1a1a', '#274690', '#c8102e', '#ffffff'),
+    '#fad4d8', '#1a1a1a', '#2d4fa3', '#1e3878', '#d11136', '#9e0c28', '#ffeef2'),
   mono: palette('mono', 'Mono', 'Black stage, white roses, grey vines',
-    '#000000', '#ffffff', '#6e6e6e', '#f2f2f2', '#000000'),
+    '#000000', '#ffffff', '#9a9a9a', '#5c5c5c', '#f4f4f4', '#c9c9c9', '#111111'),
 };
 
 export const BACKGROUND_ORDER: BackgroundId[] = [

@@ -12,7 +12,7 @@
         var palettes = {
           'rose-noir': '#000000', paper: '#f3eee4', midnight: '#0d1b4c',
           citrus: '#0e1a12', orchid: '#140a1f', moss: '#133a2a',
-          tomato: '#ff1400', butter: '#ffe9a8', blush: '#fad4d8', mono: '#000000'
+          tomato: '#f92c12', butter: '#ffe9a8', blush: '#fad4d8', mono: '#000000'
         };
         var params = new URLSearchParams(window.location.search);
         var bg = palettes[params.get('p')] || palettes[params.get('bg')] || '#000000';
@@ -25,9 +25,16 @@
       })();
     </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23000'/%3E%3Ccircle cx='26' cy='24' r='11' fill='%23ff1400'/%3E%3Cpath d='M14 52c10-8 22-10 36-8' fill='none' stroke='%233257ff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@300;400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <!-- Self-hosted fonts (SIL OFL): no Google Fonts request, and
+         exports can embed Playfair so letters keep their metrics. -->
+    <link rel="preload" href="./fonts/playfair-500.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/plex-mono-400.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      @font-face { font-family: 'Playfair Display'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fonts/playfair-500.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+      @font-face { font-family: 'Playfair Display'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fonts/playfair-500-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+      @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/plex-mono-400.woff2') format('woff2'); }
+      @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fonts/plex-mono-500.woff2') format('woff2'); }
+    </style>
     <title>Typeverse: Type. Watch worlds grow.</title>
   </head>
   <body>
