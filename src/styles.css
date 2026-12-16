@@ -2309,9 +2309,9 @@ button:active:not(:disabled),
   animation-name: garden-sway;
 }
 @keyframes garden-sway {
-  from { transform: translateX(-1.6px) rotate(calc(-1 * var(--sway-deg, 1.15deg))); }
+  from { transform: translateX(-1px) rotate(calc(-0.72 * var(--sway-deg, 1.15deg))); }
   50% { transform: translateX(0.7px) rotate(calc(0.32 * var(--sway-deg, 1.15deg))); }
-  to { transform: translateX(1.8px) rotate(var(--sway-deg, 1.15deg)); }
+  to { transform: translateX(1.1px) rotate(calc(0.72 * var(--sway-deg, 1.15deg))); }
 }
 
 .cosmic-constellation-halo {
@@ -2549,8 +2549,8 @@ button:active:not(:disabled),
   animation: ember-wisp-sway 5.4s ease-in-out infinite alternate;
 }
 @keyframes ember-wisp-sway {
-  from { transform: rotate(-1.15deg) translateY(1px); }
-  to { transform: rotate(1.25deg) translateY(-2px); }
+  from { transform: rotate(-0.8deg) translateY(1px); }
+  to { transform: rotate(0.9deg) translateY(-2px); }
 }
 .ember-spark-node {
   transform-box: fill-box;
@@ -2563,8 +2563,8 @@ button:active:not(:disabled),
 }
 .ember-shimmer { animation: ember-shimmer 4.6s ease-in-out infinite alternate; }
 @keyframes ember-shimmer {
-  from { transform: translateY(-3px) rotate(-0.25deg); }
-  to { transform: translateY(4px) rotate(0.25deg); }
+  from { transform: translateY(-2px) rotate(-0.16deg); }
+  to { transform: translateY(2.5px) rotate(0.16deg); }
 }
 .ember-smoke-draw {
   stroke-dasharray: 1;

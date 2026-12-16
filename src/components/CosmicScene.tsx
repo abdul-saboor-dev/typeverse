@@ -386,14 +386,14 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, 
           {/* Nebula wash behind the system, two offset gas blobs. */}
           <path d={system.nebulaPath}
             fill={`url(#${paint.uid}-nebula-${system.tone})`}
-            opacity={paint.lightStage ? 0.5 : 0.7}
+            opacity={paint.lightStage ? 0.32 : 0.46}
             className={paint.controls.nebulaDrift > 0 ? 'cosmic-nebula-breathe' : undefined}
             style={paint.controls.nebulaDrift > 0 ? { animationDuration: `${9 * 100 / paint.controls.nebulaDrift}s`, animationDelay: `${-system.phase * 100 / paint.controls.nebulaDrift}s` } : undefined} />
           {paint.quality.tier === 'high' && system.depth > 0.72 && (<path d={system.nebulaPath}
             transform={`translate(${f(system.radius * 0.65)} ${f(-system.radius * 0.42)}) scale(0.58)`}
             style={{ transformOrigin: `${f(system.body.x)}px ${f(system.body.y)}px` }}
             fill={`url(#${paint.uid}-nebula-${(system.tone + 2) % 4})`}
-            opacity={paint.lightStage ? 0.28 : 0.38} />)}
+            opacity={paint.lightStage ? 0.18 : 0.26} />)}
           {system.orbitStyle === 'full' && (
           <ellipse
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
@@ -416,7 +416,7 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, 
       {part === 'front' && system.orbitStyle !== 'none' && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={0.42 + system.depth * 0.42} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={0.56 + system.depth * 0.38} strokeLinecap="round"
           key={tapPulseNonce || undefined}
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
           pathLength={1}
@@ -526,7 +526,7 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   }));
   const styleFactor = paint.mode === 'cross-stitch' ? 0.38
       : paint.mode === 'crayon' ? 0.72 : 0.86;
-  const strength = (paint.signatureSky ? 0.82 : 0.52)
+  const strength = (paint.signatureSky ? 0.62 : 0.42)
     * (paint.lightStage ? 0.58 : 1) * styleFactor
     * (0.25 + 100 / 133);
   // Balanced quality caps sky pace instead of overriding the
@@ -568,14 +568,14 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
             <ellipse key={i} cx={f(cloud.cx)} cy={f(cloud.cy)}
               rx={f(cloud.rx)} ry={f(cloud.ry)}
               fill={`url(#${paint.uid}-sky-${cloud.tone === 0 ? 'nebula-a' : cloud.tone === 1 ? 'dust' : 'nebula-b'})`}
-              opacity={(cloud.tone === 1 ? 0.14 : 0.22) * strength}
+              opacity={(cloud.tone === 1 ? 0.09 : 0.15) * strength}
               filter={paint.quality.filters ? `url(#${paint.uid}-sky-blur-lg)` : undefined} />
           ))}
           <path
             d={`M ${f(x - w * 0.12)} ${f(centreY + h * 0.018)} C ${f(x + w * 0.24)} ${f(centreY - h * 0.045)}, ${f(x + w * 0.58)} ${f(centreY + h * 0.052)}, ${f(x + w * 1.12)} ${f(centreY - h * 0.02)}`}
             fill="none" stroke={paint.sky.deep}
             strokeWidth={Math.max(10, h * 0.035)} strokeLinecap="round"
-            opacity={paint.lightStage ? 0.08 : 0.32}
+            opacity={paint.lightStage ? 0.05 : 0.2}
             filter={paint.quality.filters ? `url(#${paint.uid}-sky-blur-md)` : undefined} />
           <path
             d={`M ${f(x - w * 0.08)} ${f(centreY - h * 0.055)} C ${f(x + w * 0.3)} ${f(centreY - h * 0.1)}, ${f(x + w * 0.66)} ${f(centreY - h * 0.018)}, ${f(x + w * 1.08)} ${f(centreY - h * 0.075)}`}

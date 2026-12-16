@@ -124,8 +124,8 @@ const FONT = "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif";
 
 function wispColours(form: EmberWisp, paint: Paint) {
   if (form.kind === 'flame') return { main: paint.flame, deep: paint.flameDeep, light: paint.amber };
-  if (form.kind === 'coal') return { main: paint.coalDeep, deep: paint.flameDeep, light: paint.amber };
-  return { main: paint.smoke, deep: paint.coal, light: paint.ivory };
+  if (form.kind === 'coal') return { main: paint.coalDeep, deep: paint.coal, light: paint.amber };
+  return { main: paint.smoke, deep: paint.coalDeep, light: paint.ivory };
 }
 
 /**
@@ -243,14 +243,14 @@ function WispForm({ form, paint, mode, wind }: {
           <g fill="none" strokeLinecap="round">
             {/* Burning twig: dark branches, ember tips, small flames. */}
             <g stroke={colours.deep} opacity="0.72" transform="translate(4 4)">
-              <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="15" />
+              <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="11" />
               <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="11" />
               <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="10" />
             </g>
             <g stroke={stitch ? colours.main : colours.deep}>
-              <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="13" />
-              <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="9.5" />
-              <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="8.5" />
+              <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="9.5" />
+              <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="7" />
+              <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="6.5" />
               <path d="M-28 -70 C-44 -76 -54 -88 -58 -104" strokeWidth="6" />
               <path d="M24 -82 C38 -92 50 -96 62 -96" strokeWidth="5.5" />
             </g>
@@ -370,7 +370,7 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : 5.2;
+    : paint.mode === 'crayon' ? paint.crayonW : 7;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
@@ -405,8 +405,8 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
         strokeWidth={stitch ? paint.stitchCell * 0.4 : 2.8}
         strokeLinecap="round" opacity="0.36" />
       {paint.mode === 'original' && (
-        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth="15"
-          strokeLinecap="round" opacity={paint.lightStage ? 0.09 : 0.16} />
+        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth="22"
+          strokeLinecap="round" opacity={paint.lightStage ? 0.13 : 0.22} />
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
         strokeWidth={mainWidth} strokeLinecap="round" opacity="0.96"
@@ -445,15 +445,9 @@ function EmberBackdrop({ paint, viewBox, band }: {
         data-background-mode="minimal" />
     );
   }
-  const strength = (paint.signatureHearth ? 0.92 : 0.62)
-    * (paint.lightStage ? 0.52 : 1)
+  const strength = (paint.signatureHearth ? 0.76 : 0.5)
+    * (paint.lightStage ? 0.38 : 1)
     * (paint.mode === 'cross-stitch' ? 0.45 : paint.mode === 'crayon' ? 0.75 : 1);
-  const pine = (baseX: number, height: number, lean: number, opacity: number) => (
-    <path
-      d={`M${f(baseX)} ${f(y + h)} L${f(baseX + lean * 0.4)} ${f(y + h - height * 0.42)} L${f(baseX - w * 0.016)} ${f(y + h - height * 0.42)} L${f(baseX + lean * 0.7)} ${f(y + h - height * 0.72)} L${f(baseX - w * 0.011)} ${f(y + h - height * 0.72)} L${f(baseX + lean)} ${f(y + h - height)} L${f(baseX + w * 0.011 + lean * 0.6)} ${f(y + h - height * 0.72)} L${f(baseX + w * 0.016)} ${f(y + h - height * 0.42)} L${f(baseX + w * 0.02)} ${f(y + h)} Z`}
-      fill={paint.coalDeep} opacity={opacity * strength}
-    />
-  );
   return (
     <g aria-hidden="true" data-background-mode="themed" data-ember-hearth={paint.signatureHearth ? 'ember-night' : 'derived'}>
       <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-hearth-base)`} />
@@ -472,10 +466,6 @@ function EmberBackdrop({ paint, viewBox, band }: {
           <path d={`M${x + w * 0.08} ${y + h * 0.08} C${x + w * 0.24} ${y + h * 0.05}, ${x + w * 0.38} ${y + h * 0.11}, ${x + w * 0.54} ${y + h * 0.08}`} />
           <path d={`M${x + w * 0.48} ${y + h * 0.14} C${x + w * 0.64} ${y + h * 0.11}, ${x + w * 0.78} ${y + h * 0.17}, ${x + w * 0.94} ${y + h * 0.13}`} />
         </g>
-        {pine(x + w * 0.035, h * 0.4, w * 0.018, 0.1)}
-        {pine(x + w * 0.075, h * 0.3, -w * 0.014, 0.08)}
-        {pine(x + w * 0.925, h * 0.38, -w * 0.02, 0.095)}
-        {pine(x + w * 0.962, h * 0.27, w * 0.013, 0.07)}
       </>)}
       <path
         d={`M${x} ${y + h * 0.94} C${x + w * 0.18} ${y + h * 0.88}, ${x + w * 0.34} ${y + h * 0.97}, ${x + w * 0.52} ${y + h * 0.92} C${x + w * 0.7} ${y + h * 0.87}, ${x + w * 0.86} ${y + h * 0.96}, ${x + w} ${y + h * 0.91} L${x + w} ${y + h} L${x} ${y + h} Z`}
