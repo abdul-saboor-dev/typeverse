@@ -23,7 +23,7 @@ describe('performance and accessibility v62', () => {
   });
 
   it('precaches built assets for a first-visit offline reopen', () => {
-    expect(worker).toContain("const CACHE = 'typeverse-v77'");
+    expect(worker).toContain("const CACHE = 'typeverse-v78'");
     expect(worker).toContain('precacheBuildAssets');
     expect(worker).toContain('response.ok');
     // Previous cache kept for open tabs after a deploy.
@@ -42,7 +42,7 @@ describe('performance and accessibility v62', () => {
   });
 
   it('keyboard journey: Alt by code, slider keys, prune shortcut', () => {
-    expect(app).toContain("event.code.startsWith('Key')");
+    expect(app).toContain('altShortcutKey(event.key, event.code)');
     expect(app).toContain("'PageUp', 'PageDown', 'Enter'");
     expect(app).toContain('focusStage(false, true)');
     expect(app).toContain('pruneOneStem');

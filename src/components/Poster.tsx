@@ -1172,7 +1172,7 @@ export function Poster({
 
       <section className="poster-preview" aria-label="Poster preview">
         <div
-          data-preview-paused={previewPaused || undefined}
+          data-preview-paused={previewPaused || Boolean(exporting) || undefined}
           data-settled={effectiveSettled || undefined}
           className="poster-square"
           role="img"
@@ -1222,7 +1222,7 @@ export function Poster({
         </div>
         {/* Full-word artwork kept offscreen for export serialisation. */}
         {exportSourceReady && (
-        <div className="poster-export-source" aria-hidden="true">
+        <div className="poster-export-source" data-preview-paused={exporting ? true : undefined} aria-hidden="true">
           {exportLines.map((entry, index) => (
             <div key={`${index}-${entry.line}`}>
               {renderPosterScene(entry, index, 'composite', { exportSource: true })}

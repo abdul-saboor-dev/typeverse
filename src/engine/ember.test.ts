@@ -50,7 +50,7 @@ describe('Ember scene', () => {
     const kinds = new Set(scene.wisps.map((form) => form.kind));
     expect(kinds).toEqual(new Set(['flame', 'coal', 'twig']));
     expect(scene.wisps.length).toBeGreaterThanOrEqual(5);
-    expect(scene.wisps.length).toBeLessThan(scene.letters.length);
+    expect(scene.wisps.length).toBe(scene.letters.length);
     expect(Math.max(...scene.wisps.map((form) => form.size))).toBeGreaterThan(72);
     expect(new Set(scene.wisps.map((form) => form.layer))).toEqual(new Set(['back', 'front']));
     for (const ribbon of scene.ribbons) {

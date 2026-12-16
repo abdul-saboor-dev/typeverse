@@ -69,12 +69,12 @@ describe('v77 more', () => {
 
   it('gives Ember smoke and flame presence, calms Cosmic edges', () => {
     const ember = read('../components/EmberScene.tsx');
-    expect(ember).toContain('paint.lightStage ? 0.34 : 0.38');
+    expect(ember).toContain('paint.lightStage ? 0.5 : 0.54');
     expect(ember).toContain('paint.compact ? 1.22 : 1');
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('paint.compact ? 1.18 : 1');
     expect(cosmic).toContain('M 0 0 L -64 -14');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v77'");
+    expect(worker).toContain("const CACHE = 'typeverse-v78'");
   });
 });

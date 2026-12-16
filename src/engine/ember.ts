@@ -1,4 +1,4 @@
-import { range, rngFor } from './rng';
+import { evictOldest, range, rngFor } from './rng';
 import {
   layoutText, MOBILE_LINE_HEIGHT, X_HEIGHT,
   type CharacterAnchor, type GlyphWidths, type Point,
@@ -134,10 +134,10 @@ function smokeNodeFor(anchor: CharacterAnchor, seed: number): Point {
   // striking through them like a rule across the word.
   // Gentle shelf swing: the old 0.92/0.28/1.0/0.18 alternation
   // zigzagged every letter and the ribbon read as a pipe.
-  const shelf = [0.76, 0.44, 0.84, 0.38][anchor.index % 4];
+  const shelf = [0.9, 0.3, 0.98, 0.22][anchor.index % 4];
   const side = anchor.index % 2 === 0 ? -1 : 1;
   return {
-    x: anchor.x + side * anchor.width * range(rng, 0.3, 0.46),
+    x: anchor.x + side * anchor.width * range(rng, 0.38, 0.55),
     y: anchor.y - X_HEIGHT * (shelf + range(rng, -0.04, 0.04)),
   };
 }
@@ -183,7 +183,7 @@ function generateLetters(anchors: CharacterAnchor[], seed: number): EmberLetter[
       depth: Math.min(1, 0.28 + (anchor.index % 3) * 0.27 + range(rng, 0, 0.16)),
       smokeNode: smokeNodeFor(anchor, seed),
     };
-    if (letterCache.size >= 600) letterCache.clear();
+    evictOldest(letterCache, 600);
     letterCache.set(cacheKey, letter);
     letters.push(letter);
   }
@@ -191,10 +191,10 @@ function generateLetters(anchors: CharacterAnchor[], seed: number): EmberLetter[
 }
 
 /**
- * Hero wisps on every second letter. Fewer, larger and
- * rooted at glyph edges, with back forms behind type and front
- * forms overlapping only an edge. That is the Bloom rose and
- * Cosmic planet grammar translated into fire material.
+ * A form on every letter, like Bloom roses: even ordinals
+ * carry the hero size, odd ordinals a smaller companion
+ * flame. Every-second-letter density read sparse beside
+ * Bloom however large each flame grew.
  */
 function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
   const forms: EmberWisp[] = [];
@@ -202,7 +202,6 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
   // absolute parity made a wisp vanish when a second letter
   // joined after a space.
   letters.forEach((letter, ordinal) => {
-    if (ordinal % 2 !== 0) return;
     const cacheKey = [seed, ordinal, letter.id, letter.anchor.x.toFixed(2),
       letter.anchor.y, letter.width.toFixed(2)].join('|');
     const cached = wispCache.get(cacheKey);
@@ -210,44 +209,45 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       forms.push(cached);
       return;
     }
-    const slot = Math.floor(ordinal / 2);
+    const slot = ordinal;
     const rng = rngFor(['ember-wisp', seed, letter.characterIndex, letter.char]);
     rng();
     // Deterministic kind cycle, like Cosmic: a seeded roll gave
     // some phrases six identical flames and no coal or twig at
-    // all. Every six slots carry four flames, one coal, one
+    // all. Every nine slots carry seven flames, one coal, one
     // twig, and appending never changes an earlier slot.
-    const kind: EmberWispKind = slot % 6 === 3 ? 'coal'
-      : slot % 6 === 5 ? 'twig' : 'flame';
+    const kind: EmberWispKind = slot % 9 === 5 ? 'coal'
+      : slot % 9 === 8 ? 'twig' : 'flame';
     const above = kind !== 'twig' && slot % 2 === 0;
     const side = slot % 4 < 2 ? -1 : 1;
     const depth = Math.min(1, 0.34 + (slot % 3) * 0.24 + range(rng, 0, 0.14));
     const hero = slot % 4 === 0;
+    const companion = ordinal % 2 === 1;
     // Authored size rhythm, like Bloom rose sizes: a narrow
     // seeded range made every flame the same stamp at the same
     // height. Neighbouring slots now differ by up to 1.8x.
-    const rhythm = [1.2, 0.64, 0.94, 1.02, 0.76, 1.08][slot % 6];
+    const rhythm = [1.2, 0.74, 0.94, 1.02, 0.8, 1.08][slot % 6];
     const form: EmberWisp = {
       id: `ember-wisp-${seed}-${letter.characterIndex}`,
       characterIndex: letter.characterIndex,
       kind,
       root: {
-        x: letter.anchor.x + side * letter.width * range(rng, 0.52, 0.68),
+        x: letter.anchor.x + side * letter.width * range(rng, 0.6, 0.8),
         // Below forms still rise upward from a lower ember shelf,
         // like flames licking up past the baseline.
         y: letter.anchor.y + (above
-          ? -X_HEIGHT * range(rng, 0.4, 0.74)
+          ? -X_HEIGHT * range(rng, 0.22, 0.52)
           : kind === 'twig'
             ? X_HEIGHT * range(rng, 0.34, 0.48)
             : kind === 'coal'
               ? X_HEIGHT * range(rng, 0.16, 0.3)
-              : X_HEIGHT * range(rng, 0.26, 0.42)),
+              : X_HEIGHT * range(rng, 0.44, 0.58)),
       },
       // Below-baseline flames stay small and rooted at the ember
       // bed. Full-size ones read as hanging droplets on light stages.
       // Coal and twig carry full size: shrunk, they read as tiny
       // black props under the baseline instead of hearth detail.
-      size: Math.min(X_HEIGHT * 0.92, X_HEIGHT * range(rng, 0.62, 0.9) * rhythm * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 1.05 : kind === 'twig' ? 1.02 : above ? 1.18 : 0.82)),
+      size: Math.min(X_HEIGHT * 1.08, X_HEIGHT * range(rng, 0.74, 1.0) * rhythm * (hero ? 1.14 : 1) * (companion ? 0.72 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.92 : kind === 'twig' ? 0.98 : above ? 1.18 : 0.9)),
       rotation: side * range(rng, 2, 17) + range(rng, -5, 5),
       bend: range(rng, -1, 1),
       depth,
@@ -259,7 +259,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       delay: Math.min(letter.characterIndex, 14) * 70 + 180,
       phase: range(rng, 0, Math.PI * 2),
     };
-    if (wispCache.size >= 600) wispCache.clear();
+    evictOldest(wispCache, 600);
     wispCache.set(cacheKey, form);
     forms.push(form);
   });
@@ -380,7 +380,7 @@ function generateRibbons(
       gapAt: calmGap ? { x: end.x + endSide * X_HEIGHT * 0.3, y: baseline - X_HEIGHT * 0.2 } : null,
       gapSide: endSide,
     };
-    if (ribbonCache.size >= 300) ribbonCache.clear();
+    evictOldest(ribbonCache, 300);
     ribbonCache.set(cacheKey, ribbon);
     ribbons.push(ribbon);
     run = [];

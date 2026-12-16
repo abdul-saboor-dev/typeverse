@@ -1,4 +1,4 @@
-import { range, rngFor } from './rng';
+import { evictOldest, range, rngFor } from './rng';
 import {
   layoutText, MOBILE_LINE_HEIGHT, X_HEIGHT,
   type CharacterAnchor, type GlyphWidths, type Point,
@@ -158,10 +158,10 @@ function generateSystem(
   const below = shelf === 2 || shelf === 5;
   const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.22, 0.68),
+    x: anchor.x + side * anchor.width * range(rng, 0.3, 0.74),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.74, 1.14)
-      : -X_HEIGHT * range(rng, 1.32, 1.86)),
+      ? X_HEIGHT * range(rng, 0.6, 0.94)
+      : -X_HEIGHT * range(rng, 1.14, 1.54)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -192,15 +192,15 @@ function generateSystem(
   // Authored size rhythm: narrow seeded ranges made a row of
   // near-equal baubles. Neighbours now differ clearly, small
   // bodies fill gaps, and the hero still leads.
-  const rhythm = [0.72, 1.12, 0.58, 0.92, 0.66, 1.0, 0.8][anchor.index % 7];
+  const rhythm = [0.78, 1.12, 0.7, 0.94, 0.74, 1.02, 0.84][anchor.index % 7];
   const radius = Math.min((kind === 'star'
-    ? range(rng, 0.17, 0.27)
+    ? range(rng, 0.23, 0.34)
     : kind === 'moon'
-      ? range(rng, 0.18, 0.32)
+      ? range(rng, 0.25, 0.38)
       : kind === 'ringed'
-        ? range(rng, 0.24, 0.34)
-        : range(rng, 0.22, 0.34)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * rhythm * (hero ? 1.34 : 1.08), X_HEIGHT * 0.46);
+        ? range(rng, 0.3, 0.42)
+        : range(rng, 0.28, 0.42)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * rhythm * (hero ? 1.3 : 1.08), X_HEIGHT * 0.52);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -221,7 +221,7 @@ function generateSystem(
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
     distance: radius * range(rng, 1.7, 2.15) + i * radius * 0.62,
-    radius: range(rng, 0.05, 0.095) * X_HEIGHT,
+    radius: range(rng, 0.07, 0.115) * X_HEIGHT,
     phase: range(rng, 0, Math.PI * 2),
   }));
   const sparks = Array.from({ length: 1 + Math.floor(rng() * 2) }, () => {
@@ -249,8 +249,8 @@ function generateSystem(
     radius,
     tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as CosmicSystem['tone'],
     depth,
-    orbitStyle: anchor.index % 5 === 2 ? 'full' : anchor.index % 4 === 3 ? 'none' : 'arc',
-    ringScale: range(rng, 1.45, 2.0),
+    orbitStyle: anchor.index % 7 === 2 ? 'full' : anchor.index % 4 === 3 ? 'none' : 'arc',
+    ringScale: range(rng, 1.35, 1.72),
     bands,
     craters,
     ringTilt: range(rng, -24, -10) * (rng() < 0.5 ? 1 : -1),
@@ -263,7 +263,7 @@ function generateSystem(
     // exactly with the below-baseline shelf, so no body ever
     // rendered in front. A seeded share of above-line bodies
     // crosses the type; below-line bodies stay behind.
-    layer: !below && radius < X_HEIGHT * 0.32 && rng() < 0.38 ? 'front' : 'back',
+    layer: !below && radius < X_HEIGHT * 0.42 && rng() < 0.52 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -336,7 +336,7 @@ function generateField(
   // letter reveals more sky instead of reshuffling every
   // existing star, which read as the whole field jumping.
   const TILE = 680;
-  const PER_TILE = 34;
+  const PER_TILE = 25;
   const stars: FieldStar[] = [];
   for (let i = 0; i < PER_TILE * 8; i += 1) {
     const rng = rngFor(['cosmic-field', seed, i]);
@@ -397,7 +397,7 @@ function cachedSystem(
     anchor.direction].join('|');
   let base = systemCache.get(key);
   if (!base) {
-    if (systemCache.size >= 600) systemCache.clear();
+    evictOldest(systemCache, 600);
     base = generateSystem(anchor, seed);
     systemCache.set(key, base);
   }
@@ -413,7 +413,7 @@ function cachedLink(from: CosmicSystem, to: CosmicSystem, seed: number): Constel
     to.id, to.body.x.toFixed(2), to.body.y.toFixed(2)].join('|');
   let hit = linkCache.get(key);
   if (!hit) {
-    if (linkCache.size >= 600) linkCache.clear();
+    evictOldest(linkCache, 600);
     hit = generateLink(from, to, seed);
     linkCache.set(key, hit);
   }
@@ -424,7 +424,7 @@ function cachedTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGap 
   const key = [seed, system.id, system.body.x.toFixed(2), system.body.y.toFixed(2), side, beforeGap].join('|');
   let hit = tailCache.get(key);
   if (!hit) {
-    if (tailCache.size >= 600) tailCache.clear();
+    evictOldest(tailCache, 600);
     hit = generateTail(system, seed, side, beforeGap);
     tailCache.set(key, hit);
   }
@@ -450,13 +450,13 @@ export function generateCosmicScene(
       system.body.x - previous.body.x,
       system.body.y - previous.body.y,
     );
-    const room = distance - previous.radius - 30;
+    const room = distance - previous.radius - 16;
     if (room < system.radius) {
-      const radius = Math.max(X_HEIGHT * 0.2, room);
+      const radius = Math.max(X_HEIGHT * 0.25, room);
       const key = `${system.id}|${system.body.x.toFixed(2)}|${radius.toFixed(3)}`;
       let shrunk = shrunkCache.get(key);
       if (!shrunk) {
-        if (shrunkCache.size >= 600) shrunkCache.clear();
+        evictOldest(shrunkCache, 600);
         shrunk = { ...system, radius };
         shrunkCache.set(key, shrunk);
       }

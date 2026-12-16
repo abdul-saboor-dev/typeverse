@@ -31,3 +31,16 @@ export function range(rng: () => number, min: number, max: number): number {
 export function pick<T>(rng: () => number, values: readonly T[]): T {
   return values[Math.min(values.length - 1, Math.floor(rng() * values.length))];
 }
+
+/** Bound a scene cache without a clear-all hitch: evict the
+ * oldest slice, keep the entries the current word still uses. */
+export function evictOldest<K, V>(cache: Map<K, V>, limit: number): void {
+  if (cache.size < limit) return;
+  const drop = Math.max(1, Math.floor(limit / 6));
+  let removed = 0;
+  for (const key of cache.keys()) {
+    cache.delete(key);
+    removed += 1;
+    if (removed >= drop) break;
+  }
+}
