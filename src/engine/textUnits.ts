@@ -72,3 +72,12 @@ export function runDirection(value: string): 'ltr' | 'rtl' {
 export function isRtlRun(value: string): boolean {
   return runDirection(value) === 'rtl';
 }
+
+/** CSS clip inset for a reveal that follows reading direction:
+ * LTR artwork opens from the left, RTL from the right. */
+export function revealInset(text: string, reveal: number): string {
+  const hidden = Math.max(0, Math.min(1, 1 - reveal)) * 100;
+  return runDirection(text) === 'rtl'
+    ? `inset(0 0 0 ${hidden}%)`
+    : `inset(0 ${hidden}% 0 0)`;
+}

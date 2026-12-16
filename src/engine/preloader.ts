@@ -35,15 +35,16 @@ export interface PreloaderFrame {
 
 /**
  * Whether the intro runs on this load. Shared garden links (a t
- * parameter) land straight on the shared word, and reduced motion
+ * parameter) and Poster links land straight on their artwork, and reduced motion
  * lands on the stage. Palette and style parameters never skip it:
  * the app writes those into the address bar itself, so skipping on
  * them made every reload lose the preloader.
  */
 export function shouldRunPreloader(search: string, reducedMotion: boolean): boolean {
   if (reducedMotion) return false;
-  const shared = new URLSearchParams(search).get('t');
-  return !shared?.trim();
+  const params = new URLSearchParams(search);
+  const shared = params.get('t');
+  return !shared?.trim() && params.get('mode') !== 'poster';
 }
 
 export function preloaderDuration(timing: PreloaderTiming): number {

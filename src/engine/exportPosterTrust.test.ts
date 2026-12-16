@@ -195,7 +195,8 @@ describe('export audit follow-ups v61', () => {
 
   it('choices, recorder probe and retry are wired', () => {
     expect(exporter).toContain('savedFrameId');
-    expect(poster).toContain('savedPresetId');
+    expect(poster).toContain('presetId = \'breathe\'');
+    expect(poster).not.toContain('savedPresetId');
     expect(exporter).toContain('loopRecordingSupported()');
     expect(poster).toContain('loopRecordingSupported()');
     expect(exporter).toContain('retrying as');

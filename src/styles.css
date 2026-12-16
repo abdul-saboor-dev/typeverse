@@ -2855,6 +2855,12 @@ button:active:not(:disabled),
 .poster-square[data-preview-paused] * {
   animation-play-state: paused !important;
 }
+/* Settled preview snaps internal life to its base position,
+   like the serialised PNG, instead of freezing mid-sway. */
+.poster-square[data-settled] *,
+.export-frame[data-settled] * {
+  animation: none !important;
+}
 
 /* Windows High Contrast: keep selected states and focus visible
    when fills and shadows are stripped. Dot faces keep their

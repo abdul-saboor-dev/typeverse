@@ -45,7 +45,10 @@ interface Props {
   windTrail?: Point[];
   fireflies?: boolean;
   birthStartIndex?: number;
-  backdrop?: 'full' | 'band';
+  backdrop?: 'full' | 'band' | 'frame' | 'none';
+  /** Frame geometry when this line carries the one continuous
+   * backdrop for a stacked Export or Poster frame. */
+  backdropFrame?: { top: number; height: number };
   backdropIndex?: number;
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
@@ -545,7 +548,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], windTrail = [],
-    fireflies = false, birthStartIndex = 0, backdrop = 'full',
+    fireflies = false, birthStartIndex = 0, backdrop = 'full', backdropFrame,
     backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     clickBursts = [], tappedLetter = null, fireflyKey = 0, fireflySummoned = false,
   },
@@ -654,9 +657,11 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
           </filter>
         )}
       </defs>
-      <EmberBackdrop paint={paint} viewBox={viewBox} band={backdrop === 'band'} />
-      {paint.mode === 'cross-stitch' && (
-        <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={`url(#${uid}-aida)`} />
+      {backdrop !== 'none' && (
+        <EmberBackdrop paint={paint} viewBox={backdrop === 'frame' && backdropFrame ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height } : viewBox} band={backdrop === 'band'} />
+      )}
+      {paint.mode === 'cross-stitch' && backdrop !== 'none' && (
+        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} />
       )}
       <g
         className="scene-fit"

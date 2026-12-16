@@ -12,7 +12,7 @@ import {
   typeFit,
 } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
-import { graphemeUnits } from '../engine/textUnits';
+import { graphemeUnits, isRtlRun, revealInset } from '../engine/textUnits';
 import {
   EXPORT_FRAMES,
   EXPORT_MOTIONS,
@@ -45,6 +45,7 @@ const EMPTY_POSES: never[] = [];
 // world or palette. Session only: a reload starts at defaults.
 let savedFrameId: ExportFrameId = '4:5';
 let savedMotion: ExportMotionId = 'sway';
+let savedFullQuality = false;
 let savedSaveMode: ExportSaveMode = 'loop';
 
 interface Props {
@@ -99,7 +100,7 @@ function downloadBlob(blob: Blob, filename: string) {
  */
 export function ExportPanel({
   text, seed, theme, backgroundMode = 'themed', styleMode, styleParams, reducedMotion,
-  glyphVersion, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
+  glyphVersion, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high,
   onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>(savedFrameId);
@@ -111,6 +112,9 @@ export function ExportPanel({
   const [exportError, setExportError] = useState('');
   const [previewPaused, setPreviewPaused] = useState(false);
   const [previewNonce, setPreviewNonce] = useState(0);
+  const [fullQuality, setFullQuality] = useState(savedFullQuality);
+  useEffect(() => { savedFullQuality = fullQuality; }, [fullQuality]);
+  const quality = fullQuality ? QUALITY_PROFILES.high : deviceQuality;
   useEffect(() => { savedFrameId = frameId; }, [frameId]);
   useEffect(() => { savedMotion = motion; }, [motion]);
   useEffect(() => { savedSaveMode = saveMode; }, [saveMode]);
@@ -196,7 +200,7 @@ export function ExportPanel({
   useEffect(() => {
     previewElapsedRef.current = 0;
     if (saveMode !== 'loop') setProgress(0.5);
-    else if (reducedMotion) setProgress(0.72);
+    else if (reducedMotion) setProgress(0);
     else setProgress(0);
   }, [duration, motion, saveMode, previewNonce, reducedMotion]);
   useEffect(() => {
@@ -220,7 +224,7 @@ export function ExportPanel({
     return () => cancelAnimationFrame(raf);
   }, [duration, reducedMotion, saveMode, quality.previewFps, previewPaused]);
 
-  const frame = saveMode === 'loop'
+  const frame = saveMode === 'loop' && !reducedMotion
     ? exportMotionFrame(motion, progress, 1, world)
     : { scale: 1, rotateDeg: 0, translateX: 0, translateY: 0, opacity: 1, reveal: 1 };
 
@@ -264,7 +268,7 @@ export function ExportPanel({
       return {
         line, scene, fit, bandHeight,
         bandTop: (spec.height - bandHeight * lines.length) / 2 + index * bandHeight,
-        viewBox: { x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) },
+        viewBox: { x: 0, y: 0, width: spec.width, height: bandHeight },
         stillIds: new Set(world === 'cosmic'
           ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
           : world === 'ember'
@@ -294,14 +298,14 @@ export function ExportPanel({
       clone.setAttribute('y', '0');
       clone.setAttribute('width', String(spec.width));
       clone.setAttribute('height', String(spec.height));
-      clone.setAttribute('viewBox', `0 ${Math.round(-bandTop)} ${spec.width} ${spec.height}`);
+      clone.setAttribute('viewBox', `0 ${-bandTop} ${spec.width} ${spec.height}`);
       clone.setAttribute('overflow', 'visible');
       clone.removeAttribute('class');
       // The outer frame rect is the ground. A per-line ground
       // rect would paint over the line above it, so it goes.
-      // The aida pattern stays band-height, exactly as the
-      // preview shows it: expanding it painted dots over the
-      // artwork of every line above.
+      // One continuous backdrop and aida field ride the first
+      // line across the whole frame. Later lines carry artwork
+      // only, so stacked lines have no repeated band seam.
       clone.querySelectorAll(':scope > rect').forEach((rect) => {
         if (!(rect.getAttribute('fill') ?? '').startsWith('url(')) {
           rect.remove();
@@ -476,7 +480,7 @@ export function ExportPanel({
           context.scale(motionFrame.scale, motionFrame.scale);
           if (motion === 'typed' || motion === 'grow') {
             context.beginPath();
-            context.rect(-loopSize.width / 2, -loopSize.height / 2, loopSize.width * motionFrame.reveal, loopSize.height);
+            context.rect(isRtlRun(text) ? loopSize.width / 2 - loopSize.width * motionFrame.reveal : -loopSize.width / 2, -loopSize.height / 2, loopSize.width * motionFrame.reveal, loopSize.height);
             context.clip();
           }
           context.drawImage(image, -loopSize.width / 2, -loopSize.height / 2, loopSize.width, loopSize.height);
@@ -518,6 +522,7 @@ export function ExportPanel({
     >
       <div
         data-preview-paused={previewPaused || undefined}
+        data-settled={saveMode !== 'loop' || reducedMotion || undefined}
         className="export-frame"
         style={{
           aspectRatio: `${spec.width} / ${spec.height}`,
@@ -535,7 +540,7 @@ export function ExportPanel({
             // at any displayed frame width.
             transform: `translate(${(frame.translateX / spec.width) * 100}%, ${(frame.translateY / spec.height) * 100}%) rotate(${frame.rotateDeg}deg) scale(${frame.scale})`,
             opacity: frame.opacity,
-            clipPath: saveMode === 'loop' && (motion === 'typed' || motion === 'grow') ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)` : undefined,
+            clipPath: saveMode === 'loop' && !reducedMotion && (motion === 'typed' || motion === 'grow') ? revealInset(text, frame.reveal) : undefined,
           }}
         >
           {lineScenes.map(({ line, scene, fit, bandHeight, bandTop, viewBox, stillIds, prunedLineIds }, index) => (
@@ -562,7 +567,8 @@ export function ExportPanel({
                 exportFit={fit}
                 caretStill
                 hideCaret
-                backdrop="band"
+                backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: spec.height }}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -582,7 +588,8 @@ export function ExportPanel({
                 exportFit={fit}
                 caretStill
                 hideCaret
-                backdrop="band"
+                backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: spec.height }}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -607,7 +614,8 @@ export function ExportPanel({
                 perchIndex={0}
                 butterflyPoses={EMPTY_POSES}
                 hideCaret
-                backdrop="band"
+                backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: spec.height }}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -670,7 +678,7 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-        {saveMode !== 'loop' && <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork.</p>}
+        {saveMode !== 'loop' ? <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork. Preview is still, exactly as saved.</p> : <p className="export-help">Preview artwork lives inside. Saved loop moves the whole artwork.</p>}
         {saveMode === 'loop' && (
           <>
           <p className="export-group-label" aria-hidden="true">motion</p>
@@ -682,7 +690,7 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : world === 'ember' ? { sway: 'Whole artwork sways like smoke, best for a calm loop', grow: 'Whole artwork reveals and kindles, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
+                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals in reading direction across the frame' }[item.id] : world === 'ember' ? { sway: 'Whole artwork sways like smoke, best for a calm loop', grow: 'Whole artwork reveals and kindles, then settles', typed: 'Artwork reveals in reading direction across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
                 onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
                 {exportMotionLabel(item.id, world)}
@@ -695,6 +703,9 @@ export function ExportPanel({
           </div>
           </>
         )}
+        {deviceQuality.tier !== 'high' && (
+          <button type="button" className={fullQuality ? 'pill selected-chip' : 'pill'} aria-pressed={fullQuality} disabled={Boolean(exporting)} title="Use full-size, full-detail preview and exports. Larger and slower on this device; the stage stays adaptive" onClick={() => { setFullQuality((full) => !full); announce(fullQuality ? 'Adaptive export quality restored' : 'Full quality export on'); }}>Full quality export</button>
+        )}
         {/* Not a live region: percent chatter plus the toast
               error announcement duplicated every update. */}
           <p className={exportError ? 'export-spec export-error' : 'export-spec'}>
@@ -706,10 +717,10 @@ export function ExportPanel({
             summary: loopUnsupported
               ? 'Video recording is not supported in this browser. Still PNG and Vector SVG still work'
               : saveMode === 'loop'
-              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps target · ${fileStem}-${motion}.${mp4Supported ? 'mp4 or webm' : 'webm'}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : ''}`
+              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps target · ${fileStem}-${motion}.${mp4Supported ? 'mp4 or webm' : 'webm'}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : fullQuality ? ' · full quality export' : ''}`
               : saveMode === 'still'
-                ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${`${fileStem}.png`}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : ''}`
-                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${`${fileStem}.svg`}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : ''}`,
+                ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${`${fileStem}.png`}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : fullQuality ? ' · full quality export' : ''}`
+                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${`${fileStem}.svg`}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : fullQuality ? ' · full quality export' : ''}`,
           })}
         </p>
         <button

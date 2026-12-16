@@ -90,7 +90,10 @@ interface Props {
    * a pasted phrase still staggers left to right. */
   birthStartIndex?: number;
   /** Full stage garden, or one band of a stacked export frame. */
-  backdrop?: 'full' | 'band';
+  backdrop?: 'full' | 'band' | 'frame' | 'none';
+  /** Frame geometry when this line carries the one continuous
+   * backdrop for a stacked Export or Poster frame. */
+  backdropFrame?: { top: number; height: number };
   backdropIndex?: number;
   /** Minimal keeps the flat palette colour. Themed adds the
    * glow, soil horizon and pollen in palette roles. */
@@ -915,7 +918,7 @@ function BloomClickBursts({ bursts, rs }: { bursts: ClickBurst[]; rs: RenderStyl
 }
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -1014,9 +1017,11 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
         </filter>
         )}
       </defs>
-      <BloomBackdrop theme={theme} rs={rs} viewBox={viewBox} band={backdrop === 'band'} index={backdropIndex} quality={quality} backgroundMode={backgroundMode} />
-      {rs.mode === 'cross-stitch' && (
-        <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={`url(#${uid}-aida)`} />
+      {backdrop !== 'none' && (
+        <BloomBackdrop theme={theme} rs={rs} viewBox={backdrop === 'frame' && backdropFrame ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height } : viewBox} band={backdrop === 'band'} index={backdropIndex} quality={quality} backgroundMode={backgroundMode} />
+      )}
+      {rs.mode === 'cross-stitch' && backdrop !== 'none' && (
+        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} />
       )}
       <g
         className="scene-fit"
