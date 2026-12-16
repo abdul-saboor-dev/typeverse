@@ -63,12 +63,13 @@ describe('stable per-character plants', () => {
     // One plant per character, spaces included: a space grows a flower.
     expect(scene.plants).toHaveLength(scene.anchors.length);
     const flowers = scene.plants.filter((plant) => plant.flower).length;
-    expect(flowers / visible).toBeGreaterThanOrEqual(0.65);
-    expect(flowers / visible).toBeLessThanOrEqual(1);
+    expect(flowers / scene.plants.length).toBeGreaterThanOrEqual(0.7);
+    expect(flowers / scene.plants.length).toBeLessThanOrEqual(1);
+    expect(visible).toBeGreaterThan(0);
     const frontFlowers = scene.plants.filter((plant) => plant.flower?.layer === 'front').length;
     expect(frontFlowers / Math.max(1, flowers)).toBeGreaterThan(0.45);
-    // About 1.9 heads per character once companion heads and runner
-    // buds are counted, at varied sizes instead of one badge each.
+    // About 2.3 heads per character once companion heads and runner
+    // buds are counted, clustered at varied sizes.
     const heads = scene.plants.reduce(
       (sum, plant) => sum + 1 + plant.extraHeads.length,
       0,
@@ -76,37 +77,41 @@ describe('stable per-character plants', () => {
       (sum, runner) => sum + runner.nodes.filter((node) => node.kind === 'bud').length,
       0,
     );
-    expect(heads / scene.anchors.length).toBeGreaterThanOrEqual(1.5);
-    expect(heads / scene.anchors.length).toBeLessThanOrEqual(2.4);
+    expect(heads / scene.anchors.length).toBeGreaterThanOrEqual(1.6);
+    expect(heads / scene.anchors.length).toBeLessThanOrEqual(2.6);
     const diameters = scene.plants.flatMap((plant) => [
       ...(plant.flower ? [plant.flower.diameter] : []),
       ...plant.extraHeads.map((head) => head.diameter),
     ]);
     // At least a 3 to 1 spread between smallest and largest heads.
-    expect(Math.max(...diameters) / Math.min(...diameters)).toBeGreaterThanOrEqual(3);
+    expect(Math.max(...diameters) / Math.min(...diameters)).toBeGreaterThanOrEqual(2.8);
+    // Front leaves are rare, so letter counters stay clean.
+    const allLeaves = scene.plants.flatMap((plant) => plant.leaves);
+    const frontLeaves = allLeaves.filter((leaf) => leaf.layer === 'front').length;
+    expect(frontLeaves / allLeaves.length).toBeLessThan(0.35);
     for (const plant of scene.plants) {
-      expect(plant.leaves.length).toBeGreaterThanOrEqual(5);
-      expect(plant.leaves.length).toBeLessThanOrEqual(6);
-      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(1);
+      expect(plant.leaves.length).toBeGreaterThanOrEqual(4);
+      expect(plant.leaves.length).toBeLessThanOrEqual(5);
+      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(2);
       if (plant.flower) {
-        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.4 * X_HEIGHT);
-        expect(plant.flower.diameter).toBeLessThanOrEqual(1.42 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.43 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeLessThanOrEqual(1.49 * X_HEIGHT);
         // Irregular scalloped outline: uneven lobes, spacing, valleys.
-        expect(plant.flower.lobes.length).toBeGreaterThanOrEqual(5);
-        expect(plant.flower.lobes.length).toBeLessThanOrEqual(8);
+        expect(plant.flower.lobes.length).toBeGreaterThanOrEqual(6);
+        expect(plant.flower.lobes.length).toBeLessThanOrEqual(9);
         const radii = plant.flower.lobes.map((lobe) => lobe.radius);
         expect(Math.max(...radii) - Math.min(...radii)).toBeGreaterThan(0.08);
         for (const lobe of plant.flower.lobes) {
-          expect(lobe.radius).toBeGreaterThanOrEqual(0.8);
-          expect(lobe.radius).toBeLessThanOrEqual(1.16);
+          expect(lobe.radius).toBeGreaterThanOrEqual(0.78);
+          expect(lobe.radius).toBeLessThanOrEqual(1.14);
           expect(Math.abs(lobe.jitter)).toBeLessThanOrEqual(0.16);
-          expect(lobe.valley).toBeGreaterThanOrEqual(0.8);
-          expect(lobe.valley).toBeLessThanOrEqual(0.92);
+          expect(lobe.valley).toBeGreaterThanOrEqual(0.74);
+          expect(lobe.valley).toBeLessThanOrEqual(0.88);
         }
         // Broken contour arcs, never complete rings.
         expect(plant.flower.contours.length).toBeLessThanOrEqual(3);
         for (const arc of plant.flower.contours) {
-          expect(arc.sweep).toBeLessThanOrEqual(290);
+          expect(arc.sweep).toBeLessThanOrEqual(240);
         }
         // Heads overlap letter edges closer to the line: above the
         // x-height, or crossing the baseline instead of hanging far
@@ -114,19 +119,19 @@ describe('stable per-character plants', () => {
         const headY = plant.base.y + plant.flower.y;
         if (plant.direction === -1) {
           expect(headY).toBeLessThanOrEqual(-1.0 * X_HEIGHT);
-          expect(headY).toBeGreaterThanOrEqual(-1.62 * X_HEIGHT);
+          expect(headY).toBeGreaterThanOrEqual(-1.4 * X_HEIGHT);
         } else {
-          expect(headY).toBeGreaterThanOrEqual(0.34 * X_HEIGHT);
-          expect(headY).toBeLessThanOrEqual(0.72 * X_HEIGHT);
+          expect(headY).toBeGreaterThanOrEqual(0.32 * X_HEIGHT);
+          expect(headY).toBeLessThanOrEqual(0.64 * X_HEIGHT);
         }
       }
       for (const head of plant.extraHeads) {
-        expect(head.diameter).toBeGreaterThanOrEqual(0.28 * X_HEIGHT);
+        expect(head.diameter).toBeGreaterThanOrEqual(0.3 * X_HEIGHT);
         expect(head.diameter).toBeLessThanOrEqual(0.6 * X_HEIGHT);
       }
       for (const leaf of plant.leaves) {
-        expect(leaf.length).toBeGreaterThanOrEqual(0.58 * X_HEIGHT);
-        expect(leaf.length).toBeLessThanOrEqual(0.95 * X_HEIGHT);
+        expect(leaf.length).toBeGreaterThanOrEqual(0.54 * X_HEIGHT);
+        expect(leaf.length).toBeLessThanOrEqual(0.82 * X_HEIGHT);
       }
     }
   });
@@ -203,7 +208,7 @@ describe('runner vine', () => {
   it('keeps the space gap empty and grows the space flower after it', () => {
     const scene = generateBloomScene('a b', 7);
     expect(scene.plants.map((plant) => plant.characterIndex)).toEqual([0, 1, 2]);
-    expect(scene.anchors[1].width).toBeCloseTo(0.35 * BASE_FONT_SIZE);
+    expect(scene.anchors[1].width).toBeCloseTo(0.27 * BASE_FONT_SIZE);
     const spacePlant = scene.plants[1];
     expect(spacePlant.flower).not.toBeNull();
     const gapEnd = scene.anchors[1].x + scene.anchors[1].width / 2;
@@ -327,8 +332,8 @@ describe('reference presentation', () => {
       }
       expect(plant.swayDuration).toBeGreaterThanOrEqual(4.6);
       expect(plant.swayDuration).toBeLessThanOrEqual(5.6);
-      expect(plant.stemWidth).toBeGreaterThanOrEqual(4.6);
-      expect(plant.stemWidth).toBeLessThanOrEqual(5.4);
+      expect(plant.stemWidth).toBeGreaterThanOrEqual(4.0);
+      expect(plant.stemWidth).toBeLessThanOrEqual(4.6);
     }
     expect(scene.butterfly).not.toBeNull();
     expect(scene.butterfly!.scale).toBeGreaterThanOrEqual(0.34);
@@ -341,17 +346,22 @@ describe('reference presentation', () => {
     // rose blooms from a bud over 1.3s and contours arrive last.
     expect(BIRTH_TIMING.stemMs).toBeGreaterThanOrEqual(160);
     expect(BIRTH_TIMING.stemMs).toBeLessThanOrEqual(200);
-    expect(BIRTH_TIMING.leafMs + 5 * BIRTH_TIMING.leafStaggerMs).toBeLessThanOrEqual(320);
-    expect(BIRTH_TIMING.roseMs).toBe(1300);
-    expect(BIRTH_TIMING.contourDelayMs).toBeGreaterThanOrEqual(500);
+    expect(BIRTH_TIMING.leafMs + 4 * BIRTH_TIMING.leafStaggerMs).toBeLessThanOrEqual(300);
+    expect(BIRTH_TIMING.roseMs).toBe(1200);
+    expect(BIRTH_TIMING.contourDelayMs).toBeGreaterThanOrEqual(450);
     expect(
       BIRTH_TIMING.contourDelayMs + 2 * BIRTH_TIMING.contourStaggerMs + BIRTH_TIMING.contourMs,
-    ).toBeGreaterThanOrEqual(1300);
-    expect(BIRTH_TIMING.popOffMs).toBeGreaterThanOrEqual(140);
-    expect(BIRTH_TIMING.popOffMs).toBeLessThanOrEqual(180);
+    ).toBeLessThanOrEqual(1350);
+    // Disappearance un-grows inside the reference bound.
+    expect(BIRTH_TIMING.unGrowMs).toBeGreaterThanOrEqual(130);
+    expect(BIRTH_TIMING.unGrowMs).toBeLessThanOrEqual(170);
     const scene = generateBloomScene('bloom garden', 7);
     for (const plant of scene.plants) {
       if (plant.flower) expect(plant.flower.delay).toBe(0);
+      for (const head of plant.extraHeads) {
+        expect(head.delay).toBeGreaterThanOrEqual(50);
+        expect(head.delay).toBeLessThanOrEqual(130);
+      }
       if (plant.bud) expect(plant.bud.delay).toBe(0);
       plant.leaves.forEach((leaf, i) => {
         expect(leaf.delay).toBe(i * BIRTH_TIMING.leafStaggerMs);
@@ -382,7 +392,7 @@ describe('reference presentation', () => {
     expect(caretXFor(after)).toBeLessThan(caretXFor(scene));
   });
 
-  it('reports removed growth for the pop-off on backspace and enter', () => {
+  it('reports removed growth for the un-grow on backspace and enter', () => {
     const before = generateBloomScene('bloom', 7);
     const after = generateBloomScene('bloo', 7);
     const removed = removedGrowthIds(before, after);

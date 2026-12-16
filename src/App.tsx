@@ -9,6 +9,7 @@ import {
   type PreloaderPhase,
 } from './engine/preloader';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
+import { clearGlyphCache, measureGlyphs } from './engine/glyphs';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
 
 interface Snapshot {
@@ -41,9 +42,9 @@ function stageViewBox(width: number, height: number): StageViewBox {
  * of the width before shrinking. The caret counts as part of the
  * line so it never leaves the stage.
  */
-function fitScene(scene: Scene, viewBox: StageViewBox): SceneFit {
+function fitScene(scene: Scene, viewBox: StageViewBox, glyphXHeight: number): SceneFit {
   const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
-  const scale = fitScale(scene.contentWidth, viewBox.width, viewBox.height);
+  const scale = fitScale(scene.contentWidth, viewBox.width, viewBox.height, glyphXHeight);
   const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * 0.61;
   return {
     scale,
@@ -109,7 +110,7 @@ export default function App() {
   // in this set only while that growth is on stage, so deleting and
   // retyping the same letter pops again like a fresh keystroke.
   const [stillIds, setStillIds] = useState<ReadonlySet<string>>(new Set());
-  // Removed growth lingering for the fast pop-off, about 170ms.
+  // Removed growth lingering for the fast un-grow, about 150ms.
   const [ghosts, setGhosts] = useState<GhostLayer[]>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
@@ -119,6 +120,9 @@ export default function App() {
   const [perchIndex, setPerchIndex] = useState(0);
   const [interactionNonce, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
+  // Bumps when the display font finishes loading, so glyph widths
+  // and the x-height cap re-measure against the real serif.
+  const [glyphVersion, setGlyphVersion] = useState(0);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
     height: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
@@ -129,6 +133,7 @@ export default function App() {
   const toastTimer = useRef<number | undefined>(undefined);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
+  const lastSnipAtRef = useRef(0);
   const sceneRef = useRef<Scene | null>(null);
   const previousSceneRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
   const suppressGhostRef = useRef(false);
@@ -139,34 +144,45 @@ export default function App() {
   // During the preloader the stage shows TYPEVERSE growing and backspacing
   // in the current theme, while the user's own word waits untouched.
   const displayText = preloader ? PRELOADER_WORD.slice(0, preloader.letters) : state.text;
-  const scene = useMemo(() => generateBloomScene(displayText, state.seed), [displayText, state.seed]);
+  // Anchors use advances measured from the loaded font, so plants
+  // root on real glyph edges whichever serif renders.
+  const glyphs = useMemo(
+    () => measureGlyphs(displayText),
+    // glyphVersion re-measures once the display font arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayText, glyphVersion],
+  );
+  const scene = useMemo(
+    () => generateBloomScene(displayText, state.seed, glyphs.widths),
+    [displayText, state.seed, glyphs],
+  );
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
-  const fit = useMemo(() => fitScene(scene, viewBox), [scene, viewBox]);
+  const fit = useMemo(() => fitScene(scene, viewBox, glyphs.xHeight), [scene, viewBox, glyphs]);
   const exportFit = useMemo(
-    () => fitScene(scene, { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT }),
-    [scene],
+    () => fitScene(scene, { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT }, glyphs.xHeight),
+    [scene, glyphs],
   );
   sceneRef.current = scene;
 
-  const addGhost = useCallback((ghostScene: Scene, ids: string[], ghostFit: SceneFit, originY: number) => {
+  const addGhost = useCallback((ghostScene: Scene, ids: string[], ghostFit: SceneFit) => {
     if (ids.length === 0) return;
     ghostKeyRef.current += 1;
     const key = ghostKeyRef.current;
     setGhosts((current) => [
       ...current.slice(-3),
-      { key, scene: ghostScene, ids: new Set(ids), fit: ghostFit, originY },
+      { key, scene: ghostScene, ids: new Set(ids), fit: ghostFit },
     ]);
     window.setTimeout(() => {
       setGhosts((current) => current.filter((ghost) => ghost.key !== key));
-    }, BIRTH_TIMING.popOffMs + 60);
+    }, BIRTH_TIMING.unGrowMs + 60);
   }, []);
 
-  // Pop-off on backspace, enter and preloader backspacing: when the
-  // new text is a shorter prefix of the old, the removed plant
-  // lingers about 170ms shrinking toward its base while the letter
-  // and recentring are already instant. Undo and regrow suppress
-  // it: undo restores instantly with no replay either way.
+  // Un-grow on backspace, enter and preloader backspacing: when
+  // the new text is a shorter prefix of the old, the removed plant
+  // reverses its birth over about 150ms while the letter and
+  // recentring are already instant. Undo and regrow suppress it:
+  // undo restores instantly with no replay either way.
   useEffect(() => {
     const previous = previousSceneRef.current;
     previousSceneRef.current = { scene, fit, seed: state.seed };
@@ -182,11 +198,7 @@ export default function App() {
     const removed = removedGrowthIds(previous.scene, scene)
       .filter((id) => !prunedSet.has(id));
     if (removed.length === 0) return;
-    const removedPlants = previous.scene.plants.filter((plant) => removed.includes(plant.id));
-    const originY = removedPlants.length === 1
-      ? (removedPlants[0].direction === -1 ? 92 : 8)
-      : 55;
-    addGhost(previous.scene, removed, previous.fit, originY);
+    addGhost(previous.scene, removed, previous.fit);
   }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost]);
 
   const announce = useCallback((message: string) => {
@@ -201,6 +213,21 @@ export default function App() {
     update();
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const remeasure = () => {
+      if (cancelled) return;
+      clearGlyphCache();
+      setGlyphVersion((current) => current + 1);
+    };
+    document.fonts?.load('400 220px "Playfair Display"').then(remeasure).catch(() => {});
+    document.fonts?.addEventListener?.('loadingdone', remeasure);
+    return () => {
+      cancelled = true;
+      document.fonts?.removeEventListener?.('loadingdone', remeasure);
+    };
   }, []);
 
   useEffect(() => {
@@ -352,7 +379,7 @@ export default function App() {
     const beforeIds = visibleIds(state);
     const restored = [...visibleIds(previous)].filter((id) => !beforeIds.has(id));
     setStillIds((current) => new Set([...current, ...restored]));
-    // Undo is instant both ways: no pop-off, no birth replay.
+    // Undo is instant both ways: no un-grow, no birth replay.
     suppressGhostRef.current = true;
     setGhosts([]);
     setState(previous);
@@ -437,7 +464,7 @@ export default function App() {
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
     // Backspace: the letter and recentring are instant. The removed
-    // plant alone pops off over about 170ms, handled by the ghost
+    // plant alone un-grows over about 150ms, handled by the ghost
     // effect above. No droop, fall or wither.
     pruneStillIds(nextText, state.seed);
     updateWithHistory({ ...state, text: nextText });
@@ -445,8 +472,8 @@ export default function App() {
 
   const clearGarden = () => {
     if (!state.text) return;
-    // Enter: instant clear to the lone caret, garden popping off
-    // over about 170ms. Undo restores instantly.
+    // Enter: instant clear to the lone caret, garden un-growing
+    // over about 150ms. Undo restores instantly.
     pruneStillIds('', state.seed);
     updateWithHistory({ ...state, text: '', prunedIds: [] });
   };
@@ -571,32 +598,20 @@ export default function App() {
     if (preloader) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
-    // Stem-crossing hit-testing with a tight tolerance, like
-    // scissors on a stem. Crossing a flower or leaf edge alone is
-    // not enough to take the whole cluster.
-    const threshold = 9 / (fit.scale * (rect.width / viewBox.width));
+    // Scissors snip only the plant whose stem is actually crossed:
+    // stem polylines only, tight 6px tolerance, no flower, leaf or
+    // bud radius allowances. One snip per crossing, with a short
+    // cooldown so one drag cannot strip the whole garden.
+    if (Date.now() - lastSnipAtRef.current < 90) return;
+    const threshold = 6 / (fit.scale * (rect.width / viewBox.width));
     let bestId: string | null = null;
     let bestScore = threshold;
 
     for (const plant of scene.plants) {
       if (prunedSet.has(plant.id)) continue;
-      let score = distanceToPolyline(point, plant.hitPoints);
-      if (plant.flower) {
-        const centre = { x: plant.base.x + plant.flower.x, y: plant.base.y + plant.flower.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.flower.diameter * 0.28));
-      }
-      if (plant.bud) {
-        const centre = { x: plant.base.x + plant.bud.x, y: plant.base.y + plant.bud.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.bud.length * 0.3));
-      }
-      for (const head of plant.extraHeads) {
-        const centre = { x: plant.base.x + head.x, y: plant.base.y + head.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - head.diameter * 0.28));
-      }
-      for (const leaf of plant.leaves) {
-        const centre = { x: plant.base.x + leaf.x, y: plant.base.y + leaf.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - leaf.length * 0.22));
-      }
+      const score = Math.min(
+        ...plant.hitPolylines.map((line) => distanceToPolyline(point, line)),
+      );
       if (score < bestScore) {
         bestScore = score;
         bestId = plant.id;
@@ -604,13 +619,7 @@ export default function App() {
     }
     for (const runner of scene.runners) {
       if (prunedSet.has(runner.id)) continue;
-      let score = distanceToPolyline(point, runner.hitPoints);
-      for (const node of runner.nodes) {
-        score = Math.min(
-          score,
-          Math.max(0, Math.hypot(point.x - node.x, point.y - node.y) - node.length * 0.22),
-        );
-      }
+      const score = distanceToPolyline(point, runner.hitPoints);
       if (score < bestScore) {
         bestScore = score;
         bestId = runner.id;
@@ -625,20 +634,20 @@ export default function App() {
       }
     }
     if (!bestId) return;
+    lastSnipAtRef.current = Date.now();
     noteInteraction();
     const cutId = bestId;
-    // The cut growth pops off over about 170ms where it was cut.
+    // The cut growth un-grows over about 150ms where it was cut.
     if (!reducedMotion) {
-      const cutPlant = scene.plants.find((plant) => plant.id === cutId);
-      addGhost(scene, [cutId], fit, cutPlant ? (cutPlant.direction === -1 ? 92 : 8) : 55);
+      addGhost(scene, [cutId], fit);
     }
     if (dragRef.current && !dragRef.current.historyPushed) {
       pushHistory(state);
       dragRef.current.historyPushed = true;
     }
     // Cut growth leaves the live garden the moment the scissors
-    // path crosses it, mid-drag, popping off as a ghost. No falling
-    // piece, particles or toast.
+    // path crosses its stem, mid-drag. No falling piece, particles
+    // or toast.
     setState((current) => ({
       ...current,
       prunedIds: [...new Set([...current.prunedIds, cutId])],

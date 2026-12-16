@@ -97,13 +97,15 @@ button:focus-visible {
    Stems draw along their path over about 190ms and leaves unfold
    from their attachment over about 220ms with a small stagger, so
    the plant looks complete by about 250ms yet feels grown. The
+   easing is deliberately not front-loaded, so the draw and unfold
+   stay perceptible instead of finishing in the first frames. The
    rose is the slow element: a tiny bud dot first, still small at
-   120ms, near full size around 400ms, overshoot to about 120
-   percent of final area near 650ms, settled by 1.3s. Theirs
-   blooms; it must not simply appear. No fade, no rotation. */
+   120ms, about 90 percent of final size at 300ms, overshoot near
+   550ms, settled by 1.2s. Theirs blooms; it must not simply
+   appear. No fade, no rotation. */
 .stem-draw {
   stroke-dasharray: 1;
-  animation: stem-draw 190ms cubic-bezier(0.25, 0.7, 0.35, 1) both;
+  animation: stem-draw 190ms cubic-bezier(0.45, 0.1, 0.35, 1) both;
 }
 
 @keyframes stem-draw {
@@ -114,55 +116,84 @@ button:focus-visible {
 .leaf-grow {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: leaf-grow 220ms cubic-bezier(0.25, 0.8, 0.35, 1) both;
+  animation: leaf-grow 220ms cubic-bezier(0.4, 0.1, 0.3, 1) both;
 }
 
 @keyframes leaf-grow {
   0% { transform: scale(0.12); }
-  70% { transform: scale(1.05); }
+  75% { transform: scale(1.05); }
   100% { transform: scale(1); }
 }
 
 .flower-grow {
   transform-box: fill-box;
-  animation: rose-pop 1300ms linear both;
+  animation: rose-pop 1200ms linear both;
 }
 
 @keyframes rose-pop {
-  0% { transform: scale(0.08); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
-  9% { transform: scale(0.3); animation-timing-function: cubic-bezier(0.25, 0.7, 0.35, 1); }
-  18% { transform: scale(0.7); animation-timing-function: cubic-bezier(0.25, 0.7, 0.4, 1); }
-  30% { transform: scale(0.96); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
-  50% { transform: scale(1.1); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
-  73% { transform: scale(1.02); animation-timing-function: ease-out; }
+  0% { transform: scale(0.1); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
+  10% { transform: scale(0.34); animation-timing-function: cubic-bezier(0.25, 0.65, 0.35, 1); }
+  25% { transform: scale(0.9); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
+  46% { transform: scale(1.09); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  70% { transform: scale(1.01); animation-timing-function: ease-out; }
   100% { transform: scale(1); }
 }
 
 /* Contour arcs lag the rose: they only appear once it is near full
-   size, fading in across roughly 600 to 1600ms after the
-   keystroke, still arriving after the rose settles. Young buds
-   have no contours. */
+   size, fading in across roughly 500 to 1300ms after the
+   keystroke. Young buds have no contours. */
 .contour-in {
-  animation: contour-in 650ms ease-out both;
-}
-
-/* Disappearance: a soft pop-off. Removed growth shrinks slightly
-   toward its base and fades over about 170ms while the letter and
-   recentring are already instant. No droop, fall or stagger. */
-.pop-off {
-  transform-box: fill-box;
-  animation: pop-off 170ms ease-in both;
-  pointer-events: none;
-}
-
-@keyframes pop-off {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(0.9); }
+  animation: contour-in 500ms ease-out both;
 }
 
 @keyframes contour-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+/* Disappearance is birth run backwards inside about 150ms: the
+   flower shrinks to its bud, leaves fold to their attachment,
+   stems retract toward their base, contours go first. No fade
+   to transparent as the main effect, no droop, fall or stagger.
+   Letter and recentring are already instant. */
+.flower-ungrow {
+  transform-box: fill-box;
+  animation: flower-ungrow 150ms ease-in both;
+}
+
+@keyframes flower-ungrow {
+  from { transform: scale(1); }
+  to { transform: scale(0.08); }
+}
+
+.leaf-ungrow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: leaf-ungrow 150ms ease-in both;
+}
+
+@keyframes leaf-ungrow {
+  from { transform: scale(1); }
+  to { transform: scale(0.1); }
+}
+
+.stem-retract {
+  stroke-dasharray: 1;
+  animation: stem-retract 150ms ease-in both;
+}
+
+@keyframes stem-retract {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 1; }
+}
+
+.contour-out {
+  animation: contour-out 90ms ease-in both;
+}
+
+@keyframes contour-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 /* Idle sway is barely there: centroid drift of 2 to 3px over
