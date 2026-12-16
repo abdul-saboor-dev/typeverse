@@ -110,7 +110,7 @@ export interface FlowerSpec {
   /** Rose width. Roses are wider than tall, about 1.25 to 1. */
   diameter: number;
   rotation: number;
-  /** Per-head vertical squash, 0.72 to 0.92. No two heads share
+  /** Per-head vertical squash, 0.78 to 0.88, about 1.2 to 1. No two heads share
    * the same silhouette proportions. */
   squash: number;
   delay: number;
@@ -344,18 +344,28 @@ function tendrilPath(start: Point, direction: -1 | 1, side: number, rng: () => n
 
 /**
  * Stage fit scale. Type is capped by viewport height: the rendered
- * x-height stays near 17 percent of the height however short the
- * word is, matching the reference 160 to 165px at 959 tall. Playfair Display's x-height is 0.514em; the app passes
+ * x-height stays near 16.7 percent of the height however short
+ * the word is, matching the reference 160px at 959 tall. Playfair Display's x-height is 0.514em; the app passes
  * the measured x-height of the loaded font so the cap holds for
- * fallbacks too. Long lines shrink only once the word would pass
- * about 82 percent of the viewport width, so an 11-letter word
- * sits near 80 percent wide at full x-height.
+ * fallbacks too. Long lines shrink once the whole garden, tails included,
+ * would pass 88 percent of the viewport width.
  */
 export const GLYPH_X_HEIGHT = BASE_FONT_SIZE * 0.514;
-export const TYPE_HEIGHT_FRACTION = 0.17;
+/** 160px x-height at a 959px tall viewport, the reference size. */
+export const TYPE_HEIGHT_FRACTION = 0.167;
+/** Baseline at 61.5 percent of viewport height, about 590px at 959. */
+export const BASELINE_FRACTION = 0.615;
+/** Garden width allowance beyond the typed line for runner tails,
+ * curls and the caret. Fitting the text alone let tails and edge
+ * heads clip off stage while the type looked oversized. */
+export const GARDEN_TAIL_ALLOWANCE = X_HEIGHT * 0.95;
+
+export function gardenWidthFor(contentWidth: number): number {
+  return contentWidth > 0 ? contentWidth + GARDEN_TAIL_ALLOWANCE : 0;
+}
 
 export function fitScale(
-  contentWidth: number,
+  gardenWidth: number,
   viewportWidth: number,
   viewportHeight: number,
   glyphXHeight: number = GLYPH_X_HEIGHT,
@@ -364,10 +374,13 @@ export function fitScale(
   // serif with a smaller x-height must never inflate the scale:
   // rendered type stays capped whichever font actually arrives,
   // and a larger measured x-height only ever shrinks it further.
+  // Both bounds always apply: height caps the x-height near
+  // 160px at 959 tall, width caps the whole garden, tails
+  // included, at 88 percent of the viewport.
   const safeXHeight = Math.max(glyphXHeight, GLYPH_X_HEIGHT);
   const heightScale = (viewportHeight * TYPE_HEIGHT_FRACTION) / safeXHeight;
-  if (contentWidth <= 0) return heightScale;
-  const widthScale = (viewportWidth * 0.82) / contentWidth;
+  if (gardenWidth <= 0) return heightScale;
+  const widthScale = (viewportWidth * 0.88) / gardenWidth;
   return Math.min(heightScale, widthScale);
 }
 
@@ -380,14 +393,14 @@ function roseLobes(rng: () => number): RoseLobe[] {
   // target disc. Still smooth: no sharp points.
   const count = 6 + Math.floor(rng() * 4);
   const fullerAngle = range(rng, 0, Math.PI * 2);
-  const fullness = range(rng, 0.1, 0.2);
+  const fullness = range(rng, 0.05, 0.11);
   return Array.from({ length: count }, (_, i) => {
     const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
     const bias = Math.cos(angle - fullerAngle) * fullness;
     return {
-      radius: range(rng, 0.78, 1.04) + bias,
-      jitter: range(rng, -0.18, 0.18),
-      valley: range(rng, 0.74, 0.94),
+      radius: range(rng, 0.86, 1.0) + bias,
+      jitter: range(rng, -0.12, 0.12),
+      valley: range(rng, 0.83, 0.94),
     };
   });
 }
@@ -398,56 +411,37 @@ function roseLobes(rng: () => number): RoseLobe[] {
  * rings, and small heads stay plain like young buds.
  */
 function roseContours(rng: () => number, diameter: number): ContourArc[] {
-  if (diameter < 0.2 * X_HEIGHT) return [];
-  // Every rose carries the full contour language, small heads
-  // included: a wavy line following the petal edge, an off-centre
-  // spiral winding about 1.8 turns, a second offset arc, and a
-  // wave along the lower edge. Thin strokes, long arc length, so
-  // salmon coverage comes from drawing, not thickness. Centres
-  // sit off the middle so no rose reads as a target disc.
-  const cx = range(rng, -0.2, 0.2);
-  const cy = range(rng, -0.16, 0.16);
+  if (diameter < 0.34 * X_HEIGHT) return [];
+  // Partial drawing only, never concentric target rings: one small
+  // off-centre spiral, one wavy arc along the lower edge, and on
+  // larger heads a short broken edge arc. Thin salmon strokes.
+  const cx = range(rng, -0.16, 0.16);
+  const cy = range(rng, -0.12, 0.12);
   const arcs: ContourArc[] = [
     {
-      r: range(rng, 0.56, 0.63),
+      r: range(rng, 0.26, 0.34),
       start: range(rng, -180, 180),
-      sweep: range(rng, 300, 365),
+      sweep: range(rng, 360, 500),
       cx,
       cy,
-      wavy: true,
-    },
-    {
-      r: range(rng, 0.42, 0.52),
-      start: range(rng, -180, 180),
-      sweep: range(rng, 650, 760),
-      cx: cx * 0.7,
-      cy: cy * 0.7,
       wavy: false,
     },
     {
-      r: range(rng, 0.46, 0.53),
-      start: range(rng, -180, 180),
-      sweep: range(rng, 230, 330),
-      cx: -cx,
-      cy: -cy * 0.6,
+      r: range(rng, 0.48, 0.56),
+      start: range(rng, 15, 120),
+      sweep: range(rng, 130, 210),
+      cx: cx * 0.5,
+      cy: range(rng, 0.02, 0.1),
       wavy: true,
     },
   ];
-  arcs.push({
-    r: range(rng, 0.3, 0.38),
-    start: range(rng, -180, 180),
-    sweep: range(rng, 300, 430),
-    cx: cx * 0.5,
-    cy: cy * 0.5,
-    wavy: true,
-  });
-  if (diameter >= 0.34 * X_HEIGHT) {
+  if (diameter >= 0.62 * X_HEIGHT) {
     arcs.push({
-      r: range(rng, 0.5, 0.57),
-      start: range(rng, 10, 160),
-      sweep: range(rng, 170, 260),
-      cx: range(rng, -0.08, 0.08),
-      cy: range(rng, 0.04, 0.12),
+      r: range(rng, 0.58, 0.66),
+      start: range(rng, -200, -40),
+      sweep: range(rng, 110, 190),
+      cx: -cx * 0.6,
+      cy: -cy * 0.6,
       wavy: true,
     });
   }
@@ -465,8 +459,8 @@ function makeFlower(
     x: centre.x,
     y: centre.y,
     diameter,
-    rotation: range(rng, -35, 35),
-    squash: range(rng, 0.72, 0.92),
+    rotation: range(rng, -18, 18),
+    squash: range(rng, 0.78, 0.88),
     delay,
     layer,
     lobes: roseLobes(rng),
@@ -481,11 +475,13 @@ function makeFlower(
  * which undershot the reference red by about a fifth.
  */
 function headDiameter(rng: () => number): number {
+  // About 70 to 150px wide once fitted at desktop scale. The
+  // previous spread ran tall diamond heads well past that.
   const roll = rng();
-  if (roll < 0.16) return range(rng, 1.08, 1.36) * X_HEIGHT;
-  if (roll < 0.58) return range(rng, 0.78, 1.1) * X_HEIGHT;
-  if (roll < 0.86) return range(rng, 0.55, 0.8) * X_HEIGHT;
-  return range(rng, 0.42, 0.58) * X_HEIGHT;
+  if (roll < 0.16) return range(rng, 0.82, 0.95) * X_HEIGHT;
+  if (roll < 0.58) return range(rng, 0.62, 0.82) * X_HEIGHT;
+  if (roll < 0.86) return range(rng, 0.5, 0.64) * X_HEIGHT;
+  return range(rng, 0.44, 0.52) * X_HEIGHT;
 }
 
 function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
@@ -513,7 +509,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // Density stays subordinate to the type: about 0.6 to 0.9
   // roses per character once companions are counted, plain buds
   // filling the rest.
-  const hasFlower = rng() < 0.8;
+  const hasFlower = rng() < 0.76;
   // Varied head sizes with a wide spread, plain buds where there is
   // no rose. Heads cluster over the letter tops, offset from glyph
   // centres; below-baseline roses cross the baseline instead of
@@ -523,12 +519,12 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // Legibility first: heads sit over letter tops and edges or
   // crossing the baseline, offset from glyph centres, never over
   // counters or the main stems of the letterforms.
-  const inCounter = direction === -1 && rng() < 0.16;
+  const inCounter = direction === -1 && rng() < 0.07;
   const headCentre: Point = {
     x: anchor.x + side * anchor.width * range(rng, inCounter ? 0.05 : 0.35, inCounter ? 0.4 : 0.95),
     y: direction === -1
-      ? -X_HEIGHT * (inCounter ? range(rng, 0.55, 0.95) : range(rng, 1.45, 2.05))
-      : X_HEIGHT * range(rng, 0.55, 1.05),
+      ? -X_HEIGHT * (inCounter ? range(rng, 0.62, 0.95) : range(rng, 1.12, 1.72))
+      : X_HEIGHT * range(rng, 0.42, 0.85),
   };
   // The stem ends at the head's attachment edge, not its centre.
   const headSize = hasFlower ? flowerDiameter : range(rng, 0.26, 0.42) * X_HEIGHT;
@@ -540,11 +536,11 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // One gentle cubic branch, mostly vertical with a small bow to
   // one side. Hard opposite bows crossed neighbouring stems in X
   // shapes; a calm curve keeps each plant in its own column.
-  const bow = side * range(rng, 0.2, 0.38) * X_HEIGHT;
+  const bow = side * range(rng, 0.1, 0.46) * X_HEIGHT;
   const p0: Point = { x: 0, y: 0 };
   const p3: Point = { x: attach.x - base.x, y: attach.y - base.y };
-  const p1: Point = { x: p3.x * 0.12 + bow, y: p3.y * 0.3 };
-  const p2: Point = { x: p3.x * 0.82 - bow * 0.75, y: p3.y * 0.74 };
+  const p1: Point = { x: p3.x * range(rng, 0.02, 0.24) + bow, y: p3.y * range(rng, 0.22, 0.42) };
+  const p2: Point = { x: p3.x * range(rng, 0.68, 0.92) - bow * range(rng, 0.35, 0.95), y: p3.y * range(rng, 0.62, 0.84) };
 
   const stemPath = cubicPath(p0, p1, p2, p3);
   // No front stem segment. A partial front stretch made the vine
@@ -562,7 +558,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // sends its tendril back toward the gap, so the bloom reads as
   // connected growth rather than a detached plant.
   const tendrilPaths: string[] = [];
-  const tendrilCount = rng() < 0.3 ? 2 : rng() < 0.75 ? 1 : 0;
+  const tendrilCount = rng() < 0.28 ? 2 : rng() < 0.86 ? 1 : 0;
   for (let i = 0; i < tendrilCount; i += 1) {
     const tendrilStart = cubicPoint(p0, p1, p2, p3, range(rng, 0.32, 0.82));
     tendrilPaths.push(tendrilPath(tendrilStart, direction, rng() < 0.5 ? -side : side, rng));
@@ -583,10 +579,10 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
       id: `leaf-${anchor.index}-${i}`,
       x: point.x,
       y: point.y,
-      length: range(rng, 0.5, 0.75) * X_HEIGHT,
+      length: range(rng, 0.46, 0.68) * X_HEIGHT,
       rotation: tilt,
       delay: i * BIRTH_TIMING.leafStaggerMs,
-      layer: rng() < 0.16 ? 'front' : 'back',
+      layer: rng() < 0.05 ? 'front' : 'back',
       phase: range(rng, 0, Math.PI * 2),
     };
   });
@@ -597,7 +593,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
         { x: headCentre.x - base.x, y: headCentre.y - base.y },
         flowerDiameter,
         // Most roses sit in front, overlapping the letter edges.
-        rng() < 0.32 ? 'front' : 'back',
+        rng() < 0.12 ? 'front' : 'back',
       )
     : null;
 
@@ -609,7 +605,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
         length: headSize,
         rotation: side * range(rng, 8, 30) + (direction === 1 ? 180 : 0),
         delay: 0,
-        layer: rng() < 0.25 ? 'front' : 'back',
+        layer: rng() < 0.1 ? 'front' : 'back',
       };
 
   // Companion heads: small roses and plain buds clustered against the
@@ -620,18 +616,31 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   const extraHeads: FlowerSpec[] = [];
   const branchPaths: string[] = [];
   const companionRoll = rng();
-  const companionCount = companionRoll < 0.18 ? 2 : companionRoll < 0.55 ? 1 : 0;
+  const companionCount = companionRoll < 0.06 ? 2 : companionRoll < 0.34 ? 1 : 0;
   for (let i = 0; i < companionCount; i += 1) {
-    const diameter = range(rng, 0.42, 1.0) * X_HEIGHT;
+    const diameter = range(rng, 0.38, 0.68) * X_HEIGHT;
     const clustered = rng() < 0.62;
     let centre: Point;
     if (clustered) {
-      const angle = range(rng, 0, Math.PI * 2);
-      const dist = (flowerDiameter + diameter) * range(rng, 0.4, 0.56);
+      // Clusters spread sideways along the x-height band, heads
+      // overlapping glyph tops, not stacked in rows.
+      const angle = (rng() < 0.5 ? 0 : Math.PI) + range(rng, -0.75, 0.75);
+      const dist = (flowerDiameter + diameter) * range(rng, 0.36, 0.5);
       centre = {
         x: headCentre.x - base.x + Math.cos(angle) * dist,
-        y: headCentre.y - base.y + Math.sin(angle) * dist * 0.8,
+        y: headCentre.y - base.y + Math.sin(angle) * dist * 0.62,
       };
+      // Every clustered head gets its own branch from the main
+      // stem, so no rose floats unattached beside the cluster.
+      const branchBase = cubicPoint(p0, p1, p2, p3, range(rng, 0.66, 0.9));
+      const end = { x: centre.x, y: centre.y - direction * diameter * 0.36 };
+      const c1 = { x: branchBase.x + (end.x - branchBase.x) * 0.3, y: branchBase.y + direction * 0.08 * X_HEIGHT };
+      const c2 = { x: end.x - (end.x - branchBase.x) * 0.18, y: end.y - direction * diameter * 0.22 };
+      branchPaths.push(cubicPath(branchBase, c1, c2, end));
+      hitPolylines.push(Array.from({ length: 9 }, (_, j) => {
+        const point = cubicPoint(branchBase, c1, c2, end, j / 8);
+        return { x: base.x + point.x, y: base.y + point.y };
+      }));
     } else {
       const t = range(rng, 0.3, 0.74);
       const branchBase = cubicPoint(p0, p1, p2, p3, t);
@@ -654,7 +663,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
     }
     // Companion heads bloom a beat after the main rose.
     extraHeads.push(makeFlower(
-      rng, centre, diameter, rng() < 0.18 ? 'front' : 'back', range(rng, 50, 130),
+      rng, centre, diameter, rng() < 0.08 ? 'front' : 'back', range(rng, 50, 130),
     ));
   }
 
@@ -690,10 +699,10 @@ function runnerPoint(anchor: CharacterAnchor, seed: number): Point {
   // The runner threads the lower third of the x-height, near the
   // baseline, with a gentle sine. Routing it through glyph centres
   // made segments vanish behind stems and reappear disconnected.
-  const wave = Math.sin(anchor.index * 1.9 + (seed % 11) * 0.7) * 0.28;
+  const wave = Math.sin(anchor.index * 1.15 + (seed % 11) * 0.7) * 0.19;
   return {
     x: anchor.x + range(rng, -0.12, 0.12) * anchor.width,
-    y: (-0.45 + wave + range(rng, -0.05, 0.05)) * X_HEIGHT,
+    y: (-0.42 + wave + range(rng, -0.04, 0.04)) * X_HEIGHT,
   };
 }
 
@@ -702,13 +711,13 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
   const p0 = runnerPoint(from, seed);
   const p3 = runnerPoint(to, seed);
   const dx = p3.x - p0.x;
-  const bow = (from.index % 2 === 0 ? 1 : -1) * range(rng, 0.12, 0.22) * X_HEIGHT;
+  const bow = (from.index % 2 === 0 ? 1 : -1) * range(rng, 0.01, 0.09) * X_HEIGHT;
   const p1: Point = { x: p0.x + dx * 0.34, y: p0.y + (p3.y - p0.y) * 0.3 + bow };
   const p2: Point = { x: p0.x + dx * 0.68, y: p0.y + (p3.y - p0.y) * 0.72 + bow * 0.7 };
 
   const nodes: RunnerNode[] = [];
   const nodeRoll = rng();
-  const nodeCount = nodeRoll < 0.45 ? 1 : 0;
+  const nodeCount = nodeRoll < 0.34 ? 1 : 0;
   for (let i = 0; i < nodeCount; i += 1) {
     const point = cubicPoint(p0, p1, p2, p3, range(rng, 0.22, 0.78));
     const kind = rng() < 0.55 ? 'bud' : 'leaf';
@@ -718,7 +727,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
       x: point.x,
       y: point.y,
       kind,
-      length: range(rng, kind === 'bud' ? 0.26 : 0.5, kind === 'bud' ? 0.4 : 0.72) * X_HEIGHT,
+      length: range(rng, kind === 'bud' ? 0.24 : 0.46, kind === 'bud' ? 0.36 : 0.64) * X_HEIGHT,
       rotation: kind === 'bud' ? nodeSide * range(rng, 8, 24) : nodeSide * range(rng, 26, 48),
       delay: 40 + i * 50,
       phase: range(rng, 0, Math.PI * 2),
@@ -733,7 +742,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
     // No front stretch: partial front segments popped over glyphs
     // mid-line. The whole runner stays behind the type, low and
     // continuous, so it reads as one line.
-    frontPath: rng() < 0.45 ? cubicPath(p0, p1, p2, p3) : null,
+    frontPath: rng() < 0.18 ? cubicPath(p0, p1, p2, p3) : null,
     nodes,
     stemWidth: range(rng, 3.4, 3.8),
     hitPoints: Array.from({ length: 13 }, (_, i) => cubicPoint(p0, p1, p2, p3, i / 12)),
@@ -751,7 +760,7 @@ function generateTail(anchor: CharacterAnchor, seed: number, side: -1 | 1, befor
   // instead of trailing across it.
   // Small irregular tail curls at differing heights, not large
   // symmetrical circles.
-  const reach = beforeGap ? range(rng, 0.32, 0.44) * X_HEIGHT : range(rng, 1.0, 1.6) * X_HEIGHT;
+  const reach = beforeGap ? range(rng, 0.3, 0.42) * X_HEIGHT : range(rng, 0.72, 0.98) * X_HEIGHT;
   const curlCentre: Point = {
     x: start.x + side * reach,
     y: start.y + range(rng, -0.38, 0.26) * X_HEIGHT,
@@ -908,10 +917,10 @@ export function generateBloomScene(text: string, seed: number, widths?: GlyphWid
     ambient,
     ambientHeads,
     bounds: {
-      minX: -X_HEIGHT * 1.1,
-      minY: -X_HEIGHT * 2.15,
-      maxX: contentWidth + X_HEIGHT * 1.25,
-      maxY: X_HEIGHT * 1.45,
+      minX: -X_HEIGHT * 0.5,
+      minY: -X_HEIGHT * 1.95,
+      maxX: contentWidth + X_HEIGHT * 0.55,
+      maxY: X_HEIGHT * 1.2,
     },
     contentWidth,
   };

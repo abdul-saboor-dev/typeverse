@@ -303,9 +303,9 @@ button:focus-visible {
   right: max(16px, env(safe-area-inset-right));
   z-index: 4;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
 }
 
 .pill {
@@ -416,8 +416,8 @@ button:focus-visible {
 
 .theme-dot {
   position: relative;
-  width: 27px;
-  height: 30px;
+  width: 24px;
+  height: 28px;
   display: grid;
   place-items: center;
   border: 0;
@@ -434,8 +434,9 @@ button:focus-visible {
 }
 
 .dot-face {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
+  opacity: 0.88;
   border-radius: 50%;
   border: 1px solid var(--ui-border);
   transition: transform 160ms ease, box-shadow 160ms ease;
@@ -446,6 +447,7 @@ button:focus-visible {
 }
 
 .theme-dot.selected .dot-face {
+  opacity: 1;
   box-shadow: 0 0 0 2px var(--page-bg), 0 0 0 3.5px var(--ui-text);
 }
 
@@ -554,7 +556,7 @@ button:focus-visible {
    selector sits compact on the second row beneath it. */
 .mode-toggle {
   width: 145px;
-  height: 40px;
+  height: 38px;
 }
 
 .mode-toggle button {
@@ -565,13 +567,13 @@ button:focus-visible {
 }
 
 .world-toggle {
-  opacity: 0.72;
-  transform: scale(0.88);
-  transform-origin: top right;
+  opacity: 0.58;
+  transform: scale(0.82);
+  transform-origin: center right;
 }
 
 .world-toggle button {
-  min-height: 32px;
+  min-height: 30px;
   padding: 0 8px;
   font-size: 0.68rem;
 }
