@@ -42,9 +42,12 @@ describe('v63 delight', () => {
 
 describe('v63 bug sweep', () => {
   it('pruned ids die with their letter, survive appends', () => {
-    const cut = ['plant-7-1-b', 'runner-7-0', 'tail-7-1-left'];
-    expect(livePrunedIds(cut, 'ab', 'abc', 7)).toEqual(cut);
-    expect(livePrunedIds(cut, 'ab', 'a', 7)).toEqual(['runner-7-0']);
+    const cut = ['plant-7-1-b', 'runner-7-0', 'tail-7-1-1'];
+    // Append: plant and runner cuts live, the old edge tail is
+    // internal now and its cut dies with that edge.
+    expect(livePrunedIds(cut, 'ab', 'abc', 7)).toEqual(['plant-7-1-b', 'runner-7-0']);
+    // Backspace: endpoint gone, runner cut dies too.
+    expect(livePrunedIds(cut, 'ab', 'a', 7)).toEqual([]);
     expect(livePrunedIds(cut, 'ab', 'xy', 7)).toEqual([]);
     expect(livePrunedIds(cut, 'ab', 'abc', 8)).toEqual([]);
   });

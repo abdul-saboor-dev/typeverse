@@ -142,6 +142,10 @@ function smokeNodeFor(anchor: CharacterAnchor, seed: number): Point {
   };
 }
 
+const letterCache = new Map<string, EmberLetter>();
+const wispCache = new Map<string, EmberWisp>();
+const ribbonCache = new Map<string, EmberRibbon>();
+
 function generateLetters(anchors: CharacterAnchor[], seed: number): EmberLetter[] {
   const letters: EmberLetter[] = [];
   let wordIndex = -1;
@@ -155,8 +159,15 @@ function generateLetters(anchors: CharacterAnchor[], seed: number): EmberLetter[
       wordIndex += 1;
       inWord = true;
     }
+    const cacheKey = [seed, anchor.index, anchor.char, anchor.x.toFixed(2),
+      anchor.y, anchor.width.toFixed(2), anchor.direction, wordIndex].join('|');
+    const cached = letterCache.get(cacheKey);
+    if (cached) {
+      letters.push(cached);
+      continue;
+    }
     const rng = rngFor(['ember-letter', seed, anchor.index, anchor.char]);
-    letters.push({
+    const letter: EmberLetter = {
       id: `ember-${seed}-${anchor.index}-${anchor.char}`,
       characterIndex: anchor.index,
       char: anchor.char,
@@ -171,7 +182,10 @@ function generateLetters(anchors: CharacterAnchor[], seed: number): EmberLetter[
       delay: Math.min(anchor.index, 14) * 70,
       depth: Math.min(1, 0.28 + (anchor.index % 3) * 0.27 + range(rng, 0, 0.16)),
       smokeNode: smokeNodeFor(anchor, seed),
-    });
+    };
+    if (letterCache.size >= 600) letterCache.clear();
+    letterCache.set(cacheKey, letter);
+    letters.push(letter);
   }
   return letters;
 }
@@ -189,6 +203,13 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
   // joined after a space.
   letters.forEach((letter, ordinal) => {
     if (ordinal % 2 !== 0) return;
+    const cacheKey = [seed, ordinal, letter.id, letter.anchor.x.toFixed(2),
+      letter.anchor.y, letter.width.toFixed(2)].join('|');
+    const cached = wispCache.get(cacheKey);
+    if (cached) {
+      forms.push(cached);
+      return;
+    }
     const slot = Math.floor(ordinal / 2);
     const rng = rngFor(['ember-wisp', seed, letter.characterIndex, letter.char]);
     rng();
@@ -206,7 +227,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     // seeded range made every flame the same stamp at the same
     // height. Neighbouring slots now differ by up to 1.8x.
     const rhythm = [1.2, 0.64, 0.94, 1.02, 0.76, 1.08][slot % 6];
-    forms.push({
+    const form: EmberWisp = {
       id: `ember-wisp-${seed}-${letter.characterIndex}`,
       characterIndex: letter.characterIndex,
       kind,
@@ -226,7 +247,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       // bed. Full-size ones read as hanging droplets on light stages.
       // Coal and twig carry full size: shrunk, they read as tiny
       // black props under the baseline instead of hearth detail.
-      size: X_HEIGHT * range(rng, 0.62, 0.9) * rhythm * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 1.04 : kind === 'twig' ? 1.1 : above ? 1 : 0.62),
+      size: Math.min(X_HEIGHT * 0.86, X_HEIGHT * range(rng, 0.62, 0.9) * rhythm * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.92 : kind === 'twig' ? 0.9 : above ? 1.18 : 0.74)),
       rotation: side * range(rng, 2, 17) + range(rng, -5, 5),
       bend: range(rng, -1, 1),
       depth,
@@ -237,7 +258,10 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       tone: (slot % 3) as 0 | 1 | 2,
       delay: Math.min(letter.characterIndex, 14) * 70 + 180,
       phase: range(rng, 0, Math.PI * 2),
-    });
+    };
+    if (wispCache.size >= 600) wispCache.clear();
+    wispCache.set(cacheKey, form);
+    forms.push(form);
   });
   return forms;
 }
@@ -285,6 +309,15 @@ function generateRibbons(
   let run: EmberLetter[] = [];
   const flush = (calmGap: boolean) => {
     if (run.length === 0) return;
+    const cacheKey = [seed, calmGap,
+      ...run.map((letter) => `${letter.id}:${letter.anchor.x.toFixed(2)}:${letter.anchor.y}:${letter.width.toFixed(2)}`),
+    ].join('|');
+    const cached = ribbonCache.get(cacheKey);
+    if (cached) {
+      ribbons.push(cached);
+      run = [];
+      return;
+    }
     const first = run[0];
     const last = run[run.length - 1];
     const baseline = first.anchor.y;
@@ -334,7 +367,7 @@ function generateRibbons(
       r: range(rng, 1.8, 3.6) * (i % 3 === 0 ? 1.15 : 1),
       phase: range(rng, 0, Math.PI * 2),
     }));
-    ribbons.push({
+    const ribbon: EmberRibbon = {
       id: `ember-ribbon-${seed}-${first.characterIndex}`,
       path: smoothPath(nodes),
       bedPath: bedPath(bedPoints, X_HEIGHT * 0.11),
@@ -346,7 +379,10 @@ function generateRibbons(
       calmGap,
       gapAt: calmGap ? { x: end.x + endSide * X_HEIGHT * 0.3, y: baseline - X_HEIGHT * 0.2 } : null,
       gapSide: endSide,
-    });
+    };
+    if (ribbonCache.size >= 300) ribbonCache.clear();
+    ribbonCache.set(cacheKey, ribbon);
+    ribbons.push(ribbon);
     run = [];
   };
   anchors.forEach((anchor, i) => {

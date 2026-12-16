@@ -127,10 +127,39 @@ export function livePrunedIds(
       return Number(plant[1]) === seed
         && chars[Number(plant[2])] === plant[3];
     }
-    const other = id.match(/^(?:runner|tail)-(\d+)-(\d+)(?:-|$)/);
-    if (other) {
-      return Number(other[1]) === seed
-        && Number(other[2]) < chars.length;
+    const runner = id.match(/^runner-(\d+)-(\d+)$/);
+    if (runner) {
+      if (Number(runner[1]) !== seed) return false;
+      const from = Number(runner[2]);
+      // A runner cut belongs to one endpoint pair. Deleting the
+      // endpoint and retyping a different letter must grow a
+      // fresh connector, not inherit the old snip. The previous
+      // endpoint char is known only when text shrank or grew at
+      // the end, which is exactly the append/backspace grammar.
+      const previousChars = graphemeUnits(previousText);
+      let to = from + 1;
+      while (to < previousChars.length && previousChars[to] === ' ') to += 1;
+      return from < chars.length && chars[from] !== ' '
+        && to < chars.length && chars[to] !== ' '
+        && previousChars[from] === chars[from]
+        && previousChars[to] === chars[to];
+    }
+    const tail = id.match(/^tail-(\d+)-(\d+)-(-?1)$/);
+    if (tail) {
+      if (Number(tail[1]) !== seed) return false;
+      const index = Number(tail[2]);
+      const previousChars = graphemeUnits(previousText);
+      if (index >= chars.length || chars[index] === ' '
+        || previousChars[index] !== chars[index]) return false;
+      // Edge tails only: an internal letter has no tail, and a
+      // cut must not resurrect when it becomes an edge again
+      // after append then backspace. Previous edge check does it.
+      const letters = chars.map((char, i) => (char === ' ' ? -1 : i)).filter((i) => i >= 0);
+      const previousLetters = previousChars.map((char, i) => (char === ' ' ? -1 : i)).filter((i) => i >= 0);
+      return tail[3] === '-1'
+        ? letters[0] === index && previousLetters[0] === index
+        : letters[letters.length - 1] === index
+          && previousLetters[previousLetters.length - 1] === index;
     }
     return false;
   });

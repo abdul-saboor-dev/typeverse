@@ -124,3 +124,97 @@ export function reconcileOverlayStack(
     back,
   };
 }
+
+
+export interface InitialOverlay {
+  mode: 'type' | 'poster';
+  exportOpen: boolean;
+  exportOrigin: 'type' | 'poster';
+  helpOpen: boolean;
+  moreOpen: boolean;
+  stack: OverlayEntry[];
+  index: number;
+}
+
+const LAYERS: OverlayLayer[] = ['poster', 'export', 'help', 'more'];
+
+/** Reload restores the overlay its history sentinel names.
+ * Initialising Export, Help or More closed while their sentinel
+ * survived made the first Back a dead press and Forward reopen
+ * a layer nobody asked for. New entries carry the full stack;
+ * legacy single markers reconstruct the only stack they can mean. */
+export function initialOverlay(
+  urlMode: 'type' | 'poster',
+  marker: {
+    typeverseLayer?: string;
+    typeverseIndex?: number;
+    typeverseStack?: unknown;
+  } | null,
+): InitialOverlay {
+  const closed: InitialOverlay = {
+    mode: urlMode, exportOpen: false, exportOrigin: 'type',
+    helpOpen: false, moreOpen: false,
+    stack: urlMode === 'poster'
+      ? [{ layer: 'poster', sentinel: false, index: 0 }] : [],
+    index: 0,
+  };
+  if (!marker || typeof marker.typeverseIndex !== 'number') return closed;
+  const index = marker.typeverseIndex;
+  if (Array.isArray(marker.typeverseStack)) {
+    const stack = marker.typeverseStack.filter((entry): entry is OverlayEntry => (
+      Boolean(entry) && typeof entry === 'object'
+      && LAYERS.includes((entry as OverlayEntry).layer)
+      && typeof (entry as OverlayEntry).sentinel === 'boolean'
+      && typeof (entry as OverlayEntry).index === 'number'
+    ));
+    if (stack.length > 0) {
+      const layers = stack.map((entry) => entry.layer);
+      const exportOrigin = layers.includes('poster') && layers.includes('export')
+        ? 'poster' : 'type';
+      return {
+        mode: layers.includes('export') ? 'type'
+          : layers.includes('poster') ? 'poster' : 'type',
+        exportOpen: layers.includes('export'),
+        exportOrigin,
+        helpOpen: layers.includes('help'),
+        moreOpen: layers.includes('more'),
+        stack,
+        index,
+      };
+    }
+  }
+  const layer = marker.typeverseLayer as OverlayLayer | undefined;
+  if (!layer || !LAYERS.includes(layer)) return { ...closed, index };
+  if (layer === 'poster') {
+    return {
+      ...closed, mode: 'poster',
+      stack: [{ layer, sentinel: true, index }], index,
+    };
+  }
+  if (urlMode === 'poster' && (layer === 'export' || layer === 'help')) {
+    // Index 1 can only be a direct Poster link plus one pushed
+    // layer, so Poster owns no sentinel. Higher means Poster was
+    // opened here first and owns the entry underneath.
+    const poster: OverlayEntry = {
+      layer: 'poster', sentinel: index > 1, index: Math.max(0, index - 1),
+    };
+    return {
+      mode: layer === 'export' ? 'type' : 'poster',
+      exportOpen: layer === 'export',
+      exportOrigin: layer === 'export' ? 'poster' : 'type',
+      helpOpen: layer === 'help',
+      moreOpen: false,
+      stack: [poster, { layer, sentinel: true, index }],
+      index,
+    };
+  }
+  return {
+    mode: 'type',
+    exportOpen: layer === 'export',
+    exportOrigin: 'type',
+    helpOpen: layer === 'help',
+    moreOpen: layer === 'more',
+    stack: [{ layer, sentinel: true, index }],
+    index,
+  };
+}

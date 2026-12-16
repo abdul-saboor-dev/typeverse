@@ -200,7 +200,7 @@ function generateSystem(
       : kind === 'ringed'
         ? range(rng, 0.24, 0.34)
         : range(rng, 0.22, 0.34)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * rhythm * (hero ? 1.22 : 1), X_HEIGHT * 0.44);
+    * rhythm * (hero ? 1.34 : 1.08), X_HEIGHT * 0.46);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -383,8 +383,9 @@ function generateField(
 
 /** Per-system cache, same reason as the Bloom plant cache:
  * appending a letter should not regenerate every planet.
- * De-collision shrinks radius in place, so scenes get a
- * shallow clone and the cached base radius stays pristine. */
+ * De-collision clones only a body it actually shrinks, so
+ * unchanged systems keep object identity and memoised layers
+ * skip work on append; the cached base radius stays pristine. */
 const systemCache = new Map<string, CosmicSystem>();
 
 function cachedSystem(
@@ -400,7 +401,34 @@ function cachedSystem(
     base = generateSystem(anchor, seed);
     systemCache.set(key, base);
   }
-  return { ...base };
+  return base;
+}
+
+const shrunkCache = new Map<string, CosmicSystem>();
+const linkCache = new Map<string, ConstellationLink>();
+const tailCache = new Map<string, CosmicTail>();
+
+function cachedLink(from: CosmicSystem, to: CosmicSystem, seed: number): ConstellationLink {
+  const key = [seed, from.id, from.body.x.toFixed(2), from.body.y.toFixed(2),
+    to.id, to.body.x.toFixed(2), to.body.y.toFixed(2)].join('|');
+  let hit = linkCache.get(key);
+  if (!hit) {
+    if (linkCache.size >= 600) linkCache.clear();
+    hit = generateLink(from, to, seed);
+    linkCache.set(key, hit);
+  }
+  return hit;
+}
+
+function cachedTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGap = false): CosmicTail {
+  const key = [seed, system.id, system.body.x.toFixed(2), system.body.y.toFixed(2), side, beforeGap].join('|');
+  let hit = tailCache.get(key);
+  if (!hit) {
+    if (tailCache.size >= 600) tailCache.clear();
+    hit = generateTail(system, seed, side, beforeGap);
+    tailCache.set(key, hit);
+  }
+  return hit;
 }
 
 export function generateCosmicScene(
@@ -424,7 +452,15 @@ export function generateCosmicScene(
     );
     const room = distance - previous.radius - 30;
     if (room < system.radius) {
-      system.radius = Math.max(X_HEIGHT * 0.2, room);
+      const radius = Math.max(X_HEIGHT * 0.2, room);
+      const key = `${system.id}|${system.body.x.toFixed(2)}|${radius.toFixed(3)}`;
+      let shrunk = shrunkCache.get(key);
+      if (!shrunk) {
+        if (shrunkCache.size >= 600) shrunkCache.clear();
+        shrunk = { ...system, radius };
+        shrunkCache.set(key, shrunk);
+      }
+      systems[index] = shrunk;
     }
   });
 
@@ -433,7 +469,7 @@ export function generateCosmicScene(
     // Each wrapped line is its own chart. No constellation slashes
     // from the end of one line down to the next.
     if (letterAnchors[i].y === letterAnchors[i + 1].y) {
-      links.push(generateLink(systems[i], systems[i + 1], seed));
+      links.push(cachedLink(systems[i], systems[i + 1], seed));
     }
   }
 
@@ -447,8 +483,8 @@ export function generateCosmicScene(
         && anchors.length > 0 && !anchors[anchors.length - 1].char.trim();
       const trailingRtl = trailingSpace
         && anchors[anchors.length - 1].direction === 'rtl';
-      tails.push(generateTail(visual[0], seed, -1, trailingRtl));
-      tails.push(generateTail(
+      tails.push(cachedTail(visual[0], seed, -1, trailingRtl));
+      tails.push(cachedTail(
         visual[visual.length - 1], seed, 1, trailingSpace && !trailingRtl,
       ));
     });

@@ -1327,6 +1327,36 @@ function cachedPlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   return plant;
 }
 
+const runnerCache = new Map<string, RunnerSegment>();
+const tailCache = new Map<string, RunnerTail>();
+
+function anchorKey(anchor: CharacterAnchor): string {
+  return [anchor.index, anchor.char, anchor.x.toFixed(2), anchor.y,
+    anchor.width.toFixed(2), anchor.direction].join('|');
+}
+
+function cachedRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number): RunnerSegment {
+  const key = `${seed}|${anchorKey(from)}|${anchorKey(to)}`;
+  let hit = runnerCache.get(key);
+  if (!hit) {
+    if (runnerCache.size >= 600) runnerCache.clear();
+    hit = generateRunner(from, to, seed);
+    runnerCache.set(key, hit);
+  }
+  return hit;
+}
+
+function cachedTail(anchor: CharacterAnchor, seed: number, side: -1 | 1, beforeGap = false): RunnerTail {
+  const key = `${seed}|${anchorKey(anchor)}|${side}|${beforeGap}`;
+  let hit = tailCache.get(key);
+  if (!hit) {
+    if (tailCache.size >= 600) tailCache.clear();
+    hit = generateTail(anchor, seed, side, beforeGap);
+    tailCache.set(key, hit);
+  }
+  return hit;
+}
+
 export function generateBloomScene(
   text: string,
   seed: number,
@@ -1348,7 +1378,7 @@ export function generateBloomScene(
     // Each wrapped line carries its own continuous vine. No runner
     // slashes diagonally from the end of one line to the next.
     if (letterAnchors[i].y === letterAnchors[i + 1].y) {
-      runners.push(generateRunner(letterAnchors[i], letterAnchors[i + 1], seed));
+      runners.push(cachedRunner(letterAnchors[i], letterAnchors[i + 1], seed));
     }
   }
 
@@ -1366,8 +1396,8 @@ export function generateBloomScene(
         && anchors.length > 0 && !anchors[anchors.length - 1].char.trim();
       const trailingRtl = trailingSpace
         && anchors[anchors.length - 1].direction === 'rtl';
-      tails.push(generateTail(visual[0], seed, -1, trailingRtl));
-      tails.push(generateTail(
+      tails.push(cachedTail(visual[0], seed, -1, trailingRtl));
+      tails.push(cachedTail(
         visual[visual.length - 1], seed, 1, trailingSpace && !trailingRtl,
       ));
     });

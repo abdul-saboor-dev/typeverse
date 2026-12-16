@@ -96,8 +96,8 @@ describe('v72 more', () => {
         hideCaret: true,
       }),
     );
-    expect(ember(390)).toContain('stroke-width="44"');
-    expect(ember(1280)).toContain('stroke-width="56"');
+    expect(ember(390)).toContain('stroke-width="36"');
+    expect(ember(1280)).toContain('stroke-width="46"');
     // Light palettes separate flame tones instead of one flat red.
     // Tomato flames are cream on red, never collapsed to black.
     const paper = ember(1280);
@@ -154,7 +154,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v75');
+    expect(read('../../public/sw.js')).toContain('typeverse-v76');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');
