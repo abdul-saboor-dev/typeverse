@@ -4,6 +4,7 @@ import {
   PRELOADER_WORD,
   preloaderDuration,
   preloaderFrame,
+  shouldRunPreloader,
 } from './preloader';
 
 describe('preloader sequence', () => {
@@ -59,5 +60,18 @@ describe('preloader sequence', () => {
       chromeVisible: true,
     });
     expect(preloaderFrame(total + 5000, INTRO_TIMING).phase).toBe('done');
+  });
+
+  it('runs on plain loads and on palette or style links', () => {
+    expect(shouldRunPreloader('', false)).toBe(true);
+    // The app writes these parameters itself after the first load,
+    // so a reload carrying them must still get the intro.
+    expect(shouldRunPreloader('?p=rose-noir&style=original&spx=20.0&crw=0.018&tw=0.0220&pw=0.0110', false)).toBe(true);
+    expect(shouldRunPreloader('?p=midnight&style=crayon&crw=0.040', false)).toBe(true);
+  });
+
+  it('skips shared garden links and reduced motion', () => {
+    expect(shouldRunPreloader('?t=bloom&bg=midnight&seed=7', false)).toBe(false);
+    expect(shouldRunPreloader('', true)).toBe(false);
   });
 });

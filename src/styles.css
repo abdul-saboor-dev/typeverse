@@ -925,7 +925,7 @@ button:focus-visible {
 .style-slider input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 999px;
-  background: linear-gradient(to right, #ffffff var(--slider-fill, 0%), rgba(127, 127, 127, 0.45) var(--slider-fill, 0%));
+  background: linear-gradient(to right, var(--ui-text) var(--slider-fill, 0%), rgba(127, 127, 127, 0.45) var(--slider-fill, 0%));
 }
 
 .style-slider input[type="range"]::-webkit-slider-thumb {
@@ -935,7 +935,7 @@ button:focus-visible {
   margin-top: -6px;
   border-radius: 50%;
   border: 2px solid rgba(0, 0, 0, 0.35);
-  background: #ffffff;
+  background: var(--ui-text);
 }
 
 .style-slider input[type="range"]::-moz-range-track {
@@ -947,7 +947,7 @@ button:focus-visible {
 .style-slider input[type="range"]::-moz-range-progress {
   height: 4px;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--ui-text);
 }
 
 .style-slider input[type="range"]::-moz-range-thumb {
@@ -955,7 +955,7 @@ button:focus-visible {
   height: 12px;
   border-radius: 50%;
   border: 2px solid rgba(0, 0, 0, 0.35);
-  background: #ffffff;
+  background: var(--ui-text);
 }
 
 .style-slider input[type="range"]:focus-visible {
@@ -964,7 +964,7 @@ button:focus-visible {
 }
 
 .style-slider output {
-  min-width: 34px;
+  min-width: 42px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

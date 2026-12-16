@@ -19,6 +19,7 @@ import {
   PRELOADER_WORD,
   preloaderDuration,
   preloaderFrame,
+  shouldRunPreloader,
   type PreloaderPhase,
 } from './engine/preloader';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
@@ -97,14 +98,11 @@ function initialState(): Snapshot {
 
 function initialPreloader(): PreloaderState | null {
   if (typeof window === 'undefined') return null;
-  // Shared links go straight to the shared garden. Reduced motion skips
-  // the typing sequence entirely and lands on the stage.
-  if (decodeSharedState(window.location.search).text !== undefined) return null;
-  // A palette or style link lands on that palette at once, chrome
-  // up and ready to click. No black intro frame over it.
-  const params = new URLSearchParams(window.location.search);
-  if (params.has('p') || params.has('style') || params.has('bg')) return null;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  // Shared links go straight to the shared garden and reduced
+  // motion lands on the stage. Everything else gets the intro
+  // once per load, in the palette and style the link carries.
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!shouldRunPreloader(window.location.search, reduced)) return null;
   return { letters: 0, phase: 'typing', chromeVisible: false };
 }
 
@@ -1050,6 +1048,8 @@ export default function App() {
       <section
         ref={stageRef}
         className="stage"
+        data-style-mode={styleMode}
+        data-preloader={preloader ? preloader.phase : 'done'}
         aria-label="Typeverse Bloom stage. Type to grow flowers, drag to prune."
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
@@ -1130,8 +1130,9 @@ export default function App() {
                 <span>{slider.label}</span>
                 <input
                   type="range"
+                  data-style-param={slider.key}
                   aria-label={slider.ariaLabel}
-                  aria-valuetext={slider.showValue ? slider.format(value) : slider.format(value)}
+                  aria-valuetext={slider.format(value)}
                   min={slider.min}
                   max={slider.max}
                   step={slider.step}
@@ -1144,9 +1145,7 @@ export default function App() {
                     }));
                   }}
                 />
-                {slider.showValue && (
-                  <output>{slider.format(value)}</output>
-                )}
+                <output aria-hidden="true">{slider.format(value)}</output>
               </label>
               );
             })()}

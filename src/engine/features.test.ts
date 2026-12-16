@@ -95,12 +95,12 @@ describe('style modes and URL params', () => {
     expect(sliderForStyle('cross-stitch')?.showValue).toBe(true);
     expect(sliderForStyle('cross-stitch')?.format(20)).toBe('20.0');
     expect(sliderForStyle('thread')?.label).toBe('Thread');
-    expect(sliderForStyle('thread')?.showValue).toBe(false);
+    expect(sliderForStyle('thread')?.showValue).toBe(true);
     expect(sliderForStyle('ink')?.label).toBe('Pen');
     expect(sliderForStyle('ink')?.key).toBe('pw');
-    expect(sliderForStyle('ink')?.showValue).toBe(false);
+    expect(sliderForStyle('ink')?.showValue).toBe(true);
     expect(sliderForStyle('crayon')?.label).toBe('Crayon');
-    expect(sliderForStyle('crayon')?.showValue).toBe(false);
+    expect(sliderForStyle('crayon')?.showValue).toBe(true);
     expect(hintForStyle('original')).toContain('type to grow      space cuts      backspace withers      enter clears');
     expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
     expect(hintForStyle('thread')).toContain('backspace unstitches');
