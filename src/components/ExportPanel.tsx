@@ -33,6 +33,9 @@ import { EXPORT_FORMAT_HELP, EXPORT_MOTION_HELP, exportStatusLine } from '../eng
 import {
   QUALITY_PROFILES, loopCanvasSize, stillPngScale, type QualityProfile,
 } from '../engine/quality';
+import {
+  DEFAULT_THEME_CONTROLS, type ThemeControls,
+} from '../engine/themeControls';
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
@@ -50,6 +53,7 @@ interface Props {
   prunedIds?: string[];
   world?: WorldId;
   quality?: QualityProfile;
+  themeControls?: ThemeControls;
   onClose: () => void;
 }
 
@@ -71,7 +75,8 @@ function downloadBlob(blob: Blob, filename: string) {
  */
 export function ExportPanel({
   text, seed, theme, backgroundMode = 'themed', styleMode, styleParams, reducedMotion,
-  glyphVersion, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high, onClose,
+  glyphVersion, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
+  themeControls = DEFAULT_THEME_CONTROLS, onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
   const [motion, setMotion] = useState<ExportMotionId>('sway');
@@ -167,8 +172,8 @@ export function ExportPanel({
     const bandTop = (spec.height - bandHeight * lines.length) / 2 + index * bandHeight;
     const fitInfo = typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42));
     const scene = world === 'cosmic'
-      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense))
-      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
+      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY, themeControls.cosmic)
+      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY, themeControls.bloom);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     // Fill the frame width like a poster, capped by band height so
     // heads stay inside their line.
@@ -193,7 +198,7 @@ export function ExportPanel({
     };
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [lines, seed, spec, glyphVersion, world, prunedIds, text]);
+  }), [lines, seed, spec, glyphVersion, world, prunedIds, text, themeControls]);
 
   /** Outer SVG at frame spec, one nested garden SVG per line. */
   const serialiseFrameSvg = (): string | null => {
@@ -442,6 +447,7 @@ export function ExportPanel({
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
+                controls={themeControls.cosmic}
               />
               ) : (
               <BloomScene

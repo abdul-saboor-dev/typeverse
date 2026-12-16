@@ -23,6 +23,10 @@ import { posterExportSummary } from '../engine/panel';
 import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
 import { recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
+import {
+  DEFAULT_THEME_CONTROLS, type ThemeControls,
+} from '../engine/themeControls';
+import { ThemePanel } from './ThemePanel';
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
@@ -52,6 +56,11 @@ interface Props {
   prunedIds?: string[];
   world?: WorldId;
   quality?: QualityProfile;
+  themeControls?: ThemeControls;
+  onThemeControlsChange?: (controls: ThemeControls) => void;
+  onBeginThemeEdit?: () => void;
+  onEndThemeEdit?: () => void;
+  onResetThemeControls?: () => void;
 }
 
 const POSTER_SIZE = 1000;
@@ -77,7 +86,13 @@ interface PosterLine {
 
 /** Square posters wrap long phrases into large centred lines, so
  * roses and leaves scale with the words instead of shrinking. */
-function posterLines(value: string, seed: number, size: number, world: WorldId = 'bloom'): PosterLine[] {
+function posterLines(
+  value: string,
+  seed: number,
+  size: number,
+  world: WorldId = 'bloom',
+  themeControls: ThemeControls = DEFAULT_THEME_CONTROLS,
+): PosterLine[] {
   const lines = wrapForFrame(value, '1:1');
   return lines.map((line, index) => {
     const glyphs = measureGlyphs(line);
@@ -86,8 +101,8 @@ function posterLines(value: string, seed: number, size: number, world: WorldId =
     const bandTop = (size - bandHeight * lines.length) / 2 + index * bandHeight;
     const fitInfo: TypeFit = typeFit(line, natural, size, Math.max(bandHeight, size * 0.42));
     const scene = world === 'cosmic'
-      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense))
-      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
+      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY, themeControls.cosmic)
+      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY, themeControls.bloom);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
       lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,
@@ -118,6 +133,7 @@ function posterLines(value: string, seed: number, size: number, world: WorldId =
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
   onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onShare, shareBusy = false, onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
+  themeControls = DEFAULT_THEME_CONTROLS, onThemeControlsChange, onBeginThemeEdit, onEndThemeEdit, onResetThemeControls,
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
   const [progress, setProgress] = useState(0);
@@ -175,19 +191,19 @@ export function Poster({
     ),
   }));
   const previewLines = useMemo(
-    () => decorateLines(posterLines(displayText, seed, POSTER_SIZE, world), POSTER_SIZE),
+    () => decorateLines(posterLines(displayText, seed, POSTER_SIZE, world, themeControls), POSTER_SIZE),
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayText, seed, glyphVersion, world, prunedIds, text],
+    [displayText, seed, glyphVersion, world, prunedIds, text, themeControls],
   );
   // Full-word lines for exports, so a Typed preview mid-reveal
   // never exports a partial word as the still. The hidden source
   // SVG mounts only on first export intent, halving Poster nodes
   // during preview on low-end devices.
   const exportLines = useMemo(
-    () => decorateLines(posterLines(text, seed, exportSize, world), exportSize),
+    () => decorateLines(posterLines(text, seed, exportSize, world, themeControls), exportSize),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, seed, glyphVersion, world, prunedIds, exportSize],
+    [text, seed, glyphVersion, world, prunedIds, exportSize, themeControls],
   );
   const ensureExportSource = async () => {
     if (exportSourceReady) return;
@@ -460,6 +476,22 @@ export function Poster({
           <p className="poster-note">World, style, palette and background mode are independent. Changing one keeps your words.</p>
         </section>
 
+        <section className="poster-section" aria-label={`${world === 'cosmic' ? 'Cosmic' : 'Bloom'} features`}>
+          <ThemePanel
+            world={world}
+            controls={themeControls}
+            variant="poster"
+            canRegrow={hasWords && !exporting}
+            disabled={Boolean(exporting)}
+            frameIntervalMs={quality.frameIntervalMs}
+            onBeginEdit={() => onBeginThemeEdit?.()}
+            onEndEdit={() => onEndThemeEdit?.()}
+            onChange={(next) => onThemeControlsChange?.(next)}
+            onReset={() => onResetThemeControls?.()}
+            onRegrow={onRegrow}
+          />
+        </section>
+
         <section className="poster-section" aria-labelledby="poster-motion-heading">
           <h2 id="poster-motion-heading">Motion</h2>
           <div className="poster-cards">
@@ -617,6 +649,8 @@ export function Poster({
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
+                    controls={themeControls.cosmic}
+                    comet={presetId === 'visitor' && !reducedMotion && themeControls.cosmic.comet > 0}
                   />
                 ) : (
                   <BloomScene
@@ -633,7 +667,7 @@ export function Poster({
                     ambientPhase="idle"
                     ambientCycle={0}
                     perchIndex={frame.perchStep}
-                    butterflyPoses={EMPTY_POSES}
+                    butterflyPoses={presetId === 'visitor' && themeControls.bloom.butterfly ? undefined : EMPTY_POSES}
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
@@ -671,6 +705,7 @@ export function Poster({
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
+                controls={themeControls.cosmic}
               />
             ) : (
               <BloomScene

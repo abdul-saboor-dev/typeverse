@@ -12,6 +12,9 @@ import {
 } from '../engine/life';
 import { range, rngFor } from '../engine/rng';
 import { QUALITY_PROFILES, thinParticles, type QualityProfile } from '../engine/quality';
+import {
+  DEFAULT_COSMIC_CONTROLS, clampCosmicControls, type CosmicControls,
+} from '../engine/themeControls';
 import type { SceneFit, StageViewBox } from './BloomScene';
 
 /** Removed Cosmic system lingering while it collapses to stardust. */
@@ -50,6 +53,7 @@ interface Props {
    * Milky Way, nebula, aurora and stars in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
+  controls?: CosmicControls;
 }
 
 interface Paint {
@@ -71,6 +75,7 @@ interface Paint {
   signatureSky: boolean;
   backgroundMode: BackgroundMode;
   quality: QualityProfile;
+  controls: CosmicControls;
   sky: {
     deep: string;
     horizon: string;
@@ -106,6 +111,7 @@ function resolvePaint(
   fitScale: number,
   quality: QualityProfile,
   backgroundMode: BackgroundMode,
+  controls: CosmicControls,
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
   const lightStage = luminance(theme.page) > 150;
@@ -139,6 +145,7 @@ function resolvePaint(
     signatureSky: Boolean(theme.sky),
     backgroundMode,
     quality,
+    controls,
     // Void Nebula carries the authored deep-space sky. Themed
     // mode derives the same structure from every other palette's
     // roles; Minimal mode never renders this sky at all.
@@ -317,7 +324,10 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
   gravityWell: Point | null;
   birthStartIndex: number;
 }) {
-  const pull = gravityPull(system.body, gravityWell, 0.55 + system.depth * 0.85);
+  const pull = gravityPull(
+    system.body, gravityWell,
+    (0.55 + system.depth * 0.85) * paint.controls.gravity / 100,
+  );
   const pullDistance = Math.hypot(pull.x, pull.y);
   const gravityScale = 1 + Math.min(0.045, pullDistance / 2600);
   const gravityTilt = gravityWell
@@ -328,7 +338,7 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
     ? { stroke: `url(#${paint.uid}-stitch-orbit)`, strokeWidth: Math.max(2.4, paint.stitchCell * 0.55) }
     : paint.mode === 'crayon'
         ? { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.6 }
-        : { stroke: paint.orbit, strokeWidth: 2.6 };
+        : { stroke: paint.orbit, strokeWidth: 2.6 * (0.35 + paint.controls.orbit / 154) };
   const showBody = (part === 'front') === (system.layer === 'front');
   return (
     <g
@@ -342,20 +352,20 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
       {part === 'back' && (
         <>
           {/* Nebula wash behind the system, two offset gas blobs. */}
-          <path d={system.nebulaPath}
+          {paint.controls.nebula > 0 && <path d={system.nebulaPath}
             fill={`url(#${paint.uid}-nebula-${system.tone})`}
-            opacity={paint.lightStage ? 0.5 : 0.7} />
-          {paint.quality.tier === 'high' && system.depth > 0.72 && (<path d={system.nebulaPath}
+            opacity={(paint.lightStage ? 0.5 : 0.7) * paint.controls.nebula / 100} />}
+          {paint.controls.nebula > 0 && paint.quality.tier === 'high' && system.depth > 0.72 && (<path d={system.nebulaPath}
             transform={`translate(${f(system.radius * 0.65)} ${f(-system.radius * 0.42)}) scale(0.58)`}
             style={{ transformOrigin: `${f(system.body.x)}px ${f(system.body.y)}px` }}
             fill={`url(#${paint.uid}-nebula-${(system.tone + 2) % 4})`}
-            opacity={paint.lightStage ? 0.28 : 0.38} />)}
+            opacity={(paint.lightStage ? 0.28 : 0.38) * paint.controls.nebula / 100} />)}
           {system.orbitStyle === 'full' && (
           <ellipse
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity="0.34"
+            fill="none" {...orbitPaint} strokeOpacity={0.34 * Math.min(1.25, paint.controls.orbit / 100)}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
             pathLength={1}
             style={mode === 'grow' ? { animationDelay: `${delay}ms` } : undefined}
@@ -370,7 +380,7 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
       {part === 'front' && system.orbitStyle !== 'none' && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={0.42 + system.depth * 0.42} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={(0.42 + system.depth * 0.42) * Math.min(1.25, paint.controls.orbit / 100)} strokeLinecap="round"
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
           pathLength={1}
           style={mode === 'grow' ? { animationDelay: `${delay + 180}ms` } : undefined}
@@ -446,7 +456,10 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   }
   const rng = rngFor(['cosmic-sky', seed, index]);
   const areaScale = Math.max(0.75, Math.min(1.8, Math.sqrt((w * h) / 900000)));
-  const starCount = Math.round(Math.max(18, Math.min(118, (w * h) / 9800)) * paint.quality.particleScale);
+  const starCount = Math.round(
+    Math.max(18, Math.min(118, (w * h) / 9800))
+    * paint.quality.particleScale * paint.controls.stars / 100,
+  );
   const stars = Array.from({ length: starCount }, (_, i) => ({
     x: x + rng() * w,
     y: y + rng() * h,
@@ -466,7 +479,8 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   const styleFactor = paint.mode === 'cross-stitch' ? 0.38
       : paint.mode === 'crayon' ? 0.72 : 0.86;
   const strength = (paint.signatureSky ? 0.82 : 0.52)
-    * (paint.lightStage ? 0.58 : 1) * styleFactor;
+    * (paint.lightStage ? 0.58 : 1) * styleFactor
+    * (0.25 + paint.controls.nebula / 133);
   const centreX = x + w / 2;
   const centreY = y + h * (band ? 0.5 + (index % 3 - 1) * 0.18 : 0.46);
   const bandAngle = -17 + (index % 3) * 4;
@@ -561,11 +575,13 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
     comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
+    controls: rawControls = DEFAULT_COSMIC_CONTROLS,
   },
   ref,
 ) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode);
+  const controls = clampCosmicControls(rawControls);
+  const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls);
   const caretAnchor = scene.anchors[scene.anchors.length - 1];
   const caretX = caretAnchor ? caretAnchor.x + caretAnchor.width / 2 + 10 : 0;
   const caretY = caretAnchor?.y ?? 0;
@@ -697,7 +713,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <g aria-hidden="true">
           {/* Chart-plate star field, magnitudes and shapes varied. */}
           {thinParticles(scene.field, quality.particleScale).map((star, i) => {
-            const pull = gravityPull(star, gravityWell, 0.12 + star.depth * 0.55);
+            const pull = gravityPull(star, gravityWell, (0.12 + star.depth * 0.55) * controls.gravity / 100);
             const x = star.x + pull.x;
             const y = star.y + pull.y;
             if (star.shape === 1) {
@@ -719,26 +735,26 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           {/* Constellation spans between letter systems. A space
               leaves a longer span with an extra node: the gap is
               bridged by the next letter, never filled itself. */}
-          {scene.links.map((link) => (
+          {controls.constellation > 0 && scene.links.map((link) => (
             <g key={link.id} data-growth-id={link.id}>
               <path
                 d={smoothPath(link.points)}
-                fill="none" stroke={paint.orbit} strokeWidth="5"
-                strokeOpacity={paint.lightStage ? 0.07 : 0.12}
+                fill="none" stroke={paint.orbit} strokeWidth={5 * (0.4 + controls.constellation / 167)}
+                strokeOpacity={(paint.lightStage ? 0.07 : 0.12) * controls.constellation / 100}
                 strokeLinejoin="round" strokeLinecap="round" />
               <path
                 d={smoothPath(link.points)}
                 fill="none" stroke={paint.orbit}
-                strokeWidth={1.9}
-                strokeOpacity="0.68" strokeLinejoin="round" strokeLinecap="round"
+                strokeWidth={1.9 * (0.4 + controls.constellation / 167)}
+                strokeOpacity={Math.min(1, 0.68 * controls.constellation / 100)} strokeLinejoin="round" strokeLinecap="round"
                 className={modeFor(link.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
                 pathLength={1}
               />
               {link.points.slice(1, -1).map((point, i) => (
                 <g key={i}>
-                  <circle cx={f(point.x)} cy={f(point.y)} r={f(link.sizes[i + 1] * 1.45)}
-                    fill={paint.orbit} opacity={paint.lightStage ? 0.12 : 0.2} />
-                  <Sparkle x={point.x} y={point.y} size={link.sizes[i + 1]}
+                  <circle cx={f(point.x)} cy={f(point.y)} r={f(link.sizes[i + 1] * 1.45 * (0.5 + controls.constellation / 200))}
+                    fill={paint.orbit} opacity={(paint.lightStage ? 0.12 : 0.2) * controls.constellation / 100} />
+                  <Sparkle x={point.x} y={point.y} size={link.sizes[i + 1] * (0.5 + controls.constellation / 200)}
                     fill={paint.star} phase={i * 1.7} still={modeFor(link.id) !== 'grow'} />
                 </g>
               ))}
@@ -870,8 +886,10 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       )}
       {/* Comet visitor in place of the butterfly: enters from one
           edge, crosses high over the words, leaves the other edge. */}
-      {comet && (
-        <g aria-hidden="true" data-export-ignore="true" data-comet-visitor="true" className="cosmic-comet">
+      {comet && controls.comet > 0 && (
+        <g aria-hidden="true" data-export-ignore="true" data-comet-visitor="true" className="cosmic-comet"
+          style={{ animationDuration: `${38 - controls.comet * 0.3}s` }}>
+          <g transform={`scale(${0.55 + controls.comet / 111} 1)`}>
           <path d="M 0 0 L -210 -38 M 0 0 L -286 -6 M 0 0 L -196 30" stroke={`url(#${uid}-comet-tail)`}
             strokeWidth="5" strokeLinecap="round" opacity="0.78" />
           {[-52, -96, -142, -190, -238].map((x, i) => (
@@ -881,6 +899,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <circle r="24" fill={paint.orbit} opacity="0.3" />
           <circle r="13" fill={paint.contour} />
           <circle r="5.5" fill={paint.text} />
+          </g>
         </g>
       )}
       {!hideCaret && (showCaret ?? displayText.length === 0) && (

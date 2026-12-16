@@ -34,6 +34,11 @@ import {
   QUALITY_PROFILES, browserQualitySignals, initialQualityTier,
   qualityAfterFrames, type QualityTier,
 } from './engine/quality';
+import {
+  DEFAULT_THEME_CONTROLS, applyThemeControlsUrl, cloneThemeControls,
+  type ThemeControls,
+} from './engine/themeControls';
+import { ThemePanel } from './components/ThemePanel';
 
 // Code splitting: the first paint only needs the active world.
 // Poster, Export and the inactive world load on intent, or on
@@ -66,6 +71,7 @@ interface Snapshot {
   backgroundMode: BackgroundMode;
   prunedIds: string[];
   world: WorldId;
+  themeControls: ThemeControls;
 }
 
 interface PreloaderState {
@@ -154,7 +160,7 @@ function distanceToPolyline(point: Point, points: Point[]): number {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom' };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', themeControls: cloneThemeControls(DEFAULT_THEME_CONTROLS) };
   }
   const shared = decodeSharedState(window.location.search);
   const world = shared.world ?? 'bloom';
@@ -167,6 +173,7 @@ function initialState(): Snapshot {
     backgroundMode: shared.backgroundMode ?? 'themed',
     prunedIds: shared.text?.trim() ? (shared.prunedIds ?? []) : [],
     world,
+    themeControls: shared.themeControls ?? cloneThemeControls(DEFAULT_THEME_CONTROLS),
   };
 }
 
@@ -223,6 +230,7 @@ export default function App() {
   const [shareBusy, setShareBusy] = useState(false);
   const [posterExporting, setPosterExporting] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [themePanelOpen, setThemePanelOpen] = useState(false);
   const [sliderDraft, setSliderDraft] = useState<number | null>(null);
   const pendingStyleRef = useRef<StyleParams | null>(null);
   const styleCommitTimerRef = useRef(0);
@@ -254,6 +262,8 @@ export default function App() {
   const toastTimer = useRef<number | undefined>(undefined);
   const helpCloseRef = useRef<HTMLButtonElement | null>(null);
   const helpReturnFocusRef = useRef<HTMLElement | null>(null);
+  const themePanelReturnFocusRef = useRef<HTMLElement | null>(null);
+  const themeEditActiveRef = useRef(false);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const lastSnipAtRef = useRef(0);
@@ -314,8 +324,9 @@ export default function App() {
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
       mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
+      state.themeControls.bloom,
     )),
-    [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+    [isCosmic, displayText, state.seed, state.themeControls.bloom, glyphs, fitInfo.condense, mobileLayout],
   );
   const cosmicScene = useMemo(
     () => (isCosmic ? generateCosmicScene(
@@ -323,8 +334,9 @@ export default function App() {
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
       mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
+      state.themeControls.cosmic,
     ) : null),
-    [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+    [isCosmic, displayText, state.seed, state.themeControls.cosmic, glyphs, fitInfo.condense, mobileLayout],
   );
   const activeScene = isCosmic ? cosmicScene : scene;
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
@@ -360,10 +372,10 @@ export default function App() {
     else worldUrl.searchParams.delete('w');
     if (state.backgroundMode === 'minimal') worldUrl.searchParams.set('bm', 'minimal');
     else worldUrl.searchParams.delete('bm');
-    url = worldUrl.toString();
+    url = applyThemeControlsUrl(worldUrl.toString(), state.themeControls);
     if (sharedSync) {
       url = encodeSharedState(
-        { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
+        { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world, themeControls: state.themeControls },
         url,
       );
     } else {
@@ -377,7 +389,7 @@ export default function App() {
       url = cleaned.toString();
     }
     window.history.replaceState(null, '', url);
-  }, [state.background, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync]);
+  }, [state.background, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, state.themeControls, styleMode, styleParams, preloader, sharedSync]);
 
   // Caret hides once a word settles, full strength while typing
   // and on the empty stage. A trailing space keeps a subtle caret.
@@ -791,7 +803,7 @@ export default function App() {
   // joins so the two play around the roses before the visitor
   // flies out and the lonely one settles again. Reduced motion
   // keeps one static perched butterfly and no visitor.
-  const hasButterflyGarden = !isCosmic && Boolean(scene?.butterfly);
+  const hasButterflyGarden = !isCosmic && state.themeControls.bloom.butterfly && Boolean(scene?.butterfly);
   useEffect(() => {
     if (preloader || mode !== 'type') return;
     if (reducedMotion) {
@@ -866,7 +878,7 @@ export default function App() {
   // itself off with drops while the garden stays intact.
   useEffect(() => {
     if (reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic) return;
-    if (!scene?.butterfly) return;
+    if (!scene?.plants.some((plant) => plant.flower) || state.themeControls.bloom.shed <= 0) return;
     let timer = 0;
     const schedule = () => {
       timer = window.setTimeout(() => {
@@ -878,11 +890,11 @@ export default function App() {
           detachHead(plant.base, plant.flower!, fit, 'ambient', 5);
         }
         schedule();
-      }, 17000 + Math.random() * 13000);
+      }, (17000 + Math.random() * 13000) * (50 / Math.max(5, state.themeControls.bloom.shed)));
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, [reducedMotion, preloader, mode, exportOpen, scene?.butterfly, prunedSet, fit, detachHead, isCosmic]);
+  }, [reducedMotion, preloader, mode, exportOpen, scene, prunedSet, fit, detachHead, isCosmic, state.themeControls.bloom.shed]);
 
   /** Typing always registers: every route back to the stage
    * refocuses the hidden input, and the key handler below also
@@ -923,15 +935,22 @@ export default function App() {
     const previous = history[history.length - 1];
     if (!previous) return;
     cancelPreloader();
+    themeEditActiveRef.current = false;
     noteInteraction();
     setHistory((current) => current.slice(0, -1));
     // Undo restores instantly: anything coming back is marked still,
     // so its rose does not replay the pop.
     const visibleIds = (snapshot: Snapshot) => {
       if (snapshot.world === 'cosmic') {
-        return new Set(cosmicGrowthIds(generateCosmicScene(snapshot.text, snapshot.seed)));
+        return new Set(cosmicGrowthIds(generateCosmicScene(
+          snapshot.text, snapshot.seed, undefined, Number.POSITIVE_INFINITY,
+          snapshot.themeControls.cosmic,
+        )));
       }
-      const snapshotScene = generateBloomScene(snapshot.text, snapshot.seed);
+      const snapshotScene = generateBloomScene(
+        snapshot.text, snapshot.seed, undefined, Number.POSITIVE_INFINITY,
+        snapshot.themeControls.bloom,
+      );
       const pruned = new Set(snapshot.prunedIds);
       return new Set([
         ...snapshotScene.plants.map((plant) => plant.id),
@@ -971,6 +990,13 @@ export default function App() {
         }
         return;
       }
+      if (themePanelOpen && event.key === 'Escape' && mode === 'type' && !exportOpen) {
+        event.preventDefault();
+        themeEditActiveRef.current = false;
+        setThemePanelOpen(false);
+        themePanelReturnFocusRef.current?.focus({ preventScroll: true });
+        return;
+      }
       // Alt shortcuts never steal plain typing: every letter
       // still grows the garden unless Alt is held deliberately.
       if (event.altKey && !event.ctrlKey && !event.metaKey && !exportOpen) {
@@ -983,6 +1009,11 @@ export default function App() {
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
           r: regrow,
           s: () => { void share(); },
+          t: () => {
+            cancelPreloader();
+            if (mode === 'poster') switchMode('type');
+            setThemePanelOpen((open) => !open);
+          },
         };
         if (actions[key]) {
           event.preventDefault();
@@ -1098,6 +1129,7 @@ export default function App() {
     }
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
+    themeEditActiveRef.current = false;
     if (nextText.length < state.text.length && state.text.endsWith(' ')) {
       // Backspacing a trailing space removes no plant, so no new
       // pop starts. Pops already falling finish on their own.
@@ -1121,6 +1153,7 @@ export default function App() {
   const handlePosterText = (value: string) => {
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
+    themeEditActiveRef.current = false;
     setFallingRoses([]);
     setPopDrops([]);
     const seed = seedForNewWord(state.text, nextText, state.seed);
@@ -1134,6 +1167,7 @@ export default function App() {
       return;
     }
     cancelPreloader();
+    themeEditActiveRef.current = false;
     noteInteraction();
     setFallingRoses([]);
     setPopDrops([]);
@@ -1263,6 +1297,7 @@ export default function App() {
     // World and background are separate choices. An explicit
     // palette is preserved exactly. Before any palette choice,
     // Cosmic lands on Void Nebula and Bloom returns to Rose noir.
+    themeEditActiveRef.current = false;
     noteInteraction();
     setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     setGhosts([]);
@@ -1283,6 +1318,47 @@ export default function App() {
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
+  const beginThemeEdit = useCallback(() => {
+    if (themeEditActiveRef.current) return;
+    themeEditActiveRef.current = true;
+    pushHistory(state);
+  }, [pushHistory, state]);
+
+  const endThemeEdit = useCallback(() => {
+    themeEditActiveRef.current = false;
+  }, []);
+
+  const changeThemeControls = useCallback((themeControls: ThemeControls) => {
+    noteInteraction();
+    setStillIds(new Set(allGrowthIds(state.text, state.seed)));
+    setState((current) => ({ ...current, themeControls: cloneThemeControls(themeControls) }));
+  }, [noteInteraction, state.seed, state.text]);
+
+  const resetThemeControls = useCallback(() => {
+    noteInteraction();
+    const defaults = cloneThemeControls(DEFAULT_THEME_CONTROLS);
+    const next = isCosmic
+      ? { ...state.themeControls, cosmic: defaults.cosmic }
+      : { ...state.themeControls, bloom: defaults.bloom };
+    if (themeEditActiveRef.current) {
+      // The panel session already pushed the pre-edit snapshot.
+      // Push the adjusted state too, so Undo first restores the
+      // adjustment and a second Undo reaches the original.
+      pushHistory(state);
+      themeEditActiveRef.current = false;
+      setState({ ...state, themeControls: next });
+    } else {
+      updateWithHistory({ ...state, themeControls: next });
+    }
+    announce(`${isCosmic ? 'Cosmic' : 'Bloom'} controls reset to defaults`);
+  }, [announce, isCosmic, noteInteraction, pushHistory, state, updateWithHistory]);
+
+  const closeThemePanel = useCallback(() => {
+    endThemeEdit();
+    setThemePanelOpen(false);
+    themePanelReturnFocusRef.current?.focus({ preventScroll: true });
+  }, [endThemeEdit]);
+
   const share = async () => {
     if (shareBusy) return;
     cancelPreloader();
@@ -1294,7 +1370,7 @@ export default function App() {
     setShareBusy(true);
     setSharedSync(true);
     const url = encodeSharedState(
-      { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
+      { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world, themeControls: state.themeControls },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -1353,7 +1429,8 @@ export default function App() {
     // bud radius allowances. One snip per crossing, with a short
     // cooldown so one drag cannot strip the whole garden.
     if (Date.now() - lastSnipAtRef.current < 90) return;
-    const threshold = 6 / (fit.scale * (rect.width / viewBox.width));
+    const threshold = (6 * state.themeControls.bloom.prune / 100)
+      / (fit.scale * (rect.width / viewBox.width));
     let bestId: string | null = null;
     let bestScore = threshold;
 
@@ -1629,6 +1706,11 @@ export default function App() {
             prunedIds={state.prunedIds}
             world={state.world}
             quality={quality}
+            themeControls={state.themeControls}
+            onThemeControlsChange={changeThemeControls}
+            onBeginThemeEdit={beginThemeEdit}
+            onEndThemeEdit={endThemeEdit}
+            onResetThemeControls={resetThemeControls}
           />
           </Suspense>
           <div className="poster-toggle-wrap">{modeToggle}</div>
@@ -1668,8 +1750,9 @@ export default function App() {
           styleParams={styleParams}
           popDrops={popDrops}
           gravityWell={gravityWell}
-          comet={!preloader && !reducedMotion && qualityTier !== 'low' && state.text.trim().length >= 3}
+          comet={!preloader && !reducedMotion && qualityTier !== 'low' && state.themeControls.cosmic.comet > 0 && state.text.trim().length >= 3}
           quality={quality}
+          controls={state.themeControls.cosmic}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
         ) : scene ? (
@@ -1794,6 +1877,26 @@ export default function App() {
                 <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon <span className="soon-label">soon</span></button>
               </div>
             </div>
+            <div className="chrome-group chrome-group-right theme-trigger-group">
+              <span className="group-label" aria-hidden="true">{isCosmic ? 'cosmic features' : 'bloom features'}</span>
+              <button
+                type="button"
+                className={themePanelOpen ? 'pill theme-trigger selected' : 'pill theme-trigger'}
+                aria-expanded={themePanelOpen}
+                aria-controls="theme-controls-panel"
+                aria-label={`${isCosmic ? 'Cosmic' : 'Bloom'} controls`}
+                aria-keyshortcuts="Alt+T"
+                title={`${isCosmic ? 'Cosmic' : 'Bloom'} features: tune this world only (Alt+T)`}
+                onClick={(event) => {
+                  cancelPreloader();
+                  themePanelReturnFocusRef.current = event.currentTarget;
+                  if (themePanelOpen) closeThemePanel();
+                  else setThemePanelOpen(true);
+                }}
+              >
+                <span aria-hidden="true">≡</span> tune
+              </button>
+            </div>
           </div>
         </div>
         </div>
@@ -1802,6 +1905,23 @@ export default function App() {
           <span className="hint-full">{hintForWorldStyle(state.world, styleMode)}</span>
           <span className="hint-compact">{hintForWorldStyle(state.world, styleMode, true)}</span>
         </p>
+
+        {themePanelOpen && (
+          <div id="theme-controls-panel" className="theme-panel-wrap">
+            <ThemePanel
+              world={state.world}
+              controls={state.themeControls}
+              canRegrow={Boolean(state.text.trim())}
+              frameIntervalMs={quality.frameIntervalMs}
+              onBeginEdit={beginThemeEdit}
+              onEndEdit={endThemeEdit}
+              onChange={changeThemeControls}
+              onReset={resetThemeControls}
+              onRegrow={regrow}
+              onClose={closeThemePanel}
+            />
+          </div>
+        )}
 
         <div className={`chrome-bottom-right${chromeClass}`}>
           <div className="chrome-group chrome-group-right background-group">
@@ -1887,6 +2007,7 @@ export default function App() {
           prunedIds={state.prunedIds}
           world={state.world}
           quality={quality}
+          themeControls={state.themeControls}
           onClose={() => {
             setExportOpen(false);
             window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
@@ -1952,6 +2073,7 @@ export default function App() {
               <li><strong>Share, regrow, undo, clear:</strong> act on the current words. Disabled undo means there is no earlier state.</li>
               <li><strong>Style:</strong> Original is solid. Stitch and Crayon reveal a slider with a reset.</li>
               <li><strong>World and background:</strong> independent choices. Palette colour stays; Minimal is flat, Themed adds the world motif.</li>
+              <li><strong>Tune:</strong> Bloom controls density, bloom size, leaves, vine, butterflies, shed and prune reach. Cosmic controls planet size, orbit, constellations, stars, nebula, comet and gravity. Reset and regrow live in the same panel.</li>
               <li><strong>Export:</strong> choose format, frame and motion, watch progress, or cancel without saving a partial file.</li>
               <li><strong>Poster:</strong> edit words, world, style, motion and palette in one panel, then export.</li>
             </ul>
@@ -1965,6 +2087,7 @@ export default function App() {
               <div><dt><kbd>Alt</kbd> + <kbd>E</kbd></dt><dd>Export</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>M</kbd></dt><dd>Minimal / Themed background</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>T</kbd></dt><dd>Bloom / Cosmic controls</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels</dd></div>
             </dl>
             <p className="help-note">
