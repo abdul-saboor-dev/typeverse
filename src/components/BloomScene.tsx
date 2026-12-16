@@ -345,7 +345,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
                 : rs.mode === 'thread' ? rs.threadW * 0.8
                 : rs.mode === 'ink' ? rs.penW
                 : rs.mode === 'crayon' ? rs.crayonW * 1.35
-                : Math.max(1.05, radius * 0.032)
+                : Math.max(0.9, radius * 0.024)
               }
               strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.2} ${rs.threadW * 1.5}`
                 : undefined}
@@ -360,9 +360,9 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
 
 function LeafShape({ length, theme, rs }: { length: number; theme: BackgroundTheme; rs: RenderStyle }) {
   const l = length;
-  // Narrow lanceolate blade, widest below the middle with a
-  // pointed curved tip, staying in negative space.
-  const w = l * 0.16;
+  // Broad pointed blade, widest below the middle, so leaves read
+  // as leaves on the vine and not blue spikes.
+  const w = l * 0.19;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
@@ -485,14 +485,14 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
             {/* Stems draw along their path over about 190ms, fast
                 enough to look complete almost immediately, slow
                 enough to feel grown rather than pasted. */}
-            <path
+            {!plant.stemFrontPath && <path
               className={stemClass}
               pathLength={1}
               d={plant.stemPath}
               fill="none"
               {...stemPaint(rs, plant.stemWidth)}
               strokeLinecap="round"
-            />
+            />}
             {plant.branchPaths.map((branch, i) => (
               <path
                 key={`branch-${i}`}
@@ -611,7 +611,7 @@ function Runner({ runner, theme, rs, part, mode }: {
   const stemClass = mode === 'grow' ? 'stem-draw' : mode === 'ungrow' ? 'stem-retract' : undefined;
   return (
     <g>
-      {showMain && (
+      {showMain && !runner.frontPath && (
         <path
           data-growth-id={runner.id}
           className={stemClass}
