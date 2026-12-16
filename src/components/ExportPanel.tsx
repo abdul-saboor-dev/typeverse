@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
+import { CosmicScene } from './CosmicScene';
+import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
+import type { WorldId } from '../engine/world';
 import {
   condenseWidths,
   generateBloomScene,
@@ -39,6 +42,7 @@ interface Props {
   glyphVersion: number;
   announce: (message: string) => void;
   prunedIds?: string[];
+  world?: WorldId;
   onClose: () => void;
 }
 
@@ -60,7 +64,7 @@ function downloadBlob(blob: Blob, filename: string) {
  */
 export function ExportPanel({
   text, seed, theme, styleMode, styleParams, reducedMotion,
-  glyphVersion, announce, prunedIds = [], onClose,
+  glyphVersion, announce, prunedIds = [], world = 'bloom', onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
   const [motion, setMotion] = useState<ExportMotionId>('sway');
@@ -149,7 +153,9 @@ export function ExportPanel({
     const bandHeight = spec.height * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
     const bandTop = (spec.height - bandHeight * lines.length) / 2 + index * bandHeight;
     const fitInfo = typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42));
-    const scene = generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
+    const scene = world === 'cosmic'
+      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense))
+      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     // Fill the frame width like a poster, capped by band height so
     // heads stay inside their line.
@@ -167,7 +173,7 @@ export function ExportPanel({
     return { line, scene, fit, bandHeight, bandTop };
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [lines, seed, spec, glyphVersion]);
+  }), [lines, seed, spec, glyphVersion, world]);
 
   /** Outer SVG at frame spec, one nested garden SVG per line. */
   const serialiseFrameSvg = (): string | null => {
@@ -251,7 +257,7 @@ export function ExportPanel({
       return;
     }
     const markup = embedFontInSvg(raw, await loadFontEmbedCss());
-    downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), 'typeverse-garden.svg');
+    downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg');
     announce(`Vector SVG saved, ${spec.width} by ${spec.height} viewBox`);
   };
 
@@ -271,7 +277,7 @@ export function ExportPanel({
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG export failed');
-      downloadBlob(blob, 'typeverse-garden.png');
+      downloadBlob(blob, world === 'cosmic' ? 'typeverse-cosmic.png' : 'typeverse-garden.png');
       announce(`Still PNG saved, ${canvas.width} by ${canvas.height}`);
     } catch {
       announce('PNG export failed. Try Vector SVG instead');
@@ -319,7 +325,7 @@ export function ExportPanel({
           context.restore();
         },
       });
-      downloadBlob(recorded.blob, recorded.isMp4 ? 'typeverse-garden.mp4' : 'typeverse-garden.webm');
+      downloadBlob(recorded.blob, recorded.isMp4 ? (world === 'cosmic' ? 'typeverse-cosmic.mp4' : 'typeverse-garden.mp4') : (world === 'cosmic' ? 'typeverse-cosmic.webm' : 'typeverse-garden.webm'));
       announce(recorded.isMp4
         ? 'Loop MP4 saved'
         : 'Loop WebM saved, MP4 recording is not supported here');
@@ -340,7 +346,7 @@ export function ExportPanel({
       className="export-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Export garden"
+      aria-label={world === 'cosmic' ? 'Export system' : 'Export garden'}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -371,14 +377,31 @@ export function ExportPanel({
                 top: `${(bandTop / spec.height) * 100}%`,
               }}
             >
+              {world === 'cosmic' ? (
+              <CosmicScene
+                ref={(node) => { lineRefs.current[index] = node; }}
+                scene={scene as ReturnType<typeof generateCosmicScene>}
+                theme={theme}
+                styleMode={styleMode}
+                styleParams={styleParams}
+                stillIds={new Set(cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>))}
+                ghosts={[]}
+                displayText={line}
+                viewBox={{ x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) }}
+                fit={fit}
+                exportFit={fit}
+                caretStill
+                hideCaret
+              />
+              ) : (
               <BloomScene
                 ref={(node) => { lineRefs.current[index] = node; }}
-                scene={scene}
+                scene={scene as ReturnType<typeof generateBloomScene>}
                 theme={theme}
                 styleMode={styleMode}
                 styleParams={styleParams}
                 prunedIds={mapPrunedIdsForLine(prunedIds, text, lines, index, seed)}
-                stillIds={new Set(growthIds(scene))}
+                stillIds={new Set(growthIds(scene as ReturnType<typeof generateBloomScene>))}
                 ghosts={[]}
                 displayText={line}
                 viewBox={{ x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) }}
@@ -391,6 +414,7 @@ export function ExportPanel({
                 butterflyPoses={[]}
                 hideCaret
               />
+              )}
             </div>
           ))}
         </div>

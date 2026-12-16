@@ -1627,3 +1627,97 @@ button:focus-visible {
   .poster-preview { padding: 64px 24px 16px; }
   .poster-square { width: min(92%, calc(100dvh - 112px)); }
 }
+
+/* Cosmic world: orbits draw in, planets pop with overshoot, moons
+   circle their planet, stars twinkle at seeded phases, and a comet
+   visitor crosses edge to edge in place of the butterfly. Dragging
+   bends every system toward the gravity well; release springs back
+   through the transition on each system group. */
+.stage[data-world="cosmic"] { cursor: grab; }
+.stage[data-world="cosmic"]:active { cursor: grabbing; }
+.cosmic-orbit-draw {
+  stroke-dasharray: 1;
+  animation: cosmic-orbit-draw 1500ms cubic-bezier(0.45, 0.1, 0.35, 1) both;
+}
+@keyframes cosmic-orbit-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.cosmic-orbit-retract {
+  stroke-dasharray: 1;
+  animation: cosmic-orbit-retract 520ms ease-in both;
+}
+@keyframes cosmic-orbit-retract {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 1; }
+}
+.cosmic-pop {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: cosmic-pop 1100ms linear both;
+}
+@keyframes cosmic-pop {
+  0% { transform: scale(0.06); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
+  18% { transform: scale(0.55); animation-timing-function: cubic-bezier(0.25, 0.65, 0.35, 1); }
+  42% { transform: scale(1.16); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  70% { transform: scale(0.97); animation-timing-function: ease-out; }
+  100% { transform: scale(1); }
+}
+.cosmic-collapse {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: cosmic-collapse 520ms ease-in both;
+}
+@keyframes cosmic-collapse {
+  0% { transform: scale(1); }
+  24% { transform: scale(1.22); }
+  100% { transform: scale(0.04); }
+}
+.cosmic-drift {
+  animation: cosmic-drift 7s ease-in-out infinite alternate;
+}
+@keyframes cosmic-drift {
+  from { transform: translateY(-3px); }
+  to { transform: translateY(4px); }
+}
+.cosmic-moon-orbit {
+  transform-origin: 0 0;
+  animation: cosmic-moon-orbit 16s linear infinite;
+}
+@keyframes cosmic-moon-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.cosmic-twinkle {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: cosmic-twinkle 3.4s ease-in-out infinite alternate;
+}
+@keyframes cosmic-twinkle {
+  from { opacity: 0.45; transform: scale(0.82); }
+  to { opacity: 1; transform: scale(1.12); }
+}
+.cosmic-well-ring {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: cosmic-well-spin 7s linear infinite;
+}
+@keyframes cosmic-well-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.cosmic-comet {
+  opacity: 0;
+  animation: cosmic-comet-cross 34s linear 5s infinite both;
+}
+@keyframes cosmic-comet-cross {
+  0% { opacity: 0; transform: translate(-260px, 130px); }
+  3% { opacity: 1; }
+  17% { opacity: 1; transform: translate(118vw, 330px); }
+  18%, 100% { opacity: 0; transform: translate(124vw, 345px); }
+}
+.hint-compact { display: none; }
+@media (max-width: 760px) {
+  .hint-full { display: none; }
+  .hint-compact { display: inline; }
+}

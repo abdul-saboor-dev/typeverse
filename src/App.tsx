@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type GhostLayer, type SceneFit, type StageViewBox } from './components/BloomScene';
+import { CosmicScene, type CosmicGhostLayer } from './components/CosmicScene';
 import { Poster } from './components/Poster';
 import { ExportPanel } from './components/ExportPanel';
 import {
   STYLE_GLYPHS, STYLE_LABELS, STYLE_ORDER, applyStyleUrl, clampStyleParams,
-  hintForStyle, parseStyleUrl, sliderForStyle, sliderInputValue, sliderParamValue,
+  parseStyleUrl, sliderForStyle, sliderInputValue, sliderParamValue,
   type StyleMode, type StyleParams,
 } from './engine/styleModes';
 import {
@@ -23,6 +24,8 @@ import {
   type PreloaderPhase,
 } from './engine/preloader';
 import { decodeSharedState, encodeSharedState, removeLastCodePoint, sanitiseText } from './engine/urlState';
+import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
+import { hintForWorldStyle, type WorldId } from './engine/world';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
 
@@ -31,6 +34,7 @@ interface Snapshot {
   seed: number;
   background: BackgroundId;
   prunedIds: string[];
+  world: WorldId;
 }
 
 interface PreloaderState {
@@ -101,7 +105,7 @@ function distanceToPolyline(point: Point, points: Point[]): number {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', prunedIds: [] };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', prunedIds: [], world: 'bloom' };
   }
   const shared = decodeSharedState(window.location.search);
   return {
@@ -109,6 +113,7 @@ function initialState(): Snapshot {
     seed: shared.seed ?? DEFAULT_SEED,
     background: shared.background ?? 'rose-noir',
     prunedIds: shared.text?.trim() ? (shared.prunedIds ?? []) : [],
+    world: shared.world ?? 'bloom',
   };
 }
 
@@ -132,6 +137,8 @@ export default function App() {
   const [stillIds, setStillIds] = useState<ReadonlySet<string>>(new Set());
   // Removed growth lingering for the fast un-grow, about 150ms.
   const [ghosts, setGhosts] = useState<GhostLayer[]>([]);
+  const [cosmicGhosts, setCosmicGhosts] = useState<CosmicGhostLayer[]>([]);
+  const [gravityWell, setGravityWell] = useState<Point | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
   // Ambient idle bloom cycle. Any interaction resets the wait.
@@ -230,6 +237,16 @@ export default function App() {
     ),
     [displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
   );
+  const cosmicScene = useMemo(
+    () => generateCosmicScene(
+      displayText,
+      state.seed,
+      condenseWidths(glyphs.widths, fitInfo.condense),
+      mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
+    ),
+    [displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+  );
+  const isCosmic = state.world === 'cosmic';
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
   const fit = useMemo(
@@ -258,9 +275,13 @@ export default function App() {
   useEffect(() => {
     if (preloader) return;
     let url = applyStyleUrl(window.location.href, state.background, styleMode, styleParams);
+    const worldUrl = new URL(url);
+    if (state.world === 'cosmic') worldUrl.searchParams.set('w', 'cosmic');
+    else worldUrl.searchParams.delete('w');
+    url = worldUrl.toString();
     if (sharedSync) {
       url = encodeSharedState(
-        { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds },
+        { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
         url,
       );
     } else {
@@ -274,7 +295,7 @@ export default function App() {
       url = cleaned.toString();
     }
     window.history.replaceState(null, '', url);
-  }, [state.background, state.text, state.seed, state.prunedIds, styleMode, styleParams, preloader, sharedSync]);
+  }, [state.background, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync]);
 
   // Caret hides once a word settles, full strength while typing
   // and on the empty stage. A trailing space keeps a subtle caret.
@@ -344,6 +365,35 @@ export default function App() {
     }, BIRTH_TIMING.unGrowMs + 60);
   }, []);
 
+  const addCosmicGhost = useCallback((ghostScene: CosmicSceneModel, ids: string[], ghostFit: SceneFit) => {
+    if (ids.length === 0) return;
+    ghostKeyRef.current += 1;
+    const key = ghostKeyRef.current;
+    setCosmicGhosts((current) => [
+      ...current.slice(-3),
+      { key, scene: ghostScene, ids: new Set(ids), fit: ghostFit },
+    ]);
+    window.setTimeout(() => {
+      setCosmicGhosts((current) => current.filter((ghost) => ghost.key !== key));
+    }, BIRTH_TIMING.unGrowMs + 60);
+  }, []);
+
+  /** A Cosmic system collapses into stardust: shards burst off the
+   * body while the orbit retracts in the ghost layer. No fade. */
+  const burstStardust = useCallback((
+    fromScene: CosmicSceneModel,
+    ids: string[],
+    fromFit: SceneFit,
+    perBody = 7,
+  ) => {
+    const idSet = new Set(ids);
+    const fitArg = { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty };
+    const bodies = fromScene.systems.filter((system) => idSet.has(system.id)).slice(0, 16);
+    spawnDrops(bodies.flatMap((system) => makePopDrops(
+      system.body.x, system.body.y, perBody, Math.random, fitArg, 1.05,
+    )));
+  }, [spawnDrops]);
+
   // Un-grow on backspace, enter and preloader backspacing: when
   // the new text is a shorter prefix of the old, the removed plant
   // reverses its birth over about 150ms while the letter and
@@ -352,7 +402,7 @@ export default function App() {
   useEffect(() => {
     const previous = previousSceneRef.current;
     previousSceneRef.current = { scene, fit, seed: state.seed };
-    if (!previous || reducedMotion) return;
+    if (!previous || reducedMotion || isCosmic) return;
     if (suppressGhostRef.current) {
       suppressGhostRef.current = false;
       return;
@@ -368,7 +418,30 @@ export default function App() {
     // Backspace pops: flowers burst off with drops and fall
     // while stem and leaves un-grow in the ghost layer.
     detachRoses(previous.scene, removed, previous.fit);
-  }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost, detachRoses, preloader]);
+  }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost, detachRoses, preloader, isCosmic]);
+
+  // Cosmic collapse on backspace and preloader backspacing: the
+  // removed system shrinks into its anchor while stardust shards
+  // burst off the body. Letter and recentring stay instant.
+  const previousCosmicRef = useRef<{ scene: CosmicSceneModel; fit: SceneFit; seed: number } | null>(null);
+  useEffect(() => {
+    const previous = previousCosmicRef.current;
+    previousCosmicRef.current = { scene: cosmicScene, fit, seed: state.seed };
+    if (!previous || reducedMotion || !isCosmic) return;
+    if (suppressGhostRef.current) {
+      suppressGhostRef.current = false;
+      return;
+    }
+    if (previous.seed !== state.seed) return;
+    const before = previous.scene.text;
+    const after = cosmicScene.text;
+    if (after.length >= before.length || !before.startsWith(after)) return;
+    const present = new Set(cosmicGrowthIds(cosmicScene));
+    const removed = cosmicGrowthIds(previous.scene).filter((id) => !present.has(id));
+    if (removed.length === 0) return;
+    addCosmicGhost(previous.scene, removed, previous.fit);
+    burstStardust(previous.scene, removed, previous.fit);
+  }, [cosmicScene, fit, state.seed, reducedMotion, isCosmic, addCosmicGhost, burstStardust]);
 
   // Birth pops too: a few drops jump off each new rose as it
   // blooms open, timed to the rose delay rather than the key.
@@ -380,6 +453,19 @@ export default function App() {
     const before = previous.scene.text;
     const after = scene.text;
     if (after.length <= before.length || !after.startsWith(before)) return;
+    if (isCosmic) {
+      const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
+      const freshSystems = cosmicScene.systems
+        .filter((system) => system.characterIndex >= [...before].length)
+        .slice(0, 5);
+      if (freshSystems.length === 0) return;
+      const timer = window.setTimeout(() => {
+        spawnDrops(freshSystems.flatMap((system) => makePopDrops(
+          system.body.x, system.body.y, 3, Math.random, fitArg, 0.6,
+        )));
+      }, 760);
+      return () => window.clearTimeout(timer);
+    }
     const beforeIds = new Set(previous.scene.plants.map((plant) => plant.id));
     const fresh = scene.plants.filter(
       (plant) => !beforeIds.has(plant.id) && !stillIds.has(plant.id) && plant.flower,
@@ -397,7 +483,7 @@ export default function App() {
       )));
     }, 980);
     return () => window.clearTimeout(timer);
-  }, [scene, fit, state.seed, reducedMotion, stillIds, spawnDrops]);
+  }, [scene, cosmicScene, fit, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -545,7 +631,7 @@ export default function App() {
   // joins so the two play around the roses before the visitor
   // flies out and the lonely one settles again. Reduced motion
   // keeps one static perched butterfly and no visitor.
-  const hasButterflyGarden = Boolean(scene.butterfly);
+  const hasButterflyGarden = !isCosmic && Boolean(scene.butterfly);
   useEffect(() => {
     if (preloader || mode !== 'type') return;
     if (reducedMotion) {
@@ -613,7 +699,7 @@ export default function App() {
   // Ambient shedding: every so often one rose pops a copy of
   // itself off with drops while the garden stays intact.
   useEffect(() => {
-    if (reducedMotion || preloader || mode !== 'type' || exportOpen) return;
+    if (reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic) return;
     if (!scene.butterfly) return;
     let timer = 0;
     const schedule = () => {
@@ -630,7 +716,7 @@ export default function App() {
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, [reducedMotion, preloader, mode, exportOpen, scene.butterfly, prunedSet, fit, detachHead]);
+  }, [reducedMotion, preloader, mode, exportOpen, scene.butterfly, prunedSet, fit, detachHead, isCosmic]);
 
   /** Typing always registers: every route back to the stage
    * refocuses the hidden input, and the key handler below also
@@ -676,6 +762,9 @@ export default function App() {
     // Undo restores instantly: anything coming back is marked still,
     // so its rose does not replay the pop.
     const visibleIds = (snapshot: Snapshot) => {
+      if (snapshot.world === 'cosmic') {
+        return new Set(cosmicGrowthIds(generateCosmicScene(snapshot.text, snapshot.seed)));
+      }
       const snapshotScene = generateBloomScene(snapshot.text, snapshot.seed);
       const pruned = new Set(snapshot.prunedIds);
       return new Set([
@@ -691,6 +780,8 @@ export default function App() {
     // Undo is instant both ways: no un-grow, no birth replay.
     suppressGhostRef.current = true;
     setGhosts([]);
+    setCosmicGhosts([]);
+    setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
     setState(previous);
@@ -799,6 +890,7 @@ export default function App() {
         ...nextScene.runners.map((runner) => runner.id),
         ...nextScene.links.map((link) => link.id),
         ...nextScene.tails.map((tail) => tail.id),
+        ...cosmicGrowthIds(generateCosmicScene(nextText, nextSeed)),
       ]);
       const kept = [...current].filter((id) => present.has(id));
       return kept.length === current.size ? current : new Set(kept);
@@ -848,13 +940,18 @@ export default function App() {
     setFallingRoses([]);
     setPopDrops([]);
     setGhosts([]);
+    setCosmicGhosts([]);
+    setGravityWell(null);
     // Butterflies leave with the stage and fly back in from an
     // edge on return, instead of reappearing mid-screen.
     duoRef.current = null;
     setButterflyPoses([]);
     if (next === 'type') {
       // Returning from Poster shows the complete garden at once.
-      setStillIds(new Set(growthIds(sceneRef.current ?? scene)));
+      setStillIds(new Set([
+        ...growthIds(sceneRef.current ?? scene),
+        ...cosmicGrowthIds(cosmicScene),
+      ]));
     }
     setMode(next);
     if (next === 'type') {
@@ -869,7 +966,11 @@ export default function App() {
     // butterflies fly out through the edges on their own.
     suppressGhostRef.current = true;
     setGhosts([]);
-    if (!reducedMotion) {
+    setCosmicGhosts([]);
+    if (!reducedMotion && isCosmic) {
+      burstStardust(cosmicScene, cosmicScene.systems.map((system) => system.id), fit, 6);
+    }
+    if (!reducedMotion && !isCosmic) {
       detachRoses(
         scene,
         scene.plants.filter((plant) => !prunedSet.has(plant.id)).map((plant) => plant.id),
@@ -905,6 +1006,7 @@ export default function App() {
     noteInteraction();
     suppressGhostRef.current = true;
     setGhosts([]);
+    setCosmicGhosts([]);
     setFallingRoses([]);
     setPopDrops([]);
     setBirthStartIndex(0);
@@ -929,11 +1031,31 @@ export default function App() {
     noteInteraction();
     // Complete garden, instant crossfade: existing growth is marked
     // still so nothing replays, and shed roses never carry over.
-    setStillIds(new Set(growthIds(scene)));
+    setStillIds(new Set([...growthIds(scene), ...cosmicGrowthIds(cosmicScene)]));
     setFallingRoses([]);
     setPopDrops([]);
     setGhosts([]);
+    setCosmicGhosts([]);
     setStyleMode(next);
+    focusStage();
+    window.setTimeout(focusStage, 0);
+  };
+
+  const changeWorld = (world: WorldId) => {
+    if (world === state.world) return;
+    // World and background are separate choices: switching world
+    // transforms the same words live, seed, palette and style
+    // untouched, and the new system arrives complete and still.
+    noteInteraction();
+    setStillIds(new Set([...growthIds(scene), ...cosmicGrowthIds(cosmicScene)]));
+    setGhosts([]);
+    setCosmicGhosts([]);
+    setGravityWell(null);
+    setFallingRoses([]);
+    setPopDrops([]);
+    duoRef.current = null;
+    setButterflyPoses([]);
+    updateWithHistory({ ...state, world });
     focusStage();
     window.setTimeout(focusStage, 0);
   };
@@ -941,13 +1063,13 @@ export default function App() {
   const share = async () => {
     cancelPreloader();
     if (!state.text.trim()) {
-      announce('Add a word first, then share the garden');
+      announce(isCosmic ? 'Add a word first, then share the system' : 'Add a word first, then share the garden');
       focusStage();
       return;
     }
     setSharedSync(true);
     const url = encodeSharedState(
-      { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds },
+      { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -1058,6 +1180,15 @@ export default function App() {
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (distance > 9) drag.pruning = true;
     if (!drag.pruning) return;
+    if (isCosmic) {
+      // Drag is a gravity well, not scissors: systems lean toward
+      // the pointer and spring back on release.
+      const point = toScenePoint(event.clientX, event.clientY);
+      if (point) setGravityWell(point);
+      drag.lastX = event.clientX;
+      drag.lastY = event.clientY;
+      return;
+    }
     // Sample along the drag segment so fast strokes cannot skip stems.
     const segment = Math.hypot(event.clientX - drag.lastX, event.clientY - drag.lastY);
     const steps = Math.max(1, Math.ceil(segment / 10));
@@ -1075,6 +1206,7 @@ export default function App() {
   const onStagePointerUp = (event: React.PointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
     dragRef.current = null;
+    setGravityWell(null);
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (drag.pruning) lastPruneAtRef.current = Date.now();
     if (preloader) {
@@ -1185,6 +1317,7 @@ export default function App() {
             onBackgroundChange={changeBackground}
             announce={announce}
             prunedIds={state.prunedIds}
+            world={state.world}
           />
           <div className="poster-toggle-wrap">{modeToggle}</div>
         </>
@@ -1193,14 +1326,37 @@ export default function App() {
         ref={stageRef}
         className="stage"
         data-style-mode={styleMode}
+        data-world={state.world}
         data-preloader={preloader ? preloader.phase : 'done'}
-        aria-label="Typeverse Bloom stage. Type to grow flowers, drag to prune."
+        aria-label={isCosmic
+          ? 'Typeverse Cosmic stage. Type to orbit planets, drag to bend gravity.'
+          : 'Typeverse Bloom stage. Type to grow flowers, drag to prune.'}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onClick={onStageClick}
-        onPointerCancel={() => { dragRef.current = null; }}
+        onPointerCancel={() => { dragRef.current = null; setGravityWell(null); }}
       >
+        {isCosmic ? (
+        <CosmicScene
+          scene={cosmicScene}
+          theme={theme}
+          stillIds={stillIds}
+          ghosts={cosmicGhosts}
+          displayText={displayText}
+          viewBox={viewBox}
+          fit={fit}
+          exportFit={exportFit}
+          caretStill={reducedMotion}
+          showCaret={Boolean(preloader) || state.text.length === 0}
+          styleMode={styleMode}
+          styleParams={styleParams}
+          popDrops={popDrops}
+          gravityWell={gravityWell}
+          comet={!preloader && !reducedMotion && state.text.trim().length >= 3}
+          birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
+        />
+        ) : (
         <BloomScene
           ref={svgRef}
           scene={scene}
@@ -1226,6 +1382,8 @@ export default function App() {
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
 
+        )}
+
         {/* Typing lives on the stage. This real input stays visually
             hidden so mobile keyboards open on tap, with its label and
             help text intact for screen readers. The blinking caret in
@@ -1244,7 +1402,9 @@ export default function App() {
           aria-describedby="typeverse-help"
         />
         <span id="typeverse-help" className="sr-only">
-          Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.
+          {isCosmic
+            ? 'Typing orbits planets around your words. Drag to bend gravity. Press Enter to clear. Use Undo to restore.'
+            : 'Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.'}
         </span>
 
         {/* Minimal corner chrome. Hidden entirely while the preloader
@@ -1255,10 +1415,10 @@ export default function App() {
         <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
           <div className="chrome-group">
-            <span className="group-label" aria-hidden="true">garden</span>
-            <div className="segmented action-toggle" role="group" aria-label="Garden actions">
-              <button type="button" className="selected" onClick={share} aria-label="Share garden" title="Copy a link to this exact garden">share</button>
-              <button type="button" onClick={regrow} aria-label="Regrow garden" title="Grow the same words with a new seed">regrow</button>
+            <span className="group-label" aria-hidden="true">{isCosmic ? 'system' : 'garden'}</span>
+            <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
+              <button type="button" className="selected" onClick={share} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={isCosmic ? 'Copy a link to this exact system' : 'Copy a link to this exact garden'}>share</button>
+              <button type="button" onClick={regrow} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title="Grow the same words with a new seed">regrow</button>
               <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title="Undo the last change (Ctrl+Z)">undo</button>
             </div>
           </div>
@@ -1295,8 +1455,8 @@ export default function App() {
             <div className="chrome-group chrome-group-right">
               <span className="group-label" aria-hidden="true">world</span>
               <div className="segmented world-toggle" role="group" aria-label="World">
-                <button type="button" aria-pressed="true" className="selected" aria-label="Bloom world" title="Bloom world: roses, leaves and vines">bloom</button>
-                <button type="button" disabled title="Cosmic is coming soon" aria-label="Cosmic world, coming soon">cosmic</button>
+                <button type="button" aria-pressed={!isCosmic} className={!isCosmic ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines" onClick={() => changeWorld('bloom')}>bloom</button>
+                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations" onClick={() => changeWorld('cosmic')}>cosmic</button>
                 <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon rain</button>
               </div>
             </div>
@@ -1304,8 +1464,9 @@ export default function App() {
         </div>
         </div>
 
-        <p className={`hint${chromeClass}`} role="note" aria-label={`Keyboard hints: ${hintForStyle(styleMode).replace(/\s+/g, ' ')}`}>
-          {hintForStyle(styleMode)}
+        <p className={`hint${chromeClass}`} role="note" aria-label={`Keyboard hints: ${hintForWorldStyle(state.world, styleMode).replace(/\s+/g, ' ')}`}>
+          <span className="hint-full">{hintForWorldStyle(state.world, styleMode)}</span>
+          <span className="hint-compact">{hintForWorldStyle(state.world, styleMode, true)}</span>
         </p>
 
         <div className={`chrome-bottom-right${chromeClass}`}>
@@ -1341,7 +1502,7 @@ export default function App() {
           <button
             type="button"
             className="pill pill-primary export-pill"
-            aria-label="Export garden"
+            aria-label={isCosmic ? 'Export system' : 'Export garden'}
             onClick={() => { cancelPreloader(); setExportOpen(true); }}
             disabled={Boolean(preloader)}
             title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Export loop, still or vector'}
@@ -1365,6 +1526,7 @@ export default function App() {
           glyphVersion={glyphVersion}
           announce={announce}
           prunedIds={state.prunedIds}
+          world={state.world}
           onClose={() => {
             setExportOpen(false);
             window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);

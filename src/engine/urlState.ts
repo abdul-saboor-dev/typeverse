@@ -1,5 +1,6 @@
 import { resolveBackgroundId, type BackgroundId } from '../themes/backgrounds';
 import { applyStyleUrl, parseStyleUrl, type StyleMode, type StyleParams } from './styleModes';
+import { isWorldId, type WorldId } from './world';
 
 export interface SharedState {
   text: string;
@@ -8,6 +9,7 @@ export interface SharedState {
   style?: StyleMode;
   styleParams?: StyleParams;
   prunedIds?: string[];
+  world?: WorldId;
 }
 
 export const MAX_TEXT_LENGTH = 48;
@@ -52,6 +54,10 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
     url.searchParams.delete('seed');
     url.searchParams.delete('cut');
   }
+  // World rides beside the palette: w=cosmic only, Bloom stays
+  // the unmarked default so every older link keeps its meaning.
+  if (state.world === 'cosmic') url.searchParams.set('w', 'cosmic');
+  else url.searchParams.delete('w');
   url.hash = '';
   if (state.style && state.styleParams) {
     return applyStyleUrl(url.toString(), state.background, state.style, state.styleParams);
@@ -76,6 +82,8 @@ export function decodeSharedState(search: string): Partial<SharedState> {
     const parsed = Number(seed);
     if (parsed <= 0xffffffff) result.seed = parsed >>> 0;
   }
+  const world = params.get('w');
+  if (isWorldId(world)) result.world = world;
   const cut = params.get('cut');
   if (cut) {
     result.prunedIds = cut.split('.').map((part) => {
