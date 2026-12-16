@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type GhostLayer, type SceneFit, type StageViewBox } from './components/BloomScene';
 import { Poster } from './components/Poster';
-import { ambientTiming, BASELINE_FRACTION, BIRTH_TIMING, fitScale, gardenWidthFor, generateBloomScene, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
+import { ambientTiming, BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -37,19 +37,20 @@ function stageViewBox(width: number, height: number): StageViewBox {
 }
 
 /**
- * Reference proportions: rendered x-height capped near 125px at
- * 959 tall however short the word, baseline about 57.5 percent
- * down, optically centred. The whole garden, runner tails and
- * caret included, fits inside 88 percent of the width.
+ * Reference proportions at 1920x959: cap height and lowercase
+ * x-height both near 150px, phrase width near 1520px, baseline
+ * 57.5 percent. Scale is case-aware (see typeFit); width
+ * overflow condenses glyphs instead of shrinking type.
  */
-function fitScene(scene: Scene, viewBox: StageViewBox, glyphXHeight: number): SceneFit {
+function fitScene(scene: Scene, viewBox: StageViewBox, fitInfo: TypeFit): SceneFit {
   const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
-  const scale = fitScale(gardenWidthFor(scene.contentWidth), viewBox.width, viewBox.height, glyphXHeight);
   const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * BASELINE_FRACTION;
   return {
-    scale,
-    tx: viewBox.width / 2 - scale * (lineWidth / 2),
+    scale: fitInfo.scale,
+    tx: viewBox.width / 2 - fitInfo.scale * (lineWidth / 2),
     ty: baseline,
+    condense: fitInfo.condense,
+    capSquash: fitInfo.capSquash,
   };
 }
 
@@ -153,17 +154,29 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [displayText, glyphVersion],
   );
+  const naturalWidth = useMemo(
+    () => [...displayText].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0),
+    [displayText, glyphs],
+  );
+  const fitInfo = useMemo(
+    () => typeFit(displayText, naturalWidth, viewport.width, viewport.height),
+    [displayText, naturalWidth, viewport],
+  );
   const scene = useMemo(
-    () => generateBloomScene(displayText, state.seed, glyphs.widths),
-    [displayText, state.seed, glyphs],
+    () => generateBloomScene(displayText, state.seed, condenseWidths(glyphs.widths, fitInfo.condense)),
+    [displayText, state.seed, glyphs, fitInfo.condense],
   );
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
-  const fit = useMemo(() => fitScene(scene, viewBox, glyphs.xHeight), [scene, viewBox, glyphs]);
-  const exportFit = useMemo(
-    () => fitScene(scene, { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT }, glyphs.xHeight),
-    [scene, glyphs],
-  );
+  const fit = useMemo(() => fitScene(scene, viewBox, fitInfo), [scene, viewBox, fitInfo]);
+  const exportFit = useMemo(() => {
+    const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT);
+    return fitScene(
+      scene,
+      { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT },
+      { ...stage, condense: fitInfo.condense, capSquash: fitInfo.capSquash },
+    );
+  }, [scene, displayText, naturalWidth, fitInfo]);
   sceneRef.current = scene;
 
   const addGhost = useCallback((ghostScene: Scene, ids: string[], ghostFit: SceneFit) => {

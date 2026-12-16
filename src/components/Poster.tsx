@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
-import { fitScale, gardenWidthFor, generateBloomScene, growthIds } from '../engine/scene';
+import { condenseWidths, generateBloomScene, growthIds, typeFit, type TypeFit } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
 import {
   POSTER_PRESETS,
@@ -38,10 +38,16 @@ function downloadBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function posterFit(contentWidth: number, glyphXHeight: number, size: number): SceneFit {
-  const scale = fitScale(gardenWidthFor(contentWidth), size * 0.98, size * 0.95, glyphXHeight);
+function posterFit(contentWidth: number, fitInfo: TypeFit, size: number): SceneFit {
   const lineWidth = contentWidth > 0 ? contentWidth + 30 : 0;
-  return { scale, tx: size / 2 - scale * (lineWidth / 2), ty: size * 0.56 };
+  const scale = fitInfo.scale * (size / POSTER_SIZE);
+  return {
+    scale,
+    tx: size / 2 - scale * (lineWidth / 2),
+    ty: size * 0.56,
+    condense: fitInfo.condense,
+    capSquash: fitInfo.capSquash,
+  };
 }
 
 /**
@@ -89,22 +95,30 @@ export function Poster({
     : text;
 
   const glyphs = useMemo(
-    () => measureGlyphs(displayText),
+    () => measureGlyphs(text),
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayText, glyphVersion],
+    [text, glyphVersion],
+  );
+  const naturalWidth = useMemo(
+    () => [...text].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0),
+    [text, glyphs],
+  );
+  const fitInfo = useMemo(
+    () => typeFit(text, naturalWidth, POSTER_SIZE, POSTER_SIZE),
+    [text, naturalWidth],
   );
   const scene = useMemo(
-    () => generateBloomScene(displayText, seed, glyphs.widths),
-    [displayText, seed, glyphs],
+    () => generateBloomScene(displayText, seed, condenseWidths(glyphs.widths, fitInfo.condense)),
+    [displayText, seed, glyphs, fitInfo.condense],
   );
   const fit = useMemo(
-    () => posterFit(scene.contentWidth, glyphs.xHeight, POSTER_SIZE),
-    [scene, glyphs],
+    () => posterFit(scene.contentWidth, fitInfo, POSTER_SIZE),
+    [scene, fitInfo],
   );
   const exportFit = useMemo(
-    () => posterFit(scene.contentWidth, glyphs.xHeight, EXPORT_SIZE),
-    [scene, glyphs],
+    () => posterFit(scene.contentWidth, fitInfo, EXPORT_SIZE),
+    [scene, fitInfo],
   );
 
   // Full-word scene for exports, so a Typed preview mid-reveal
@@ -115,12 +129,12 @@ export function Poster({
     [text, glyphVersion],
   );
   const fullScene = useMemo(
-    () => generateBloomScene(text, seed, fullGlyphs.widths),
-    [text, seed, fullGlyphs],
+    () => generateBloomScene(text, seed, condenseWidths(fullGlyphs.widths, fitInfo.condense)),
+    [text, seed, fullGlyphs, fitInfo.condense],
   );
   const fullExportFit = useMemo(
-    () => posterFit(fullScene.contentWidth, fullGlyphs.xHeight, EXPORT_SIZE),
-    [fullScene, fullGlyphs],
+    () => posterFit(fullScene.contentWidth, fitInfo, EXPORT_SIZE),
+    [fullScene, fitInfo],
   );
   const fullStillIds = useMemo(() => new Set(growthIds(fullScene)), [fullScene]);
 

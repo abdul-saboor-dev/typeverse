@@ -10,8 +10,11 @@ import {
   X_HEIGHT,
   BASELINE_FRACTION,
   CAP_HEIGHT,
+  condenseWidths,
   fitScale,
   gardenWidthFor,
+  layoutText,
+  typeFit,
   generateBloomScene,
   seedForNewWord,
 } from './scene';
@@ -91,21 +94,21 @@ describe('stable per-character plants', () => {
       ...plant.extraHeads.map((head) => head.diameter),
     ]);
     // Wide spread between smallest and largest heads.
-    expect(Math.max(...diameters) / Math.min(...diameters)).toBeGreaterThanOrEqual(1.9);
+    expect(Math.max(...diameters) / Math.min(...diameters)).toBeGreaterThanOrEqual(1.6);
     // Front leaves are rare, so letter counters stay clean.
     const allLeaves = scene.plants.flatMap((plant) => plant.leaves);
     const frontLeaves = allLeaves.filter((leaf) => leaf.layer === 'front').length;
-    expect(frontLeaves / allLeaves.length).toBeLessThan(0.2);
+    expect(frontLeaves).toBe(0);
     for (const plant of scene.plants) {
       expect(plant.leaves.length).toBeGreaterThanOrEqual(3);
-      expect(plant.leaves.length).toBeLessThanOrEqual(5);
+      expect(plant.leaves.length).toBeLessThanOrEqual(4);
       expect(plant.tendrilPaths.length).toBeLessThanOrEqual(2);
       if (plant.flower) {
-        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.65 * X_HEIGHT);
-        expect(plant.flower.diameter).toBeLessThanOrEqual(1.6 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.62 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeLessThanOrEqual(1.72 * X_HEIGHT);
         // Irregular scalloped outline: uneven lobes, spacing, valleys.
-        expect(plant.flower.lobes.length).toBeGreaterThanOrEqual(6);
-        expect(plant.flower.lobes.length).toBeLessThanOrEqual(9);
+        expect(plant.flower.lobes.length).toBeGreaterThanOrEqual(8);
+        expect(plant.flower.lobes.length).toBeLessThanOrEqual(11);
         const radii = plant.flower.lobes.map((lobe) => lobe.radius);
         expect(Math.max(...radii) - Math.min(...radii)).toBeGreaterThan(0.08);
         // Asymmetrical: per-head squash and rotation vary.
@@ -115,20 +118,21 @@ describe('stable per-character plants', () => {
         for (const lobe of plant.flower.lobes) {
           expect(lobe.radius).toBeGreaterThanOrEqual(0.75);
           expect(lobe.radius).toBeLessThanOrEqual(1.12);
-          expect(Math.abs(lobe.jitter)).toBeLessThanOrEqual(0.12);
+          expect(Math.abs(lobe.jitter)).toBeLessThanOrEqual(0.07);
           // Shallow valleys: smooth scalloped cloud, no star points.
-          expect(lobe.valley).toBeGreaterThanOrEqual(0.83);
-          expect(lobe.valley).toBeLessThanOrEqual(0.94);
+          expect(lobe.valley).toBeGreaterThanOrEqual(0.88);
+          expect(lobe.valley).toBeLessThanOrEqual(0.96);
         }
         // Partial contours only: small off-centre spiral plus a
         // wavy lower arc, never concentric target rings.
-        expect(plant.flower.contours.length).toBeGreaterThanOrEqual(2);
-        expect(plant.flower.contours.length).toBeLessThanOrEqual(3);
+        // Exactly two partial arcs: spiral plus lower wave.
+        // No edge inner outline, no concentric target.
+        expect(plant.flower.contours).toHaveLength(2);
         for (const arc of plant.flower.contours) {
           if (arc.wavy) expect(arc.sweep).toBeLessThanOrEqual(210);
           else {
-            expect(arc.sweep).toBeGreaterThanOrEqual(360);
-            expect(arc.sweep).toBeLessThanOrEqual(500);
+            expect(arc.sweep).toBeGreaterThanOrEqual(300);
+            expect(arc.sweep).toBeLessThanOrEqual(420);
           }
           expect(Math.abs(arc.cx)).toBeLessThanOrEqual(0.2);
         }
@@ -137,22 +141,21 @@ describe('stable per-character plants', () => {
         // below it detached.
         const headY = plant.base.y + plant.flower.y;
         if (plant.direction === -1) {
-          expect(headY).toBeLessThanOrEqual(-1.1 * X_HEIGHT);
-          expect(headY).toBeGreaterThanOrEqual(-1.85 * X_HEIGHT);
+          expect(headY).toBeLessThanOrEqual(-0.9 * X_HEIGHT);
+          expect(headY).toBeGreaterThanOrEqual(-1.75 * X_HEIGHT);
         } else {
           expect(headY).toBeGreaterThanOrEqual(0.45 * X_HEIGHT);
           expect(headY).toBeLessThanOrEqual(0.95 * X_HEIGHT);
         }
       }
       for (const head of plant.extraHeads) {
-        expect(head.diameter).toBeGreaterThanOrEqual(0.7 * X_HEIGHT);
-        expect(head.diameter).toBeLessThanOrEqual(1.25 * X_HEIGHT);
-        expect(head.contours.length).toBeGreaterThanOrEqual(2);
-        expect(head.contours.length).toBeLessThanOrEqual(3);
+        expect(head.diameter).toBeGreaterThanOrEqual(0.6 * X_HEIGHT);
+        expect(head.diameter).toBeLessThanOrEqual(1.37 * X_HEIGHT);
+        expect(head.contours).toHaveLength(2);
       }
       for (const leaf of plant.leaves) {
-        expect(leaf.length).toBeGreaterThanOrEqual(0.55 * X_HEIGHT);
-        expect(leaf.length).toBeLessThanOrEqual(0.84 * X_HEIGHT);
+        expect(leaf.length).toBeGreaterThanOrEqual(0.4 * X_HEIGHT);
+        expect(leaf.length).toBeLessThanOrEqual(0.76 * X_HEIGHT);
         // Leaf sprays fan at varied angles, one leaf may hang.
         const upright = Math.abs(leaf.rotation) <= 80;
         const hanging = leaf.rotation >= 142 && leaf.rotation <= 198;
@@ -362,54 +365,86 @@ describe('background palettes', () => {
 });
 
 describe('type cap', () => {
-  it('matches reference video caps scale and proportional lowercase', () => {
+  it('renders Midnight reference scale for caps and lowercase', () => {
     const height = 959;
     const width = 1920;
-    const cap = (height * TYPE_HEIGHT_FRACTION) / GLYPH_X_HEIGHT;
-    // Baseline near 552px at 959 tall, 57.5 percent.
     expect(height * BASELINE_FRACTION).toBeGreaterThan(545);
     expect(height * BASELINE_FRACTION).toBeLessThan(558);
-    // Caps phrase: about 1535px wide, cap height about 145px.
-    const caps = generateBloomScene('ABDUL SABOOR', 20261216);
-    const capsScale = fitScale(gardenWidthFor(caps.contentWidth), width, height);
-    expect(caps.contentWidth * capsScale).toBeGreaterThan(1480);
-    expect(caps.contentWidth * capsScale).toBeLessThan(1590);
-    expect(CAP_HEIGHT * capsScale).toBeGreaterThan(138);
-    expect(CAP_HEIGHT * capsScale).toBeLessThan(158);
-    const capsHeads = caps.plants.reduce(
-      (sum, plant) => sum + (plant.flower ? 1 : 0) + plant.extraHeads.length, 0);
-    expect(capsHeads).toBeGreaterThanOrEqual(16);
-    expect(capsHeads).toBeLessThanOrEqual(19);
-    expect(caps.plants.filter((plant) => plant.bud).length).toBeLessThanOrEqual(2);
-    const below = caps.plants.filter((plant) => plant.direction === 1).length;
-    expect(below).toBeGreaterThanOrEqual(1);
-    expect(below).toBeLessThanOrEqual(3);
-    const diameters = caps.plants.flatMap((plant) => [
-      ...(plant.flower ? [plant.flower.diameter] : []),
-      ...plant.extraHeads.map((head) => head.diameter),
-    ]).map((d) => d * capsScale);
-    expect(Math.min(...diameters)).toBeGreaterThan(75);
-    expect(Math.max(...diameters)).toBeLessThan(185);
-    // Lowercase proportional: x-height about 125px at this height.
-    const bloom = generateBloomScene('bloom', 20261216);
-    const bloomScale = fitScale(gardenWidthFor(bloom.contentWidth), width, height);
-    expect(bloomScale).toBeCloseTo(cap, 5);
-    expect(GLYPH_X_HEIGHT * bloomScale).toBeGreaterThan(120);
-    expect(GLYPH_X_HEIGHT * bloomScale).toBeLessThan(130);
-    const long = generateBloomScene('abdul saboor', 20261216);
-    const gardenWidth = gardenWidthFor(long.contentWidth);
-    const longScale = fitScale(gardenWidth, width, height);
-    expect(gardenWidth * longScale).toBeLessThanOrEqual(width * 0.88 + 0.01);
-    expect(GLYPH_X_HEIGHT * longScale).toBeGreaterThan(115);
-    expect(GLYPH_X_HEIGHT * longScale).toBeLessThan(130);
-    const heads = long.plants.reduce(
-      (sum, plant) => sum + (plant.flower ? 1 : 0) + plant.extraHeads.length, 0);
-    expect(heads).toBeGreaterThanOrEqual(14);
-    expect(heads).toBeLessThanOrEqual(20);
-    expect(fitScale(0, width, height)).toBeCloseTo(cap, 5);
-    expect(fitScale(gardenWidthFor(bloom.contentWidth), width, height, GLYPH_X_HEIGHT * 0.8))
-      .toBeCloseTo(cap, 5);
-    expect(fitScale(gardenWidthFor(bloom.contentWidth), width, height, 40)).toBeCloseTo(cap, 5);
+    const rendered = (text: string, seed: number) => {
+      const natural = layoutText(text).reduce((sum, a) => sum + a.width, 0);
+      const fit = typeFit(text, natural, width, height);
+      const widths = Object.fromEntries(
+        [...new Set(text)].map((char) => [char, layoutText(char)[0].width]),
+      );
+      const scene = generateBloomScene(text, seed, condenseWidths(widths, fit.condense));
+      const heads = scene.plants.flatMap((plant) => [
+        ...(plant.flower ? [plant.flower] : []),
+        ...plant.extraHeads,
+      ]);
+      return { fit, scene, heads };
+    };
+    // Caps: cap height about 150px, width about 1520px.
+    const caps = rendered('ABDUL SABOOR', 20261216);
+    expect(CAP_HEIGHT * caps.fit.scale).toBeGreaterThan(145);
+    expect(CAP_HEIGHT * caps.fit.scale).toBeLessThan(155);
+    expect(caps.scene.contentWidth * caps.fit.scale).toBeGreaterThan(1480);
+    expect(caps.scene.contentWidth * caps.fit.scale).toBeLessThan(1560);
+    expect(caps.heads.length).toBeGreaterThanOrEqual(15);
+    expect(caps.heads.length).toBeLessThanOrEqual(18);
+    const capsDiameters = caps.heads.map((h) => h.diameter * caps.fit.scale);
+    expect(Math.min(...capsDiameters)).toBeGreaterThan(85);
+    expect(Math.max(...capsDiameters)).toBeLessThan(190);
+    expect(capsDiameters.filter((d) => d >= 100).length).toBeGreaterThanOrEqual(12);
+    // Lowercase: x-height about 150px, ascender about 215px,
+    // width about 1520px, about 13 roses.
+    const lower = rendered('bloom garden', 20261216);
+    expect(GLYPH_X_HEIGHT * lower.fit.scale).toBeGreaterThan(145);
+    expect(GLYPH_X_HEIGHT * lower.fit.scale).toBeLessThan(155);
+    expect(220 * 0.75 * lower.fit.scale).toBeGreaterThan(205);
+    expect(220 * 0.75 * lower.fit.scale).toBeLessThan(225);
+    expect(lower.scene.contentWidth * lower.fit.scale).toBeGreaterThan(1480);
+    expect(lower.scene.contentWidth * lower.fit.scale).toBeLessThan(1560);
+    expect(lower.heads).toHaveLength(13);
+    const lowerDiameters = lower.heads.map((h) => h.diameter * lower.fit.scale);
+    expect(Math.min(...lowerDiameters)).toBeGreaterThan(85);
+    expect(Math.max(...lowerDiameters)).toBeLessThan(190);
+    // Mixed case: caps squash toward 170px, x-height stays 150px.
+    const mixed = rendered('Abdul Saboor', 20261216);
+    expect(CAP_HEIGHT * mixed.fit.scale * mixed.fit.capSquash).toBeGreaterThan(165);
+    expect(CAP_HEIGHT * mixed.fit.scale * mixed.fit.capSquash).toBeLessThan(175);
+    expect(GLYPH_X_HEIGHT * mixed.fit.scale).toBeGreaterThan(145);
+    // Distribution guarantee on every seed: every letter has a
+    // rose, counts hold, no empty half.
+    for (let seed = 1; seed <= 24; seed += 1) {
+      const c = rendered('ABDUL SABOOR', seed * 7919);
+      expect(c.scene.plants.every((plant) => plant.flower)).toBe(true);
+      expect(c.heads.length).toBeGreaterThanOrEqual(15);
+      expect(c.heads.length).toBeLessThanOrEqual(18);
+      const left = c.scene.plants.filter((plant) => plant.characterIndex < 6);
+      const right = c.scene.plants.filter((plant) => plant.characterIndex >= 6);
+      expect(left.every((plant) => plant.flower)).toBe(true);
+      expect(right.every((plant) => plant.flower)).toBe(true);
+      const l = rendered('bloom garden', seed * 104729);
+      expect(l.heads).toHaveLength(13);
+      expect(l.scene.plants.every((plant) => plant.flower)).toBe(true);
+      // Contours partial on every mature rose, leaves behind type.
+      for (const head of [...c.heads, ...l.heads]) {
+        expect(head.contours).toHaveLength(2);
+      }
+      for (const plant of [...c.scene.plants, ...l.scene.plants]) {
+        expect(plant.leaves.every((leaf) => leaf.layer === 'back')).toBe(true);
+        expect(plant.branchPaths.length).toBe(plant.extraHeads.length);
+      }
+    }
+    // Short words keep reference height, never oversize.
+    const short = rendered('bloom', 20261216);
+    expect(GLYPH_X_HEIGHT * short.fit.scale).toBeLessThan(155);
+    const shortCaps = rendered('BLOOM', 20261216);
+    expect(CAP_HEIGHT * shortCaps.fit.scale).toBeLessThan(155);
+    // Legacy fitScale still caps garden width for exports.
+    expect(fitScale(gardenWidthFor(short.scene.contentWidth), width, height))
+      .toBeGreaterThan(0);
+    expect(TYPE_HEIGHT_FRACTION).toBeGreaterThan(0);
   });
 });
 

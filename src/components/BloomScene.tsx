@@ -3,7 +3,6 @@ import {
   ASCENDER,
   BIRTH_TIMING,
   caretXFor,
-  TEXT_CONDENSE,
   type AmbientPhase,
   type BloomScene as Scene,
   type BudSpec,
@@ -21,6 +20,9 @@ export interface SceneFit {
   scale: number;
   tx: number;
   ty: number;
+  /** Rendered glyph condense and mixed-case cap squash. */
+  condense: number;
+  capSquash: number;
 }
 
 /** Removed growth lingering for the fast un-grow. Rendered at the
@@ -554,20 +556,31 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} layer="back" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} />
           ))}
         </g>
-        <text
-          className="scene-text"
-          fill={theme.text}
-          fontFamily="'Playfair Display', Didot, 'Bodoni MT', Georgia, serif"
-          fontSize={scene.fontSize}
-          fontWeight="400"
-          transform={`scale(${TEXT_CONDENSE} 1)`}
-        >
-          {scene.anchors.map((anchor) => (
-            <tspan key={`${anchor.index}-${anchor.char}`} x={anchor.x / TEXT_CONDENSE} y={anchor.y} textAnchor="middle">
+        {/* One text element per glyph so uppercase can squash
+            vertically in mixed case while lowercase keeps the
+            tall Didone x-height. Condense transitions with the
+            recentring glide, never a scale jump. */}
+        {scene.anchors.map((anchor) => {
+          const isCap = /[A-Z0-9]/.test(anchor.char);
+          const glyphY = isCap ? fit.capSquash : 1;
+          return (
+            <text
+              key={`${anchor.index}-${anchor.char}`}
+              className="scene-text"
+              fill={theme.text}
+              fontFamily="'Playfair Display', Didot, 'Bodoni MT', Georgia, serif"
+              fontSize={scene.fontSize}
+              fontWeight="400"
+              textAnchor="middle"
+              style={{
+                transform: `translate(${f(anchor.x)}px, ${f(anchor.y)}px) scale(${fit.condense}, ${glyphY})`,
+                transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)',
+              }}
+            >
               {anchor.char === ' ' ? '\u00A0' : anchor.char}
-            </tspan>
-          ))}
-        </text>
+            </text>
+          );
+        })}
         <g aria-hidden="true">
           {liveRunners.map((runner) => (
             <Runner key={`${runner.id}-front`} runner={runner} theme={theme} part="front" mode={stillIds.has(runner.id) ? 'still' : 'grow'} />

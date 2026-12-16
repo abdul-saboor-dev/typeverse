@@ -363,6 +363,68 @@ export function gardenWidthFor(contentWidth: number): number {
   return contentWidth > 0 ? contentWidth + GARDEN_TAIL_ALLOWANCE : 0;
 }
 
+export interface TypeFit {
+  scale: number;
+  /** Horizontal glyph condense actually rendered. Long phrases
+   * condense toward a tall narrow Didone instead of shrinking
+   * the x-height, matching the reference width to height ratio. */
+  condense: number;
+  /** Uppercase vertical squash in mixed case, so caps sit near
+   * 170px while lowercase x-height sits near 150px at 959 tall.
+   * Playfair cap to x ratio is 1.4, the reference ratio is near
+   * 1.13, so caps alone cannot share the lowercase scale. */
+  capSquash: number;
+}
+
+/**
+ * Rendered type fit, in real viewport pixels. Targets measured
+ * from the Midnight reference at 1920x959: cap height about
+ * 150px, lowercase x-height about 150px, ascender about 215px,
+ * phrase width about 1520 to 1535px, baseline 57.5 percent.
+ * Scale is set by case class, never by phrase width alone:
+ * width-only fitting made short caps oversize and long
+ * lowercase undersize. Width overflow is absorbed by condense,
+ * quantised so recentring does not jitter per keystroke.
+ */
+export function typeFit(
+  text: string,
+  naturalWidth: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): TypeFit {
+  const hasLower = /[a-z]/.test(text);
+  const hasUpper = /[A-Z]/.test(text);
+  const target = (viewportHeight * 150) / 959;
+  let scale = hasLower ? target / X_HEIGHT : target / CAP_HEIGHT;
+  let condense = TEXT_CONDENSE;
+  if (naturalWidth > 0) {
+    const maxWidth = viewportWidth * 0.8;
+    const raw = TEXT_CONDENSE * (maxWidth / (naturalWidth * scale));
+    if (raw < TEXT_CONDENSE) {
+      condense = Math.max(0.62, Math.floor(raw * 100) / 100);
+      if (raw < 0.62) scale *= raw / 0.62;
+    }
+  }
+  const renderedCap = CAP_HEIGHT * scale;
+  const mixedCapTarget = (viewportHeight * 170) / 959;
+  const capSquash = hasLower && hasUpper
+    ? Math.min(1, mixedCapTarget / renderedCap)
+    : 1;
+  return { scale, condense, capSquash };
+}
+
+/** Glyph widths rescaled from the natural condense to the fitted
+ * condense, so anchors, plants and glyph centres stay aligned. */
+export function condenseWidths(
+  widths: GlyphWidths,
+  condense: number,
+): Record<string, number> {
+  const factor = condense / TEXT_CONDENSE;
+  return Object.fromEntries(
+    Object.entries(widths).map(([char, width]) => [char, width * factor]),
+  );
+}
+
 export function fitScale(
   gardenWidth: number,
   viewportWidth: number,
@@ -390,16 +452,16 @@ function roseLobes(rng: () => number): RoseLobe[] {
   // fuller than the other, lobe radii and angles vary widely, and
   // valley depth is uneven, so no rose reads mirrored or as a
   // target disc. Still smooth: no sharp points.
-  const count = 6 + Math.floor(rng() * 4);
+  const count = 8 + Math.floor(rng() * 4);
   const fullerAngle = range(rng, 0, Math.PI * 2);
-  const fullness = range(rng, 0.05, 0.11);
+  const fullness = range(rng, 0.03, 0.07);
   return Array.from({ length: count }, (_, i) => {
     const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
     const bias = Math.cos(angle - fullerAngle) * fullness;
     return {
-      radius: range(rng, 0.86, 1.0) + bias,
-      jitter: range(rng, -0.12, 0.12),
-      valley: range(rng, 0.83, 0.94),
+      radius: range(rng, 0.9, 1.02) + bias,
+      jitter: range(rng, -0.07, 0.07),
+      valley: range(rng, 0.88, 0.96),
     };
   });
 }
@@ -410,7 +472,7 @@ function roseLobes(rng: () => number): RoseLobe[] {
  * rings, and small heads stay plain like young buds.
  */
 function roseContours(rng: () => number, diameter: number): ContourArc[] {
-  if (diameter < 0.55 * X_HEIGHT) return [];
+  if (diameter < 0.5 * X_HEIGHT) return [];
   // Partial drawing only, never concentric target rings: one small
   // off-centre spiral, one wavy arc along the lower edge, and on
   // larger heads a short broken edge arc. Thin salmon strokes.
@@ -420,7 +482,7 @@ function roseContours(rng: () => number, diameter: number): ContourArc[] {
     {
       r: range(rng, 0.26, 0.34),
       start: range(rng, -180, 180),
-      sweep: range(rng, 360, 500),
+      sweep: range(rng, 300, 420),
       cx,
       cy,
       wavy: false,
@@ -434,16 +496,6 @@ function roseContours(rng: () => number, diameter: number): ContourArc[] {
       wavy: true,
     },
   ];
-  if (diameter >= 0.95 * X_HEIGHT) {
-    arcs.push({
-      r: range(rng, 0.58, 0.66),
-      start: range(rng, -200, -40),
-      sweep: range(rng, 110, 190),
-      cx: -cx * 0.6,
-      cy: -cy * 0.6,
-      wavy: true,
-    });
-  }
   return arcs;
 }
 
@@ -473,14 +525,19 @@ function makeFlower(
  * colour balance, so heads run larger than the previous pass,
  * which undershot the reference red by about a fifth.
  */
-function headDiameter(rng: () => number): number {
-  // Mature roses run about 90 to 180px wide once fitted: large
-  // scalloped heads clustered on the cap line, not small discs.
+function headDiameter(rng: () => number, isUpper: boolean): number {
+  // Mature roses render about 100 to 185px wide. Caps phrases
+  // fit at a smaller scene scale than lowercase phrases, so
+  // local diameters run larger for uppercase plants.
   const roll = rng();
-  if (roll < 0.16) return range(rng, 1.28, 1.55) * X_HEIGHT;
-  if (roll < 0.58) return range(rng, 1.05, 1.3) * X_HEIGHT;
-  if (roll < 0.86) return range(rng, 0.88, 1.08) * X_HEIGHT;
-  return range(rng, 0.78, 0.9) * X_HEIGHT;
+  if (isUpper) {
+    if (roll < 0.18) return range(rng, 1.42, 1.7) * X_HEIGHT;
+    if (roll < 0.6) return range(rng, 1.18, 1.45) * X_HEIGHT;
+    return range(rng, 0.95, 1.2) * X_HEIGHT;
+  }
+  if (roll < 0.18) return range(rng, 0.95, 1.12) * X_HEIGHT;
+  if (roll < 0.6) return range(rng, 0.8, 0.98) * X_HEIGHT;
+  return range(rng, 0.68, 0.82) * X_HEIGHT;
 }
 
 function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
@@ -513,20 +570,23 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // Density stays subordinate to the type: about 0.6 to 0.9
   // roses per character once companions are counted, plain buds
   // filling the rest.
-  const hasFlower = rng() < 0.92;
+  const isUpper = /[A-Z]/.test(anchor.char);
+  // Every letter carries a mature rose. Probability gating left
+  // whole halves of a phrase empty on unlucky seeds.
+  const hasFlower = true;
   // Varied head sizes with a wide spread, plain buds where there is
   // no rose. Heads cluster over the letter tops, offset from glyph
   // centres; below-baseline roses cross the baseline instead of
   // hanging detached under it. Upward heads run slightly larger,
   // so the colour sits over the type like the reference.
-  const flowerDiameter = headDiameter(rng) * (direction === -1 ? 1.0 : 0.88);
+  const flowerDiameter = headDiameter(rng, isUpper) * (direction === -1 ? 1.0 : 0.92);
   // Legibility first: heads sit over letter tops and edges or
   // crossing the baseline, offset from glyph centres, never over
   // counters or the main stems of the letterforms.
   const headCentre: Point = {
     x: anchor.x + side * anchor.width * range(rng, 0.1, 0.85),
     y: direction === -1
-      ? -X_HEIGHT * range(rng, 1.15, 1.78)
+      ? -X_HEIGHT * (isUpper ? range(rng, 1.12, 1.68) : range(rng, 0.95, 1.45))
       : X_HEIGHT * range(rng, 0.5, 0.92),
   };
   // The stem ends at the head's attachment edge, not its centre.
@@ -572,8 +632,8 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // leaves pointing up too: flipped leaves hung in blue curtains
   // under the word. They unfold from their attachment with a
   // small stagger, complete within about 250ms.
-  const leafCount = 3 + Math.floor(rng() * 3);
-  const sprayT = range(rng, 0.42, 0.72);
+  const leafCount = isUpper ? 3 + Math.floor(rng() * 2) : 3;
+  const sprayT = range(rng, 0.3, 0.78);
   const sprayAngle = side * range(rng, 8, 48);
   const fanStep = range(rng, 15, 25);
   const hangingIndex = rng() < 0.55 ? leafCount - 1 : -1;
@@ -591,10 +651,10 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
       id: `leaf-${anchor.index}-${i}`,
       x: point.x,
       y: point.y,
-      length: range(rng, 0.55, 0.84) * X_HEIGHT,
+      length: (isUpper ? range(rng, 0.5, 0.76) : range(rng, 0.4, 0.6)) * X_HEIGHT,
       rotation,
       delay: i * BIRTH_TIMING.leafStaggerMs,
-      layer: rng() < 0.06 ? 'front' : 'back',
+      layer: 'back',
       phase: range(rng, 0, Math.PI * 2),
     };
   });
@@ -607,7 +667,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
         rng,
         { x: headCentre.x - base.x, y: headCentre.y - base.y },
         flowerDiameter,
-        rng() < 0.14 ? 'front' : 'back',
+        rng() < 0.08 ? 'front' : 'back',
         bloomDelay,
       )
     : null;
@@ -630,12 +690,14 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // reference instead of one badge per letter.
   const extraHeads: FlowerSpec[] = [];
   const branchPaths: string[] = [];
-  const companionRoll = rng();
-  const companionCount = anchor.index % 3 === 1
-    ? (companionRoll < 0.25 ? 2 : 1)
-    : (companionRoll < 0.38 ? 1 : 0);
+  // Deterministic companion pattern by index, so head count and
+  // distribution hold on every seed: caps phrases land near 16
+  // roses, lowercase phrases near 13, spread across the phrase.
+  const companionCount = isUpper
+    ? (anchor.index % 3 === 1 ? 1 : 0) + (anchor.index === 4 ? 1 : 0)
+    : (anchor.index % 5 === 2 ? 1 : 0);
   for (let i = 0; i < companionCount; i += 1) {
-    const diameter = range(rng, 0.72, 1.22) * X_HEIGHT;
+    const diameter = (isUpper ? range(rng, 0.85, 1.35) : range(rng, 0.62, 0.95)) * X_HEIGHT;
     const clustered = rng() < 0.78;
     let centre: Point;
     if (clustered) {
@@ -680,7 +742,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
     }
     // Companion heads bloom a beat after the main rose.
     extraHeads.push(makeFlower(
-      rng, centre, diameter, rng() < 0.1 ? 'front' : 'back', bloomDelay + range(rng, 70, 150),
+      rng, centre, diameter, rng() < 0.06 ? 'front' : 'back', bloomDelay + range(rng, 70, 150),
     ));
   }
 
