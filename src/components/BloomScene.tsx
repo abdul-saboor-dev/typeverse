@@ -851,7 +851,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             tall Didone x-height. Condense transitions with the
             recentring glide, never a scale jump. */}
         {scene.anchors.map((anchor) => {
-          const isCap = /[A-Z0-9]/.test(anchor.char);
+          const isCap = /[\p{Lu}0-9]/u.test(anchor.char);
           const glyphY = isCap ? fit.capSquash : 1;
           const glyph = anchor.char === ' ' ? '\u00A0' : anchor.char;
           const common = {

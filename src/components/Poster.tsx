@@ -9,7 +9,7 @@ import {
   zipStore,
   type PosterPresetId,
 } from '../engine/poster';
-import { wrapForFrame } from '../engine/exportPanel';
+import { mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from '../themes/backgrounds';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
@@ -26,6 +26,7 @@ interface Props {
   onRegrow: () => void;
   onBackgroundChange: (background: BackgroundId) => void;
   announce: (message: string) => void;
+  prunedIds?: string[];
 }
 
 const POSTER_SIZE = 1000;
@@ -90,13 +91,15 @@ function posterLines(value: string, seed: number, size: number): PosterLine[] {
  */
 export function Poster({
   text, seed, background, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, announce,
+  onTextChange, onRegrow, onBackgroundChange, announce, prunedIds = [],
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
   const exportLineRefs = useRef<(SVGSVGElement | null)[]>([]);
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const theme = BACKGROUNDS[background];
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
   const hasWords = text.trim().length > 0;
@@ -161,12 +164,13 @@ export function Poster({
         fitGroup.removeAttribute('style');
         fitGroup.removeAttribute('data-export-transform');
       }
+      clone.querySelectorAll('text').forEach((node) => node.setAttribute('font-family', "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif"));
       clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
       clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
       parts.push(new XMLSerializer().serializeToString(clone));
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${EXPORT_SIZE} ${EXPORT_SIZE}" width="${EXPORT_SIZE}" height="${EXPORT_SIZE}">`
-      + `<style>.scene-text { font-family: 'Playfair Display', Didot, 'Bodoni MT', Georgia, serif; }</style>`
+      + `<rect width="${EXPORT_SIZE}" height="${EXPORT_SIZE}" fill="${theme.page}"/>`
       + parts.join('')
       + '</svg>';
   };
@@ -265,9 +269,10 @@ export function Poster({
     const isMp4 = mime.startsWith('video/mp4');
     setExporting(isMp4 ? 'MP4 loop' : 'WebM loop');
     setExportPercent(0);
+    let stream: MediaStream | null = null;
     try {
       const image = await loadExportImage();
-      const stream = capture.call(canvas, 30);
+      stream = capture.call(canvas, 0);
       const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
       const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => {
@@ -280,30 +285,43 @@ export function Poster({
       const durationMs = preset.durationSeconds * 1000;
       const startedAt = performance.now();
       recorder.start(200);
+      const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
       await new Promise<void>((resolve) => {
-        const tick = (now: number) => {
+        let lastPercent = -1;
+        const tick = () => {
+          const now = performance.now();
+          if (!mountedRef.current) { resolve(); return; }
           const elapsed = now - startedAt;
           const at = Math.min(1, elapsed / durationMs);
           drawFrame(context, image, EXPORT_SIZE, at);
-          setExportPercent(Math.round(at * 100));
-          if (elapsed < durationMs) requestAnimationFrame(tick);
+          track.requestFrame?.();
+          const percent = Math.round(at * 100);
+          if (percent !== lastPercent && percent % 5 === 0) {
+            lastPercent = percent;
+            setExportPercent(percent);
+          }
+          if (elapsed < durationMs) window.setTimeout(tick, 1000 / 30);
           else resolve();
         };
-        requestAnimationFrame(tick);
+        tick();
       });
+      if (!mountedRef.current) {
+        if (recorder.state !== 'inactive') recorder.stop();
+        await stopped.catch(() => undefined);
+        return;
+      }
       recorder.stop();
       await stopped;
-      stream.getTracks().forEach((track) => track.stop());
       downloadBlob(
         new Blob(chunks, { type: mime }),
         isMp4 ? 'typeverse-poster.mp4' : 'typeverse-poster.webm',
       );
       announce(isMp4 ? 'Poster MP4 saved' : 'Poster WebM saved, MP4 is not supported here');
     } catch {
-      announce('Video export failed. PNG frames still work');
+      if (mountedRef.current) announce('Video export failed. PNG frames still work');
     } finally {
-      setExporting('');
-      setExportPercent(0);
+      stream?.getTracks().forEach((track) => track.stop());
+      if (mountedRef.current) { setExporting(''); setExportPercent(0); }
     }
   };
 
@@ -314,7 +332,7 @@ export function Poster({
     try {
       const image = await loadExportImage();
       const fps = 10;
-      const size = 720;
+      const size = EXPORT_SIZE;
       const frameCount = Math.round(preset.durationSeconds * fps);
       const canvas = document.createElement('canvas');
       canvas.width = size;
@@ -333,7 +351,7 @@ export function Poster({
         setExportPercent(Math.round(((i + 1) / frameCount) * 100));
       }
       downloadBlob(zipStore(entries), 'typeverse-poster-frames.zip');
-      announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps`);
+      announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
     } catch {
       announce('Frame export failed');
     } finally {
@@ -479,7 +497,7 @@ export function Poster({
                 <BloomScene
                   scene={scene}
                   theme={theme}
-                  prunedIds={new Set()}
+                  prunedIds={mapPrunedIdsForLine(prunedIds, text, previewLines.map((item) => item.line), index, seed)}
                   stillIds={new Set(growthIds(scene))}
                   ghosts={[]}
                   displayText={line}
@@ -506,7 +524,7 @@ export function Poster({
               ref={(node) => { exportLineRefs.current[index] = node; }}
               scene={scene}
               theme={theme}
-              prunedIds={new Set()}
+              prunedIds={mapPrunedIdsForLine(prunedIds, text, exportLines.map((item) => item.line), index, seed)}
               stillIds={new Set(growthIds(scene))}
               ghosts={[]}
               displayText={line}

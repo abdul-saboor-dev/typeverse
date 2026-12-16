@@ -7,6 +7,7 @@ export interface SharedState {
   seed: number;
   style?: StyleMode;
   styleParams?: StyleParams;
+  prunedIds?: string[];
 }
 
 export const MAX_TEXT_LENGTH = 48;
@@ -19,12 +20,19 @@ export function sanitiseText(value: string): string {
   // broke the line layout. Slicing by code point never splits a
   // surrogate pair at the length cap.
   const cleaned = value
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .replace(/\p{Extended_Pictographic}/gu, '')
     .replace(/\ufe0f/g, '');
   return [...cleaned].slice(0, MAX_TEXT_LENGTH).join('');
 }
+
+export function removeLastCodePoint(value: string): string {
+  return [...value].slice(0, -1).join('');
+}
+
+const PRUNED_ID_PATTERN = /^(plant|runner|link|tail)-\d+-.+$/;
 
 export function encodeSharedState(state: SharedState, baseUrl: string): string {
   const url = new URL(baseUrl);
@@ -36,9 +44,13 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   if (state.text.trim()) {
     url.searchParams.set('t', state.text);
     url.searchParams.set('seed', String(state.seed >>> 0));
+    const pruned = (state.prunedIds ?? []).filter((id) => PRUNED_ID_PATTERN.test(id));
+    if (pruned.length > 0) url.searchParams.set('cut', pruned.map(encodeURIComponent).join('.'));
+    else url.searchParams.delete('cut');
   } else {
     url.searchParams.delete('t');
     url.searchParams.delete('seed');
+    url.searchParams.delete('cut');
   }
   url.hash = '';
   if (state.style && state.styleParams) {
@@ -63,6 +75,12 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   if (seed !== null && /^\d+$/.test(seed)) {
     const parsed = Number(seed);
     if (parsed <= 0xffffffff) result.seed = parsed >>> 0;
+  }
+  const cut = params.get('cut');
+  if (cut) {
+    result.prunedIds = cut.split('.').map((part) => {
+      try { return decodeURIComponent(part); } catch { return ''; }
+    }).filter((id) => PRUNED_ID_PATTERN.test(id)).slice(0, 96);
   }
   return result;
 }

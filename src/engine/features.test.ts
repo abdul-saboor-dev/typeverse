@@ -17,6 +17,7 @@ import {
   exportSaveLabel,
   exportSpecLine,
   frameSpec,
+  mapPrunedIdsForLine,
   wrapForFrame,
 } from './exportPanel';
 import {
@@ -32,6 +33,7 @@ import {
   stepPopDrops,
 } from './life';
 import { generateBloomScene } from './scene';
+import { decodeSharedState, encodeSharedState, removeLastCodePoint, sanitiseText } from './urlState';
 
 describe('style modes and URL params', () => {
   it('parses the Midnight reference URL', () => {
@@ -317,5 +319,49 @@ describe('popping roses and drops', () => {
       drops = stepPopDrops(drops, 0.1);
     }
     expect(drops).toHaveLength(0);
+  });
+});
+
+
+describe('v32 bug audit regressions', () => {
+  it('round-trips pruned growth through share links', () => {
+    const url = encodeSharedState({
+      text: 'bloom garden', background: 'paper', seed: 7,
+      prunedIds: ['plant-7-0-b', 'tail-7-11-1', 'bogus'],
+    }, 'https://example.com/typeverse');
+    const decoded = decodeSharedState(new URL(url).search);
+    expect(decoded.prunedIds).toEqual(['plant-7-0-b', 'tail-7-11-1']);
+  });
+
+  it('maps pruned growth into wrapped export lines', () => {
+    const lines = ['bloom', 'garden'];
+    expect([...mapPrunedIdsForLine(['plant-7-0-b'], 'bloom garden', lines, 0, 7)])
+      .toEqual(['plant-7-0-b']);
+    expect([...mapPrunedIdsForLine(['plant-7-6-g', 'tail-7-11-1'], 'bloom garden', lines, 1, 7)])
+      .toEqual([`plant-${7 + 7919}-0-g`, `tail-${7 + 7919}-5-1`]);
+  });
+
+  it('never leaves a lone surrogate after astral backspace', () => {
+    expect(removeLastCodePoint('𐍈𐍈𐍈')).toBe('𐍈𐍈');
+    expect(sanitiseText('𐍈\ud800x')).toBe('𐍈x');
+  });
+
+  it('samples tail and tendril hit geometry along the drawn path', () => {
+    const scene = generateBloomScene('bloom garden', 7);
+    expect(scene.tails.every((tail) => tail.hitPoints.length > 20)).toBe(true);
+    const withTendrils = scene.plants.filter((plant) => plant.tendrilPaths.length > 0);
+    expect(withTendrils.length).toBeGreaterThan(0);
+    expect(withTendrils.every((plant) => plant.hitPolylines.length > 1)).toBe(true);
+  });
+
+  it('pulls a butterfly back to the edge after a drastic resize', () => {
+    const bounds = { minX: -200, maxX: 600, minY: -500, maxY: 300 };
+    let duo = initialButterflyDuo([{ x: 100, y: -140 }], bounds, 7);
+    duo.lonely.pose.x = 5000;
+    duo.lonely.pose.y = -4000;
+    duo = stepButterflyDuo(duo, [{ x: 100, y: -140 }], bounds, 1 / 60, 1, () => 0.5);
+    expect(duo.lonely.pose.x).toBeLessThanOrEqual(bounds.maxX + 110);
+    expect(duo.lonely.pose.y).toBeGreaterThanOrEqual(bounds.minY - 110);
+    expect(duo.lonely.pose.visible).toBe(true);
   });
 });

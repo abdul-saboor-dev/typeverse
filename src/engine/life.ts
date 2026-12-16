@@ -179,7 +179,11 @@ function perchStep(state: ButterflyState, perch: Point, dt: number, timeSeconds:
   pose.y = perch.y;
   pose.speed = 0;
   pose.bank = lerp(pose.bank, Math.sin(timeSeconds * 0.7 + state.wanderSeed) * 4, dt * 2);
-  pose.angle = lerp(pose.angle, -90 + Math.sin(timeSeconds * 0.35 + state.wanderSeed) * 14, dt * 1.5);
+  const targetAngle = -90 + Math.sin(timeSeconds * 0.35 + state.wanderSeed) * 14;
+  let angleDelta = targetAngle - pose.angle;
+  while (angleDelta > 180) angleDelta -= 360;
+  while (angleDelta < -180) angleDelta += 360;
+  pose.angle += angleDelta * Math.min(1, dt * 1.5);
   state.flapPhase += dt * Math.PI * 2 * 0.55;
   pose.flapHz = 0.55;
   pose.wingOpen = 0.16 + 0.3 * (0.5 + 0.5 * Math.sin(state.flapPhase));
@@ -272,6 +276,15 @@ export function stepButterflyDuo(
     phaseTime: duo.phaseTime + dt,
   };
   const { lonely, visitor } = next;
+  // Resize or rotation can move the stage bounds far from a
+  // flying butterfly. Pull a far-outside pose back to just past
+  // the nearest edge so it flies in again instead of spending
+  // half a minute crossing empty space or seeming to vanish.
+  for (const butterfly of [lonely, visitor]) {
+    if (!butterfly.pose.visible) continue;
+    butterfly.pose.x = clamp(butterfly.pose.x, bounds.minX - OFFSCREEN, bounds.maxX + OFFSCREEN);
+    butterfly.pose.y = clamp(butterfly.pose.y, bounds.minY - OFFSCREEN, bounds.maxY + OFFSCREEN);
+  }
   lonely.modeTime += dt;
   visitor.modeTime += dt;
   const perch = perches[lonely.perchIndex % Math.max(1, perches.length)]
@@ -321,7 +334,7 @@ export function stepButterflyDuo(
     case 'lonely-enter': {
       const dist = flyToward(lonely, { x: perch.x, y: perch.y - 26 }, dt, timeSeconds, 132, 46);
       integrate(lonely, dt);
-      if (dist < 30) toPerch();
+      if (dist < 30 || next.phaseTime > 16) toPerch();
       break;
     }
     case 'lonely-perch': {
@@ -367,7 +380,7 @@ export function stepButterflyDuo(
       } else {
         const dist = flyToward(lonely, { x: perch.x, y: perch.y - 22 }, dt, timeSeconds, 118, 52);
         integrate(lonely, dt);
-        if (dist < 26) toPerch();
+        if (dist < 26 || next.phaseTime > 16) toPerch();
       }
       break;
     }
@@ -402,6 +415,10 @@ export function stepButterflyDuo(
         next.phaseTime = 0;
         next.phaseFor = 9 + random() * 4;
         next.playAngle = Math.atan2(lonely.pose.y - centre.y, lonely.pose.x - centre.x);
+      } else if (next.phaseTime > 14) {
+        beginExit(visitor, bounds);
+        next.phase = 'visitor-exit';
+        next.phaseTime = 0;
       }
       break;
     }
@@ -410,8 +427,8 @@ export function stepButterflyDuo(
       // each pulled a little toward the other, so they weave
       // around each other instead of flying a clean circle.
       next.playAngle += dt * 0.62;
-      const radiusX = 165 + Math.sin(timeSeconds * 0.43) * 42;
-      const radiusY = 92 + Math.cos(timeSeconds * 0.57) * 26;
+      const radiusX = Math.min(165 + Math.sin(timeSeconds * 0.43) * 42, Math.max(54, (bounds.maxX - bounds.minX) * 0.3));
+      const radiusY = Math.min(92 + Math.cos(timeSeconds * 0.57) * 26, Math.max(38, (bounds.maxY - bounds.minY) * 0.26));
       const lonelyTarget: Point = {
         x: centre.x + Math.cos(next.playAngle) * radiusX
           + (visitor.pose.x - centre.x) * 0.16,

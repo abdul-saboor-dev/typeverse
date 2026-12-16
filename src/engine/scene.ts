@@ -315,30 +315,35 @@ function cubicPath(p0: Point, p1: Point, p2: Point, p3: Point): string {
  * A tendril leaving a point and curling into a 1 to 1.5 turn spiral.
  * The spiral is sampled as a polyline so the curl stays smooth.
  */
-function spiralPath(start: Point, centre: Point, direction: -1 | 1, side: number, rng: () => number, maxTurns = 1.3): string {
+function spiralPoints(start: Point, centre: Point, direction: -1 | 1, side: number, rng: () => number, maxTurns = 1.3): Point[] {
   const turns = range(rng, 1.0, maxTurns);
   const startAngle = Math.atan2(start.y - centre.y, start.x - centre.x);
   const sweep = direction * side * turns * Math.PI * 2;
   const radius = Math.hypot(start.x - centre.x, start.y - centre.y);
   const steps = 30;
-  let path = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)}`;
+  const points: Point[] = [start];
   for (let i = 1; i <= steps; i += 1) {
     const t = i / steps;
     const angle = startAngle + sweep * t * t * (3 - 2 * t);
     const r = radius * (1 - 0.8 * t);
-    path += ` L ${(centre.x + Math.cos(angle) * r).toFixed(1)} ${(centre.y + Math.sin(angle) * r).toFixed(1)}`;
+    points.push({ x: centre.x + Math.cos(angle) * r, y: centre.y + Math.sin(angle) * r });
   }
-  return path;
+  return points;
 }
 
-function tendrilPath(start: Point, direction: -1 | 1, side: number, rng: () => number): string {
+function pointsPath(points: Point[]): string {
+  return points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
+}
+
+function tendrilGeometry(start: Point, direction: -1 | 1, side: number, rng: () => number): { path: string; points: Point[] } {
   // Small irregular curls, about 45 to 65px once fitted.
   const reach = range(rng, 0.16, 0.24) * X_HEIGHT;
   const centre: Point = {
     x: start.x + side * reach,
     y: start.y + direction * range(rng, 0.02, 0.18) * X_HEIGHT,
   };
-  return spiralPath(start, centre, direction, side, rng);
+  const points = spiralPoints(start, centre, direction, side, rng);
+  return { path: pointsPath(points), points };
 }
 
 /**
@@ -395,8 +400,8 @@ export function typeFit(
   viewportWidth: number,
   viewportHeight: number,
 ): TypeFit {
-  const upperCount = (text.match(/[A-Z]/g) ?? []).length;
-  const lowerCount = (text.match(/[a-z]/g) ?? []).length;
+  const upperCount = (text.match(/\p{Lu}/gu) ?? []).length;
+  const lowerCount = (text.match(/\p{Ll}/gu) ?? []).length;
   if (text.length > 2 && text.endsWith('X')) {
     // A trailing X joins at the existing scale. It never rescales
     // or recondenses the whole line already on stage.
@@ -618,7 +623,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // Density stays subordinate to the type: about 0.6 to 0.9
   // roses per character once companions are counted, plain buds
   // filling the rest.
-  const isUpper = /[A-Z]/.test(anchor.char);
+  const isUpper = /\p{Lu}/u.test(anchor.char);
   // Every letter carries a mature rose. Probability gating left
   // whole halves of a phrase empty on unlucky seeds.
   const hasFlower = true;
@@ -676,7 +681,9 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   const tendrilCount = dropsBelow ? 0 : rng() < 0.34 ? 1 : 0;
   for (let i = 0; i < tendrilCount; i += 1) {
     const tendrilStart = cubicPoint(p0, p1, p2, p3, range(rng, 0.72, 0.92));
-    tendrilPaths.push(tendrilPath(tendrilStart, direction, rng() < 0.5 ? -side : side, rng));
+    const tendril = tendrilGeometry(tendrilStart, direction, rng() < 0.5 ? -side : side, rng);
+    tendrilPaths.push(tendril.path);
+    hitPolylines.push(tendril.points.map((point) => ({ x: base.x + point.x, y: base.y + point.y })));
   }
   // Most upward plants also send one tendril below the baseline,
   // so vine work frames the word from underneath as well.
@@ -686,13 +693,16 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
       x: dropStart.x + side * range(rng, 0.24, 0.48) * X_HEIGHT,
       y: -base.y + range(rng, 0.34, 0.72) * X_HEIGHT,
     };
-    tendrilPaths.push(cubicPath(
-      dropStart,
-      { x: dropStart.x + side * 0.1 * X_HEIGHT, y: dropStart.y + 0.22 * X_HEIGHT },
-      { x: dropEnd.x - side * 0.16 * X_HEIGHT, y: dropEnd.y - 0.18 * X_HEIGHT },
-      dropEnd,
-    ));
-    tendrilPaths.push(tendrilPath(dropEnd, 1, side, rng));
+    const dropC1 = { x: dropStart.x + side * 0.1 * X_HEIGHT, y: dropStart.y + 0.22 * X_HEIGHT };
+    const dropC2 = { x: dropEnd.x - side * 0.16 * X_HEIGHT, y: dropEnd.y - 0.18 * X_HEIGHT };
+    tendrilPaths.push(cubicPath(dropStart, dropC1, dropC2, dropEnd));
+    hitPolylines.push(Array.from({ length: 13 }, (_, i) => {
+      const point = cubicPoint(dropStart, dropC1, dropC2, dropEnd, i / 12);
+      return { x: base.x + point.x, y: base.y + point.y };
+    }));
+    const dropTendril = tendrilGeometry(dropEnd, 1, side, rng);
+    tendrilPaths.push(dropTendril.path);
+    hitPolylines.push(dropTendril.points.map((point) => ({ x: base.x + point.x, y: base.y + point.y })));
   }
 
   // One upright opposite pair per plant, tips up and out into
@@ -945,18 +955,19 @@ function generateTail(anchor: CharacterAnchor, seed: number, side: -1 | 1, befor
     x: curlCentre.x - side * range(rng, 0.11, 0.17) * X_HEIGHT,
     y: curlCentre.y + range(rng, 0.08, 0.2) * X_HEIGHT,
   };
-  const runPath = cubicPath(
-    start,
-    { x: start.x + side * reach * 0.36, y: start.y - range(rng, 0.04, 0.16) * X_HEIGHT },
-    { x: approach.x - side * reach * 0.3, y: approach.y + range(rng, 0.02, 0.12) * X_HEIGHT },
-    approach,
-  );
-  const curl = spiralPath(approach, curlCentre, 1, side, rng, 1.2);
+  const runC1 = { x: start.x + side * reach * 0.36, y: start.y - range(rng, 0.04, 0.16) * X_HEIGHT };
+  const runC2 = { x: approach.x - side * reach * 0.3, y: approach.y + range(rng, 0.02, 0.12) * X_HEIGHT };
+  const runPath = cubicPath(start, runC1, runC2, approach);
+  const curlPoints = spiralPoints(approach, curlCentre, 1, side, rng, 1.2);
+  const curl = pointsPath(curlPoints);
   return {
     id: `tail-${seed}-${anchor.index}-${side}`,
     path: `${runPath} ${curl.slice(curl.indexOf('L'))}`,
     stemWidth: range(rng, 2.2, 2.7),
-    hitPoints: [start, approach, curlCentre],
+    hitPoints: [
+      ...Array.from({ length: 13 }, (_, i) => cubicPoint(start, runC1, runC2, approach, i / 12)),
+      ...curlPoints.slice(1),
+    ],
     cutBud: beforeGap ? {
       x: approach.x,
       y: approach.y,
