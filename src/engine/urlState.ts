@@ -9,7 +9,9 @@ export interface SharedState {
 export const MAX_TEXT_LENGTH = 48;
 
 export function sanitiseText(value: string): string {
-  return value.replace(/[\r\n\t]+/g, ' ').slice(0, MAX_TEXT_LENGTH);
+  // Typed words always display lowercase, so state, share links and
+  // exports all carry exactly what is shown on stage.
+  return value.replace(/[\r\n\t]+/g, ' ').toLowerCase().slice(0, MAX_TEXT_LENGTH);
 }
 
 export function encodeSharedState(state: SharedState, baseUrl: string): string {

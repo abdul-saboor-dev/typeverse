@@ -1,5 +1,5 @@
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -17,7 +17,7 @@ body,
 
 body {
   overflow: hidden;
-  background: #071a12;
+  background: #000000;
 }
 
 button,
@@ -31,12 +31,11 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.52;
+  opacity: 0.45;
 }
 
-button:focus-visible,
-input:focus-visible {
-  outline: 3px solid var(--accent);
+button:focus-visible {
+  outline: 2px solid var(--ui-text);
   outline-offset: 3px;
 }
 
@@ -59,7 +58,6 @@ input:focus-visible {
   overflow: hidden;
   background: var(--page-bg);
   color: var(--ui-text);
-  transition: background 500ms ease, color 300ms ease;
 }
 
 .stage {
@@ -80,85 +78,145 @@ input:focus-visible {
   display: block;
 }
 
-/* The whole garden glides as one unit when it recentres or refits. */
+/* The whole garden glides as one unit when it recentres. */
 .scene-fit {
   transform-origin: 0 0;
-  transition: transform 660ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
-/* Growth choreography: stem draws, tendril curls, leaves unfold, flower opens. */
+/* Growth: letter lands instantly, stems extend and curl, the rose
+   scales open, leaves unfold staggered. Soft ease-out, no overshoot. */
 .stem-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 360ms cubic-bezier(0.22, 0.8, 0.36, 1) forwards;
-}
-
-.companion-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw-path 340ms ease-out 430ms forwards;
+  animation: draw-path 460ms cubic-bezier(0.22, 0.8, 0.36, 1) forwards;
 }
 
 .stem-front-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 330ms ease-out 170ms forwards;
+  animation: draw-path 400ms ease-out 150ms forwards;
 }
 
 .tendril-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 520ms ease-out forwards;
+  animation: draw-path 560ms ease-out forwards;
 }
 
 .runner-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 470ms ease-out 70ms forwards;
+  animation: draw-path 520ms ease-out 60ms forwards;
 }
 
 .runner-front-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 380ms ease-out 300ms forwards;
+  animation: draw-path 420ms ease-out 260ms forwards;
 }
 
-.glyph-enter {
+@keyframes draw-path {
+  to { stroke-dashoffset: 0; }
+}
+
+.flower-grow {
   transform-box: fill-box;
-  transform-origin: 50% 82%;
-  animation: glyph-enter 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: flower-open 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes glyph-enter {
-  from { transform: translateY(calc(var(--glyph-y, 0px) + 11px)) rotate(var(--glyph-rot, 0deg)) scale(0.982); opacity: 0.28; }
-  58% { opacity: 1; }
-  to { transform: translateY(var(--glyph-y, 0px)) rotate(var(--glyph-rot, 0deg)) scale(1); opacity: 1; }
+@keyframes flower-open {
+  from { transform: scale(0.18) rotate(-6deg); opacity: 0; }
+  30% { opacity: 1; }
+  to { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 
-/* Stage caret: soft blink in the theme accent. Focused typing keeps it
-   mostly present, reduced motion holds it steady. */
+.contour-in {
+  animation: contour-in 420ms ease-out both;
+}
+
+@keyframes contour-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.leaf-grow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: leaf-unfold 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes leaf-unfold {
+  from { transform: scale(0.08) rotate(-9deg); opacity: 0; }
+  42% { opacity: 1; }
+  to { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+/* Idle sway is barely there: a few pixels over about 3.5 seconds. */
+.plant-sway {
+  transform-origin: 0 0;
+  animation: plant-sway 3.5s ease-in-out infinite alternate;
+}
+
+@keyframes plant-sway {
+  from { transform: rotate(-0.65deg); }
+  to { transform: rotate(0.75deg); }
+}
+
+.plant-falling,
+.runner-falling {
+  transform-origin: 0 0;
+  animation: plant-fall 540ms ease-in both;
+}
+
+@keyframes plant-fall {
+  from { transform: translateY(0) rotate(0deg); opacity: 1; }
+  to { transform: translateY(42px) rotate(6deg); opacity: 0; }
+}
+
+/* Backspace: the orphaned plant droops and withers over about a second. */
+.plant-withering {
+  transform-origin: 0 0;
+  animation: plant-wither 1100ms ease-in both;
+}
+
+@keyframes plant-wither {
+  from { transform: rotate(0deg) scale(1); opacity: 1; }
+  55% { opacity: 0.5; }
+  to { transform: rotate(8deg) translateY(12px) scale(0.84); opacity: 0; }
+}
+
+.butterfly-wing-left,
+.butterfly-wing-right {
+  transform-box: fill-box;
+  animation: butterfly-flap 240ms ease-in-out infinite alternate;
+}
+
+.butterfly-wing-left { transform-origin: 100% 50%; }
+.butterfly-wing-right { transform-origin: 0% 50%; }
+
+@keyframes butterfly-flap {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0.42); }
+}
+
+/* Tall caret, hard blink on a roughly one second cycle. */
 .stage-caret {
-  animation: caret-blink 1.15s ease-in-out infinite;
-}
-
-.stage-caret.focused {
-  animation-duration: 1.3s;
+  animation: caret-blink 1s steps(1, end) infinite;
 }
 
 .stage-caret.still {
   animation: none;
-  opacity: 0.9;
+  opacity: 1;
 }
 
 @keyframes caret-blink {
-  0%, 42% { opacity: 1; }
-  58%, 88% { opacity: 0.08; }
-  100% { opacity: 1; }
+  0%, 54% { opacity: 1; }
+  55%, 100% { opacity: 0; }
 }
 
-/* The real typing input, visually hidden. The garden caret is its face,
-   so its own focus outline would only double the signal. */
+/* The real typing input, visually hidden. The stage caret is its face. */
 .stage-input {
   position: absolute;
   left: 50%;
@@ -177,373 +235,141 @@ input:focus-visible {
   outline: none;
 }
 
-.garden-lean {
-  transform-origin: 50% 62%;
-  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.dew-in {
-  animation: dew-in 700ms ease-out both;
-}
-
-@keyframes dew-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.flower-pulse {
-  animation: flower-pulse 900ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes flower-pulse {
-  0% { transform: scale(1); }
-  32% { transform: scale(1.13) rotate(2deg); }
-  62% { transform: scale(0.97) rotate(-1deg); }
-  100% { transform: scale(1); }
-}
-
-.petal-burst {
-  animation: petal-burst 1500ms cubic-bezier(0.3, 0.6, 0.5, 1) forwards;
-}
-
-@keyframes petal-burst {
-  0% { translate: 0 0; rotate: 0deg; opacity: 0.95; }
-  100% { translate: 26px 150px; rotate: 160deg; opacity: 0; }
-}
-
-.ambient-petal {
-  animation-name: ambient-petal;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-
-@keyframes ambient-petal {
-  0% { translate: 0 0; rotate: 0deg; opacity: 0; }
-  12% { opacity: 0.75; }
-  55% { translate: 46px 190px; rotate: 120deg; opacity: 0.65; }
-  88% { opacity: 0.4; }
-  100% { translate: -18px 330px; rotate: 230deg; opacity: 0; }
-}
-
-.butterfly-wing-left,
-.butterfly-wing-right {
-  transform-box: fill-box;
-  animation: butterfly-flap 240ms ease-in-out infinite alternate;
-}
-
-.butterfly-wing-left { transform-origin: 100% 50%; }
-.butterfly-wing-right { transform-origin: 0% 50%; animation-delay: 0ms; }
-
-@keyframes butterfly-flap {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0.42); }
-}
-
-.mote {
-  animation-name: mote-drift;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-
-@keyframes mote-drift {
-  from { transform: translate(0, 0); }
-  to { transform: translate(14px, -22px); }
-}
-
-@keyframes draw-path {
-  to { stroke-dashoffset: 0; }
-}
-
-.leaf-grow {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: leaf-unfold 560ms cubic-bezier(0.2, 1.32, 0.36, 1) both;
-}
-
-@keyframes leaf-unfold {
-  from { transform: scale(0.1) rotate(-11deg); opacity: 0; }
-  48% { opacity: 1; }
-  76% { transform: scale(1.07) rotate(1.8deg); }
-  90% { transform: scale(0.995) rotate(-0.4deg); }
-  to { transform: scale(1) rotate(0deg); opacity: 1; }
-}
-
-.leaf-flutter {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation-name: leaf-flutter;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-
-@keyframes leaf-flutter {
-  from { transform: rotate(-1.7deg); }
-  to { transform: rotate(2deg); }
-}
-
-.flower-grow {
-  transform-box: fill-box;
-  animation: flower-open 590ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes flower-open {
-  from { transform: scale(0.16) rotate(-7deg); opacity: 0; }
-  38% { opacity: 1; }
-  68% { transform: scale(1.06) rotate(2.2deg); }
-  86% { transform: scale(0.985) rotate(-0.8deg); }
-  to { transform: scale(1) rotate(0deg); opacity: 1; }
-}
-
-.flower-idle {
-  transform-box: fill-box;
-  transform-origin: 50% 72%;
-  animation-name: flower-idle;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
-}
-
-@keyframes flower-idle {
-  from { transform: translateY(1.6px) rotate(-1.25deg); }
-  to { transform: translateY(-2.2px) rotate(1.35deg); }
-}
-
-/* Idle sway: barely-there rotation around the stem base. */
-.plant-sway {
-  transform-origin: 0 0;
-  animation: plant-sway 4.4s ease-in-out infinite alternate;
-}
-
-@keyframes plant-sway {
-  from { transform: rotate(-2deg); }
-  to { transform: rotate(2.3deg); }
-}
-
-.plant-falling,
-.runner-falling {
-  transform-origin: 0 0;
-  animation: plant-fall 540ms ease-in both;
-}
-
-@keyframes plant-fall {
-  from { transform: translateY(0) rotate(0deg); opacity: 1; }
-  to { transform: translateY(46px) rotate(7deg); opacity: 0; }
-}
-
-.plant-withering {
-  transform-origin: 0 0;
-  animation: plant-wither 860ms ease-in both;
-}
-
-@keyframes plant-wither {
-  from { transform: rotate(0deg) scale(1); opacity: 1; }
-  55% { opacity: 0.55; }
-  to { transform: rotate(9deg) translateY(14px) scale(0.82); opacity: 0; }
-}
-
-.brand {
+/* Minimal corner chrome: small monospace pills, hairline borders. */
+.chrome-top-left {
   position: absolute;
-  top: max(17px, env(safe-area-inset-top));
-  left: max(20px, env(safe-area-inset-left));
-  z-index: 3;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  z-index: 4;
+}
+
+.pill-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.credit {
+  margin: 9px 2px 0;
+  font-size: 0.72rem;
+  color: var(--ui-muted);
   pointer-events: none;
 }
 
-.brand .eyebrow {
-  margin: 0 0 4px;
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  color: var(--ui-muted);
-}
-
-.brand h1 {
-  margin: 0;
-  font-family: Fraunces, Georgia, serif;
-  font-size: clamp(1.55rem, 2.6vw, 2.3rem);
-  line-height: 0.92;
-  letter-spacing: -0.035em;
-  font-weight: 680;
-}
-
-.brand p:last-child {
-  margin: 4px 0 0;
-  color: var(--ui-muted);
-  font-size: clamp(0.78rem, 1.1vw, 0.88rem);
-}
-
-.utilities {
+.chrome-top-right {
   position: absolute;
-  top: max(17px, env(safe-area-inset-top));
-  right: max(20px, env(safe-area-inset-right));
+  top: max(16px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
   z-index: 4;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  max-width: min(500px, 58vw);
 }
 
-.utilities button,
-.segmented button,
-.background-option {
-  border: 1px solid var(--ui-border);
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
-  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
-}
-
-.utilities button {
+.pill {
   min-height: 44px;
-  padding: 0 14px;
-  border-radius: 10px;
-  font-size: 0.84rem;
-  font-weight: 550;
+  padding: 0 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: 0.78rem;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
 }
 
-.utilities button:hover:not(:disabled),
-.segmented button:hover:not(:disabled),
-.background-option:hover {
-  transform: translateY(-1px);
-  border-color: var(--accent);
+.pill:hover:not(:disabled) {
+  border-color: var(--ui-text);
+}
+
+.segmented {
+  display: flex;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.segmented button {
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.segmented button + button {
+  border-left: 1px solid var(--ui-border);
+}
+
+.segmented .selected {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
 }
 
 .hint {
   position: absolute;
-  left: max(20px, env(safe-area-inset-left));
-  bottom: 104px;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  color: var(--ui-muted);
-  font-size: 0.8rem;
-  line-height: 1.45;
-  pointer-events: none;
-}
-
-.empty-prompt {
-  position: absolute;
-  left: 50%;
-  top: calc(50% + 92px);
-  z-index: 3;
-  width: min(90vw, 560px);
-  margin: 0;
-  transform: translateX(-50%);
-  text-align: center;
-  font-family: Fraunces, Georgia, serif;
-  font-style: italic;
-  font-size: clamp(1.05rem, 2vw, 1.35rem);
-  color: var(--ui-muted);
-  pointer-events: none;
-}
-
-.skip-hint {
-  position: absolute;
-  left: 50%;
-  bottom: 104px;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
   z-index: 3;
   margin: 0;
-  transform: translateX(-50%);
-  color: var(--ui-muted);
-  font-size: 0.8rem;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.dock {
-  position: absolute;
-  left: 50%;
-  bottom: max(14px, env(safe-area-inset-bottom));
-  z-index: 5;
-  width: fit-content;
-  max-width: calc(100vw - 28px);
-  transform: translateX(-50%);
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: end;
-  gap: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 14px;
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.22);
-}
-
-.control-group {
-  display: grid;
-  gap: 5px;
-}
-
-.control-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--ui-muted);
-}
-
-.segmented,
-.backgrounds {
-  display: flex;
-  gap: 6px;
-}
-
-.segmented button,
-.background-option {
-  min-height: 44px;
-  padding: 0 13px;
-  border-radius: 10px;
-  font-size: 0.86rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.segmented small {
-  margin-left: 4px;
   font-size: 0.72rem;
-  font-weight: 400;
   color: var(--ui-muted);
+  pointer-events: none;
 }
 
-.segmented .selected,
-.background-option.selected {
-  border-color: var(--selected-bg);
-  background: var(--selected-bg);
-  color: var(--selected-fg);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.18);
-}
-
-.background-option {
-  display: inline-flex;
+.chrome-bottom-right {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 4;
+  display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.swatch {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 auto;
-  border: 1px solid var(--ui-border);
+.theme-dots {
+  display: flex;
+  gap: 2px;
+  margin-right: 2px;
+}
+
+.theme-dot {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
   border-radius: 50%;
+  background: transparent;
+  padding: 0;
+}
+
+.dot-face {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--ui-border);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.theme-dot:hover .dot-face {
+  transform: scale(1.12);
+}
+
+.theme-dot.selected .dot-face {
+  box-shadow: 0 0 0 2px var(--page-bg), 0 0 0 3.5px var(--ui-text);
 }
 
 .toast {
   position: absolute;
   left: 50%;
-  top: 72px;
+  top: 70px;
   z-index: 8;
   max-width: calc(100vw - 32px);
-  padding: 9px 14px;
+  padding: 8px 15px;
   border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  background: var(--ui-surface);
+  border-radius: 999px;
+  background: var(--page-bg);
   color: var(--ui-text);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
-  font-size: 0.88rem;
+  font-size: 0.76rem;
   text-align: center;
   opacity: 0;
   pointer-events: none;
@@ -556,101 +382,51 @@ input:focus-visible {
   transform: translate(-50%, 0);
 }
 
-@media (max-width: 980px) {
-  .brand {
-    top: max(16px, env(safe-area-inset-top));
-    left: 18px;
+@media (max-width: 760px) {
+  .chrome-top-left {
+    top: max(12px, env(safe-area-inset-top));
+    left: 12px;
   }
 
-  .brand p:last-child {
-    display: none;
+  .chrome-top-right {
+    top: calc(max(12px, env(safe-area-inset-top)) + 58px);
+    right: 12px;
   }
 
-  .utilities {
-    top: max(16px, env(safe-area-inset-top));
-    right: 16px;
-    max-width: 52vw;
-    gap: 6px;
+  .pill {
+    padding: 0 13px;
+    font-size: 0.74rem;
   }
 
-  .utilities button {
-    min-height: 44px;
+  .segmented button {
     padding: 0 11px;
-    font-size: 0.8rem;
+    font-size: 0.74rem;
+  }
+
+  .credit {
+    font-size: 0.68rem;
   }
 
   .hint {
-    left: 18px;
-    bottom: 192px;
-    font-size: 0.7rem;
+    left: 14px;
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px);
+    font-size: 0.68rem;
+    max-width: 62vw;
   }
 
-  .skip-hint {
-    bottom: 192px;
-    font-size: 0.72rem;
-  }
-
-  .dock {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    width: calc(100vw - 20px);
-    bottom: max(12px, env(safe-area-inset-bottom));
-    padding: 10px;
-    border-radius: 14px;
-  }
-
-  .control-group {
-    grid-template-columns: 1fr;
+  .chrome-bottom-right {
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
     gap: 5px;
   }
 
-  .segmented,
-  .backgrounds {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .segmented button,
-  .background-option {
-    min-width: 0;
-    padding: 0 6px;
-    justify-content: center;
-    font-size: 0.78rem;
-  }
-
-  .segmented small {
-    display: block;
-    margin-left: 0;
-    font-size: 0.64rem;
-    line-height: 1.15;
-  }
-
-  .swatch {
-    width: 14px;
-    height: 14px;
+  .theme-dot {
+    width: 40px;
+    height: 44px;
   }
 
   .toast {
-    top: 112px;
-  }
-}
-
-@media (max-width: 520px) {
-  .brand h1 {
-    font-size: 1.4rem;
-  }
-
-  .brand .eyebrow {
-    font-size: 0.72rem;
-  }
-
-  .utilities {
-    max-width: 46vw;
-  }
-
-  .hint span:nth-child(3) {
-    display: none;
+    top: 126px;
   }
 }
 
@@ -662,5 +438,10 @@ input:focus-visible {
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .stage-caret {
+    animation: none !important;
+    opacity: 1 !important;
   }
 }

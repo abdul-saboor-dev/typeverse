@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BloomScene, type PetalBurst, type SceneFit, type StageViewBox } from './components/BloomScene';
-import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, type BloomScene as Scene, type PlantSystem, type Point } from './engine/scene';
+import { BloomScene, type SceneFit, type StageViewBox } from './components/BloomScene';
+import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, X_HEIGHT, type BloomScene as Scene, type PlantSystem, type Point } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -30,34 +30,27 @@ interface PreloaderState {
 const DEFAULT_SEED = 20261216;
 
 function stageViewBox(width: number, height: number): StageViewBox {
-  const aspect = Math.max(0.32, width / Math.max(1, height));
-  const viewWidth = aspect < 1.2 ? 980 : STAGE_WIDTH;
-  const viewHeight = viewWidth / aspect;
-  const centreY = aspect < 0.8 ? 500 : STAGE_HEIGHT / 2;
-  return {
-    x: (STAGE_WIDTH - viewWidth) / 2,
-    y: centreY - viewHeight / 2,
-    width: viewWidth,
-    height: viewHeight,
-  };
+  // The viewBox is the viewport itself, so scene fitting works in real
+  // pixels and the stage proportions match the reference exactly.
+  return { x: 0, y: 0, width: Math.max(1, width), height: Math.max(1, height) };
 }
 
-function fitScene(scene: Scene, viewBox: StageViewBox, viewportWidth: number): SceneFit {
-  const boundsWidth = scene.bounds.maxX - scene.bounds.minX;
-  const boundsHeight = scene.bounds.maxY - scene.bounds.minY;
-  const unitsPerPx = viewBox.width / Math.max(1, viewportWidth);
-  const stacked = viewportWidth <= 980;
-  const reservedTop = (stacked ? 78 : 86) * unitsPerPx;
-  const reservedBottom = (stacked ? 196 : 108) * unitsPerPx;
-  const availableWidth = viewBox.width * (stacked ? 0.96 : 0.94);
-  const availableHeight = Math.max(240, viewBox.height - reservedTop - reservedBottom);
-  const scale = Math.min(1.34, availableWidth / boundsWidth, availableHeight / boundsHeight);
-  const centreX = viewBox.x + viewBox.width / 2;
-  const centreY = viewBox.y + reservedTop + availableHeight / 2;
+/**
+ * Reference proportions: x-height about 17 percent of viewport height,
+ * baseline about 61 percent down, optically centred. Type shrinks only
+ * when the line would exceed about 88 percent of the width. The caret
+ * counts as part of the line so it never leaves the stage.
+ */
+function fitScene(scene: Scene, viewBox: StageViewBox): SceneFit {
+  const heightScale = (viewBox.height * 0.17) / X_HEIGHT;
+  const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
+  const widthScale = (viewBox.width * 0.88) / (lineWidth + X_HEIGHT * 1.6);
+  const scale = Math.min(heightScale, widthScale);
+  const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * 0.61;
   return {
     scale,
-    tx: centreX - scale * (scene.bounds.minX + boundsWidth / 2),
-    ty: centreY - scale * (scene.bounds.minY + boundsHeight / 2),
+    tx: viewBox.width / 2 - scale * (lineWidth / 2),
+    ty: baseline,
   };
 }
 
@@ -79,13 +72,13 @@ function distanceToPolyline(point: Point, points: Point[]): number {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'forest', prunedIds: [] };
+    return { text: '', seed: DEFAULT_SEED, background: 'noir', prunedIds: [] };
   }
   const shared = decodeSharedState(window.location.search);
   return {
     text: shared.text ?? '',
     seed: shared.seed ?? DEFAULT_SEED,
-    background: shared.background ?? 'forest',
+    background: shared.background ?? 'noir',
     prunedIds: [],
   };
 }
@@ -117,11 +110,7 @@ export default function App() {
   const [fallingIds, setFallingIds] = useState<string[]>([]);
   const [withering, setWithering] = useState<Array<{ key: string; plant: PlantSystem }>>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [lean, setLean] = useState({ x: 0, y: 0 });
-  const [pulsedPlantId, setPulsedPlantId] = useState<string | null>(null);
-  const [petalBursts, setPetalBursts] = useState<PetalBurst[]>([]);
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
-  const [inputFocused, setInputFocused] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
     height: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
@@ -144,9 +133,9 @@ export default function App() {
   const scene = useMemo(() => generateBloomScene(displayText, state.seed), [displayText, state.seed]);
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
-  const fit = useMemo(() => fitScene(scene, viewBox, viewport.width), [scene, viewBox, viewport.width]);
+  const fit = useMemo(() => fitScene(scene, viewBox), [scene, viewBox]);
   const exportFit = useMemo(
-    () => fitScene(scene, { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT }, STAGE_WIDTH),
+    () => fitScene(scene, { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT }),
     [scene],
   );
   const fallingSet = useMemo(() => new Set(fallingIds), [fallingIds]);
@@ -425,7 +414,7 @@ export default function App() {
     // Strip animation classes so the exported artwork is the final grown scene.
     clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-    style.textContent = `.scene-text { font-family: Fraunces, Georgia, 'Times New Roman', serif; }`;
+    style.textContent = `.scene-text { font-family: 'Playfair Display', Didot, 'Bodoni MT', Georgia, serif; }`;
     clone.insertBefore(style, clone.firstChild);
     return new XMLSerializer().serializeToString(clone);
   };
@@ -479,8 +468,8 @@ export default function App() {
     if (preloader) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
-    // ~20 screen px of tolerance, converted into local scene units.
-    const threshold = 20 / (fit.scale * (rect.width / viewBox.width));
+    // Stem hit-testing with a small tolerance, like scissors on a stem.
+    const threshold = 14 / (fit.scale * (rect.width / viewBox.width));
     let bestId: string | null = null;
     let bestScore = threshold;
 
@@ -494,10 +483,6 @@ export default function App() {
       if (plant.bud) {
         const centre = { x: plant.base.x + plant.bud.x, y: plant.base.y + plant.bud.y };
         score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.bud.length * 0.5));
-      }
-      if (plant.companionBud) {
-        const centre = { x: plant.base.x + plant.companionBud.x, y: plant.base.y + plant.companionBud.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.companionBud.length * 0.5));
       }
       for (const leaf of plant.leaves) {
         const centre = { x: plant.base.x + leaf.x, y: plant.base.y + leaf.y };
@@ -520,6 +505,14 @@ export default function App() {
       if (score < bestScore) {
         bestScore = score;
         bestId = runner.id;
+      }
+    }
+    for (const tail of scene.tails) {
+      if (prunedSet.has(tail.id)) continue;
+      const score = distanceToPolyline(point, tail.hitPoints);
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = tail.id;
       }
     }
     if (!bestId) return;
@@ -558,12 +551,6 @@ export default function App() {
   };
 
   const onStagePointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (rect && event.pointerType === 'mouse') {
-      const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
-      setLean((current) => (Math.abs(current.x - nx) > 0.03 || Math.abs(current.y - ny) > 0.03 ? { x: nx, y: ny } : current));
-    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
@@ -595,34 +582,8 @@ export default function App() {
       return;
     }
     if (!drag.pruning) {
-      // A tap on a flower makes it pulse and shed one petal. A tap
-      // anywhere else focuses the input, ready for typing.
-      const point = toScenePoint(event.clientX, event.clientY);
-      const tapped = point
-        ? scene.plants.find((plant) => {
-            if (!plant.flower || prunedSet.has(plant.id)) return false;
-            const cx = plant.base.x + plant.flower.x;
-            const cy = plant.base.y + plant.flower.y;
-            return Math.hypot(point.x - cx, point.y - cy) < plant.flower.diameter * 0.58;
-          })
-        : undefined;
-      if (tapped?.flower && point) {
-        inputRef.current?.focus({ preventScroll: true });
-        setPulsedPlantId(tapped.id);
-        window.setTimeout(() => setPulsedPlantId((current) => (current === tapped.id ? null : current)), 950);
-        if (!reducedMotion) {
-          const burst: PetalBurst = {
-            id: `burst-${Date.now()}`,
-            x: tapped.base.x + tapped.flower.x,
-            y: tapped.base.y + tapped.flower.y + tapped.flower.diameter * 0.3,
-            rotation: Math.floor(Math.random() * 90 - 45),
-          };
-          setPetalBursts((current) => [...current.slice(-5), burst]);
-          window.setTimeout(() => setPetalBursts((current) => current.filter((item) => item.id !== burst.id)), 1600);
-        }
-      } else {
-        inputRef.current?.focus({ preventScroll: true });
-      }
+      // A tap focuses the hidden input, ready for typing.
+      inputRef.current?.focus({ preventScroll: true });
     }
   };
 
@@ -636,13 +597,11 @@ export default function App() {
 
   const cssVars = {
     '--page-bg': theme.page,
-    '--ui-surface': theme.uiSurface,
     '--ui-border': theme.uiBorder,
     '--ui-text': theme.uiText,
     '--ui-muted': theme.muted,
-    '--accent': theme.accent,
     '--selected-bg': theme.text,
-    '--selected-fg': theme.gradient[2],
+    '--selected-fg': theme.page,
   } as React.CSSProperties;
 
   return (
@@ -656,7 +615,6 @@ export default function App() {
         onPointerUp={onStagePointerUp}
         onClick={onStageClick}
         onPointerCancel={() => { dragRef.current = null; }}
-        onPointerLeave={() => setLean({ x: 0, y: 0 })}
       >
         <BloomScene
           ref={svgRef}
@@ -669,10 +627,6 @@ export default function App() {
           viewBox={viewBox}
           fit={fit}
           exportFit={exportFit}
-          lean={reducedMotion ? { x: 0, y: 0 } : lean}
-          pulsedPlantId={pulsedPlantId}
-          petalBursts={petalBursts}
-          caretFocused={inputFocused}
           caretStill={reducedMotion}
         />
 
@@ -688,8 +642,6 @@ export default function App() {
           value={state.text}
           onChange={(event) => handleTextChange(event.target.value)}
           onKeyDown={handleInputKeyDown}
-          onFocus={() => setInputFocused(true)}
-          onBlur={() => setInputFocused(false)}
           maxLength={MAX_TEXT_LENGTH}
           autoComplete="off"
           autoCapitalize="off"
@@ -700,48 +652,30 @@ export default function App() {
           Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.
         </span>
 
-        <header className="brand">
-          <p className="eyebrow">A DevJunex garden</p>
-          <h1>Typeverse</h1>
-          <p>Type. Watch worlds grow.</p>
-        </header>
-
-        <div className="utilities" aria-label="Garden actions">
-          <button type="button" onClick={regrow} title="Grow the same words with a new seed">Regrow</button>
-          <button type="button" onClick={undo} disabled={history.length === 0} title="Undo the last change">Undo</button>
-          <button type="button" onClick={share} title="Copy a link to this exact garden">Share</button>
-          <button type="button" onClick={downloadPng} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download a high-resolution PNG'}>PNG</button>
-          <button type="button" onClick={downloadSvg} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download the vector artwork as SVG'}>SVG</button>
+        {/* Minimal corner chrome. The stage itself is the product. */}
+        <div className="chrome-top-left">
+          <div className="pill-row" aria-label="Garden actions">
+            <button type="button" className="pill" onClick={share} title="Copy a link to this exact garden">share</button>
+            <button type="button" className="pill" onClick={regrow} title="Grow the same words with a new seed">regrow</button>
+            <button type="button" className="pill" onClick={undo} disabled={history.length === 0} title="Undo the last change">undo</button>
+          </div>
+          <p className="credit">typeverse by devjunex</p>
         </div>
 
-        {preloader ? (
-          <p className="skip-hint" aria-hidden="true">Tap or press any key to skip</p>
-        ) : (
-          <div className="hint" aria-hidden="true">
-            <span>{state.text ? 'Type to grow' : 'Start typing, Bloom grows around your words'}</span>
-            <span>Drag across stems to prune, tap a flower</span>
-            <span>Enter clears, Undo brings it back</span>
-          </div>
-        )}
-
-        {!preloader && !state.text && (
-          <p className="empty-prompt" aria-hidden="true">Start typing</p>
-        )}
-      </section>
-
-      <section className="dock" aria-label="Typeverse controls">
-        <div className="control-group">
-          <span className="control-label" id="world-label">World</span>
-          <div className="segmented" role="group" aria-labelledby="world-label">
-            <button type="button" aria-pressed="true" className="selected">Bloom</button>
-            <button type="button" disabled title="Cosmic is coming next">Cosmic <small>coming soon</small></button>
-            <button type="button" disabled title="Neon Rain is coming next">Neon Rain <small>coming soon</small></button>
+        <div className="chrome-top-right">
+          <div className="segmented" role="group" aria-label="World">
+            <button type="button" aria-pressed="true" className="selected">bloom</button>
+            <button type="button" disabled title="Cosmic is coming soon">cosmic</button>
+            <button type="button" disabled title="Neon Rain is coming soon">neon rain</button>
           </div>
         </div>
 
-        <div className="control-group">
-          <span className="control-label" id="background-label">Background</span>
-          <div className="backgrounds" role="group" aria-labelledby="background-label">
+        <p className="hint" aria-hidden="true">
+          {preloader ? 'tap or press any key to skip' : 'type to grow, drag to prune, enter clears'}
+        </p>
+
+        <div className="chrome-bottom-right">
+          <div className="theme-dots" role="group" aria-label="Background">
             {BACKGROUND_ORDER.map((id) => {
               const option = BACKGROUNDS[id];
               const selected = id === state.background;
@@ -749,18 +683,23 @@ export default function App() {
                 <button
                   key={id}
                   type="button"
-                  className={selected ? 'background-option selected' : 'background-option'}
+                  className={selected ? 'theme-dot selected' : 'theme-dot'}
                   aria-pressed={selected}
                   aria-label={`${option.label} background: ${option.description}`}
                   title={`${option.label}: ${option.description}`}
                   onClick={() => changeBackground(id)}
                 >
-                  <span className="swatch" style={{ background: option.swatch }} aria-hidden="true" />
-                  {option.label}
+                  <span
+                    className="dot-face"
+                    style={{ background: `linear-gradient(90deg, ${option.dotFlower} 50%, ${option.dotVine} 50%)` }}
+                    aria-hidden="true"
+                  />
                 </button>
               );
             })}
           </div>
+          <button type="button" className="pill" onClick={downloadPng} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download a high-resolution PNG'}>png</button>
+          <button type="button" className="pill" onClick={downloadSvg} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download the vector artwork as SVG'}>svg</button>
         </div>
       </section>
 
