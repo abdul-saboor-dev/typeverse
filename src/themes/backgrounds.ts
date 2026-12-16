@@ -23,6 +23,11 @@ export interface BackgroundTheme {
   leaf: string;
   leafShade: string;
   stem: string;
+  /** Soft atmosphere colours, kept inside the theme's own hue family. */
+  glow: string;
+  vignette: string;
+  grain: string;
+  mote: string;
   swatch: string;
 }
 
@@ -50,6 +55,10 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     leaf: '#6fae6a',
     leafShade: '#4c8550',
     stem: '#5d9a5f',
+    glow: 'rgba(232, 161, 60, 0.16)',
+    vignette: 'rgba(2, 12, 7, 0.42)',
+    grain: '#f7efdb',
+    mote: '#f3d9a4',
     swatch: 'linear-gradient(135deg, #123524, #071c12)',
   },
   paper: {
@@ -70,6 +79,10 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     leaf: '#5d8a5a',
     leafShade: '#42663f',
     stem: '#4f7a4c',
+    glow: 'rgba(199, 80, 63, 0.10)',
+    vignette: 'rgba(92, 66, 38, 0.20)',
+    grain: '#6b5636',
+    mote: '#b84a39',
     swatch: 'linear-gradient(135deg, #faf3e3, #eee0c6)',
   },
   noir: {
@@ -90,6 +103,10 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     leaf: '#4fae8d',
     leafShade: '#357a63',
     stem: '#43967a',
+    glow: 'rgba(227, 93, 122, 0.14)',
+    vignette: 'rgba(0, 0, 0, 0.52)',
+    grain: '#f6efe3',
+    mote: '#f2b3c1',
     swatch: 'linear-gradient(135deg, #1d1d24, #050506)',
   },
 };

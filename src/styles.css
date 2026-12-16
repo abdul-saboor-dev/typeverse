@@ -83,7 +83,7 @@ input:focus-visible {
 /* The whole garden glides as one unit when it recentres or refits. */
 .scene-fit {
   transform-origin: 0 0;
-  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 660ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
@@ -91,25 +91,61 @@ input:focus-visible {
 .stem-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 260ms ease-out forwards;
+  animation: draw-path 360ms cubic-bezier(0.22, 0.8, 0.36, 1) forwards;
+}
+
+.companion-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-path 340ms ease-out 430ms forwards;
 }
 
 .stem-front-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 260ms ease-out 90ms forwards;
+  animation: draw-path 330ms ease-out 170ms forwards;
 }
 
 .tendril-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 380ms ease-out 130ms forwards;
+  animation: draw-path 520ms ease-out forwards;
 }
 
 .runner-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: draw-path 320ms ease-out 60ms forwards;
+  animation: draw-path 470ms ease-out 70ms forwards;
+}
+
+.runner-front-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-path 380ms ease-out 300ms forwards;
+}
+
+.glyph-enter {
+  transform-box: fill-box;
+  transform-origin: 50% 82%;
+  animation: glyph-enter 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes glyph-enter {
+  from { transform: translateY(11px) scale(0.982); opacity: 0.28; }
+  58% { opacity: 1; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.mote {
+  animation-name: mote-drift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes mote-drift {
+  from { transform: translate(0, 0); }
+  to { transform: translate(14px, -22px); }
 }
 
 @keyframes draw-path {
@@ -119,26 +155,56 @@ input:focus-visible {
 .leaf-grow {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: leaf-unfold 460ms cubic-bezier(0.2, 1.4, 0.36, 1) both;
+  animation: leaf-unfold 560ms cubic-bezier(0.2, 1.32, 0.36, 1) both;
 }
 
 @keyframes leaf-unfold {
-  from { transform: scale(0.12) rotate(-9deg); opacity: 0; }
-  55% { opacity: 1; }
-  78% { transform: scale(1.06) rotate(1.5deg); }
+  from { transform: scale(0.1) rotate(-11deg); opacity: 0; }
+  48% { opacity: 1; }
+  76% { transform: scale(1.07) rotate(1.8deg); }
+  90% { transform: scale(0.995) rotate(-0.4deg); }
   to { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.leaf-flutter {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation-name: leaf-flutter;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes leaf-flutter {
+  from { transform: rotate(-1.7deg); }
+  to { transform: rotate(2deg); }
 }
 
 .flower-grow {
   transform-box: fill-box;
-  animation: flower-open 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: flower-open 590ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes flower-open {
-  from { transform: scale(0.2); opacity: 0; }
-  45% { opacity: 1; }
-  78% { transform: scale(1.05); }
-  to { transform: scale(1); opacity: 1; }
+  from { transform: scale(0.16) rotate(-7deg); opacity: 0; }
+  38% { opacity: 1; }
+  68% { transform: scale(1.06) rotate(2.2deg); }
+  86% { transform: scale(0.985) rotate(-0.8deg); }
+  to { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.flower-idle {
+  transform-box: fill-box;
+  transform-origin: 50% 72%;
+  animation-name: flower-idle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes flower-idle {
+  from { transform: translateY(1.6px) rotate(-1.25deg); }
+  to { transform: translateY(-2.2px) rotate(1.35deg); }
 }
 
 /* Idle sway: barely-there rotation around the stem base. */
@@ -148,8 +214,8 @@ input:focus-visible {
 }
 
 @keyframes plant-sway {
-  from { transform: rotate(-1.4deg); }
-  to { transform: rotate(1.6deg); }
+  from { transform: rotate(-2deg); }
+  to { transform: rotate(2.3deg); }
 }
 
 .plant-falling,
@@ -176,8 +242,8 @@ input:focus-visible {
 
 .brand {
   position: absolute;
-  top: max(22px, env(safe-area-inset-top));
-  left: max(24px, env(safe-area-inset-left));
+  top: max(17px, env(safe-area-inset-top));
+  left: max(20px, env(safe-area-inset-left));
   z-index: 3;
   pointer-events: none;
 }
@@ -185,7 +251,7 @@ input:focus-visible {
 .brand .eyebrow {
   margin: 0 0 4px;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 0.72rem;
+  font-size: 0.64rem;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -195,28 +261,28 @@ input:focus-visible {
 .brand h1 {
   margin: 0;
   font-family: Fraunces, Georgia, serif;
-  font-size: clamp(2rem, 4.6vw, 4rem);
+  font-size: clamp(1.9rem, 3.7vw, 3.25rem);
   line-height: 0.92;
   letter-spacing: -0.035em;
   font-weight: 680;
 }
 
 .brand p:last-child {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   color: var(--ui-muted);
-  font-size: clamp(0.86rem, 1.5vw, 1rem);
+  font-size: clamp(0.8rem, 1.25vw, 0.92rem);
 }
 
 .utilities {
   position: absolute;
-  top: max(22px, env(safe-area-inset-top));
-  right: max(24px, env(safe-area-inset-right));
+  top: max(17px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
   z-index: 4;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  max-width: min(520px, 58vw);
+  gap: 6px;
+  max-width: min(500px, 58vw);
 }
 
 .utilities button,
@@ -227,16 +293,16 @@ input:focus-visible {
   color: var(--ui-text);
   backdrop-filter: blur(16px) saturate(1.25);
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 7px 22px rgba(0, 0, 0, 0.13);
   transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
 }
 
 .utilities button {
-  min-height: 40px;
-  padding: 0 15px;
+  min-height: 34px;
+  padding: 0 12px;
   border-radius: 999px;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 0.8rem;
+  font-size: 0.74rem;
 }
 
 .utilities button:hover:not(:disabled),
@@ -248,15 +314,15 @@ input:focus-visible {
 
 .hint {
   position: absolute;
-  left: max(24px, env(safe-area-inset-left));
-  bottom: 128px;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: 104px;
   z-index: 3;
   display: flex;
   flex-direction: column;
   gap: 5px;
   color: var(--ui-muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 0.76rem;
+  font-size: 0.7rem;
   letter-spacing: 0.035em;
   pointer-events: none;
 }
@@ -279,33 +345,33 @@ input:focus-visible {
 .dock {
   position: absolute;
   left: 50%;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  bottom: max(14px, env(safe-area-inset-bottom));
   z-index: 5;
-  width: min(1120px, calc(100vw - 32px));
+  width: min(1040px, calc(100vw - 28px));
   transform: translateX(-50%);
   display: grid;
   grid-template-columns: auto minmax(220px, 1fr) auto;
   align-items: end;
-  gap: 18px;
-  padding: 14px 16px;
+  gap: 14px;
+  padding: 10px 12px;
   border: 1px solid var(--ui-border);
-  border-radius: 24px;
+  border-radius: 20px;
   background: var(--ui-surface);
   color: var(--ui-text);
   backdrop-filter: blur(20px) saturate(1.3);
   -webkit-backdrop-filter: blur(20px) saturate(1.3);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 18px 52px rgba(0, 0, 0, 0.24);
 }
 
 .control-group {
   display: grid;
-  gap: 7px;
+  gap: 5px;
 }
 
 .control-label,
 .type-box label {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 0.68rem;
+  font-size: 0.62rem;
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -320,10 +386,10 @@ input:focus-visible {
 
 .segmented button,
 .background-option {
-  min-height: 42px;
-  padding: 0 13px;
+  min-height: 37px;
+  padding: 0 11px;
   border-radius: 999px;
-  font-size: 0.86rem;
+  font-size: 0.82rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -351,8 +417,8 @@ input:focus-visible {
 }
 
 .swatch {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   flex: 0 0 auto;
   border: 1px solid var(--ui-border);
   border-radius: 50%;
@@ -360,20 +426,20 @@ input:focus-visible {
 
 .type-box {
   display: grid;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
 }
 
 .type-box input {
   width: 100%;
-  min-height: 44px;
+  min-height: 39px;
   padding: 0 16px;
   border: 1px solid var(--ui-border);
   border-radius: 999px;
   background: rgba(127, 127, 127, 0.1);
   color: var(--ui-text);
   font-family: Fraunces, Georgia, serif;
-  font-size: 1.12rem;
+  font-size: 1.05rem;
   text-align: center;
 }
 
@@ -385,7 +451,7 @@ input:focus-visible {
 .toast {
   position: absolute;
   left: 50%;
-  top: 88px;
+  top: 72px;
   z-index: 8;
   max-width: calc(100vw - 32px);
   padding: 7px 13px;
@@ -433,17 +499,17 @@ input:focus-visible {
 
   .hint {
     left: 18px;
-    bottom: 242px;
+    bottom: 222px;
     font-size: 0.7rem;
   }
 
   .dock {
     grid-template-columns: 1fr;
-    gap: 10px;
-    width: calc(100vw - 24px);
+    gap: 8px;
+    width: calc(100vw - 20px);
     bottom: max(12px, env(safe-area-inset-bottom));
-    padding: 12px;
-    border-radius: 20px;
+    padding: 10px;
+    border-radius: 18px;
   }
 
   .control-group {
@@ -490,7 +556,7 @@ input:focus-visible {
 
 @media (max-width: 520px) {
   .brand h1 {
-    font-size: 1.85rem;
+    font-size: 1.58rem;
   }
 
   .brand .eyebrow {
