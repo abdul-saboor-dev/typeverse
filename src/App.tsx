@@ -216,7 +216,7 @@ export default function App() {
       if (displayText) {
         captureWithering(scene.plants.filter((plant) => !prunedSet.has(plant.id)));
         updateWithHistory({ ...state, text: '', isDemo: false, prunedIds: [] });
-        announce('Garden cleared — Undo can bring it back');
+        announce('Garden cleared. Undo can bring it back');
       }
     }
   };
@@ -305,7 +305,7 @@ export default function App() {
       downloadBlob(blob, 'typeverse-bloom.png');
       announce('PNG saved');
     } catch {
-      announce('PNG export failed — try SVG instead');
+      announce('PNG export failed. Try SVG instead');
     } finally {
       URL.revokeObjectURL(svgUrl);
     }
@@ -529,8 +529,8 @@ export default function App() {
                   type="button"
                   className={selected ? 'background-option selected' : 'background-option'}
                   aria-pressed={selected}
-                  aria-label={`${option.label} background — ${option.description}`}
-                  title={`${option.label} — ${option.description}`}
+                  aria-label={`${option.label} background: ${option.description}`}
+                  title={`${option.label}: ${option.description}`}
                   onClick={() => changeBackground(id)}
                 >
                   <span className="swatch" style={{ background: option.swatch }} aria-hidden="true" />
