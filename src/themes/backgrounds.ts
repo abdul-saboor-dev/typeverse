@@ -134,7 +134,7 @@ function palette(
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
   'neon-alley': {
-    ...palette('neon-alley', 'Neon Alley', 'Wet blue-black alley, pink signs, cyan tubes',
+    ...palette('neon-alley', 'Neon Alley', 'Wet blue-black night, pink and cyan tubes',
       '#05070f', '#f4f7ff', '#22d3ee', '#0e7490', '#ff2e88', '#c2185b', '#ffe3f1'),
     alley: {
       deep: '#02030a',
@@ -259,7 +259,7 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
   };
 }
 
-/** Neon Rain's wet wall, awning line and puddle glow in any
+/** Neon Rain's wet night wall, twin tone glows and puddle sheen in any
  * palette. Neon Alley keeps its authored values; light palettes
  * stay close to their paper colour so type contrast holds. */
 export function themedAlley(theme: BackgroundTheme): ThemedAlley {

@@ -7,7 +7,7 @@ import type { WorldId } from './world';
  * Click and tap life. A tap never edits the words: Bloom finds
  * the nearest rose and pops drops from it, Cosmic finds the
  * nearest body and pulses its orbit, Neon Rain sparks the
- * nearest sign. Bursts are transient stage
+ * nearest letter. Bursts are transient stage
  * feedback, rendered with data-export-ignore and capped by the
  * adaptive quality tier, so exports and low-end phones stay clean.
  */
@@ -124,7 +124,7 @@ export function nearestCosmicTap(
   return best;
 }
 
-/** Nearest lit sign. A tap far from every sign still sparks
+/** Nearest lit letter. A tap far from every letter still sparks
  * where it landed, like the other worlds. */
 export function nearestNeonTap(
   scene: NeonScene,
@@ -132,14 +132,14 @@ export function nearestNeonTap(
   maxDistance = 260,
 ): NeonTapTarget | null {
   let best: NeonTapTarget | null = null;
-  for (const sign of scene.signs) {
-    const distance = Math.hypot(point.x - sign.centre.x, point.y - sign.centre.y);
+  for (const letter of scene.letters) {
+    const distance = Math.hypot(point.x - letter.centre.x, point.y - letter.centre.y);
     if (distance <= maxDistance && (!best || distance < best.distance)) {
       best = {
-        signId: sign.id,
-        x: sign.centre.x,
-        y: sign.centre.y,
-        radius: Math.max(38, Math.max(sign.rx, sign.ry) * 1.05),
+        signId: letter.id,
+        x: letter.centre.x,
+        y: letter.centre.y,
+        radius: Math.max(42, letter.width * 0.62),
         distance,
       };
     }

@@ -37,8 +37,8 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
       'cross-stitch': 'unstitches',
       crayon: 'rubs out',
     }[style];
-    if (compact) return 'type to light    tap a sign    drag slash    enter clears';
-    return `type to light      tap a sign      space breaks the wire      backspace ${verb}      drag electric slash      enter clears`;
+    if (compact) return 'type to light    tap a letter    drag slash    enter clears';
+    return `type to light      tap a letter      space ends the tube      backspace ${verb}      drag electric slash      enter clears`;
   }
   const verb = {
     original: 'collapses',

@@ -493,7 +493,7 @@ export function Poster({
           <div className="segmented poster-choice-row" role="group" aria-label="World">
             <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
             <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
-            <button type="button" aria-pressed={world === 'neon-rain'} className={world === 'neon-rain' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Neon Rain: signs, rain and reflections" onClick={() => onWorldChange?.('neon-rain')}>Neon</button>
+            <button type="button" aria-pressed={world === 'neon-rain'} className={world === 'neon-rain' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Neon Rain: lit letters, rain and reflections" onClick={() => onWorldChange?.('neon-rain')}>Neon</button>
           </div>
           <div className="segmented poster-choice-row" role="group" aria-label="Style">
             {STYLE_ORDER.map((id) => (

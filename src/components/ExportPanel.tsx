@@ -400,7 +400,7 @@ export function ExportPanel({
       className="export-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={world === 'cosmic' ? 'Export system' : world === 'neon-rain' ? 'Export signs' : 'Export garden'}
+      aria-label={world === 'cosmic' ? 'Export system' : world === 'neon-rain' ? 'Export sign' : 'Export garden'}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !exporting) onClose();
       }}
