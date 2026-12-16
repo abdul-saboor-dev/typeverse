@@ -31,13 +31,13 @@ export const ASCENDER = BASE_FONT_SIZE * 0.75;
  * CSS keyframes in styles.css mirror these numbers.
  */
 export const BIRTH_TIMING = {
-  stemMs: 2500,
-  leafMs: 1000,
-  leafStaggerMs: 420,
-  roseMs: 1600,
-  contourDelayMs: 1100,
-  contourStaggerMs: 180,
-  contourMs: 650,
+  stemMs: 760,
+  leafMs: 520,
+  leafStaggerMs: 110,
+  roseMs: 1120,
+  contourDelayMs: 500,
+  contourStaggerMs: 80,
+  contourMs: 520,
   unGrowMs: 520,
 } as const;
 
@@ -1001,7 +1001,7 @@ function generatePlant(
 
   // Phrase bloom stagger: heads open left to right across about
   // 1 to 1.5 seconds total, contours arriving last.
-  const bloomDelay = Math.min(anchor.index, 14) * 150;
+  const bloomDelay = Math.min(anchor.index, 14) * 80;
   const flower: FlowerSpec | null = hasFlower
     ? makeFlower(
         rng,
@@ -1086,7 +1086,7 @@ function generatePlant(
     }
     // Companion heads bloom a beat after the main rose.
     extraHeads.push(makeFlower(
-      rng, centre, diameter, rng() < 0.34 ? 'front' : 'back', bloomDelay + range(rng, 70, 150),
+      rng, centre, diameter, rng() < 0.34 ? 'front' : 'back', bloomDelay + range(rng, 40, 90),
     ));
   }
 

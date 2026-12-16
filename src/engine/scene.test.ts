@@ -592,26 +592,26 @@ describe('reference presentation', () => {
   it('births fast then blooms: stem and leaf timing, rose and contours slow', () => {
     // Stems draw and leaves unfold complete by about 250ms. The
     // rose blooms from a bud over 1.3s and contours arrive last.
-    expect(BIRTH_TIMING.stemMs).toBe(2500);
-    expect(BIRTH_TIMING.leafMs + 3 * BIRTH_TIMING.leafStaggerMs).toBeLessThanOrEqual(2600);
-    expect(BIRTH_TIMING.roseMs).toBe(1600);
-    // Newest rose starts at 700ms in BloomScene, so its spiral
-    // contours complete at about three seconds.
+    expect(BIRTH_TIMING.stemMs).toBe(760);
+    expect(BIRTH_TIMING.leafMs + 3 * BIRTH_TIMING.leafStaggerMs).toBeLessThanOrEqual(900);
+    expect(BIRTH_TIMING.roseMs).toBe(1120);
+    // Newest rose starts at 320ms in BloomScene, so its spiral
+    // contours complete inside about 1.6 seconds.
     expect(
-      700 + BIRTH_TIMING.contourDelayMs + 3 * BIRTH_TIMING.contourStaggerMs + BIRTH_TIMING.contourMs,
-    ).toBeLessThanOrEqual(3100);
+      320 + BIRTH_TIMING.contourDelayMs + 3 * BIRTH_TIMING.contourStaggerMs + BIRTH_TIMING.contourMs,
+    ).toBeLessThanOrEqual(1600);
     expect(BIRTH_TIMING.unGrowMs).toBe(520);
     const scene = generateBloomScene('bloom garden', 7);
     for (const plant of scene.plants) {
-      const stagger = Math.min(plant.characterIndex, 14) * 150;
+      const stagger = Math.min(plant.characterIndex, 14) * 80;
       if (plant.flower) expect(plant.flower.delay).toBe(stagger);
       for (const head of plant.extraHeads) {
-        expect(head.delay).toBeGreaterThanOrEqual(stagger + 70);
-        expect(head.delay).toBeLessThanOrEqual(stagger + 150);
+        expect(head.delay).toBeGreaterThanOrEqual(stagger + 40);
+        expect(head.delay).toBeLessThanOrEqual(stagger + 90);
       }
       if (plant.bud) expect(plant.bud.delay).toBe(stagger);
-      // Phrase roses stagger left to right across 1 to 3 seconds.
-      expect(stagger + BIRTH_TIMING.roseMs).toBeLessThanOrEqual(3800);
+      // Phrase roses stagger left to right without trailing the caret.
+      expect(stagger + BIRTH_TIMING.roseMs).toBeLessThanOrEqual(2300);
       plant.leaves.forEach((leaf, i) => {
         expect(leaf.delay).toBe(i * BIRTH_TIMING.leafStaggerMs);
       });

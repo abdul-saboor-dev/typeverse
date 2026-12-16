@@ -566,7 +566,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
   // per-letter delay measured from the newest growth.
   // Cap the stagger like the engine: a pasted 48-char phrase
   // used to take about 8 seconds to finish blooming.
-  const roseDelay = 700 + Math.min(12, Math.max(0, plant.characterIndex - birthStartIndex)) * 130;
+  const roseDelay = 320 + Math.min(12, Math.max(0, plant.characterIndex - birthStartIndex)) * 70;
   const stemClass = mode === 'grow' ? 'stem-draw' : mode === 'ungrow' ? 'stem-retract' : undefined;
   const stemStyle = stemMotionStyle(rs, mode);
   return (

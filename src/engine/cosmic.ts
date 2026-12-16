@@ -160,8 +160,8 @@ function generateSystem(
   const centre: Point = {
     x: anchor.x + side * anchor.width * range(rng, 0.3, 0.62),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.82, 1.14)
-      : -X_HEIGHT * range(rng, 1.38, 1.8)),
+      ? X_HEIGHT * range(rng, 0.92, 1.24)
+      : -X_HEIGHT * range(rng, 1.52, 1.94)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -190,13 +190,13 @@ function generateSystem(
   const depth = Math.min(1, 0.22 + (anchor.index % 3) * 0.3 + range(rng, 0, 0.2));
   const hero = anchor.index % 7 === 3;
   const radius = (kind === 'star'
-    ? range(rng, 0.21, 0.34)
+    ? range(rng, 0.19, 0.3)
     : kind === 'moon'
-      ? range(rng, 0.26, 0.41)
+      ? range(rng, 0.24, 0.36)
       : kind === 'ringed'
-        ? range(rng, 0.3, 0.46)
-        : range(rng, 0.28, 0.51)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * (hero ? 1.18 : 1);
+        ? range(rng, 0.28, 0.42)
+        : range(rng, 0.26, 0.44)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * (hero ? 1.08 : 1);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -246,7 +246,7 @@ function generateSystem(
     tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as CosmicSystem['tone'],
     depth,
     orbitStyle: anchor.index % 5 === 2 ? 'full' : anchor.index % 4 === 3 ? 'none' : 'arc',
-    ringScale: range(rng, 1.55, 2.25),
+    ringScale: range(rng, 1.45, 2.0),
     bands,
     craters,
     ringTilt: range(rng, -24, -10) * (rng() < 0.5 ? 1 : -1),

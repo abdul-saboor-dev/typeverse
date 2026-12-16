@@ -69,6 +69,7 @@ button:focus-visible {
   inset: 0;
   overflow: hidden;
   touch-action: pinch-zoom;
+  -webkit-touch-callout: none;
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='none' stroke='%23111' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='7' cy='20' r='3.4'/%3E%3Ccircle cx='7' cy='8' r='3.4'/%3E%3Cpath d='M9.5 17.5 L24 5'/%3E%3Cpath d='M9.5 10.5 L24 23'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.1' stroke-linecap='round'%3E%3Ccircle cx='7' cy='20' r='3.4'/%3E%3Ccircle cx='7' cy='8' r='3.4'/%3E%3Cpath d='M9.5 17.5 L24 5'/%3E%3Cpath d='M9.5 10.5 L24 23'/%3E%3C/g%3E%3C/svg%3E") 14 14, crosshair;
   user-select: none;
   -webkit-user-select: none;
@@ -1283,7 +1284,7 @@ button:focus-visible {
     right: 12px;
     max-width: none;
     bottom: calc(max(10px, env(safe-area-inset-bottom)) + 48px);
-    font-size: 0.58rem;
+    font-size: 0.66rem;
     line-height: 1.5;
     white-space: normal;
     word-spacing: 0.45em;
@@ -1293,7 +1294,7 @@ button:focus-visible {
 @media (max-width: 380px) {
   .chrome-second-row { gap: 6px; }
   .chrome-second-row .segmented button { padding: 0 7px; font-size: 0.68rem; }
-  .world-toggle { transform: scale(0.86); transform-origin: right center; }
+  .world-toggle { transform-origin: right center; }
   .hint { max-width: none; }
 }
 
@@ -1351,7 +1352,7 @@ button:focus-visible {
   .style-toggle button { min-width: 30px; min-height: 40px; padding: 0 3px; font-size: 0.98rem; }
   .mode-toggle { width: 108px; height: 40px; flex: 0 0 auto; }
   .mode-toggle button { min-height: 40px; font-size: 0.74rem; }
-  .world-toggle { transform: scale(0.84); transform-origin: right center; }
+
   .world-toggle button { min-height: 40px; font-size: 0.66rem; }
   .style-slider {
     position: absolute;
@@ -1393,7 +1394,7 @@ button:focus-visible {
   .pill { padding: 0 7px; font-size: 0.66rem; }
   .style-toggle button { min-width: 28px; font-size: 0.92rem; }
   .mode-toggle { width: 100px; }
-  .world-toggle { transform: scale(0.78); }
+
   .style-slider input[type="range"] { width: 58px; }
   .theme-dot { width: 21px; }
   .dot-face { width: 18px; height: 18px; }
@@ -1445,8 +1446,8 @@ button:focus-visible {
 }
 @media (max-width: 380px) {
   .world-toggle { transform: none; }
-  .world-toggle button { padding: 0 5px; font-size: 0.58rem; }
-  .hint { font-size: 0.55rem; }
+  .world-toggle button { padding: 0 5px; font-size: 0.66rem; }
+  .hint { font-size: 0.66rem; }
   .theme-dot { width: 22px; height: 38px; }
 }
 @media (max-width: 760px) {
@@ -1622,11 +1623,11 @@ button:focus-visible {
   .style-toggle button { min-width: 32px; font-size: 0.95rem; }
   .mode-toggle { width: 104px; }
   .mode-toggle button { font-size: 0.72rem; }
-  .world-toggle button { padding: 0 6px; font-size: 0.6rem; }
-  .world-toggle button:disabled { font-size: 0.56rem; }
+  .world-toggle button { padding: 0 6px; font-size: 0.66rem; }
+  .world-toggle button:disabled { font-size: 0.66rem; }
   .export-pill { min-width: 66px; padding: 0 9px; font-size: 0.72rem; }
   .dot-face { width: 19px; height: 19px; }
-  .hint { font-size: 0.57rem; }
+  .hint { font-size: 0.66rem; }
 }
 
 @media (max-height: 500px) and (min-width: 761px) {
@@ -1660,7 +1661,7 @@ button:focus-visible {
   .style-slider input[type="range"] { width: 64px; }
   .hint {
     max-width: 30vw;
-    font-size: 0.58rem;
+    font-size: 0.66rem;
     word-spacing: 0.2em;
     line-height: 1.7;
   }
@@ -2157,7 +2158,7 @@ button:focus-visible {
 }
 @media (max-width: 380px) {
   .mode-toggle { width: 96px; }
-  .world-toggle button { padding: 0 4px; font-size: 0.56rem; }
+  .world-toggle button { padding: 0 4px; font-size: 0.66rem; }
   .visitor-trigger { padding: 0 8px; font-size: 0.62rem; }
 }
 
@@ -2516,7 +2517,7 @@ button:active:not(:disabled),
   .visitor-trigger { width: 44px; padding: 0; }
 }
 @media (max-width: 380px) {
-  .background-mode-toggle { min-width: 54px; padding: 0 6px; font-size: 0.6rem; }
+  .background-mode-toggle { min-width: 54px; padding: 0 6px; font-size: 0.66rem; }
   .export-pill { min-width: 56px; }
   .theme-dot { min-width: 17px; }
   .dot-face { width: 16px; height: 16px; }
@@ -2530,11 +2531,12 @@ button:active:not(:disabled),
    by depth, glow pools branch low, and fireflies cross edge to edge. */
 .stage[data-world="ember"] { cursor: grab; }
 .ember-kindle {
-  animation: ember-kindle 820ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+  animation: ember-kindle 520ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
 }
 @keyframes ember-kindle {
-  0% { opacity: 0; transform: translateY(26px) scale(0.94); }
-  60% { opacity: 1; transform: translateY(-5px) scale(1.015); }
+  /* The glyph lands instantly. Only its heat settles. */
+  0% { opacity: 1; transform: translateY(6px) scale(0.985); }
+  60% { opacity: 1; transform: translateY(-2px) scale(1.008); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 .ember-ash-pop {
@@ -2679,13 +2681,13 @@ button:active:not(:disabled),
 
 /* Twelve palette dots and three world buttons still fit 320px. */
 @media (max-width: 380px) {
-  .background-mode-toggle { min-width: 48px; padding: 0 4px; font-size: 0.55rem; }
+  .background-mode-toggle { min-width: 48px; padding: 0 4px; font-size: 0.66rem; }
   .export-pill { min-width: 50px; padding: 0 6px; }
   .theme-dots { padding: 0 2px; gap: 0; }
   .theme-dot { min-width: 15px; }
   .dot-face { width: 14px; height: 14px; }
   .mode-toggle { width: 96px; }
-  .world-toggle button { padding: 0 5px; font-size: 0.56rem; }
+  .world-toggle button { padding: 0 5px; font-size: 0.66rem; }
 }
 
 /* V59 mobile and discoverability: the app box follows the
@@ -2790,7 +2792,7 @@ button:active:not(:disabled),
 @media (max-width: 760px) and (orientation: portrait) {
   .visitor-label { display: none; }
   .visitor-trigger { width: 44px; padding: 0; justify-content: center; }
-  .style-name { min-width: 44px; font-size: 0.6rem; }
+  .style-name { min-width: 44px; font-size: 0.66rem; }
   .chrome-top {
     left: max(10px, env(safe-area-inset-left));
     right: max(10px, env(safe-area-inset-right));

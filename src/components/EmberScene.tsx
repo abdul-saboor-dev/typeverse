@@ -39,6 +39,7 @@ interface Props {
   caretStill: boolean;
   hideCaret?: boolean;
   showCaret?: boolean;
+  caretDim?: boolean;
   styleMode?: StyleMode;
   styleParams?: StyleParams;
   popDrops?: PopDrop[];
@@ -102,8 +103,8 @@ function resolvePaint(
     mode, uid,
     page: theme.page,
     text: theme.text,
-    smoke: lightStage ? deep(theme.leaf) : theme.vine,
-    smokeDeep: lightStage ? deep(theme.leaf) : theme.leaf,
+    smoke: lightStage ? deep(theme.flowerDeep) : theme.vine,
+    smokeDeep: lightStage ? deep(theme.flower) : theme.leaf,
     flame: lightStage ? deep(theme.flowerDeep) : theme.flower,
     flameDeep: deep(theme.flowerDeep),
     amber: lightStage ? deep(theme.flowerDeep) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.flower),
@@ -393,10 +394,10 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
         {ribbon.segments.filter((segment) => segment.layer === 'front').map((segment, i) => (
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
-              strokeWidth={mainWidth} strokeLinecap="round" opacity="0.94" />
+              strokeWidth={mainWidth * 0.72} strokeLinecap="round" opacity="0.58" />
             {paint.mode === 'original' && (
               <path d={segment.path} fill="none" stroke={paint.ivory}
-                strokeWidth="1.5" strokeLinecap="round" opacity={paint.lightStage ? 0.42 : 0.68} />
+                strokeWidth="1.2" strokeLinecap="round" opacity={paint.lightStage ? 0.28 : 0.4} />
             )}
           </g>
         ))}
@@ -417,9 +418,6 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
         : undefined}>
       <path d={ribbon.bedPath} fill={paint.flame}
         opacity={paint.lightStage ? 0.06 : 0.09} />
-      <path d={ribbon.echoPath} fill="none" stroke={stroke}
-        strokeWidth={stitch ? paint.stitchCell * 0.4 : 4}
-        strokeLinecap="round" opacity="0.42" />
       {paint.mode === 'original' && (
         // A soft body around the bright core, so the ribbon
         // reads as smoke rather than a single orange line.
@@ -427,7 +425,7 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
           strokeLinecap="round" opacity={paint.lightStage ? 0.16 : 0.26} />
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity="0.96"
+        strokeWidth={mainWidth} strokeLinecap="round" opacity="0.9"
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {
@@ -554,7 +552,7 @@ function FireflyBody({ paint, companion = false }: { paint: Paint; companion?: b
 export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberScene(
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
-    caretStill, hideCaret, showCaret, styleMode = 'original',
+    caretStill, hideCaret, showCaret, caretDim, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], windTrail = [],
     fireflies = false, birthStartIndex = 0, backdrop = 'full', artwork = true, backdropFrame,
     backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
@@ -800,7 +798,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
         <g aria-hidden="true" data-export-ignore="true" className="scene-fit"
           style={{ transform: `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.scale})` }}>
           <rect
-            className={caretStill ? 'stage-caret still' : 'stage-caret'}
+            className={caretDim ? 'stage-caret caret-dim' : caretStill ? 'stage-caret still' : 'stage-caret'}
             x={f(caretX)}
             y={f(caretY - ASCENDER * 0.62)}
             width="3"

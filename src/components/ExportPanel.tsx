@@ -729,7 +729,7 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-        {saveMode !== 'loop' ? <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork. Preview is still, exactly as saved.</p> : <p className="export-help">Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; Sway moves the whole frame.</p>}
+        {saveMode !== 'loop' ? <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork. Preview is still, exactly as saved.</p> : <p className="export-help">Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; Sway moves the whole frame.{reducedMotion ? ' Reduced motion holds this preview still; the saved loop still moves.' : ''}</p>}
         {saveMode === 'loop' && (
           <>
           <p className="export-group-label" aria-hidden="true">motion</p>

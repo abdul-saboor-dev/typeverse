@@ -38,6 +38,7 @@ interface Props {
   caretStill: boolean;
   hideCaret?: boolean;
   showCaret?: boolean;
+  caretDim?: boolean;
   styleMode?: StyleMode;
   styleParams?: StyleParams;
   /** Stardust shards from a collapsed system. Never exported. */
@@ -693,7 +694,7 @@ function CosmicClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Pai
 export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function CosmicScene(
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
-    caretStill, hideCaret, showCaret, styleMode = 'original',
+    caretStill, hideCaret, showCaret, caretDim, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
     comet = false, birthStartIndex = 0, backdrop = 'full', artwork = true, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     clickBursts = [], tappedSystem = null,
@@ -1073,7 +1074,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <g aria-hidden="true" data-export-ignore="true" className="scene-fit"
           style={{ transform: `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.scale})` }}>
           <rect
-            className={caretStill ? 'stage-caret still' : 'stage-caret'}
+            className={caretDim ? 'stage-caret caret-dim' : caretStill ? 'stage-caret still' : 'stage-caret'}
             x={f(caretX)}
             y={f(caretY - ASCENDER * 0.62)}
             width="2.2"

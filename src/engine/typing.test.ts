@@ -32,6 +32,8 @@ describe('typing comfort', () => {
     expect(shouldCoalesceEdit(null, 'append', 1200)).toBe(false);
     expect(shouldCoalesceEdit({ at: 1000, kind: 'delete', count: 24 }, 'delete', 1100)).toBe(false);
     expect(shouldCoalesceEdit({ at: 1000, kind: 'delete', count: 23 }, 'delete', 1100)).toBe(true);
+    expect(shouldCoalesceEdit(burst, 'append', 1400, 'bloom ')).toBe(false);
+    expect(shouldCoalesceEdit({ at: 3400, startedAt: 1000, kind: 'append', count: 4 }, 'append', 3600, 'bloom')).toBe(false);
   });
 
   it('detects IME composition so Enter and Backspace stay native', () => {
