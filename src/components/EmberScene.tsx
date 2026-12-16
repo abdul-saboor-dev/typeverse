@@ -253,13 +253,13 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
             <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
               fill={colours.deep} opacity="0.38" transform="translate(3 3)" />
             <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
-              fill={fill} fillOpacity={paint.lightStage ? 0.78 : 0.92}
+              fill={fill} fillOpacity={paint.lightStage ? 0.94 : 0.98}
               stroke={colours.deep} strokeWidth={paint.lightStage ? 2.8 : 2.2} strokeLinejoin="round" />
             {/* Mid tongue in amber, hot core in ivory. */}
             <path d={`M-24 12 C-30 -24 -16 ${f(-tall * 0.44)} ${f(bend + lean * 0.6)} ${f(-tall * 0.7)} C2 -58 12 -44 16 -20 C24 -40 28 ${f(-short * 0.5)} 25 ${f(-short * 0.66)} C40 -46 38 -12 24 12 C8 20 -12 20 -24 12 Z`}
-              fill={paint.amber} opacity={paint.lightStage ? 0.62 : 0.78} />
+              fill={paint.amber} opacity={paint.lightStage ? 0.8 : 0.88} />
             <path d={`M-11 12 C-14 -12 -6 ${f(-tall * 0.26)} ${f(bend + lean * 0.4 + 2)} ${f(-tall * 0.44)} C6 -34 12 -22 12 -6 C18 -20 20 ${f(-short * 0.28)} 18 ${f(-short * 0.38)} C28 -22 24 2 13 12 C4 17 -6 17 -11 12 Z`}
-              fill={paint.ivory} opacity={paint.lightStage ? 0.52 : 0.68} />
+              fill={paint.ivory} opacity={paint.lightStage ? 0.7 : 0.8} />
             <g fill={colours.light}>
               <circle cx={f(bend + lean - 18)} cy={f(-tall - 8)} r="4.6" />
               <circle cx="42" cy={f(-short - 6)} r="3.8" />
@@ -400,11 +400,11 @@ const LetterLayer = memo(function LetterLayer({ letter, paint, fit, mode, wind, 
       >
         {paint.mode === 'original' && (<>
           <text {...common} x="2" y="5"
-            fill={paint.smokeDeep} opacity={paint.lightStage ? 0.14 : 0.22}>{letter.char}</text>
+            fill={paint.smokeDeep} opacity={paint.lightStage ? 0.1 : 0.13}>{letter.char}</text>
           <text {...common} fill={paint.text} stroke={paint.smoke}
             strokeWidth="1.1" strokeLinejoin="round">{letter.char}</text>
           <text {...common} x="-1.2" y="-1.2" fill="none" stroke={paint.ivory}
-            strokeWidth="1" opacity={paint.lightStage ? 0.32 : 0.52}>{letter.char}</text>
+            strokeWidth="1" opacity={paint.lightStage ? 0.24 : 0.34}>{letter.char}</text>
         </>)}
         {paint.mode === 'cross-stitch' && (
           <text {...common}
@@ -437,15 +437,15 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 2.6 : 2.2;
+    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 3.6 : 3.2;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
         {ribbon.segments.filter((segment) => segment.layer === 'front').map((segment, i) => (
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
-              strokeWidth={mainWidth * 0.55} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.14 : 0.22} />
+              strokeWidth={mainWidth * 0.78} strokeLinecap="round"
+              opacity={paint.lightStage ? 0.3 : 0.38} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
@@ -464,20 +464,20 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
         : undefined}>
       <path d={ribbon.bedPath} fill={paint.flame}
-        opacity={paint.lightStage ? 0.045 : 0.055} />
+        opacity={paint.lightStage ? 0.08 : 0.1} />
       {paint.mode === 'original' && (
         // Layered soft body around the bright core. One solid
         // wide stroke read as a brown pipe zigzagging through
         // the letters; two faint widths read as smoke.
         <g fill="none" stroke={paint.smoke} strokeLinecap="round">
-          <path d={ribbon.path} strokeWidth={paint.compact ? 36 : 46}
+          <path d={ribbon.path} strokeWidth={paint.compact ? 30 : 36}
             opacity={paint.lightStage ? 0.07 : 0.09} />
-          <path d={ribbon.path} strokeWidth={paint.compact ? 16 : 21}
+          <path d={ribbon.path} strokeWidth={paint.compact ? 14 : 17}
             opacity={paint.lightStage ? 0.09 : 0.11} />
         </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.34 : 0.38}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.5 : 0.54}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {
@@ -581,7 +581,7 @@ function FireflyBody({ paint, companion = false }: { paint: Paint; companion?: b
   const glow = companion ? paint.flame : paint.amber;
   return (
     <g data-ember-firefly={companion ? 'companion' : 'visitor'}>
-      <circle r="34" fill={glow} opacity={paint.lightStage ? 0.14 : 0.22} />
+      <circle r="34" fill={glow} opacity={paint.lightStage ? 0.3 : 0.38} />
       <circle r="20" fill={glow} opacity={paint.lightStage ? 0.2 : 0.32} />
       <g className="ember-firefly-wing">
         <ellipse cx="-13" cy="-13" rx="17" ry="8" fill={paint.ivory}

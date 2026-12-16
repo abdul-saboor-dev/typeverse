@@ -24,14 +24,14 @@ import {
 } from './engine/preloader';
 import { decodeSessionDraft, decodeSharedState, encodeSessionDraft, encodeSharedState, MAX_TEXT_LENGTH, normaliseTextInput, removeLastCodePoint, sanitiseText, SESSION_DRAFT_KEY, type SharedState } from './engine/urlState';
 import {
-  deleteLastWord, editKind, isAltGrPrintable, isComposingEvent, livePrunedIds, shouldCoalesceEdit, shouldCoalesceLook, shouldHoldCompositionDraft,
+  altShortcutKey, deleteLastWord, editKind, isAltGrPrintable, isComposingEvent, livePrunedIds, shouldCoalesceEdit, shouldCoalesceLook, shouldHoldCompositionDraft,
   type LookBurst, type LookKind,
   stripLeadingSpaces, type EditBurst,
 } from './engine/typing';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
 import { generateEmberScene, emberGrowthIds, type EmberScene as EmberSceneModel } from './engine/ember';
 import { hintForWorldStyle, isRetiredWorldParam, shortHintForWorld, type WorldId } from './engine/world';
-import { pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
+import { prunePointInBounds, pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
@@ -182,7 +182,7 @@ function allGrowthIds(text: string, seed: number): string[] {
     if (ordinal === 0 || units[index - 1] === ' ') {
       ids.push(`ember-ribbon-${seed}-${index}`);
     }
-    if (ordinal % 2 === 0) ids.push(`ember-wisp-${seed}-${index}`);
+    ids.push(`ember-wisp-${seed}-${index}`);
   });
   if (letters.length > 0) {
     const first = letters[0].index;
@@ -706,10 +706,15 @@ export default function App() {
       prunedIds: state.prunedIds, world: state.world,
     });
     sessionDraftRef.current = draft;
-    try {
-      if (draft) window.sessionStorage.setItem(SESSION_DRAFT_KEY, draft);
-      else window.sessionStorage.removeItem(SESSION_DRAFT_KEY);
-    } catch { /* storage blocked: typing still works */ }
+    // Debounce the storage write off the typing path; the
+    // pagehide flush below keeps reload exact.
+    const timer = window.setTimeout(() => {
+      try {
+        if (draft) window.sessionStorage.setItem(SESSION_DRAFT_KEY, draft);
+        else window.sessionStorage.removeItem(SESSION_DRAFT_KEY);
+      } catch { /* storage blocked: typing still works */ }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [state, styleMode, styleParams, sliderDraft]);
   // Instant reload or close inside the same frame as the last
   // keystroke must not lose it: flush the draft synchronously.
@@ -790,6 +795,7 @@ export default function App() {
   // bar: plain typing still gains no t parameter until a share,
   // a Poster visit, or a deploy forces the recovery reload.
   useEffect(() => {
+    const timer = window.setTimeout(() => {
     window.__typeverseRecoveryUrl = encodeSharedState(
       {
         text: state.text, background: state.background,
@@ -802,6 +808,8 @@ export default function App() {
       },
       window.location.href,
     );
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [state, styleMode, styleParams, sliderDraft, mode, posterPreset, exportOpen, exportOrigin]);
 
   // Caret hides once a word settles on desktop. A trailing
@@ -1660,7 +1668,7 @@ export default function App() {
       return;
     }
     const previous = history[history.length - 1];
-    if (!previous) return;
+    if (!previous) { announce('Nothing to undo yet'); return; }
     cancelPreloader();
     noteInteraction();
     editBurstRef.current = null;
@@ -1709,7 +1717,7 @@ export default function App() {
       return;
     }
     const next = future[future.length - 1];
-    if (!next) return;
+    if (!next) { announce('Nothing to redo yet'); return; }
     cancelPreloader();
     noteInteraction();
     editBurstRef.current = null;
@@ -1794,11 +1802,10 @@ export default function App() {
       // Alt shortcuts never steal plain typing: every letter
       // still grows the garden unless Alt is held deliberately.
       if (event.altKey && !event.ctrlKey && !event.metaKey && !exportOpen) {
-        // event.code, not key: macOS Option+B types a glyph,
-        // so key matching killed every Alt shortcut on Mac.
-        const key = event.code.startsWith('Key')
-          ? event.code.slice(3).toLowerCase()
-          : event.key.toLowerCase();
+        // Printed keycap wins on AZERTY; physical code only
+        // when macOS Option turned the key into a glyph, and
+        // a dead key starts composition, never a shortcut.
+        const key = altShortcutKey(event.key, event.code);
         // Panel controls disable during a Poster export, so Alt
         // shortcuts must not bypass them: changing world or
         // regrowing mid-export would leave the preview showing
@@ -1979,7 +1986,18 @@ export default function App() {
     // dropped text plants like a paste.
     const onDragOver = (event: DragEvent) => event.preventDefault();
     const onDrop = (event: DragEvent) => {
+      const hasFiles = Boolean(event.dataTransfer?.types.includes('Files'));
+      const target = event.target as HTMLElement | null;
+      const editable = target?.closest('textarea, input, [contenteditable="true"]');
+      // Text dropped into a real field (Poster words) inserts
+      // at the cursor natively. Preventing it here silently
+      // swallowed the drop.
+      if (editable && !hasFiles) return;
       event.preventDefault();
+      if (hasFiles) {
+        announce('Files do not plant here. Drop text to plant it');
+        return;
+      }
       const text = event.dataTransfer?.getData('text/plain') ?? '';
       if (text) dropRef.current(text);
     };
@@ -2620,6 +2638,10 @@ export default function App() {
     }
     shareBusyRef.current = true;
     setShareBusy(true);
+    // Snapshot before touching the address bar: cancelling the
+    // native sheet must leave the URL exactly as it was.
+    const preShareUrl = window.location.href;
+    const preShareSync = sharedSync;
     setSharedSync(true);
     const effectiveStyleParams = overrideStyleParams ?? flushPendingStyle();
     // Committing a first composed word can reroll the seed.
@@ -2657,6 +2679,8 @@ export default function App() {
         // Cancelling the sheet is a choice, not an error, and
         // must not fall through to a surprise clipboard copy.
         if (error instanceof DOMException && error.name === 'AbortError') {
+          window.history.replaceState(window.history.state, '', preShareUrl);
+          setSharedSync(preShareSync);
           announce('Share cancelled. Nothing was copied');
           shareBusyRef.current = false; setShareBusy(false);
           if (mode === 'type') focusStage();
@@ -2894,9 +2918,10 @@ export default function App() {
   const pruneAt = (point: Point, pointerType = 'mouse') => {
     if (preloader || !scene || mode !== 'type' || exportOpen || helpOpen) return;
     // Pointer capture extrapolates beyond the stage. Samples
-    // outside the viewBox, under chrome or off-screen, never snip.
-    if (point.x < viewBox.x - 40 || point.x > viewBox.x + viewBox.width + 40
-      || point.y < viewBox.y - 40 || point.y > viewBox.y + viewBox.height + 40) return;
+    // outside the stage, under chrome or off-screen, never
+    // snip. The point is scene space (baseline y=0), so the
+    // guard uses scene bounds, not viewport pixels.
+    if (!prunePointInBounds(point, boundsRef.current, 40 / fit.scale)) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
     // Scissors snip only the plant whose stem is actually crossed:

@@ -215,3 +215,13 @@ export function mapNormalisedSelection(
   const mappedEnd = Math.max(mappedStart, map(end));
   return { start: mappedStart, end: mappedEnd };
 }
+
+/** Alt shortcut letter: the printed keycap wins (AZERTY and
+ * friends), physical position only when Option turned the key
+ * into a glyph. A dead key is composition starting, never a
+ * shortcut. */
+export function altShortcutKey(key: string, code: string): string {
+  if (key === 'Dead') return '';
+  if (/^[a-zA-Z]$/.test(key)) return key.toLowerCase();
+  return code.startsWith('Key') ? code.slice(3).toLowerCase() : key.toLowerCase();
+}

@@ -2866,7 +2866,8 @@ button:active:not(:disabled),
 /* Pause means pause: internal sway, twinkle and spark motion
    freeze with the whole-frame preview clock. */
 .export-frame[data-preview-paused] *,
-.poster-square[data-preview-paused] * {
+.poster-square[data-preview-paused] *,
+.poster-export-source[data-preview-paused] * {
   animation-play-state: paused !important;
 }
 /* Settled preview snaps internal life to its base position,

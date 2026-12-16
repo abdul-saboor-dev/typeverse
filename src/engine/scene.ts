@@ -1,4 +1,4 @@
-import { range, rngFor } from './rng';
+import { evictOldest, range, rngFor } from './rng';
 import { graphemeLength, graphemeUnits, runDirection } from './textUnits';
 
 export const STAGE_WIDTH = 1600;
@@ -1321,7 +1321,7 @@ function cachedPlant(anchor: CharacterAnchor, seed: number): PlantSystem {
     anchor.direction].join('|');
   const hit = plantCache.get(key);
   if (hit) return hit;
-  if (plantCache.size >= 600) plantCache.clear();
+  evictOldest(plantCache, 600);
   const plant = generatePlant(anchor, seed);
   plantCache.set(key, plant);
   return plant;
@@ -1339,7 +1339,7 @@ function cachedRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number):
   const key = `${seed}|${anchorKey(from)}|${anchorKey(to)}`;
   let hit = runnerCache.get(key);
   if (!hit) {
-    if (runnerCache.size >= 600) runnerCache.clear();
+    evictOldest(runnerCache, 600);
     hit = generateRunner(from, to, seed);
     runnerCache.set(key, hit);
   }
@@ -1350,7 +1350,7 @@ function cachedTail(anchor: CharacterAnchor, seed: number, side: -1 | 1, beforeG
   const key = `${seed}|${anchorKey(anchor)}|${side}|${beforeGap}`;
   let hit = tailCache.get(key);
   if (!hit) {
-    if (tailCache.size >= 600) tailCache.clear();
+    evictOldest(tailCache, 600);
     hit = generateTail(anchor, seed, side, beforeGap);
     tailCache.set(key, hit);
   }

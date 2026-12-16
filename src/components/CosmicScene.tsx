@@ -412,7 +412,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.52 : 0.44}
+            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.64 : 0.58}
             key={tapPulseNonce || undefined}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
             pathLength={1}
@@ -429,7 +429,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
       {part === 'front' && system.orbitStyle !== 'none' && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={(paint.lightStage ? 0.52 : 0.44) + system.depth * 0.3} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={(paint.lightStage ? 0.64 : 0.58) + system.depth * 0.24} strokeLinecap="round"
           key={tapPulseNonce || undefined}
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
           pathLength={1}
@@ -457,7 +457,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                 animationDuration: !tapPulseNonce && paint.controls.drift > 0
                   ? `${(5.2 + (1 - system.depth) * 5.5) * 100 / paint.controls.drift}s`
                   : undefined,
-                opacity: 0.52 + system.depth * 0.48,
+                opacity: 0.76 + system.depth * 0.24,
               }}>
               <PlanetBody system={system} paint={paint} mode={mode} />
               {thinParticles(system.moons, Math.max(0.5, paint.quality.particleScale)).map((moon, i) => (
@@ -907,7 +907,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
                 d={smoothPath(link.points)}
                 fill="none" stroke={paint.orbit}
                 strokeWidth={(paint.compact ? 2.4 : 1.9) * (0.4 + 100 / 167)}
-                strokeOpacity={0.5} strokeLinejoin="round" strokeLinecap="round"
+                strokeOpacity={0.66} strokeLinejoin="round" strokeLinecap="round"
                 className={modeFor(link.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
                 style={orbitMotionStyle(controls, modeFor(link.id))}
                 pathLength={1}
@@ -1029,7 +1029,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
             <g key={link.id} data-growth-id={link.id}>
               <path d={smoothPath(link.points)} fill="none" stroke={paint.orbit}
                 strokeWidth={(paint.compact ? 2.4 : 1.9) * (0.4 + 100 / 167)}
-                strokeOpacity={0.5} strokeLinejoin="round" strokeLinecap="round"
+                strokeOpacity={0.66} strokeLinejoin="round" strokeLinecap="round"
                 className="cosmic-orbit-retract"
                 style={orbitMotionStyle(controls, 'ungrow')} pathLength={1} />
               {link.points.slice(1, -1).map((point, i) => (

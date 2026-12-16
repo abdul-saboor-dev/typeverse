@@ -55,3 +55,15 @@ export function tapSlopPx(pointerType: string): number {
 export function pruneTolerancePx(pointerType: string): number {
   return pointerType === 'touch' || pointerType === 'pen' ? 14 : 6;
 }
+
+/** Pruning samples arrive in scene space (baseline y=0), so
+ * the stage-edge guard must compare against scene bounds, not
+ * viewport pixels. Margin is in scene units. */
+export function prunePointInBounds(
+  point: { x: number; y: number },
+  bounds: { minX: number; maxX: number; minY: number; maxY: number },
+  margin: number,
+): boolean {
+  return point.x >= bounds.minX - margin && point.x <= bounds.maxX + margin
+    && point.y >= bounds.minY - margin && point.y <= bounds.maxY + margin;
+}

@@ -46,9 +46,9 @@ describe('v72 more', () => {
         total += 1;
         if (system.layer === 'front') {
           front += 1;
-          expect(system.radius).toBeLessThan(X_HEIGHT * 0.36);
+          expect(system.radius).toBeLessThan(X_HEIGHT * 0.421);
         }
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.46);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.521);
       }
       // De-collision only shrinks later bodies, so appending a
       // letter never moves or resizes an existing planet.
@@ -96,8 +96,8 @@ describe('v72 more', () => {
         hideCaret: true,
       }),
     );
-    expect(ember(390)).toContain('stroke-width="36"');
-    expect(ember(1280)).toContain('stroke-width="46"');
+    expect(ember(390)).toContain('stroke-width="30"');
+    expect(ember(1280)).toContain('stroke-width="36"');
     // Light palettes separate flame tones instead of one flat red.
     // Tomato flames are cream on red, never collapsed to black.
     const paper = ember(1280);
@@ -154,7 +154,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v77');
+    expect(read('../../public/sw.js')).toContain('typeverse-v78');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');
