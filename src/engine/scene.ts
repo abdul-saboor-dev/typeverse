@@ -196,7 +196,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   // so flowers sit beside tall glyphs instead of covering them.
   let direction: -1 | 1 = (anchor.index + (seed % 2)) % 2 === 0 ? -1 : 1;
   if (DESCENDERS.has(anchor.char) && rng() < 0.8) direction = -1;
-  if (ASCENDERS.has(anchor.char) && direction === -1 && rng() < 0.45) direction = 1;
+  if (ASCENDERS.has(anchor.char) && direction === -1 && rng() < 0.15) direction = 1;
 
   const side = rng() < 0.5 ? -1 : 1;
   const base: Point = {
@@ -298,8 +298,8 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
   // The runner weaves across the glyphs, alternating height and layer so it
   // passes behind one letter and in front of the next.
   const high = from.index % 2 === 0;
-  const y0 = high ? -X_HEIGHT * range(rng, 0.26, 0.38) : X_HEIGHT * range(rng, 0.0, 0.1);
-  const y1 = high ? X_HEIGHT * range(rng, 0.0, 0.1) : -X_HEIGHT * range(rng, 0.26, 0.38);
+  const y0 = high ? -X_HEIGHT * range(rng, 0.16, 0.28) : X_HEIGHT * range(rng, -0.02, 0.05);
+  const y1 = high ? X_HEIGHT * range(rng, -0.02, 0.05) : -X_HEIGHT * range(rng, 0.16, 0.28);
   const p0: Point = { x: from.x, y: y0 };
   const p3: Point = { x: to.x, y: y1 };
   const midX = (from.x + to.x) / 2;
