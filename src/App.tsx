@@ -103,8 +103,7 @@ function allGrowthIds(text: string, seed: number): string[] {
     ids.push(`tail-${seed}-${index}-1`, `tail-${seed}-${index}--1`);
     ids.push(`comet-tail-${seed}-${index}-1`, `comet-tail-${seed}-${index}--1`);
     ids.push(`neon-${seed}-${index}-${char}`);
-    ids.push(`neon-wire-${seed}-${index}`);
-    ids.push(`neon-stub-${seed}-${index}-1`, `neon-stub-${seed}-${index}--1`);
+    ids.push(`neon-rail-${seed}-${index}`);
   });
   return ids;
 }
@@ -538,20 +537,20 @@ export default function App() {
     }, motionDuration(560, NEON_MOTION.shortSpeed) + 60);
   }, []);
 
-  /** A Neon sign short-circuits: sparks burst off the frame
+  /** A Neon letter short-circuits: sparks burst off the tube
    * while the tube flickers out in the ghost layer. No fade. */
   const burstSparks = useCallback((
     fromScene: NeonSceneModel,
     ids: string[],
     fromFit: SceneFit,
-    perSign = 7,
+    perLetter = 7,
   ) => {
     const idSet = new Set(ids);
     const fitArg = { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty };
-    const signs = fromScene.signs.filter((sign) => idSet.has(sign.id)).slice(0, qualityRef.current.maxFalling);
+    const letters = fromScene.letters.filter((letter) => idSet.has(letter.id)).slice(0, qualityRef.current.maxFalling);
     const pace = NEON_MOTION.shortSpeed;
-    spawnDrops(signs.flatMap((sign) => makePopDrops(
-      sign.centre.x, sign.centre.y, perSign, Math.random, fitArg,
+    spawnDrops(letters.flatMap((letter) => makePopDrops(
+      letter.centre.x, letter.centre.y, perLetter, Math.random, fitArg,
       1.05 * pace / 100, pace / 100,
     )));
   }, [spawnDrops]);
@@ -642,13 +641,13 @@ export default function App() {
     if (after.length <= before.length || !after.startsWith(before)) return;
     if (isNeon) {
       const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
-      const freshSigns = (neonScene?.signs ?? [])
+      const freshLetters = (neonScene?.letters ?? [])
         .filter((sign) => sign.characterIndex >= [...before].length)
         .slice(0, 5);
-      if (freshSigns.length === 0) return;
+      if (freshLetters.length === 0) return;
       const timer = window.setTimeout(() => {
-        spawnDrops(freshSigns.flatMap((sign) => makePopDrops(
-          sign.centre.x, sign.centre.y, 3, Math.random, fitArg,
+        spawnDrops(freshLetters.flatMap((letter) => makePopDrops(
+          letter.centre.x, letter.centre.y, 3, Math.random, fitArg,
           0.6 * NEON_MOTION.birthSpeed / 100, NEON_MOTION.birthSpeed / 100,
         )));
       }, motionDuration(620, NEON_MOTION.birthSpeed));
@@ -1379,7 +1378,7 @@ export default function App() {
       burstStardust(cosmicScene, cosmicScene.systems.map((system) => system.id), fit, 6);
     }
     if (!reducedMotion && isNeon && neonScene) {
-      burstSparks(neonScene, neonScene.signs.map((sign) => sign.id), fit, 6);
+      burstSparks(neonScene, neonScene.letters.map((letter) => letter.id), fit, 6);
     }
     if (!reducedMotion && !isCosmic && !isNeon && scene) {
       detachRoses(
@@ -1514,7 +1513,7 @@ export default function App() {
     if (shareBusy) return;
     cancelPreloader();
     if (!state.text.trim()) {
-      announce(isCosmic ? 'Add a word first, then share the system' : isNeon ? 'Add a word first, then share the signs' : 'Add a word first, then share the garden');
+      announce(isCosmic ? 'Add a word first, then share the system' : isNeon ? 'Add a word first, then share the sign' : 'Add a word first, then share the garden');
       focusStage();
       return;
     }
@@ -1870,7 +1869,7 @@ export default function App() {
     if (!drag.pruning) return;
     if (isNeon) {
       // Drag is an electric slash: a jagged glowing trail that
-      // pulls nearby signs and sparks, gone on release.
+      // pulls nearby letters and sparks, gone on release.
       const point = toScenePoint(event.clientX, event.clientY);
       if (point) {
         const trail = [...slashTrailRef.current, point].slice(-18);
@@ -2078,7 +2077,7 @@ export default function App() {
         aria-label={isCosmic
           ? 'Typeverse Cosmic stage. Type to orbit planets, tap a planet to pulse it, drag to bend gravity.'
           : isNeon
-            ? 'Typeverse Neon Rain stage. Type to light signs, tap a sign to spark it, drag for an electric slash.'
+            ? 'Typeverse Neon Rain stage. Type to light the sign, tap a letter to spark it, drag for an electric slash.'
             : 'Typeverse Bloom stage. Type to grow flowers, tap a rose to pop it, drag to prune.'}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
@@ -2191,7 +2190,7 @@ export default function App() {
           {isCosmic
             ? 'Typing orbits planets around your words. Drag to bend gravity. Press Enter to clear. Use Undo to restore.'
             : isNeon
-              ? 'Typing lights Neon Rain signs around your words. Drag for an electric slash. Press Enter to clear. Use Undo to restore.'
+              ? 'Typing lights your words as a Neon Rain sign. Drag for an electric slash. Press Enter to clear. Use Undo to restore.'
               : 'Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.'}
         </span>
 
@@ -2203,8 +2202,8 @@ export default function App() {
         <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
           <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : isNeon ? 'Sign actions' : 'Garden actions'}>
-            <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-label={isCosmic ? 'Share system' : isNeon ? 'Share signs' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isNeon ? 'Share these exact signs (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : 'share'}</button>
-            <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : isNeon ? 'Regrow signs' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
+            <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-label={isCosmic ? 'Share system' : isNeon ? 'Share sign' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isNeon ? 'Share this exact sign (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : 'share'}</button>
+            <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : isNeon ? 'Regrow sign' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
             <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
             <button
               ref={moreButtonRef}
@@ -2294,7 +2293,7 @@ export default function App() {
               <div className="segmented world-toggle" role="group" aria-label="World">
                 <button type="button" aria-pressed={state.world === 'bloom'} className={state.world === 'bloom' ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
                 <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(); }} onFocus={() => { void loadCosmicScene(); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
-                <button type="button" aria-pressed={isNeon} className={isNeon ? 'selected' : undefined} aria-label="Neon Rain world" title="Neon Rain world: signs, rain and reflections (Alt+N)" aria-keyshortcuts="Alt+N" onMouseEnter={() => { void loadNeonScene(); }} onFocus={() => { void loadNeonScene(); }} onClick={() => changeWorld('neon-rain')}>neon</button>
+                <button type="button" aria-pressed={isNeon} className={isNeon ? 'selected' : undefined} aria-label="Neon Rain world" title="Neon Rain world: lit letters, rain and reflections (Alt+N)" aria-keyshortcuts="Alt+N" onMouseEnter={() => { void loadNeonScene(); }} onFocus={() => { void loadNeonScene(); }} onClick={() => changeWorld('neon-rain')}>neon</button>
               </div>
             </div>
             <div className="chrome-group chrome-group-right visitor-trigger-group">
@@ -2372,7 +2371,7 @@ export default function App() {
           <button
             type="button"
             className="pill pill-primary export-pill"
-            aria-label={isCosmic ? 'Export system' : isNeon ? 'Export signs' : 'Export garden'}
+            aria-label={isCosmic ? 'Export system' : isNeon ? 'Export sign' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(); }}
             onFocus={() => { void loadExportPanel(); }}
             onClick={() => { cancelPreloader(); clearClickMotion(); setExportOpen(true); }}
@@ -2460,7 +2459,7 @@ export default function App() {
             </div>
             <p id="typeverse-help-summary">
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
-              and Enter clears. Tap {isCosmic ? 'a planet to pulse its orbit and call the comet' : isNeon ? 'a sign to spark it and call the storm' : 'a rose to pop drops and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : isNeon ? 'slash electric sparks' : 'prune stems'}.
+              and Enter clears. Tap {isCosmic ? 'a planet to pulse its orbit and call the comet' : isNeon ? 'a letter to spark it and call the storm' : 'a rose to pop drops and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : isNeon ? 'slash electric sparks' : 'prune stems'}.
             </p>
             <h3>Shortcuts</h3>
             <dl className="shortcut-list">

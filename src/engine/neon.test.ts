@@ -31,47 +31,50 @@ function markup(props: Record<string, unknown> = {}): string {
 }
 
 describe('Neon Rain scene', () => {
-  it('hangs one sign per letter with motifs, frames and rain', () => {
+  it('lights the word itself: one tube letter per character, one tone per word', () => {
     const scene = generateNeonScene('ABDUL SABOOR', 42);
-    expect(scene.signs).toHaveLength(11);
-    expect(new Set(scene.signs.map((sign) => sign.motif)).size).toBeGreaterThan(2);
-    expect(new Set(scene.signs.map((sign) => sign.frame)).size).toBeGreaterThan(2);
-    expect(new Set(scene.signs.map((sign) => sign.tone)).size).toBeGreaterThan(2);
-    expect(scene.rain.length).toBeGreaterThan(40);
-    expect(scene.ripples.length).toBeGreaterThan(4);
-    for (const sign of scene.signs) {
-      expect(sign.bulbs.length).toBeGreaterThan(3);
-      expect(sign.drips.length).toBeGreaterThan(0);
-      expect(sign.reflection.width).toBeGreaterThan(0);
-    }
+    expect(scene.letters).toHaveLength(11);
+    // First word pink tone, second word cyan tone, never a rainbow.
+    expect(new Set(scene.letters.slice(0, 5).map((l) => l.tone))).toEqual(new Set([0]));
+    expect(new Set(scene.letters.slice(5).map((l) => l.tone))).toEqual(new Set([1]));
+    expect(scene.rails).toHaveLength(2);
+    expect(scene.boards).toHaveLength(1);
+    expect(scene.boards[0].cables).toHaveLength(2);
+    // Sparse rain, not the old scratchy curtain.
+    expect(scene.rain.length).toBeGreaterThan(30);
+    expect(scene.rain.length).toBeLessThan(90);
+    expect(scene.ripples.length).toBeLessThanOrEqual(10);
+    // Buzzing is rare.
+    expect(scene.letters.filter((l) => l.flicker === 'buzz').length).toBeLessThanOrEqual(3);
   });
 
-  it('is deterministic and appending lowercase never reshuffles signs', () => {
+  it('is deterministic and appending lowercase never reshuffles letters', () => {
     const a = generateNeonScene('neon', 7);
     const b = generateNeonScene('neon', 7);
     expect(neonGrowthIds(a)).toEqual(neonGrowthIds(b));
     const before = generateNeonScene('ABDULSABOO', 99);
     const after = generateNeonScene('ABDULSABOOr', 99);
-    expect(after.signs.slice(0, before.signs.length)).toEqual(before.signs);
+    expect(after.letters.slice(0, before.letters.length)).toEqual(before.letters);
   });
 
-  it('space breaks the wire and trailing space leaves a cut stub', () => {
+  it('space ends the underline tube and trailing space cuts it', () => {
     const scene = generateNeonScene('AB CD', 5);
-    // Links only inside each word, never across the space.
-    expect(scene.links.map((link) => [link.fromIndex, link.toIndex]))
-      .toEqual([[0, 1], [3, 4]]);
+    expect(scene.rails.map((rail) => [rail.fromIndex, rail.toIndex, rail.tone]))
+      .toEqual([[0, 1, 0], [3, 4, 1]]);
     const trailing = generateNeonScene('bloom ', 5);
-    expect(trailing.stubs.some((stub) => stub.cutBySpace)).toBe(true);
+    expect(trailing.rails.some((rail) => rail.cutBySpace)).toBe(true);
     const bridged = generateNeonScene('bloom g', 5);
-    expect(bridged.links.some((link) => link.toIndex - link.fromIndex > 1)).toBe(false);
+    expect(bridged.rails).toHaveLength(2);
+    expect(bridged.letters[5].tone).toBe(1);
   });
 
-  it('wraps on mobile without crossing lines', () => {
+  it('wraps on mobile with one board per line and no rail crossing lines', () => {
     const scene = generateNeonScene('ABDUL SABOOR NEON RAIN', 11, undefined, 980);
     expect(scene.lineCount).toBeGreaterThan(1);
+    expect(scene.boards.length).toBe(scene.lineCount);
     const byIndex = new Map(scene.anchors.map((anchor) => [anchor.index, anchor]));
-    for (const link of scene.links) {
-      expect(byIndex.get(link.fromIndex)?.y).toBe(byIndex.get(link.toIndex)?.y);
+    for (const rail of scene.rails) {
+      expect(byIndex.get(rail.fromIndex)?.y).toBe(byIndex.get(rail.toIndex)?.y);
     }
   });
 
@@ -80,15 +83,16 @@ describe('Neon Rain scene', () => {
     const near = slashPull({ x: 0, y: 0 }, { x: 120, y: 0 });
     const far = slashPull({ x: 0, y: 0 }, { x: 900, y: 0 });
     expect(Math.hypot(near.x, near.y)).toBeGreaterThan(Math.hypot(far.x, far.y));
+    expect(Math.hypot(near.x, near.y)).toBeLessThan(70);
   });
 
-  it('finds the nearest sign for tap spark', () => {
+  it('finds the nearest letter for tap spark', () => {
     const scene = generateNeonScene('neon', 42);
     const target = nearestNeonTap(scene, {
-      x: scene.signs[1].centre.x + 4,
-      y: scene.signs[1].centre.y - 3,
+      x: scene.letters[1].centre.x + 4,
+      y: scene.letters[1].centre.y - 3,
     });
-    expect(target?.signId).toBe(scene.signs[1].id);
+    expect(target?.signId).toBe(scene.letters[1].id);
     expect(nearestNeonTap(scene, { x: -99999, y: -99999 })).toBeNull();
   });
 });
@@ -117,8 +121,8 @@ describe('Neon Rain world state', () => {
   });
 
   it('names Neon verbs in the hint', () => {
-    expect(hintForWorldStyle('neon-rain', 'original')).toContain('tap a sign');
-    expect(hintForWorldStyle('neon-rain', 'original')).toContain('space breaks the wire');
+    expect(hintForWorldStyle('neon-rain', 'original')).toContain('tap a letter');
+    expect(hintForWorldStyle('neon-rain', 'original')).toContain('space ends the tube');
     expect(hintForWorldStyle('neon-rain', 'original')).toContain('backspace short-circuits');
     expect(hintForWorldStyle('neon-rain', 'crayon')).toContain('backspace rubs out');
     expect(hintForWorldStyle('neon-rain', 'original', true)).toContain('drag slash');
@@ -136,10 +140,14 @@ describe('Neon Rain world state', () => {
 });
 
 describe('Neon Rain rendering', () => {
-  it('renders signs, rain, reflections and the signature alley', () => {
+  it('renders tube letters, board, rain, streaks and the signature alley', () => {
     const html = markup();
     expect(html).toContain('data-neon-alley="neon-alley"');
-    expect(html).toContain('Neon Rain signs spelling ABDUL SABOOR');
+    expect(html).toContain('Neon Rain sign spelling ABDUL SABOOR');
+    expect(html).toContain('data-neon-board="true"');
+    expect(html).toContain('data-neon-letter="true"');
+    expect(html).toContain('data-neon-rail="true"');
+    expect(html).not.toContain('bolt');
     expect(html).toContain(BACKGROUNDS['neon-alley'].flower);
     expect(html).toContain(BACKGROUNDS['neon-alley'].vine);
     expect(html.length).toBeGreaterThan(20000);
@@ -160,7 +168,7 @@ describe('Neon Rain rendering', () => {
     expect(html).toContain(BACKGROUNDS.butter.vine);
   });
 
-  it('all three styles redraw the signs', () => {
+  it('all three styles redraw the tube letters', () => {
     expect(markup({ styleMode: 'original' })).not.toContain('stitch-tube');
     expect(markup({ styleMode: 'cross-stitch' })).toContain('stitch-tube');
     expect(markup({ styleMode: 'cross-stitch' })).toContain('aida');

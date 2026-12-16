@@ -5,68 +5,71 @@ import {
 } from './scene';
 
 /**
- * Neon Rain: each letter hangs its own lit sign on a shared wire.
- * Signs alternate shelves above and below the baseline like a wet
- * alley of shop signs, a tube frame and a small motif (bolt, drop,
- * ring, arrow, star) ride each sign, rain streaks fall through the
- * scene and every sign throws a smeared reflection into the puddle
- * line under the words. A space breaks the wire: no link crosses
- * it, the wire ends in a sparking stub, and the next word starts a
- * fresh run. Everything is seeded by seed, index and character, so
- * appending a letter never reshuffles signs already lit.
+ * Neon Rain v54: the word itself is the sign.
+ *
+ * The first build hung a tiny outlined icon-sign off every letter
+ * and left the type plain white, so the eye got clutter instead
+ * of a sign. This rebuild removes the icons entirely. Each letter
+ * is a bent glass tube: a coloured glow layer, a saturated tube
+ * layer and a hot near-white core, all drawn from the glyph. One
+ * tone lights a whole word, the next word takes the second tone,
+ * and a single underline tube runs under each word like a real
+ * shop sign. Two thin cables hang the sign board, sparse rain
+ * falls behind it, and the puddle below catches vertical streaks
+ * of the letter colours instead of a muddy mirrored word.
+ *
+ * A space ends the underline tube with a small end cap; the next
+ * word starts a fresh tube in the other tone. Everything is
+ * seeded by seed, index and character, so appending a letter
+ * never reshuffles letters already lit.
  */
 
-export type NeonMotif = 'bolt' | 'drop' | 'ring' | 'arrow' | 'star';
-export type NeonFrame = 'rounded' | 'circle' | 'diamond' | 'blade';
-
-export interface NeonSign {
+export interface NeonLetter {
   id: string;
   characterIndex: number;
   char: string;
-  /** Sign centre in local coordinates. */
+  /** Glyph centre, for tap targeting and spark bursts. */
   centre: Point;
-  /** Glyph anchor the sign hangs from. */
   anchor: Point;
-  frame: NeonFrame;
-  motif: NeonMotif;
-  /** Palette role variant, so neighbours never share one tube colour. */
-  tone: 0 | 1 | 2 | 3;
-  /** Sign half-extents. */
-  rx: number;
-  ry: number;
+  width: number;
+  /** 0 lights the first word, 1 the second, alternating. */
+  tone: 0 | 1;
+  wordIndex: number;
+  /** Tiny seeded tilt so the tube feels hand-bent, not typeset. */
   tilt: number;
-  /** Hanger wires from the glyph to the sign frame. */
-  hangers: { from: Point; to: Point }[];
-  /** Bulbs dotted along the frame edge. */
-  bulbs: Point[];
-  /** Drips falling off the sign's lower edge. */
-  drips: { x: number; y: number; length: number; phase: number }[];
-  /** Reflection smear under the baseline. */
-  reflection: { x: number; width: number; length: number };
-  layer: 'back' | 'front';
+  /** Baseline jitter in local units, kept under 3. */
+  lift: number;
+  /** Only a rare letter buzzes; the rest hold steady. */
+  flicker: 'steady' | 'buzz';
   phase: number;
-  /** Seeded flicker rhythm: most signs hold steady, some buzz. */
-  flicker: 'steady' | 'buzz' | 'blink';
   delay: number;
 }
 
-export interface NeonLink {
+export interface NeonRail {
   id: string;
+  /** Underline tube under one word on one line. */
+  path: string;
+  tone: 0 | 1;
   fromIndex: number;
   toIndex: number;
-  /** Sagging wire between neighbouring signs. Never crosses a space. */
-  path: string;
-  /** Small bulbs strung along the wire. */
-  bulbs: Point[];
+  /** End-cap spark points at both tube ends. */
+  caps: [Point, Point];
+  /** True when a trailing space cut this word's tube. */
+  cutBySpace: boolean;
 }
 
-export interface NeonStub {
-  id: string;
-  /** Broken wire end: line edge or the cut a space leaves. */
-  path: string;
-  spark: Point;
-  /** True when a trailing space cut the wire. */
-  cutBySpace: boolean;
+export interface NeonBoard {
+  /** Sign board bounds for one line of text. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Cable anchor points along the board top edge. Only the top
+   * board hangs; lower boards would drag cables through the sign
+   * above them. */
+  cables: Point[];
+  /** Tone of the first word on this line, for the board edge. */
+  tone: 0 | 1;
 }
 
 export interface RainDrop {
@@ -82,11 +85,11 @@ export interface NeonScene {
   seed: number;
   fontSize: number;
   anchors: CharacterAnchor[];
-  signs: NeonSign[];
-  links: NeonLink[];
-  stubs: NeonStub[];
+  letters: NeonLetter[];
+  rails: NeonRail[];
+  boards: NeonBoard[];
   rain: RainDrop[];
-  /** Puddle ripple rings under the words. */
+  /** Puddle ripple rings under the sign. */
   ripples: { x: number; y: number; rx: number; phase: number }[];
   contentWidth: number;
   lineCount: number;
@@ -95,127 +98,132 @@ export interface NeonScene {
 
 const f = (n: number) => n.toFixed(1);
 
-const MOTIFS: NeonMotif[] = ['bolt', 'drop', 'ring', 'arrow', 'star'];
-const FRAMES: NeonFrame[] = ['rounded', 'circle', 'diamond', 'blade'];
+/** Underline tube sits this far under the baseline. */
+export const NEON_RAIL_DROP = X_HEIGHT * 0.42;
 
-function generateSign(anchor: CharacterAnchor, seed: number): NeonSign {
-  const rng = rngFor(['neon-sign', seed, anchor.index, anchor.char]);
-  // Six-step shelf rhythm like the other worlds, but signs hang
-  // closer to the glyph line: an alley wall, not open sky.
-  const shelf = anchor.index % 6;
-  const below = shelf === 2 || shelf === 5;
-  const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.2 ? -1 : 1);
-  const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.34, 0.66),
-    y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.88, 1.18)
-      : -X_HEIGHT * range(rng, 1.42, 1.78)),
+function generateLetters(anchors: CharacterAnchor[], seed: number): NeonLetter[] {
+  const letters: NeonLetter[] = [];
+  let wordIndex = -1;
+  let inWord = false;
+  for (const anchor of anchors) {
+    if (!anchor.char.trim()) {
+      inWord = false;
+      continue;
+    }
+    if (!inWord) {
+      wordIndex += 1;
+      inWord = true;
+    }
+    const rng = rngFor(['neon-letter', seed, anchor.index, anchor.char]);
+    letters.push({
+      id: `neon-${seed}-${anchor.index}-${anchor.char}`,
+      characterIndex: anchor.index,
+      char: anchor.char,
+      centre: { x: anchor.x, y: anchor.y - X_HEIGHT * 0.52 },
+      anchor: { x: anchor.x, y: anchor.y },
+      width: anchor.width,
+      tone: (wordIndex % 2) as 0 | 1,
+      wordIndex,
+      tilt: range(rng, -1.1, 1.1),
+      lift: range(rng, -2.5, 2.5),
+      // Roughly one letter in nine buzzes, never the first.
+      flicker: anchor.index > 0 && rng() < 0.11 ? 'buzz' : 'steady',
+      phase: range(rng, 0, Math.PI * 2),
+      delay: Math.min(anchor.index, 14) * 70,
+    });
+  }
+  return letters;
+}
+
+function generateRails(
+  anchors: CharacterAnchor[],
+  letters: NeonLetter[],
+  seed: number,
+): NeonRail[] {
+  const rails: NeonRail[] = [];
+  const byIndex = new Map(letters.map((letter) => [letter.characterIndex, letter]));
+  let run: NeonLetter[] = [];
+  const flush = (cutBySpace: boolean) => {
+    if (run.length === 0) return;
+    const first = run[0];
+    const last = run[run.length - 1];
+    const y = first.anchor.y + NEON_RAIL_DROP;
+    const x1 = first.anchor.x - first.width * 0.42;
+    const x2 = last.anchor.x + last.width * 0.42;
+    // A gentle hand-bent sag, a few units over the whole word.
+    const sag = Math.min(10, (x2 - x1) * 0.012);
+    rails.push({
+      id: `neon-rail-${seed}-${first.characterIndex}`,
+      path: `M ${f(x1)} ${f(y)} Q ${f((x1 + x2) / 2)} ${f(y + sag * 2)} ${f(x2)} ${f(y)}`,
+      tone: first.tone,
+      fromIndex: first.characterIndex,
+      toIndex: last.characterIndex,
+      caps: [{ x: x1, y }, { x: x2, y }],
+      cutBySpace,
+    });
+    run = [];
   };
-  const frame = FRAMES[anchor.index % FRAMES.length];
-  const hero = anchor.index % 7 === 3;
-  const base = X_HEIGHT * range(rng, 0.46, 0.6) * (hero ? 1.18 : 1);
-  const rx = frame === 'blade' ? base * 0.52 : frame === 'rounded' ? base * 1.28 : base;
-  const ry = frame === 'blade' ? base * 1.3 : frame === 'rounded' ? base * 0.72 : base;
-  const tilt = range(rng, -7, 7);
+  anchors.forEach((anchor, i) => {
+    const letter = byIndex.get(anchor.index);
+    if (!letter) {
+      // A space between words simply ends the tube. Only a
+      // trailing space leaves it cut and sparking.
+      const moreLetters = anchors.slice(i + 1).some((a) => a.char.trim());
+      flush(!moreLetters);
+      return;
+    }
+    if (run.length > 0 && run[run.length - 1].anchor.y !== letter.anchor.y) {
+      flush(false);
+    }
+    run.push(letter);
+  });
+  flush(false);
+  return rails;
+}
 
-  const bulbCount = 5 + Math.floor(rng() * 4);
-  const bulbs = Array.from({ length: bulbCount }, (_, i) => {
-    const angle = (i / bulbCount) * Math.PI * 2 + range(rng, -0.14, 0.14);
+function generateBoards(anchors: CharacterAnchor[], letters: NeonLetter[]): NeonBoard[] {
+  const lines = new Map<number, CharacterAnchor[]>();
+  for (const anchor of anchors) {
+    if (!anchor.char.trim()) continue;
+    const line = lines.get(anchor.y) ?? [];
+    line.push(anchor);
+    lines.set(anchor.y, line);
+  }
+  return [...lines.entries()].map(([y, line], lineIndex) => {
+    const left = Math.min(...line.map((a) => a.x - a.width / 2));
+    const right = Math.max(...line.map((a) => a.x + a.width / 2));
+    const padX = X_HEIGHT * 0.62;
+    const top = y - X_HEIGHT * 1.72;
+    const height = X_HEIGHT * 2.62;
+    const x = left - padX;
+    const width = (right - left) + padX * 2;
     return {
-      x: centre.x + Math.cos(angle) * rx * 1.02,
-      y: centre.y + Math.sin(angle) * ry * 1.02,
+      x,
+      y: top,
+      width,
+      height,
+      cables: lineIndex === 0
+        ? [{ x: x + width * 0.14, y: top }, { x: x + width * 0.86, y: top }]
+        : [],
+      tone: letters.find((letter) => letter.anchor.y === y)?.tone ?? 0,
     };
   });
-  const drips = Array.from({ length: 2 + Math.floor(rng() * 3) }, () => ({
-    x: centre.x + range(rng, -rx * 0.8, rx * 0.8),
-    y: centre.y + ry * range(rng, 0.85, 1.05),
-    length: range(rng, 26, 58),
-    phase: range(rng, 0, Math.PI * 2),
-  }));
-  const flickerRoll = rng();
-  return {
-    id: `neon-${seed}-${anchor.index}-${anchor.char}`,
-    characterIndex: anchor.index,
-    char: anchor.char,
-    centre,
-    anchor: { x: anchor.x, y: anchor.y },
-    frame,
-    motif: MOTIFS[(anchor.index * 2 + Math.floor(rng() * 2)) % MOTIFS.length],
-    tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as NeonSign['tone'],
-    rx,
-    ry,
-    tilt,
-    hangers: [
-      { from: { x: anchor.x - anchor.width * 0.24, y: anchor.y - X_HEIGHT * (below ? 0.1 : 0.86) }, to: { x: centre.x - rx * 0.4, y: centre.y + (below ? -ry * 0.7 : ry * 0.55) } },
-      { from: { x: anchor.x + anchor.width * 0.24, y: anchor.y - X_HEIGHT * (below ? 0.1 : 0.86) }, to: { x: centre.x + rx * 0.4, y: centre.y + (below ? -ry * 0.7 : ry * 0.55) } },
-    ],
-    bulbs,
-    drips,
-    reflection: {
-      x: centre.x + range(rng, -10, 10),
-      width: rx * range(rng, 0.7, 1.05),
-      length: range(rng, 0.5, 0.95) * X_HEIGHT,
-    },
-    layer: anchor.index % 3 === 2 ? 'front' : 'back',
-    phase: range(rng, 0, Math.PI * 2),
-    flicker: flickerRoll < 0.55 ? 'steady' : flickerRoll < 0.85 ? 'buzz' : 'blink',
-    delay: Math.min(anchor.index, 14) * 80,
-  };
 }
 
-function wirePath(from: Point, to: Point, sag: number): string {
-  const midX = (from.x + to.x) / 2;
-  const midY = Math.max(from.y, to.y) + sag;
-  return `M ${f(from.x)} ${f(from.y)} Q ${f(midX)} ${f(midY)} ${f(to.x)} ${f(to.y)}`;
-}
-
-function generateLink(from: NeonSign, to: NeonSign, seed: number): NeonLink {
-  const rng = rngFor(['neon-link', seed, from.characterIndex, from.char, to.char]);
-  const a = { x: from.centre.x + from.rx * 0.55, y: from.centre.y - from.ry * 0.35 };
-  const b = { x: to.centre.x - to.rx * 0.55, y: to.centre.y - to.ry * 0.35 };
-  const sag = range(rng, 10, 24);
-  const bulbs = [0.3, 0.5, 0.7].map((t) => ({
-    x: a.x + (b.x - a.x) * t,
-    y: a.y + (b.y - a.y) * t + Math.sin(t * Math.PI) * sag * 0.92 + 7,
-  }));
-  return {
-    id: `neon-wire-${seed}-${from.characterIndex}`,
-    fromIndex: from.characterIndex,
-    toIndex: to.characterIndex,
-    path: wirePath(a, b, sag),
-    bulbs,
-  };
-}
-
-function generateStub(sign: NeonSign, seed: number, side: -1 | 1, cutBySpace: boolean): NeonStub {
-  const rng = rngFor(['neon-stub', seed, sign.characterIndex, sign.char, side]);
-  const start = {
-    x: sign.centre.x + side * sign.rx * 0.55,
-    y: sign.centre.y - sign.ry * 0.35,
-  };
-  const reach = (cutBySpace ? range(rng, 0.42, 0.6) : range(rng, 0.66, 0.92)) * X_HEIGHT;
-  const end = { x: start.x + side * reach, y: start.y + range(rng, 0.08, 0.3) * X_HEIGHT };
-  return {
-    id: `neon-stub-${seed}-${sign.characterIndex}-${side}`,
-    path: wirePath(start, end, range(rng, 10, 26)),
-    spark: end,
-    cutBySpace,
-  };
-}
-
-/** Rain streaks around the words, denser near the line. Depth
- * drives length and opacity so near drops read faster. */
+/** Sparse rain behind the sign. The first build drew up to 190
+ * scratchy streaks over everything; half that count, shorter and
+ * dimmer, reads as weather instead of noise. */
 function generateRain(seed: number, contentWidth: number, lineCount: number): RainDrop[] {
   if (contentWidth <= 0) return [];
   const rng = rngFor(['neon-rain', seed]);
   const height = (lineCount - 1) * MOBILE_LINE_HEIGHT;
-  const count = Math.min(190, 64 + Math.round(contentWidth / 14));
+  const count = Math.min(84, 34 + Math.round(contentWidth / 26));
   return Array.from({ length: count }, () => {
     const depth = range(rng, 0.15, 1);
     return {
-      x: range(rng, -X_HEIGHT * 1.2, contentWidth + X_HEIGHT * 1.2),
-      y: range(rng, -X_HEIGHT * 3.4, height + X_HEIGHT * 1.9),
-      length: 22 + depth * 52,
+      x: range(rng, -X_HEIGHT * 1.6, contentWidth + X_HEIGHT * 1.6),
+      y: range(rng, -X_HEIGHT * 3.2, height + X_HEIGHT * 2.2),
+      length: 16 + depth * 34,
       phase: range(rng, 0, 1),
       depth,
     };
@@ -229,31 +237,9 @@ export function generateNeonScene(
   maxLineWidth = Number.POSITIVE_INFINITY,
 ): NeonScene {
   const anchors = layoutText(text, widths, maxLineWidth);
-  const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
-  const signs = letterAnchors.map((anchor) => generateSign(anchor, seed));
-
-  const links: NeonLink[] = [];
-  for (let i = 0; i < signs.length - 1; i += 1) {
-    // A space breaks the wire. Only truly adjacent letters on the
-    // same line stay connected; the next word starts a fresh run.
-    const adjacent = signs[i + 1].characterIndex - signs[i].characterIndex === 1;
-    if (adjacent && letterAnchors[i].y === letterAnchors[i + 1].y) {
-      links.push(generateLink(signs[i], signs[i + 1], seed));
-    }
-  }
-
-  const stubs: NeonStub[] = [];
-  if (signs.length > 0) {
-    const lines = [...new Set(letterAnchors.map((anchor) => anchor.y))];
-    lines.forEach((y, lineIndex) => {
-      const lineSigns = signs.filter((_, i) => letterAnchors[i].y === y);
-      stubs.push(generateStub(lineSigns[0], seed, -1, false));
-      const trailingSpace = lineIndex === lines.length - 1
-        && anchors.length > 0 && !anchors[anchors.length - 1].char.trim();
-      stubs.push(generateStub(lineSigns[lineSigns.length - 1], seed, 1, trailingSpace));
-    });
-  }
-
+  const letters = generateLetters(anchors, seed);
+  const rails = generateRails(anchors, letters, seed);
+  const boards = generateBoards(anchors, letters);
   const lineCount = anchors.length
     ? Math.max(...anchors.map((anchor) => anchor.y)) / MOBILE_LINE_HEIGHT + 1
     : 1;
@@ -262,10 +248,10 @@ export function generateNeonScene(
   );
   const rng = rngFor(['neon-ripples', seed]);
   const ripples = contentWidth > 0
-    ? Array.from({ length: Math.min(26, 8 + Math.round(contentWidth / 90)) }, () => ({
-      x: range(rng, -40, contentWidth + 40),
-      y: (lineCount - 1) * MOBILE_LINE_HEIGHT + X_HEIGHT * range(rng, 1.15, 1.75),
-      rx: range(rng, 16, 44),
+    ? Array.from({ length: Math.min(10, 4 + Math.round(contentWidth / 220)) }, () => ({
+      x: range(rng, -20, contentWidth + 20),
+      y: (lineCount - 1) * MOBILE_LINE_HEIGHT + X_HEIGHT * range(rng, 1.5, 2.1),
+      rx: range(rng, 18, 40),
       phase: range(rng, 0, Math.PI * 2),
     }))
     : [];
@@ -275,9 +261,9 @@ export function generateNeonScene(
     seed,
     fontSize: 220,
     anchors,
-    signs,
-    links,
-    stubs,
+    letters,
+    rails,
+    boards,
     rain: generateRain(seed, contentWidth, lineCount),
     ripples,
     contentWidth,
@@ -288,21 +274,21 @@ export function generateNeonScene(
 
 export function neonGrowthIds(scene: NeonScene): string[] {
   return [
-    ...scene.signs.map((sign) => sign.id),
-    ...scene.links.map((link) => link.id),
-    ...scene.stubs.map((stub) => stub.id),
+    ...scene.letters.map((letter) => letter.id),
+    ...scene.rails.map((rail) => rail.id),
   ];
 }
 
-/** Electric slash pull: signs near the drag path jitter toward it
- * and spark, far signs barely move. Pure, so the drag feel is
- * testable without a browser. */
+/** Electric slash pull: letters near the drag lean toward it a
+ * little and spark, far letters barely move. Gentler than the
+ * first build so the word never tears apart. Pure, so the drag
+ * feel is testable without a browser. */
 export function slashPull(point: Point, slash: Point | null, strength = 1): Point {
   if (!slash) return { x: 0, y: 0 };
   const dx = slash.x - point.x;
   const dy = slash.y - point.y;
   const dist = Math.hypot(dx, dy);
   if (dist < 1) return { x: 0, y: 0 };
-  const pull = 120 * Math.exp(-dist / 340) * strength;
+  const pull = 64 * Math.exp(-dist / 380) * strength;
   return { x: (dx / dist) * pull, y: (dy / dist) * pull };
 }

@@ -79,7 +79,7 @@ export function exportMotionFrame(
       return world === 'neon-rain' ? {
         scale: 1 + 0.009 * wave * amplitude,
         rotateDeg: 0.3 * amplitude * Math.sin(t * Math.PI * 2 + 0.5),
-        translateX: (6 * wave + 7 * step) * amplitude,
+        translateX: (6 * wave + 3 * step) * amplitude,
         translateY: 5 * amplitude * Math.sin(t * Math.PI * 2 + 1.2),
         opacity: 1,
         reveal: 1,
