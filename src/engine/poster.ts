@@ -71,7 +71,7 @@ export function posterMotionPace(
       gust: cosmic.drift,
       reach: cosmic.orbitSpeed,
       scatter: cosmic.cometSpeed,
-      visitor: cosmic.cometSpeed,
+      visitor: cosmic.cometSpeed * cosmic.visitorCall / 100,
     }[preset]
     : {
       breathe: bloom.sway,
@@ -80,7 +80,7 @@ export function posterMotionPace(
       gust: bloom.sway,
       reach: bloom.growthSpeed,
       scatter: bloom.shed * 2,
-      visitor: bloom.butterflyFlight,
+      visitor: bloom.butterflyFlight * bloom.visitorCall / 100,
     }[preset];
   const amplitude = world === 'cosmic'
     ? {
@@ -90,7 +90,7 @@ export function posterMotionPace(
       gust: cosmic.drift / 100,
       reach: cosmic.orbitSpeed / 100,
       scatter: cosmic.cometSpeed / 100,
-      visitor: cosmic.cometSpeed / 100,
+      visitor: cosmic.cometSpeed / 100 * cosmic.visitorCall / 100,
     }[preset]
     : {
       breathe: bloom.sway / 100,
@@ -99,7 +99,7 @@ export function posterMotionPace(
       gust: bloom.sway / 100,
       reach: bloom.growthSpeed / 100,
       scatter: bloom.shed / 50,
-      visitor: bloom.butterflyFlight / 100,
+      visitor: bloom.butterflyFlight / 100 * bloom.visitorCall / 100,
     }[preset];
   return {
     durationSeconds: Math.round(base * 100 / Math.max(25, pace) * 10) / 10,

@@ -16,12 +16,13 @@ import { decodeSharedState, encodeSharedState } from './urlState';
 describe('motion-only theme controls', () => {
   it('exposes motion controls and no visual intensity controls', () => {
     expect(BLOOM_CONTROL_SPECS.map((spec) => spec.key)).toEqual([
-      'growthSpeed', 'bloomPop', 'sway', 'butterflyFlight',
-      'shed', 'ambient', 'pruneMotion',
+      'growthSpeed', 'bloomPop', 'sway', 'butterflyFlight', 'visitorCall',
+      'shed', 'ambient', 'tapBloom', 'pruneMotion',
     ]);
     expect(COSMIC_CONTROL_SPECS.map((spec) => spec.key)).toEqual([
       'orbitSpeed', 'drift', 'twinkle', 'nebulaDrift',
-      'birthSpeed', 'collapseSpeed', 'cometSpeed', 'gravitySpring',
+      'birthSpeed', 'collapseSpeed', 'cometSpeed', 'visitorCall',
+      'tapPulse', 'gravitySpring',
     ]);
     const labels = [...BLOOM_CONTROL_SPECS, ...COSMIC_CONTROL_SPECS]
       .map((spec) => `${spec.key} ${spec.label}`.toLowerCase())
@@ -50,6 +51,8 @@ describe('motion-only theme controls', () => {
     expect(clamped.cosmic.cometSpeed).toBe(200);
     expect(controlValueLabel(0, 'butterflyFlight')).toBe('off');
     expect(controlValueLabel(0, 'growthSpeed')).toBe('0%');
+    expect(controlValueLabel(0, 'tapBloom')).toBe('off');
+    expect(controlValueLabel(0, 'visitorCall')).toBe('off');
     expect(motionDuration(1000, 200)).toBe(500);
     expect(motionDelay(700, 25)).toBe(2800);
   });
@@ -69,16 +72,16 @@ describe('motion-only theme controls', () => {
     const custom = {
       bloom: {
         growthSpeed: 150, bloomPop: 25, sway: 0, butterflyFlight: 175,
-        shed: 80, pruneMotion: 60, ambient: 90,
+        shed: 80, pruneMotion: 60, ambient: 90, tapBloom: 160, visitorCall: 25,
       },
       cosmic: {
         orbitSpeed: 40, drift: 0, twinkle: 180, cometSpeed: 25,
-        gravitySpring: 160, birthSpeed: 75, collapseSpeed: 190, nebulaDrift: 0,
+        gravitySpring: 160, birthSpeed: 75, collapseSpeed: 190, nebulaDrift: 0, tapPulse: 0, visitorCall: 175,
       },
     };
     const url = applyThemeControlsUrl('https://example.test/typeverse/', custom);
-    expect(url).toContain('bmo=150.25.0.175.80.60.90');
-    expect(url).toContain('cmo=40.0.180.25.160.75.190.0');
+    expect(url).toContain('bmo=150.25.0.175.80.60.90.160.25');
+    expect(url).toContain('cmo=40.0.180.25.160.75.190.0.0.175');
     expect(parseThemeControls(new URL(url).search)).toEqual(custom);
 
     const shared = encodeSharedState({
@@ -86,6 +89,18 @@ describe('motion-only theme controls', () => {
       world: 'cosmic', themeControls: custom,
     }, 'https://example.test/typeverse/');
     expect(decodeSharedState(new URL(shared).search).themeControls).toEqual(custom);
+  });
+
+  it('keeps v48 motion links working with tap defaults', () => {
+    const parsed = parseThemeControls(
+      '?bmo=150.25.0.175.80.60.90&cmo=40.0.180.25.160.75.190.0',
+    );
+    expect(parsed.bloom.ambient).toBe(90);
+    expect(parsed.bloom.tapBloom).toBe(100);
+    expect(parsed.bloom.visitorCall).toBe(100);
+    expect(parsed.cosmic.nebulaDrift).toBe(0);
+    expect(parsed.cosmic.tapPulse).toBe(100);
+    expect(parsed.cosmic.visitorCall).toBe(100);
   });
 
   it('migrates legacy bc and cc while ignoring every visual field', () => {

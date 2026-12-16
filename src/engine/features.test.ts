@@ -112,7 +112,7 @@ describe('style modes and URL params', () => {
     expect(sliderForStyle('cross-stitch')?.format(20)).toBe('20.0');
     expect(sliderForStyle('crayon')?.label).toBe('Crayon');
     expect(sliderForStyle('crayon')?.showValue).toBe(true);
-    expect(hintForStyle('original')).toContain('type to grow      space cuts      backspace withers      enter clears');
+    expect(hintForStyle('original')).toContain('type to grow      tap a rose      space cuts      backspace withers      enter clears');
     expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
     expect(hintForStyle('crayon')).toContain('backspace rubs out');
   });

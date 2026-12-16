@@ -16,15 +16,16 @@ Typeverse is a living-typography experience by **DevJunex**. Type a word or phra
 - Press **Space** to separate words. In Bloom the runner is cut before the gap; in Cosmic the space leaves an orbital gap and the next letter bridges it.
 - Press **Backspace** to remove characters.
 - Press **Enter** to clear the garden. **Undo** brings it back.
+- Tap a Bloom rose to pop it with drops and call the butterfly visitor in from an edge. Tap a Cosmic planet to pulse it, ripple its orbit and call the comet visitor across the stage. A tap never edits the words and typing stays ready.
 - In Bloom, drag across stems with the scissors cursor to prune them. In Cosmic, drag to bend gravity: systems lean toward the pointer and spring back on release. Backspace collapses a Cosmic system into stardust.
 - Use **Regrow** to keep the same words with a new composition.
-- Use **Tune** for the active world's motion only. Bloom sets growth speed, bloom pop, garden sway, butterfly flight, petal shed, prune pace and ambient bloom. Cosmic sets orbit speed, system drift, star twinkle, comet speed, gravity spring, birth and collapse pace and nebula drift. Both panels include reset defaults and regrow, work inside Poster and Export loops, and travel in share links. Older visual-control links migrate safely and their visual fields are ignored.
+- Use **Tune** for the active world's motion only. Bloom sets growth speed, bloom pop, garden sway, butterfly flight, visitor call, tap bloom, petal shed, prune pace and ambient bloom. Cosmic sets orbit speed, system drift, star twinkle, comet speed, visitor call, tap pulse, gravity spring, birth and collapse pace and nebula drift. Both panels can call their visitor now, include reset defaults and regrow, work inside Poster and Export loops, and travel in share links. Older visual-control links migrate safely and their visual fields are ignored.
 - Switch the **Background palette** independently from the world with the two-tone dots: eleven palettes from Void Nebula and Rose noir to Paper, Midnight, Citrus, Orchid, Moss, Tomato, Butter, Blush and Mono. Beside the dots, **Minimal** keeps the flat palette colour and **Themed** adds the active world's signature motif tinted by that palette: Bloom's garden arch and horizon, or Cosmic's Milky Way sky. Palette and mode change instantly and your garden stays exactly as it was.
 - Switch the drawing **Style**: Original, Cross-stitch or Crayon. Cross-stitch and Crayon each carry an intensity slider. The old Thread and Pen/Ink styles were removed; legacy links carrying them land on Original.
 - Use **Share** to open the native share sheet on touch devices, or copy a link containing the text, world, palette, background mode, style and seed on desktop.
 - Use **Export** for a looping MP4 (WebM where MP4 recording is unsupported, labelled honestly), a still PNG, or a vector SVG, in Screen, 1:1, 4:5, 9:16 or 16:9 frames. Format, frame and motion choices explain themselves, previews can pause or restart, and video exports can be cancelled without saving a partial file.
 - Use **Poster** for a square poster studio with words, world, style, motion and palette controls in one panel, plus PNG, loop video and PNG frame zip exports with progress and cancel.
-- Press the **?** button or **Ctrl+/** for help and keyboard shortcuts. Alt+B/C switch Bloom/Cosmic, Alt+S shares, Alt+R regrows, Alt+E exports, Alt+P toggles Poster, Alt+M toggles Minimal/Themed background and Alt+T opens the active world's controls. Plain typing always grows the garden.
+- Press the **?** button or **Ctrl+/** for help and keyboard shortcuts. Alt+B/C switch Bloom/Cosmic, Alt+S shares, Alt+R regrows, Alt+E exports, Alt+P toggles Poster, Alt+M toggles Minimal/Themed background and Alt+T opens the active world's controls and Alt+V calls its visitor. Plain typing always grows the garden.
 - Typeverse can be installed as an app from supporting browsers. After the first visit, the shell, fonts and artwork chunks keep working offline; online navigations always check for the newest deploy first.
 
 Neon Rain is a planned world. It appears in the selector as a disabled “coming soon” option rather than being simulated with recoloured artwork.
@@ -64,7 +65,7 @@ The engine creates a structured scene model from the text and seed. Each charact
 
 Typography and artwork are structured SVG, keeping the scene crisp and exportable as vector graphics. Each letter lands instantly, its stems draw along their path over about 190ms and its leaves unfold from their attachment over about 220ms, so the plant looks complete by about 250ms yet feels grown. The rose is the slow element: it blooms from a tiny bud dot at the stem tip, near full size around 400ms, overshooting to about 120 percent of final area near 650ms and settling by about 1.3s, with its contour arcs arriving last across 600 to 1600ms. A space cuts the runner, advances the caret and grows a fresh flower right after the gap. Idle sway is barely there, a few pixels over about 3 seconds. Backspace, Enter and pruning remove the letter instantly while the plant un-grows over about 150ms, flower shrinking to its bud, leaves folding and stems retracting, with no fade, droop or fall; Undo restores instantly with no replay. Pruning snips only the plant whose stem the scissors actually cross.
 
-Animation respects `prefers-reduced-motion`.
+Tap bursts, visitor calls and panel press motion respect `prefers-reduced-motion`, and tap bursts never appear in exports. Animation respects `prefers-reduced-motion`.
 
 ### Sharing and export
 

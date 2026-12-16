@@ -7,8 +7,8 @@ import {
   type StyleMode, type StyleParams,
 } from './engine/styleModes';
 import {
-  duoPoses, initialButterflyDuo, makeFallingRose, makePopDrops,
-  stepButterflyDuo, stepFallingRoses, stepPopDrops,
+  butterflyVisitorActive, duoPoses, initialButterflyDuo, makeFallingRose, makePopDrops,
+  stepButterflyDuo, stepFallingRoses, stepPopDrops, summonButterflyVisitor,
   type ButterflyBounds, type ButterflyDuoState, type ButterflyPose,
   type FallingKind, type FallingRose, type PopDrop,
 } from './engine/life';
@@ -39,6 +39,10 @@ import {
   type ThemeControls,
 } from './engine/themeControls';
 import { ThemePanel } from './components/ThemePanel';
+import {
+  clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap,
+  visitorSummonReady, type ClickBurst,
+} from './engine/clickMotion';
 
 // Code splitting: the first paint only needs the active world.
 // Poster, Export and the inactive world load on intent, or on
@@ -246,6 +250,11 @@ export default function App() {
   const [butterflyPoses, setButterflyPoses] = useState<ButterflyPose[]>([]);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
   const [popDrops, setPopDrops] = useState<PopDrop[]>([]);
+  const [clickBursts, setClickBursts] = useState<ClickBurst[]>([]);
+  const [tappedPlant, setTappedPlant] = useState<{ id: string; nonce: number } | null>(null);
+  const [tappedSystem, setTappedSystem] = useState<{ id: string; nonce: number } | null>(null);
+  const [cometSummoned, setCometSummoned] = useState(false);
+  const [cometKey, setCometKey] = useState(0);
   const [caretDim, setCaretDim] = useState(false);
   const [birthStartIndex, setBirthStartIndex] = useState(0);
   const duoRef = useRef<ButterflyDuoState | null>(null);
@@ -268,6 +277,10 @@ export default function App() {
   const themeEditActiveRef = useRef(false);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
+  const clickBurstIdRef = useRef(0);
+  const tapNonceRef = useRef(0);
+  const lastVisitorSummonRef = useRef(0);
+  const cometSummonTimerRef = useRef(0);
   const lastSnipAtRef = useRef(0);
   const pendingGravityRef = useRef<Point | null>(null);
   const gravityRafRef = useRef(0);
@@ -849,6 +862,7 @@ export default function App() {
           butterflyClock,
           Math.random,
           butterflyFlight,
+          state.themeControls.bloom.visitorCall,
         );
         if (now - lastPaint >= qualityRef.current.frameIntervalMs) {
           lastPaint = now;
@@ -867,7 +881,7 @@ export default function App() {
     // Seed only picks the first entry side; the duo then lives
     // across scene changes so nobody teleports.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasButterflyGarden, butterflyFlight, preloader, mode, reducedMotion]);
+  }, [hasButterflyGarden, butterflyFlight, preloader, mode, reducedMotion, state.themeControls.bloom.visitorCall]);
 
   // Popped roses and drops fall under gravity, then clear.
   useEffect(() => {
@@ -1028,6 +1042,7 @@ export default function App() {
     setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
+    clearClickMotion();
     setState(previous);
     announce(previous.text.trim() ? 'Undone. Previous words and settings restored' : 'Undone. Stage restored');
     if (mode === 'type') focusStage();
@@ -1063,11 +1078,12 @@ export default function App() {
         const actions: Record<string, () => void> = {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
-          e: () => { cancelPreloader(); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
+          e: () => { cancelPreloader(); clearClickMotion(); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
           m: () => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal'),
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
           r: regrow,
           s: () => { void share(); },
+          v: () => { summonVisitor('keyboard'); },
           t: () => {
             cancelPreloader();
             if (mode === 'poster') switchMode('type');
@@ -1230,6 +1246,7 @@ export default function App() {
     noteInteraction();
     setFallingRoses([]);
     setPopDrops([]);
+    clearClickMotion();
     setGhosts([]);
     setCosmicGhosts([]);
     setGravityWell(null);
@@ -1304,6 +1321,7 @@ export default function App() {
     setCosmicGhosts([]);
     setFallingRoses([]);
     setPopDrops([]);
+    clearClickMotion();
     setBirthStartIndex(0);
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
@@ -1364,6 +1382,7 @@ export default function App() {
     setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
+    clearClickMotion();
     duoRef.current = null;
     setButterflyPoses([]);
     updateWithHistory({
@@ -1478,6 +1497,148 @@ export default function App() {
     const viewY = viewBox.y + ((clientY - rect.top) / rect.height) * viewBox.height;
     return { x: (viewX - fit.tx) / fit.scale, y: (viewY - fit.ty) / fit.scale };
   };
+
+  function clearClickMotion() {
+    setClickBursts([]);
+    setTappedPlant(null);
+    setTappedSystem(null);
+    setCometSummoned(false);
+    window.clearTimeout(cometSummonTimerRef.current);
+    cometSummonTimerRef.current = 0;
+  }
+
+  function visitorSummonBlocker(): string | null {
+    if (reducedMotion) return 'Reduced motion is on, so visitors stay still';
+    if (!state.text.trim()) return isCosmic
+      ? 'Add a word first, then call the comet visitor'
+      : 'Add a word first, then call the butterfly visitor';
+    if (isCosmic) {
+      if (state.themeControls.cosmic.cometSpeed <= 0) return 'Comet speed is off in Tune';
+      if (state.themeControls.cosmic.visitorCall <= 0) return 'Visitor call is off in Tune';
+    } else {
+      if (state.themeControls.bloom.butterflyFlight <= 0) return 'Butterfly flight is off in Tune';
+      if (state.themeControls.bloom.visitorCall <= 0) return 'Visitor call is off in Tune';
+      if (!scene?.butterfly) return 'Grow a rose first, then call the visitor';
+    }
+    return null;
+  }
+
+  function summonVisitor(source: 'panel' | 'tap' | 'keyboard'): boolean {
+    if (mode !== 'type' || exportOpen) return false;
+    cancelPreloader();
+    const blocker = visitorSummonBlocker();
+    if (blocker) {
+      if (source !== 'tap') announce(blocker);
+      return false;
+    }
+    noteInteraction();
+    lastVisitorSummonRef.current = Date.now();
+    if (isCosmic) {
+      window.clearTimeout(cometSummonTimerRef.current);
+      setCometSummoned(true);
+      setCometKey((current) => current + 1);
+      cometSummonTimerRef.current = window.setTimeout(() => {
+        setCometSummoned(false);
+        setCometKey((current) => current + 1);
+      }, motionDuration(4700, state.themeControls.cosmic.cometSpeed));
+      if (source !== 'tap') announce('Comet visitor called. Watch it cross the stage');
+      return true;
+    }
+    if (!duoRef.current) {
+      duoRef.current = initialButterflyDuo(
+        perchesRef.current, boundsRef.current, state.seed % 97,
+      );
+    }
+    duoRef.current = summonButterflyVisitor(
+      duoRef.current, perchesRef.current, boundsRef.current,
+    );
+    setButterflyPoses(duoPoses(duoRef.current));
+    if (source !== 'tap') announce('Butterfly visitor called. It flies in from the edge');
+    return true;
+  }
+
+  function addClickBurst(burst: Omit<ClickBurst, 'id'>) {
+    clickBurstIdRef.current += 1;
+    const id = clickBurstIdRef.current;
+    setClickBursts((current) => [
+      ...current.slice(-(clickBurstLimit(qualityTier) - 1)),
+      { ...burst, id },
+    ]);
+    window.setTimeout(() => {
+      setClickBursts((current) => current.filter((item) => item.id !== id));
+    }, 920);
+  }
+
+  /** A tap is play, never an edit. Bloom pops the nearest rose
+   * and calls the butterfly visitor; Cosmic pulses the nearest
+   * body, ripples its orbit and calls the comet. Drag still owns
+   * pruning and gravity, and typing focus is restored by caller. */
+  function handleStageTap(clientX: number, clientY: number) {
+    if (reducedMotion || preloader || mode !== 'type' || exportOpen) return;
+    const point = toScenePoint(clientX, clientY);
+    if (!point) return;
+    const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
+    tapNonceRef.current += 1;
+    const nonce = tapNonceRef.current;
+    if (isCosmic) {
+      const controls = state.themeControls.cosmic;
+      const target = cosmicScene ? nearestCosmicTap(cosmicScene, point) : null;
+      if (controls.tapPulse > 0) {
+        addClickBurst({
+          world: 'cosmic',
+          x: target?.x ?? point.x,
+          y: target?.y ?? point.y,
+          radius: target?.radius ?? 54,
+          energy: controls.tapPulse / 100,
+          fit: fitArg,
+        });
+        if (target) {
+          setTappedSystem({ id: target.systemId, nonce });
+          window.setTimeout(() => {
+            setTappedSystem((current) => (current?.nonce === nonce ? null : current));
+          }, 780);
+          spawnDrops(makePopDrops(
+            target.x, target.y, clickDropCount(qualityTier), Math.random, fitArg,
+            0.82 * controls.tapPulse / 100, controls.tapPulse / 100,
+          ));
+        }
+      }
+      if (target && visitorSummonReady(
+        lastVisitorSummonRef.current, Date.now(), controls.visitorCall, cometSummoned,
+      )) {
+        summonVisitor('tap');
+      }
+      return;
+    }
+    const controls = state.themeControls.bloom;
+    const target = scene ? nearestBloomTap(scene, prunedSet, point) : null;
+    if (controls.tapBloom > 0) {
+      addClickBurst({
+        world: 'bloom',
+        x: target?.x ?? point.x,
+        y: target?.y ?? point.y,
+        radius: target?.radius ?? 54,
+        energy: controls.tapBloom / 100,
+        fit: fitArg,
+      });
+      if (target) {
+        setTappedPlant({ id: target.plantId, nonce });
+        window.setTimeout(() => {
+          setTappedPlant((current) => (current?.nonce === nonce ? null : current));
+        }, 780);
+        spawnDrops(makePopDrops(
+          target.x, target.y, clickDropCount(qualityTier), Math.random, fitArg,
+          0.9 * controls.tapBloom / 100, controls.tapBloom / 100,
+        ));
+      }
+    }
+    if (target && visitorSummonReady(
+      lastVisitorSummonRef.current, Date.now(), controls.visitorCall,
+      butterflyVisitorActive(duoRef.current),
+    )) {
+      summonVisitor('tap');
+    }
+  }
 
   const pruneAt = (point: Point) => {
     if (preloader || !scene) return;
@@ -1629,7 +1790,9 @@ export default function App() {
       return;
     }
     if (!drag.pruning) {
-      // A tap focuses the hidden input, ready for typing.
+      // A tap plays with the artwork, then focuses the hidden
+      // input so typing and the mobile keyboard stay ready.
+      handleStageTap(event.clientX, event.clientY);
       inputRef.current?.focus({ preventScroll: true });
     }
   };
@@ -1782,8 +1945,8 @@ export default function App() {
         data-background-mode={state.backgroundMode}
         data-preloader={preloader ? preloader.phase : 'done'}
         aria-label={isCosmic
-          ? 'Typeverse Cosmic stage. Type to orbit planets, drag to bend gravity.'
-          : 'Typeverse Bloom stage. Type to grow flowers, drag to prune.'}
+          ? 'Typeverse Cosmic stage. Type to orbit planets, tap a planet to pulse it, drag to bend gravity.'
+          : 'Typeverse Bloom stage. Type to grow flowers, tap a rose to pop it, drag to prune.'}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
@@ -1808,7 +1971,11 @@ export default function App() {
           styleParams={styleParams}
           popDrops={popDrops}
           gravityWell={gravityWell}
-          comet={!preloader && !reducedMotion && qualityTier !== 'low' && state.themeControls.cosmic.cometSpeed > 0 && state.text.trim().length >= 3}
+          comet={!preloader && !reducedMotion && state.themeControls.cosmic.cometSpeed > 0 && state.themeControls.cosmic.visitorCall > 0 && state.text.trim().length > 0 && (cometSummoned || (qualityTier !== 'low' && state.text.trim().length >= 3))}
+          cometKey={cometKey}
+          cometSummoned={cometSummoned}
+          clickBursts={clickBursts}
+          tappedSystem={tappedSystem}
           quality={quality}
           controls={state.themeControls.cosmic}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
@@ -1840,6 +2007,8 @@ export default function App() {
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
           quality={quality}
           controls={state.themeControls.bloom}
+          clickBursts={clickBursts}
+          tappedPlant={tappedPlant}
         />
         ) : null}
         </Suspense>
@@ -1977,6 +2146,11 @@ export default function App() {
               onChange={changeThemeControls}
               onReset={resetThemeControls}
               onRegrow={regrow}
+              onSummonVisitor={() => { summonVisitor('panel'); }}
+              canSummonVisitor={!visitorSummonBlocker()}
+              summonHint={visitorSummonBlocker() ?? (isCosmic
+                ? 'Call the comet visitor now (Alt+V)'
+                : 'Call the butterfly visitor now (Alt+V)')}
               onClose={closeThemePanel}
             />
           </div>
@@ -2039,7 +2213,7 @@ export default function App() {
             aria-label={isCosmic ? 'Export system' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(); }}
             onFocus={() => { void loadExportPanel(); }}
-            onClick={() => { cancelPreloader(); setExportOpen(true); }}
+            onClick={() => { cancelPreloader(); clearClickMotion(); setExportOpen(true); }}
             title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
           >
@@ -2125,14 +2299,14 @@ export default function App() {
             </div>
             <p id="typeverse-help-summary">
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
-              and Enter clears. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
+              and Enter clears. Tap {isCosmic ? 'a planet to pulse its orbit and call the comet' : 'a rose to pop drops and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
             </p>
             <h3>Panel guide</h3>
             <ul className="panel-guide">
               <li><strong>Share, regrow, undo, clear:</strong> act on the current words. Disabled undo means there is no earlier state.</li>
               <li><strong>Style:</strong> Original is solid. Stitch and Crayon reveal a slider with a reset.</li>
               <li><strong>World and background:</strong> independent choices. Palette colour stays; Minimal is flat, Themed adds the world motif.</li>
-              <li><strong>Tune:</strong> motion only. Bloom sets growth, pop, sway, butterfly flight, shed, prune pace and ambient bloom. Cosmic sets orbit, drift, twinkle, comet, gravity spring, birth, collapse and nebula drift. Reset and regrow live in the same panel.</li>
+              <li><strong>Tune:</strong> motion only. Bloom sets growth, pop, sway, butterfly flight, visitor call, tap bloom, shed, prune pace and ambient bloom. Cosmic sets orbit, drift, twinkle, comet, visitor call, tap pulse, gravity spring, birth, collapse and nebula drift. Call the visitor, reset and regrow live in the same panel.</li>
               <li><strong>Export:</strong> choose format, frame and motion, watch progress, or cancel without saving a partial file.</li>
               <li><strong>Poster:</strong> edit words, world, style, motion and palette in one panel, then export.</li>
             </ul>
@@ -2147,6 +2321,7 @@ export default function App() {
               <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>M</kbd></dt><dd>Minimal / Themed background</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>T</kbd></dt><dd>Bloom / Cosmic controls</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly or comet visitor</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels</dd></div>
             </dl>
             <p className="help-note">

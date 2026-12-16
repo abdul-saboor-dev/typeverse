@@ -18,6 +18,9 @@ interface Props {
   onChange: (controls: ThemeControls) => void;
   onReset: () => void;
   onRegrow: () => void;
+  onSummonVisitor?: () => void;
+  canSummonVisitor?: boolean;
+  summonHint?: string;
   onClose?: () => void;
 }
 
@@ -31,7 +34,7 @@ interface Props {
  */
 export function ThemePanel({
   world, controls, variant = 'stage', canRegrow, disabled = false, frameIntervalMs = 16,
-  onBeginEdit, onEndEdit, onChange, onReset, onRegrow, onClose,
+  onBeginEdit, onEndEdit, onChange, onReset, onRegrow, onSummonVisitor, canSummonVisitor = false, summonHint, onClose,
 }: Props) {
   const [draft, setDraft] = useState<ThemeControls>(controls);
   const pendingRef = useRef<ThemeControls | null>(null);
@@ -46,8 +49,8 @@ export function ThemePanel({
   const isBloom = world === 'bloom';
   const title = isBloom ? 'Bloom motion' : 'Cosmic motion';
   const subtitle = isBloom
-    ? 'Growth, pop, sway and the living touches.'
-    : 'Orbits, drift, twinkle and the events between.';
+    ? 'Growth, pop, sway, taps and the living touches.'
+    : 'Orbits, drift, twinkle, taps and the events between.';
 
   useEffect(() => {
     const previous = previousControlsRef.current;
@@ -191,6 +194,25 @@ export function ThemePanel({
         ))}
       </div>
 
+      {onSummonVisitor && (
+        <div className="theme-panel-summon">
+          <button
+            type="button"
+            className="pill theme-summon-button"
+            disabled={disabled}
+            aria-disabled={!canSummonVisitor}
+            aria-keyshortcuts={variant === 'stage' ? 'Alt+V' : undefined}
+            title={summonHint ?? (isBloom ? 'Call the butterfly visitor in from the edge' : 'Call the comet visitor across the stage')}
+            onClick={() => { flush(); onSummonVisitor(); }}
+          >
+            <span aria-hidden="true">{isBloom ? '✿' : '☄'}</span>
+            {isBloom ? 'call butterfly visitor' : 'call comet visitor'}
+          </button>
+          <p>{summonHint ?? (isBloom
+            ? 'It flies in from an edge and plays with the lonely butterfly.'
+            : 'It crosses high over your words, then leaves the far edge.')}</p>
+        </div>
+      )}
       <div className="theme-panel-actions">
         <button
           type="button"
@@ -215,7 +237,7 @@ export function ThemePanel({
         </button>
       </div>
       <p className="theme-panel-note">
-        Motion only. Saved in share links. Undo restores the previous pace.
+        Motion only. Tap the artwork too. Saved in share links. Undo restores the previous pace.
         Reduced motion and low-end quality still win.
       </p>
     </section>

@@ -176,6 +176,31 @@ export function Poster({
     return () => cancelAnimationFrame(raf);
   }, [motionPace.durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, previewNonce]);
 
+  const visitorCall = world === 'cosmic'
+    ? themeControls.cosmic.visitorCall : themeControls.bloom.visitorCall;
+  const visitorPace = world === 'cosmic'
+    ? themeControls.cosmic.cometSpeed : themeControls.bloom.butterflyFlight;
+  const summonBlocker = reducedMotion
+    ? 'Reduced motion is on, so visitors stay still'
+    : !hasWords
+      ? 'Add poster words first, then call the visitor'
+      : visitorPace <= 0
+        ? (world === 'cosmic' ? 'Comet speed is off in Tune' : 'Butterfly flight is off in Tune')
+        : visitorCall <= 0
+          ? 'Visitor call is off in Tune'
+          : null;
+  const summonVisitor = () => {
+    if (exporting) return;
+    if (summonBlocker) { announce(summonBlocker); return; }
+    setPresetId('visitor');
+    setExportError('');
+    setPreviewPaused(false);
+    setProgress(0);
+    setPreviewNonce((n) => n + 1);
+    announce(world === 'cosmic'
+      ? 'Comet visitor called into the poster preview'
+      : 'Butterfly visitor called into the poster preview');
+  };
   const frame = posterFrame(presetId, progress, motionPace.amplitude);
   const displayText = presetId === 'typed' && !reducedMotion
     ? revealedText(text, frame.reveal)
@@ -490,6 +515,11 @@ export function Poster({
             onChange={(next) => onThemeControlsChange?.(next)}
             onReset={() => onResetThemeControls?.()}
             onRegrow={onRegrow}
+            onSummonVisitor={summonVisitor}
+            canSummonVisitor={!summonBlocker && !exporting}
+            summonHint={summonBlocker ?? (world === 'cosmic'
+              ? 'Call the comet into the Visitor poster preview'
+              : 'Call the butterfly into the Visitor poster preview')}
           />
         </section>
 
@@ -654,7 +684,7 @@ export function Poster({
                     backgroundMode={backgroundMode}
                     quality={quality}
                     controls={themeControls.cosmic}
-                    comet={presetId === 'visitor' && !reducedMotion && themeControls.cosmic.cometSpeed > 0}
+                    comet={presetId === 'visitor' && !reducedMotion && themeControls.cosmic.cometSpeed > 0 && themeControls.cosmic.visitorCall > 0}
                   />
                 ) : (
                   <BloomScene
@@ -671,7 +701,7 @@ export function Poster({
                     ambientPhase="idle"
                     ambientCycle={0}
                     perchIndex={frame.perchStep}
-                    butterflyPoses={presetId === 'visitor' && themeControls.bloom.butterflyFlight > 0 ? undefined : EMPTY_POSES}
+                    butterflyPoses={presetId === 'visitor' && themeControls.bloom.butterflyFlight > 0 && themeControls.bloom.visitorCall > 0 ? undefined : EMPTY_POSES}
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret

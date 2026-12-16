@@ -17,6 +17,7 @@ import {
   type CosmicControls,
 } from '../engine/themeControls';
 import type { SceneFit, StageViewBox } from './BloomScene';
+import type { ClickBurst } from '../engine/clickMotion';
 
 /** Removed Cosmic system lingering while it collapses to stardust. */
 export interface CosmicGhostLayer {
@@ -56,6 +57,10 @@ interface Props {
   quality?: QualityProfile;
   /** Motion-only Cosmic pace. Artwork generation ignores this. */
   controls?: CosmicControls;
+  clickBursts?: ClickBurst[];
+  tappedSystem?: { id: string; nonce: number } | null;
+  cometKey?: number;
+  cometSummoned?: boolean;
 }
 
 interface Paint {
@@ -339,13 +344,14 @@ function smoothPath(points: Point[]): string {
   return `${path} L ${f(last.x)} ${f(last.y)}`;
 }
 
-function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }: {
+function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, tapPulseNonce = 0 }: {
   system: CosmicSystem;
   paint: Paint;
   part: 'back' | 'front';
   mode: 'grow' | 'still' | 'ungrow';
   gravityWell: Point | null;
   birthStartIndex: number;
+  tapPulseNonce?: number;
 }) {
   const pull = gravityPull(
     system.body, gravityWell,
@@ -391,7 +397,8 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
             fill="none" {...orbitPaint} strokeOpacity={0.34}
-            className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
+            key={tapPulseNonce || undefined}
+            className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
             pathLength={1}
             style={orbitMotionStyle(paint.controls, mode, delay)}
           />
@@ -407,7 +414,8 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
           fill="none" {...orbitPaint} strokeOpacity={0.42 + system.depth * 0.42} strokeLinecap="round"
-          className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
+          key={tapPulseNonce || undefined}
+          className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
           pathLength={1}
           style={orbitMotionStyle(paint.controls, mode, delay + 180)}
         />
@@ -425,12 +433,12 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
                 ? { animationDuration: `${motionDuration(620, paint.controls.collapseSpeed)}ms` }
                 : undefined}
           >
-            <g className={mode === 'still' && paint.controls.drift > 0 ? 'cosmic-drift' : undefined}
+            <g key={tapPulseNonce || undefined} data-tap-pulse={tapPulseNonce || undefined} className={mode === 'still' && tapPulseNonce ? 'cosmic-tap-pulse' : mode === 'still' && paint.controls.drift > 0 ? 'cosmic-drift' : undefined}
               style={{
-                animationDelay: paint.controls.drift > 0
+                animationDelay: !tapPulseNonce && paint.controls.drift > 0
                   ? `${-system.phase * 100 / paint.controls.drift}s`
                   : undefined,
-                animationDuration: paint.controls.drift > 0
+                animationDuration: !tapPulseNonce && paint.controls.drift > 0
                   ? `${(5.2 + (1 - system.depth) * 5.5) * 100 / paint.controls.drift}s`
                   : undefined,
                 opacity: 0.68 + system.depth * 0.32,
@@ -620,13 +628,50 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   );
 }
 
+function CosmicClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Paint }) {
+  return (
+    <>
+      {bursts.map((burst) => (
+        <g
+          key={burst.id}
+          aria-hidden="true"
+          data-export-ignore="true"
+          data-click-burst="cosmic"
+          transform={`translate(${f(burst.fit.tx)} ${f(burst.fit.ty)}) scale(${burst.fit.scale})`}
+        >
+          <g
+            transform={`translate(${f(burst.x)} ${f(burst.y)})`}
+            style={{ '--tap-energy': String(burst.energy) } as React.CSSProperties}
+          >
+            <ellipse className="click-burst-orbit" rx={f(burst.radius * 1.35)} ry={f(burst.radius * 0.48)}
+              transform="rotate(-14)" fill="none" stroke={paint.orbit} strokeWidth="3" strokeDasharray="3 9" />
+            <circle className="click-burst-ring" r={f(burst.radius * 0.52)} fill="none"
+              stroke={paint.contour} strokeWidth="3" />
+            {[0, 72, 144, 216, 288].map((angle, i) => (
+              <path
+                key={angle}
+                className="click-burst-spark"
+                style={{ '--burst-angle': `${angle}deg`, animationDelay: `${i * 22}ms` } as React.CSSProperties}
+                d={sparklePath(burst.radius * 0.22)}
+                transform={`translate(0 ${f(-burst.radius * 0.92)})`}
+                fill={i % 2 ? paint.orbit : paint.contour}
+              />
+            ))}
+          </g>
+        </g>
+      ))}
+    </>
+  );
+}
+
 export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function CosmicScene(
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
     comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
-    controls: rawControls = DEFAULT_COSMIC_CONTROLS,
+    controls: rawControls = DEFAULT_COSMIC_CONTROLS, clickBursts = [], tappedSystem = null,
+    cometKey = 0, cometSummoned = false,
   },
   ref,
 ) {
@@ -853,7 +898,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
           {scene.systems.map((system) => (
             <SystemLayer key={`${system.id}-back`} system={system} paint={paint} part="back"
-              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} />
+              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapPulseNonce={tappedSystem?.id === system.id ? tappedSystem.nonce : 0} />
           ))}
         </g>
         {scene.anchors.map((anchor) => {
@@ -900,7 +945,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <g aria-hidden="true">
           {scene.systems.map((system) => (
             <SystemLayer key={`${system.id}-front`} system={system} paint={paint} part="front"
-              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} />
+              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapPulseNonce={tappedSystem?.id === system.id ? tappedSystem.nonce : 0} />
           ))}
         </g>
       </g>
@@ -952,15 +997,20 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       {/* Comet visitor in place of the butterfly: enters from one
           edge, crosses high over the words, leaves the other edge. */}
       {comet && controls.cometSpeed > 0 && (
-        <g aria-hidden="true" data-export-ignore="true" data-comet-visitor="true" className="cosmic-comet"
+        <g key={cometKey} aria-hidden="true" data-export-ignore="true" data-comet-visitor="true"
+          data-comet-summoned={cometSummoned || undefined} className="cosmic-comet"
           style={{
-            animationDuration: `${23 * 100 / controls.cometSpeed}s`,
-            animationDelay: `${3 * 100 / controls.cometSpeed}s`,
+            animationDuration: `${(cometSummoned
+              ? 23
+              : 4.14 + 18.86 * 100 / Math.max(10, controls.visitorCall)) * 100 / controls.cometSpeed}s`,
+            animationDelay: cometSummoned
+              ? '0s'
+              : `${3 * 100 / Math.max(10, controls.visitorCall) * 100 / controls.cometSpeed}s`,
           }}>
           <g transform={`scale(${0.55 + 100 / 111} 1)`}>
           <path d="M 0 0 L -210 -38 M 0 0 L -286 -6 M 0 0 L -196 30" stroke={`url(#${uid}-comet-tail)`}
             strokeWidth="5" strokeLinecap="round" opacity="0.78" />
-          {[-52, -96, -142, -190, -238].map((x, i) => (
+          {thinParticles([-52, -96, -142, -190, -238], quality.particleScale).map((x, i) => (
             <circle key={x} cx={x} cy={(i % 3 - 1) * 7} r={8 - i * 1.15}
               fill={paint.contour} opacity={0.5 - i * 0.08} />
           ))}
@@ -970,6 +1020,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           </g>
         </g>
       )}
+      <CosmicClickBursts bursts={clickBursts} paint={paint} />
       {!hideCaret && (showCaret ?? displayText.length === 0) && (
         <g aria-hidden="true" data-export-ignore="true" className="scene-fit"
           style={{ transform: `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.scale})` }}>
