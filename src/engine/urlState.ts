@@ -3,7 +3,7 @@ import {
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
 import { applyStyleUrl, parseStyleUrl, type StyleMode, type StyleParams } from './styleModes';
-import { isWorldId, type WorldId } from './world';
+import { resolveWorldId, type WorldId } from './world';
 import { stripLegacyMotionParams } from './authoredMotion';
 
 export interface SharedState {
@@ -96,8 +96,8 @@ export function decodeSharedState(search: string): Partial<SharedState> {
     const parsed = Number(seed);
     if (parsed <= 0xffffffff) result.seed = parsed >>> 0;
   }
-  const world = params.get('w');
-  if (isWorldId(world)) result.world = world;
+  const world = resolveWorldId(params.get('w'));
+  if (world) result.world = world;
   const cut = params.get('cut');
   if (cut) {
     result.prunedIds = cut.split('.').map((part) => {

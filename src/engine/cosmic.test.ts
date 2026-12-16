@@ -77,7 +77,7 @@ describe('Cosmic world state', () => {
       'https://example.test/typeverse/?w=cosmic',
     );
     expect(bloom).not.toContain('w=');
-    expect(decodeSharedState('?w=neon').world).toBeUndefined();
+    expect(decodeSharedState('?w=neon').world).toBe('ocean');
   });
 
   it('names Cosmic verbs and keeps Bloom wording exact', () => {

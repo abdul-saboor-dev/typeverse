@@ -1,12 +1,12 @@
 import type { CosmicScene } from './cosmic';
-import type { NeonScene } from './neon';
+import type { OceanScene } from './ocean';
 import type { BloomScene, Point } from './scene';
 import type { WorldId } from './world';
 
 /**
  * Click and tap life. A tap never edits the words: Bloom finds
  * the nearest rose and pops drops from it, Cosmic finds the
- * nearest body and pulses its orbit, Neon Rain sparks the
+ * nearest body and pulses its orbit, Ocean ripples the
  * nearest letter. Bursts are transient stage
  * feedback, rendered with data-export-ignore and capped by the
  * adaptive quality tier, so exports and low-end phones stay clean.
@@ -31,8 +31,8 @@ export interface BloomTapTarget {
   distance: number;
 }
 
-export interface NeonTapTarget {
-  signId: string;
+export interface OceanTapTarget {
+  letterId: string;
   x: number;
   y: number;
   radius: number;
@@ -124,19 +124,19 @@ export function nearestCosmicTap(
   return best;
 }
 
-/** Nearest lit letter. A tap far from every letter still sparks
+/** Nearest floating letter. A tap far from every letter still ripples
  * where it landed, like the other worlds. */
-export function nearestNeonTap(
-  scene: NeonScene,
+export function nearestOceanTap(
+  scene: OceanScene,
   point: Point,
   maxDistance = 260,
-): NeonTapTarget | null {
-  let best: NeonTapTarget | null = null;
+): OceanTapTarget | null {
+  let best: OceanTapTarget | null = null;
   for (const letter of scene.letters) {
     const distance = Math.hypot(point.x - letter.centre.x, point.y - letter.centre.y);
     if (distance <= maxDistance && (!best || distance < best.distance)) {
       best = {
-        signId: letter.id,
+        letterId: letter.id,
         x: letter.centre.x,
         y: letter.centre.y,
         radius: Math.max(42, letter.width * 0.62),

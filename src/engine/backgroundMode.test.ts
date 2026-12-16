@@ -9,7 +9,7 @@ import { generateBloomScene } from './scene';
 import { decodeSharedState, encodeSharedState } from './urlState';
 import {
   BACKGROUND_ORDER, BACKGROUNDS, resolveBackgroundMode,
-  themedAlley, themedGarden, themedSky,
+  themedReef, themedGarden, themedSky,
 } from '../themes/backgrounds';
 
 const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
@@ -62,13 +62,13 @@ describe('palette background modes', () => {
       expect(sky.nebulaA).toBe(theme.sky?.nebulaA ?? theme.vine);
       expect(sky.nebulaB).toBe(theme.sky?.nebulaB ?? theme.leaf);
       expect(sky.dust).toBe(theme.sky?.dust ?? theme.flower);
-      const alley = themedAlley(theme);
-      expect(alley.glowA).toBe(theme.alley?.glowA ?? theme.flower);
-      expect(alley.glowB).toBe(theme.alley?.glowB ?? theme.vine);
+      const reef = themedReef(theme);
+      expect(reef.glowA).toBe(theme.reef?.glowA ?? theme.flower);
+      expect(reef.glowB).toBe(theme.reef?.glowB ?? theme.vine);
     }
     expect(themedGarden(BACKGROUNDS['rose-noir'])).toBe(BACKGROUNDS['rose-noir'].garden);
     expect(themedSky(BACKGROUNDS['void-nebula'])).toBe(BACKGROUNDS['void-nebula'].sky);
-    expect(themedAlley(BACKGROUNDS['neon-alley'])).toBe(BACKGROUNDS['neon-alley'].alley);
+    expect(themedReef(BACKGROUNDS['deep-reef'])).toBe(BACKGROUNDS['deep-reef'].reef);
     expect(resolveBackgroundMode('minimal')).toBe('minimal');
     expect(resolveBackgroundMode('themed')).toBe('themed');
     expect(resolveBackgroundMode('busy')).toBeNull();

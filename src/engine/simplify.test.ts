@@ -18,11 +18,11 @@ describe('simplify v52', () => {
     expect(app).toContain('Export');
   });
 
-  it('removes repeated labels, credit, disabled Neon and the panel guide', () => {
+  it('removes repeated labels, credit, disabled worlds and the panel guide', () => {
     for (const source of [app, poster]) {
       expect(source).not.toContain('group-label');
-      expect(source).not.toContain('Neon soon');
-      expect(source).not.toContain('neon <span');
+      expect(source).not.toContain('soon');
+      expect(source).not.toContain('ocean <span');
     }
     expect(app).not.toContain('background-status');
     expect(app).not.toContain('Panel guide');

@@ -1,5 +1,5 @@
 export type BackgroundId =
-  | 'neon-alley'
+  | 'deep-reef'
   | 'void-nebula'
   | 'rose-noir'
   | 'paper'
@@ -71,16 +71,16 @@ export interface BackgroundTheme {
     aurora: string;
     star: string;
   };
-  /** Authored signature alley values where a palette has them.
-   * Themed mode derives the same wet wall from palette roles for
-   * every other palette; Minimal mode renders none of it. */
-  alley?: {
+  /** Authored signature reef values where a palette has them.
+   * Themed mode derives the same deep water from palette roles
+   * for every other palette; Minimal mode renders none of it. */
+  reef?: {
     deep: string;
-    wall: string;
+    water: string;
     glowA: string;
     glowB: string;
-    puddle: string;
-    rain: string;
+    sand: string;
+    bubble: string;
   };
 }
 
@@ -128,21 +128,22 @@ function palette(
  * readable contrast. Ten palettes keep their sampled reference values.
  * Void Nebula is Cosmic's minimal signature stage:
  * blue-black void, warm starlight, coral planets and blue orbits.
- * Rose noir is Bloom's minimal signature garden. Each is only the
+ * Rose noir is Bloom's minimal signature garden and Deep Reef
+ * is Ocean's minimal signature water. Each is only the
  * untouched default for its world. Once a background is explicitly
  * chosen, switching world preserves that choice.
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
-  'neon-alley': {
-    ...palette('neon-alley', 'Neon Alley', 'Wet blue-black night, pink and cyan tubes',
-      '#05070f', '#f4f7ff', '#22d3ee', '#0e7490', '#ff2e88', '#c2185b', '#ffe3f1'),
-    alley: {
-      deep: '#02030a',
-      wall: '#0a1024',
-      glowA: '#ff2e88',
-      glowB: '#22d3ee',
-      puddle: '#16264d',
-      rain: '#bfe9ff',
+  'deep-reef': {
+    ...palette('deep-reef', 'Deep Reef', 'Deep teal water, coral and pearl',
+      '#04161d', '#f2fbff', '#2dd4bf', '#0e7490', '#ff7a59', '#d94f3d', '#ffe8d6'),
+    reef: {
+      deep: '#020b10',
+      water: '#0a2e3a',
+      glowA: '#ff7a59',
+      glowB: '#2dd4bf',
+      sand: '#173f45',
+      bubble: '#c9f4ff',
     },
   },
   'void-nebula': {
@@ -190,7 +191,7 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
 };
 
 export const BACKGROUND_ORDER: BackgroundId[] = [
-  'neon-alley',
+  'deep-reef',
   'void-nebula',
   'rose-noir',
   'paper',
@@ -223,7 +224,7 @@ function luminance(hex: string): number {
 
 export type ThemedGarden = NonNullable<BackgroundTheme['garden']>;
 export type ThemedSky = NonNullable<BackgroundTheme['sky']>;
-export type ThemedAlley = NonNullable<BackgroundTheme['alley']>;
+export type ThemedReef = NonNullable<BackgroundTheme['reef']>;
 
 /** Bloom's glow, soil horizon and pollen in any palette.
  * Rose noir keeps its authored values; light palettes stay close
@@ -259,19 +260,19 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
   };
 }
 
-/** Neon Rain's wet night wall, twin tone glows and puddle sheen in any
- * palette. Neon Alley keeps its authored values; light palettes
+/** Ocean's deep water, twin glows and sandy floor in any
+ * palette. Deep Reef keeps its authored values; light palettes
  * stay close to their paper colour so type contrast holds. */
-export function themedAlley(theme: BackgroundTheme): ThemedAlley {
-  if (theme.alley) return theme.alley;
+export function themedReef(theme: BackgroundTheme): ThemedReef {
+  if (theme.reef) return theme.reef;
   const light = luminance(theme.page) > 150;
   return {
     deep: light ? mixHex(theme.page, theme.text, 0.08) : mixHex(theme.page, '#000000', 0.55),
-    wall: light ? mixHex(theme.page, theme.vine, 0.08) : mixHex(theme.page, theme.leaf, 0.2),
+    water: light ? mixHex(theme.page, theme.vine, 0.1) : mixHex(theme.page, theme.leaf, 0.24),
     glowA: theme.flower,
     glowB: theme.vine,
-    puddle: light ? mixHex(theme.page, theme.vine, 0.16) : mixHex(theme.page, theme.vine, 0.3),
-    rain: light ? mixHex(theme.text, theme.vine, 0.4) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
+    sand: light ? mixHex(theme.page, theme.flower, 0.14) : mixHex(theme.page, theme.vine, 0.26),
+    bubble: light ? mixHex(theme.text, theme.vine, 0.4) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
   };
 }
 
@@ -285,6 +286,9 @@ const LEGACY_BACKGROUNDS: Record<string, BackgroundId> = {
   noir: 'rose-noir',
   forest: 'moss',
   paper: 'paper',
+  // Neon Rain was deleted in v55. Its signature palette lands
+  // on Deep Reef so old links keep a dark water stage.
+  'neon-alley': 'deep-reef',
 };
 
 export function resolveBackgroundId(value: string | null): BackgroundId | null {
@@ -295,17 +299,17 @@ export function resolveBackgroundId(value: string | null): BackgroundId | null {
 
 export const BLOOM_DEFAULT_BACKGROUND: BackgroundId = 'rose-noir';
 export const COSMIC_DEFAULT_BACKGROUND: BackgroundId = 'void-nebula';
-export const NEON_DEFAULT_BACKGROUND: BackgroundId = 'neon-alley';
+export const OCEAN_DEFAULT_BACKGROUND: BackgroundId = 'deep-reef';
 
 /** Signature defaults apply only before an explicit background
  * choice. After that, world and background stay independent. */
 export function backgroundForWorldSwitch(
   current: BackgroundId,
-  world: 'bloom' | 'cosmic' | 'neon-rain',
+  world: 'bloom' | 'cosmic' | 'ocean',
   explicitlyChosen: boolean,
 ): BackgroundId {
   if (explicitlyChosen) return current;
   if (world === 'cosmic') return COSMIC_DEFAULT_BACKGROUND;
-  if (world === 'neon-rain') return NEON_DEFAULT_BACKGROUND;
+  if (world === 'ocean') return OCEAN_DEFAULT_BACKGROUND;
   return BLOOM_DEFAULT_BACKGROUND;
 }

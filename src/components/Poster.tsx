@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
-import { NeonScene } from './NeonScene';
+import { OceanScene } from './OceanScene';
 import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
-import { generateNeonScene, neonGrowthIds } from '../engine/neon';
+import { generateOceanScene, oceanGrowthIds } from '../engine/ocean';
 import type { WorldId } from '../engine/world';
 import { condenseWidths, generateBloomScene, growthIds, typeFit, type TypeFit } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
@@ -71,7 +71,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 interface PosterLine {
   line: string;
-  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene> | ReturnType<typeof generateNeonScene>;
+  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene> | ReturnType<typeof generateOceanScene>;
   fit: SceneFit;
   bandHeight: number;
   bandTop: number;
@@ -94,8 +94,8 @@ function posterLines(
     const fitInfo: TypeFit = typeFit(line, natural, size, Math.max(bandHeight, size * 0.42));
     const scene = world === 'cosmic'
       ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
-      : world === 'neon-rain'
-        ? generateNeonScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
+      : world === 'ocean'
+        ? generateOceanScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
         : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
@@ -144,16 +144,16 @@ export function Poster({
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   useEffect(() => { onExportingChange?.(Boolean(exporting)); }, [exporting, onExportingChange]);
   const theme = BACKGROUNDS[background];
-  const fileStem = world === 'cosmic' ? 'typeverse-cosmic' : world === 'neon-rain' ? 'typeverse-neon-rain' : 'typeverse';
+  const fileStem = world === 'cosmic' ? 'typeverse-cosmic' : world === 'ocean' ? 'typeverse-ocean' : 'typeverse';
   const motionLabels = world === 'cosmic'
     ? { breathe: 'Orbit drift', 'grow-wither': 'Open and settle', typed: 'Reveal', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Drift and fade', visitor: 'Visitor sway' }
-    : world === 'neon-rain'
-      ? { breathe: 'Rain sway', 'grow-wither': 'Light up', typed: 'Reveal', gust: 'Storm gust', reach: 'Sign stretch', scatter: 'Spark drift', visitor: 'Visitor sway' }
+    : world === 'ocean'
+      ? { breathe: 'Tide sway', 'grow-wither': 'Surface', typed: 'Reveal', gust: 'Current gust', reach: 'Tide stretch', scatter: 'Bubble drift', visitor: 'Visitor sway' }
       : null;
   const motionDescriptions = world === 'cosmic'
     ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Whole artwork opens, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }
-    : world === 'neon-rain'
-      ? { breathe: 'Whole artwork sways with glitch steps', 'grow-wither': 'Whole artwork lights up, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like a storm gust', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Storm in preview, gentle sway in saved loop' }
+    : world === 'ocean'
+      ? { breathe: 'Whole artwork rides a gentle tide', 'grow-wither': 'Whole artwork surfaces, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like a current gust', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Fish in preview, gentle sway in saved loop' }
       : null;
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
   const durationSeconds = preset.durationSeconds;
@@ -195,8 +195,8 @@ export function Poster({
     setPreviewNonce((n) => n + 1);
     announce(world === 'cosmic'
       ? 'Comet visitor called into the poster preview'
-      : world === 'neon-rain'
-        ? 'Storm visitor called into the poster preview'
+      : world === 'ocean'
+        ? 'Fish visitor called into the poster preview'
         : 'Butterfly visitor called into the poster preview');
   };
   const frame = posterFrame(presetId, progress, 1, world);
@@ -209,8 +209,8 @@ export function Poster({
     viewBox: { x: 0, y: 0, width: size, height: Math.round(item.bandHeight) },
     stillIds: new Set(world === 'cosmic'
       ? cosmicGrowthIds(item.scene as ReturnType<typeof generateCosmicScene>)
-      : world === 'neon-rain'
-        ? neonGrowthIds(item.scene as ReturnType<typeof generateNeonScene>)
+      : world === 'ocean'
+        ? oceanGrowthIds(item.scene as ReturnType<typeof generateOceanScene>)
         : growthIds(item.scene as ReturnType<typeof generateBloomScene>)),
     prunedLineIds: mapPrunedIdsForLine(
       prunedIds, text, lines.map((line) => line.line), index, seed,
@@ -493,7 +493,7 @@ export function Poster({
           <div className="segmented poster-choice-row" role="group" aria-label="World">
             <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
             <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
-            <button type="button" aria-pressed={world === 'neon-rain'} className={world === 'neon-rain' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Neon Rain: lit letters, rain and reflections" onClick={() => onWorldChange?.('neon-rain')}>Neon</button>
+            <button type="button" aria-pressed={world === 'ocean'} className={world === 'ocean' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Ocean: waves, coral and bubbles" onClick={() => onWorldChange?.('ocean')}>Ocean</button>
           </div>
           <div className="segmented poster-choice-row" role="group" aria-label="Style">
             {STYLE_ORDER.map((id) => (
@@ -510,15 +510,15 @@ export function Poster({
               className="pill poster-visitor-button"
               disabled={Boolean(exporting)}
               aria-disabled={Boolean(summonBlocker)}
-              aria-label={world === 'cosmic' ? 'Call comet visitor' : world === 'neon-rain' ? 'Call storm visitor' : 'Call butterfly visitor'}
+              aria-label={world === 'cosmic' ? 'Call comet visitor' : world === 'ocean' ? 'Call fish visitor' : 'Call butterfly visitor'}
               title={summonBlocker ?? (world === 'cosmic'
                 ? 'Call the comet into the Visitor sway preview. Saved loop carries gentle sway only'
-                : world === 'neon-rain'
-                  ? 'Call the storm into the Visitor sway preview. Saved loop carries gentle sway only'
+                : world === 'ocean'
+                  ? 'Call the fish into the Visitor sway preview. Saved loop carries gentle sway only'
                   : 'Call the butterfly into the Visitor sway preview. Saved loop carries gentle sway only')}
               onClick={summonVisitor}
             >
-              <span aria-hidden="true">{world === 'cosmic' ? '☄' : world === 'neon-rain' ? 'ϟ' : '✿'}</span> visitor
+              <span aria-hidden="true">{world === 'cosmic' ? '☄' : world === 'ocean' ? '≈' : '✿'}</span> visitor
             </button>
           </div>
           <div className="poster-cards">
@@ -557,7 +557,7 @@ export function Poster({
             aria-label={`Background mode: ${BACKGROUND_MODE_LABELS[backgroundMode]}. Switch to ${backgroundMode === 'minimal' ? 'Themed' : 'Minimal'}`}
             title={backgroundMode === 'minimal'
               ? `Minimal: flat ${theme.label}. Switch to Themed`
-              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : world === 'neon-rain' ? 'Neon alley' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
+              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : world === 'ocean' ? 'Ocean reef' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
             disabled={Boolean(exporting) || !onBackgroundModeChange}
             onClick={() => onBackgroundModeChange?.(backgroundMode === 'minimal' ? 'themed' : 'minimal')}
           >
@@ -646,9 +646,9 @@ export function Poster({
                   top: `${(bandTop / POSTER_SIZE) * 100}%`,
                 }}
               >
-                {world === 'neon-rain' ? (
-                  <NeonScene
-                    scene={scene as ReturnType<typeof generateNeonScene>}
+                {world === 'ocean' ? (
+                  <OceanScene
+                    scene={scene as ReturnType<typeof generateOceanScene>}
                     theme={theme}
                     stillIds={stillIds}
                     ghosts={EMPTY_GHOSTS}
@@ -664,7 +664,7 @@ export function Poster({
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
-                    storm={presetId === 'visitor' && !reducedMotion}
+                    fish={presetId === 'visitor' && !reducedMotion}
                   />
                 ) : world === 'cosmic' ? (
                   <CosmicScene
@@ -719,11 +719,11 @@ export function Poster({
         {exportSourceReady && (
         <div className="poster-export-source" aria-hidden="true">
           {exportLines.map(({ line, scene, fit, viewBox, stillIds, prunedLineIds }, index) => (
-            world === 'neon-rain' ? (
-              <NeonScene
+            world === 'ocean' ? (
+              <OceanScene
                 key={`${index}-${line}`}
                 ref={(node) => { exportLineRefs.current[index] = node; }}
-                scene={scene as ReturnType<typeof generateNeonScene>}
+                scene={scene as ReturnType<typeof generateOceanScene>}
                 theme={theme}
                 stillIds={stillIds}
                 ghosts={EMPTY_GHOSTS}
