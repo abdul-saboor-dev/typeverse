@@ -168,7 +168,10 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
         scene.contentWidth, scene.lineCount, scene.lineHeight,
         viewBox.width, viewBox.height, fitInfo.scale,
         52,
-        48,
+        // Narrow portrait phones carry the two-row palette
+        // tray, so wrapped lines centre above it. Short or
+        // keyboard-open stages keep the compact reserve.
+        viewBox.width <= 463 && viewBox.height >= 560 ? 98 : 48,
       )
     : null;
   const wrappedDesktop = !mobile && scene.lineCount > 1
@@ -348,6 +351,7 @@ export default function App() {
   const pendingStyleRef = useRef<StyleParams | null>(null);
   const styleCommitTimerRef = useRef(0);
   const sliderGestureRef = useRef(false);
+  const sliderGestureTimerRef = useRef(0);
   // Once a garden arrives by share link or is shared, the address
   // bar keeps t and seed current as it changes, so a reload
   // restores the garden on screen instead of the stale shared one.
@@ -519,7 +523,10 @@ export default function App() {
     );
   }, [activeScene, displayText, naturalWidth, fitInfo]);
   sceneRef.current = scene;
-  if (scene?.butterfly) perchesRef.current = scene.butterfly.perches;
+  if (scene?.butterfly) {
+    perchesRef.current = scene.butterfly.perches
+      .filter((perch) => !prunedSet.has(perch.plantId));
+  }
   boundsRef.current = {
     minX: (viewBox.x - fit.tx) / fit.scale,
     maxX: (viewBox.x + viewBox.width - fit.tx) / fit.scale,
@@ -956,6 +963,7 @@ export default function App() {
       void loadCosmicScene();
       void loadEmberScene();
       void loadExportPanel();
+      void loadPoster();
     };
     const idle = window.requestIdleCallback?.(load, { timeout: 2500 });
     const timer = idle === undefined ? window.setTimeout(load, 1400) : 0;
@@ -1936,6 +1944,7 @@ export default function App() {
 
   const changeBackground = (background: BackgroundId) => {
     cancelPreloader();
+    posterEditHistoryRef.current = false;
     if (background === state.background) {
       // Clicking the signature dot pins it as an explicit
       // choice, so a world switch keeps it.
@@ -1957,6 +1966,7 @@ export default function App() {
 
   const changeBackgroundMode = (backgroundMode: BackgroundMode) => {
     cancelPreloader();
+    posterEditHistoryRef.current = false;
     if (backgroundMode === state.backgroundMode) {
       if (mode === 'type') focusStage();
       return;
@@ -1973,6 +1983,7 @@ export default function App() {
 
   const changeStyle = (next: StyleMode) => {
     cancelPreloader();
+    posterEditHistoryRef.current = false;
     if (next === styleMode) {
       if (mode === 'type') focusStage();
       return;
@@ -1997,6 +2008,7 @@ export default function App() {
   const handleStyleParamsChange = (next: StyleParams, immediate = false) => {
     cancelPreloader();
     noteInteraction();
+    posterEditHistoryRef.current = false;
     if (immediate) {
       cancelPendingStyle();
       if (next.spx === styleParams.spx && next.crw === styleParams.crw) return;
@@ -2009,10 +2021,17 @@ export default function App() {
       sliderGestureRef.current = true;
       pushHistory(currentSnapshot());
     }
+    // A pause ends the gesture even while the slider keeps
+    // focus, so the next drag is its own undo step.
+    window.clearTimeout(sliderGestureTimerRef.current);
+    sliderGestureTimerRef.current = window.setTimeout(() => {
+      sliderGestureRef.current = false;
+    }, 700);
     setStyleParams(next);
   };
 
   const endStyleGesture = () => {
+    window.clearTimeout(sliderGestureTimerRef.current);
     sliderGestureRef.current = false;
   };
 
@@ -2643,6 +2662,10 @@ export default function App() {
               sliderGestureRef.current = true;
               pushHistory(currentSnapshot());
             }
+            window.clearTimeout(sliderGestureTimerRef.current);
+            sliderGestureTimerRef.current = window.setTimeout(() => {
+              sliderGestureRef.current = false;
+            }, 700);
             setSliderDraft(nextValue);
             pendingStyleRef.current = clampStyleParams({
               ...(pendingStyleRef.current ?? styleParams),
@@ -2657,6 +2680,7 @@ export default function App() {
             }
           }}
           onBlur={() => {
+            window.clearTimeout(sliderGestureTimerRef.current);
             window.clearTimeout(styleCommitTimerRef.current);
             styleCommitTimerRef.current = 0;
             if (pendingStyleRef.current) setStyleParams(pendingStyleRef.current);

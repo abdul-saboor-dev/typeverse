@@ -99,8 +99,8 @@ describe('live polish v65', () => {
       expect(source).toContain("backdrop !== 'none'");
       expect(source).toContain('-backdropFrame.top');
     }
-    expect(exporter).toContain("backdrop={index === 0 ? 'frame' : 'none'}");
-    expect(poster).toContain("backdrop={index === 0 ? 'frame' : 'none'}");
+    expect(exporter).toContain("index === 0 ? 'frame' as const : 'none' as const");
+    expect(poster).toContain("index === 0 ? 'frame' as const : 'none' as const");
     expect(exporter).not.toContain('backdrop="band"');
     expect(poster).not.toContain('backdrop="band"');
     expect(exporter).toContain('no repeated band seam');
@@ -115,7 +115,7 @@ describe('live polish v65', () => {
       expect(source).toContain('stage stays adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v67'");
+    expect(worker).toContain("const CACHE = 'typeverse-v68'");
     expect(poster).toContain('controlledFullQuality');
     expect(exporter).toContain('controlledFullQuality');
     expect(app).toContain('fullQualityExport');

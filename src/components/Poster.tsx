@@ -29,7 +29,10 @@ import {
 } from '../engine/styleModes';
 import { posterExportSummary } from '../engine/panel';
 import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
-import { resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata } from '../engine/svgExport';
+import {
+  pruneCloneForLayer, resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata,
+  type SvgExportLayer,
+} from '../engine/svgExport';
 import { loopRecordingSupported, recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
 
@@ -249,13 +252,15 @@ export function Poster({
       ? { breathe: 'Ember sway', 'grow-wither': 'Kindle', typed: 'Reveal', gust: 'Wind gust', reach: 'Flame stretch', scatter: 'Ash drift', visitor: 'Visitor sway' }
       : null;
   const motionDescriptions = world === 'cosmic'
-    ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Whole artwork opens, then settles back', typed: 'Artwork reveals in reading direction', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }
+    ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Artwork opens over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }
     : world === 'ember'
-      ? { breathe: 'Whole artwork sways like smoke', 'grow-wither': 'Whole artwork kindles, then settles back', typed: 'Artwork reveals in reading direction', gust: 'Whole artwork leans like a wind gust', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Fireflies in preview, gentle sway in saved loop' }
+      ? { breathe: 'Whole artwork sways like smoke', 'grow-wither': 'Artwork kindles over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop', gust: 'Whole artwork leans like a wind gust', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Fireflies in preview, gentle sway in saved loop' }
       : null;
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
   const durationSeconds = preset.durationSeconds;
   const hasWords = text.trim().length > 0;
+  // Reveal and Grow open the artwork over a still backdrop.
+  const twoLayer = presetId === 'typed' || presetId === 'grow-wither';
 
   // Looping preview clock. Reduced motion holds a settled
   // frame. Elapsed lives in a ref so Pause then Play resumes
@@ -381,9 +386,11 @@ export function Poster({
 
   const serialiseExportSvg = (
     lines: ReturnType<typeof decorateLines>,
+    layer: SvgExportLayer = 'composite',
   ): string | null => {
     const parts: string[] = [];
-    for (let i = 0; i < lines.length; i += 1) {
+    const count = layer === 'backdrop' ? Math.min(1, lines.length) : lines.length;
+    for (let i = 0; i < count; i += 1) {
       const svg = exportLineRefs.current[i];
       if (!svg) return null;
       const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -413,7 +420,7 @@ export function Poster({
           line.setAttribute('y2', String(POSTER_SIZE * 2));
         }
       });
-      clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
+      pruneCloneForLayer(clone, layer);
       const fitGroup = clone.querySelector('.scene-fit');
       if (fitGroup) {
         fitGroup.setAttribute('transform', `translate(${fit.tx.toFixed(1)} ${fit.ty.toFixed(1)}) scale(${fit.scale})`);
@@ -429,7 +436,7 @@ export function Poster({
     return withSvgMetadata(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${POSTER_SIZE} ${POSTER_SIZE}" width="${POSTER_SIZE}" height="${POSTER_SIZE}">`
       + `<defs><clipPath id="frame-clip"><rect width="${POSTER_SIZE}" height="${POSTER_SIZE}"/></clipPath></defs>`
-      + `<rect width="${POSTER_SIZE}" height="${POSTER_SIZE}" fill="${theme.page}"/>`
+      + (layer === 'artwork' ? '' : `<rect width="${POSTER_SIZE}" height="${POSTER_SIZE}" fill="${theme.page}"/>`)
       + `<g clip-path="url(#frame-clip)">` + parts.join('') + '</g>'
       + '</svg>',
       `${text.trim() || 'Typeverse'} poster in Typeverse ${world}`,
@@ -438,15 +445,19 @@ export function Poster({
   };
 
   const fontFallbackRef = useRef(false);
-  const loadExportImage = async (signal?: AbortSignal): Promise<HTMLImageElement> => {
+  const loadExportImage = async (
+    layer: SvgExportLayer = 'composite',
+    signal?: AbortSignal,
+  ): Promise<HTMLImageElement> => {
     await ensureExportSource();
     // Lines are computed fresh here: the render closure still
     // holds the pre-intent empty list.
     const raw = serialiseExportSvg(
       decorateLines(posterLines(text, seed, POSTER_SIZE, world), POSTER_SIZE),
+      layer,
     );
-    const fontCss = await loadFontEmbedCss(text, signal);
-    fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
+    const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal);
+    if (layer !== 'backdrop') fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
     const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
     const markup = embedded ? resizeSvgMarkup(embedded, exportSize, exportSize) : null;
     if (!markup) throw new Error('Poster not ready');
@@ -475,6 +486,7 @@ export function Poster({
   /** Draw one motion frame of the poster onto a square canvas. */
   const drawFrame = (
     context: CanvasRenderingContext2D,
+    backdropImage: HTMLImageElement | null,
     image: HTMLImageElement,
     size: number,
     atProgress: number,
@@ -483,6 +495,7 @@ export function Poster({
     context.save();
     context.fillStyle = theme.page;
     context.fillRect(0, 0, size, size);
+    if (backdropImage) context.drawImage(backdropImage, 0, 0, size, size);
     context.globalAlpha = motion.opacity;
     context.translate(size / 2 + (motion.translateX / POSTER_SIZE) * size, size / 2 + (motion.translateY / POSTER_SIZE) * size);
     context.rotate((motion.rotateDeg * Math.PI) / 180);
@@ -506,7 +519,7 @@ export function Poster({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const image = await loadExportImage(controller.signal);
+      const image = await loadExportImage('composite', controller.signal);
       if (controller.signal.aborted) throw new Error('Export cancelled');
       const canvas = document.createElement('canvas');
       canvas.width = exportSize;
@@ -555,7 +568,12 @@ export function Poster({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const image = await loadExportImage(controller.signal);
+      const [backdropImage, image] = twoLayer
+        ? await Promise.all([
+          loadExportImage('backdrop', controller.signal),
+          loadExportImage('artwork', controller.signal),
+        ])
+        : [null, await loadExportImage('composite', controller.signal)];
       setExporting('Loop video');
       setExportPercent(0);
       const recorded = await recordLoop({
@@ -566,7 +584,7 @@ export function Poster({
         signal: controller.signal,
         onProgress: setExportPercent,
         onRetry: (family) => setExporting(`Loop video, retrying as ${family === 'mp4' ? 'MP4' : 'WebM'}`),
-        draw: (at) => drawFrame(context, image, exportSize, at),
+        draw: (at) => drawFrame(context, backdropImage, image, exportSize, at),
       });
       downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}-${presetId}.mp4` : `${fileStem}-${presetId}.webm`);
       announce(recorded.isMp4
@@ -599,7 +617,12 @@ export function Poster({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const image = await loadExportImage(controller.signal);
+      const [backdropImage, image] = twoLayer
+        ? await Promise.all([
+          loadExportImage('backdrop', controller.signal),
+          loadExportImage('artwork', controller.signal),
+        ])
+        : [null, await loadExportImage('composite', controller.signal)];
       const fps = quality.posterZipFps;
       const size = exportSize;
       const frameCount = Math.round(durationSeconds * fps);
@@ -612,7 +635,7 @@ export function Poster({
       let totalBytes = 0;
       for (let i = 0; i < frameCount; i += 1) {
         if (!mountedRef.current || cancelFramesRef.current || controller.signal.aborted) throw new Error('Frames cancelled');
-        drawFrame(context, image, size, i / frameCount);
+        drawFrame(context, backdropImage, image, size, i / frameCount);
         const blob = await canvasPngBlob(canvas, controller.signal);
         if (!blob) throw new Error('Frame export failed');
         const data = new Uint8Array(await blob.arrayBuffer());
@@ -665,6 +688,64 @@ export function Poster({
       setExporting('');
       setExportPercent(0);
     }
+  };
+
+  const renderPosterScene = (
+    entry: ReturnType<typeof decorateLines>[number],
+    index: number,
+    layer: SvgExportLayer,
+    options: { visitor?: boolean; exportSource?: boolean } = {},
+  ) => {
+    const { line, scene, fit, backdropFrame, viewBox, stillIds, prunedLineIds } = entry;
+    const visitor = Boolean(options.visitor) && layer !== 'backdrop';
+    const common = {
+      theme, stillIds, ghosts: EMPTY_GHOSTS, displayText: line, viewBox,
+      fit, exportFit: fit, caretStill: true, styleMode, styleParams,
+      hideCaret: true,
+      backdrop: layer === 'artwork' ? 'none' as const
+        : index === 0 ? 'frame' as const : 'none' as const,
+      backdropFrame, backdropIndex: index, backgroundMode, quality,
+      artwork: layer !== 'backdrop',
+    };
+    const ref = options.exportSource
+      ? (node: SVGSVGElement | null) => { exportLineRefs.current[index] = node; }
+      : undefined;
+    if (world === 'ember') {
+      return (
+        <EmberScene
+          ref={ref}
+          scene={scene as ReturnType<typeof generateEmberScene>}
+          fireflies={visitor && presetId === 'visitor' && !effectiveSettled && hasWords}
+          fireflyKey={previewNonce * 1000 + visitorLoop}
+          fireflySummoned={presetId === 'visitor'}
+          {...common}
+        />
+      );
+    }
+    if (world === 'cosmic') {
+      return (
+        <CosmicScene
+          ref={ref}
+          scene={scene as ReturnType<typeof generateCosmicScene>}
+          comet={visitor && presetId === 'visitor' && !effectiveSettled && hasWords}
+          cometKey={previewNonce * 1000 + visitorLoop}
+          cometSummoned={presetId === 'visitor'}
+          {...common}
+        />
+      );
+    }
+    return (
+      <BloomScene
+        ref={ref}
+        scene={scene as ReturnType<typeof generateBloomScene>}
+        prunedIds={prunedLineIds}
+        ambientPhase="idle"
+        ambientCycle={0}
+        perchIndex={options.exportSource ? 0 : frame.perchStep}
+        butterflyPoses={visitor && presetId === 'visitor' && !effectiveSettled && hasWords ? undefined : EMPTY_POSES}
+        {...common}
+      />
+    );
   };
 
   return (
@@ -957,6 +1038,18 @@ export function Poster({
           className="poster-square"
           style={{ background: theme.page }}
         >
+          {twoLayer && previewLines[0] && (
+            <div
+              className="poster-line poster-backdrop-line"
+              aria-hidden="true"
+              style={{
+                height: `${(previewLines[0].bandHeight / POSTER_SIZE) * 100}%`,
+                top: `${(previewLines[0].bandTop / POSTER_SIZE) * 100}%`,
+              }}
+            >
+              {renderPosterScene(previewLines[0], 0, 'backdrop')}
+            </div>
+          )}
           <div
             className="poster-motion"
             style={{
@@ -967,87 +1060,16 @@ export function Poster({
                 : undefined,
             }}
           >
-            {previewLines.map(({ line, scene, fit, bandHeight, bandTop, backdropFrame, viewBox, stillIds, prunedLineIds }, index) => (
+            {previewLines.map((entry, index) => (
               <div
-                key={`${index}-${line}`}
+                key={`${index}-${entry.line}`}
                 className="poster-line"
                 style={{
-                  height: `${(bandHeight / POSTER_SIZE) * 100}%`,
-                  top: `${(bandTop / POSTER_SIZE) * 100}%`,
+                  height: `${(entry.bandHeight / POSTER_SIZE) * 100}%`,
+                  top: `${(entry.bandTop / POSTER_SIZE) * 100}%`,
                 }}
               >
-                {world === 'ember' ? (
-                  <EmberScene
-                    scene={scene as ReturnType<typeof generateEmberScene>}
-                    theme={theme}
-                    stillIds={stillIds}
-                    ghosts={EMPTY_GHOSTS}
-                    displayText={line}
-                    viewBox={viewBox}
-                    fit={fit}
-                    exportFit={fit}
-                    caretStill
-                    styleMode={styleMode}
-                    styleParams={styleParams}
-                    hideCaret
-                    backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                    backdropIndex={index}
-                    backgroundMode={backgroundMode}
-                    quality={quality}
-                    fireflies={presetId === 'visitor' && !effectiveSettled && hasWords}
-                    fireflyKey={previewNonce * 1000 + visitorLoop}
-                    fireflySummoned={presetId === 'visitor'}
-                  />
-                ) : world === 'cosmic' ? (
-                  <CosmicScene
-                    scene={scene as ReturnType<typeof generateCosmicScene>}
-                    theme={theme}
-                    stillIds={stillIds}
-                    ghosts={EMPTY_GHOSTS}
-                    displayText={line}
-                    viewBox={viewBox}
-                    fit={fit}
-                    exportFit={fit}
-                    caretStill
-                    styleMode={styleMode}
-                    styleParams={styleParams}
-                    hideCaret
-                    backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                    backdropIndex={index}
-                    backgroundMode={backgroundMode}
-                    quality={quality}
-                    comet={presetId === 'visitor' && !effectiveSettled && hasWords}
-                    cometKey={previewNonce * 1000 + visitorLoop}
-                    cometSummoned={presetId === 'visitor'}
-                  />
-                ) : (
-                  <BloomScene
-                    scene={scene as ReturnType<typeof generateBloomScene>}
-                    theme={theme}
-                    prunedIds={prunedLineIds}
-                    stillIds={stillIds}
-                    ghosts={EMPTY_GHOSTS}
-                    displayText={line}
-                    viewBox={viewBox}
-                    fit={fit}
-                    exportFit={fit}
-                    caretStill
-                    ambientPhase="idle"
-                    ambientCycle={0}
-                    perchIndex={frame.perchStep}
-                    butterflyPoses={presetId === 'visitor' && !effectiveSettled && hasWords ? undefined : EMPTY_POSES}
-                    styleMode={styleMode}
-                    styleParams={styleParams}
-                    hideCaret
-                    backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                    backdropIndex={index}
-                    backgroundMode={backgroundMode}
-                    quality={quality}
-                  />
-                )}
+                {renderPosterScene(entry, index, twoLayer ? 'artwork' : 'composite', { visitor: true })}
               </div>
             ))}
           </div>
@@ -1060,79 +1082,10 @@ export function Poster({
         {/* Full-word artwork kept offscreen for export serialisation. */}
         {exportSourceReady && (
         <div className="poster-export-source" aria-hidden="true">
-          {exportLines.map(({ line, scene, fit, bandTop, backdropFrame, viewBox, stillIds, prunedLineIds }, index) => (
-            world === 'ember' ? (
-              <EmberScene
-                key={`${index}-${line}`}
-                ref={(node) => { exportLineRefs.current[index] = node; }}
-                scene={scene as ReturnType<typeof generateEmberScene>}
-                theme={theme}
-                stillIds={stillIds}
-                ghosts={EMPTY_GHOSTS}
-                displayText={line}
-                viewBox={viewBox}
-                fit={fit}
-                exportFit={fit}
-                caretStill
-                styleMode={styleMode}
-                styleParams={styleParams}
-                hideCaret
-                backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                backdropIndex={index}
-                backgroundMode={backgroundMode}
-                quality={quality}
-              />
-            ) : world === 'cosmic' ? (
-              <CosmicScene
-                key={`${index}-${line}`}
-                ref={(node) => { exportLineRefs.current[index] = node; }}
-                scene={scene as ReturnType<typeof generateCosmicScene>}
-                theme={theme}
-                stillIds={stillIds}
-                ghosts={EMPTY_GHOSTS}
-                displayText={line}
-                viewBox={viewBox}
-                fit={fit}
-                exportFit={fit}
-                caretStill
-                styleMode={styleMode}
-                styleParams={styleParams}
-                hideCaret
-                backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                backdropIndex={index}
-                backgroundMode={backgroundMode}
-                quality={quality}
-              />
-            ) : (
-              <BloomScene
-                key={`${index}-${line}`}
-                ref={(node) => { exportLineRefs.current[index] = node; }}
-                scene={scene as ReturnType<typeof generateBloomScene>}
-                theme={theme}
-                prunedIds={prunedLineIds}
-                stillIds={stillIds}
-                ghosts={EMPTY_GHOSTS}
-                displayText={line}
-                viewBox={viewBox}
-                fit={fit}
-                exportFit={fit}
-                caretStill
-                ambientPhase="idle"
-                ambientCycle={0}
-                perchIndex={0}
-                butterflyPoses={EMPTY_POSES}
-                styleMode={styleMode}
-                styleParams={styleParams}
-                hideCaret
-                backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                backdropIndex={index}
-                backgroundMode={backgroundMode}
-                quality={quality}
-              />
-            )
+          {exportLines.map((entry, index) => (
+            <div key={`${index}-${entry.line}`}>
+              {renderPosterScene(entry, index, 'composite', { exportSource: true })}
+            </div>
           ))}
         </div>
         )}

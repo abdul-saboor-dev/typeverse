@@ -139,7 +139,7 @@ describe('palette background modes', () => {
     expect(app).toContain('aria-label="Background palette"');
     expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(5);
     expect(poster).toContain('aria-label={`Background mode:');
-    expect(poster.match(/backgroundMode=\{backgroundMode\}/g)).toHaveLength(6);
-    expect(exporter.match(/backgroundMode=\{backgroundMode\}/g)).toHaveLength(3);
+    expect(poster.match(/backgroundMode, quality,/g)).toHaveLength(1);
+    expect(exporter.match(/backdropFrame, backdropIndex: index, backgroundMode, quality,/g)).toHaveLength(1);
   });
 });

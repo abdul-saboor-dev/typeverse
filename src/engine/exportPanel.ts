@@ -145,6 +145,9 @@ const graphemes = graphemeUnits;
 
 function wrapWeight(unit: string): number {
   if (unit === ' ') return 0.45;
+  // Wide glyphs render near double width. Counting them as
+  // one character left CJK phrases small in wide frames.
+  if (/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60]/u.test(unit)) return 1.85;
   if (/[iljtfI.,'!|]/.test(unit)) return 0.5;
   if (/[mwMW]/.test(unit)) return 1.35;
   if (/\p{Lu}/u.test(unit)) return 1.18;
@@ -161,11 +164,13 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   const maxChars = frame === '1:1' ? 7
     : aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 9 : 7;
   const units = graphemes(trimmed);
-  if (units.length <= maxChars) return [trimmed];
+  const totalWeight = units.reduce((sum, unit) => sum + wrapWeight(unit), 0);
+  const maxWeight = frame === '1:1' ? 8
+    : aspect >= 1.6 ? 22 : aspect >= 0.75 ? 10 : 8;
+  if (units.length <= maxChars && totalWeight <= maxWeight) return [trimmed];
 
   const minLineChars = aspect >= 1.6 ? 12 : frame === '9:16' ? 6 : 7;
   const maxLines = Math.max(2, Math.ceil(units.length / minLineChars));
-  const totalWeight = units.reduce((sum, unit) => sum + wrapWeight(unit), 0);
 
   const partition = (lineCount: number): { lines: string[]; cost: number } | null => {
     const target = totalWeight / lineCount;

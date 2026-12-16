@@ -28,8 +28,8 @@ export interface PosterPreset {
 
 export const POSTER_PRESETS: PosterPreset[] = [
   { id: 'breathe', label: 'Breathe', durationSeconds: 3, description: 'Whole artwork sways and swells gently' },
-  { id: 'grow-wither', label: 'Open and settle', durationSeconds: 6, description: 'Whole artwork opens, then settles back' },
-  { id: 'typed', label: 'Reveal', durationSeconds: 5, description: 'Artwork reveals in reading direction' },
+  { id: 'grow-wither', label: 'Open and settle', durationSeconds: 6, description: 'Artwork opens over a still backdrop, then settles' },
+  { id: 'typed', label: 'Reveal', durationSeconds: 5, description: 'Artwork reveals over a still backdrop' },
   { id: 'gust', label: 'Gust', durationSeconds: 4, description: 'Whole artwork leans like a gust' },
   { id: 'reach', label: 'Reach', durationSeconds: 6, description: 'Whole artwork stretches upward' },
   { id: 'scatter', label: 'Drift and fade', durationSeconds: 6, description: 'Whole artwork drifts and fades' },
@@ -183,23 +183,6 @@ export function posterFrame(
         perchStep: Math.floor(t * 3),
       };
   }
-}
-
-/** Letters shown at a reveal fraction. Spaces reveal with the
- * letter after them so the bridge connection appears whole. */
-export function revealedText(text: string, reveal: number): string {
-  if (reveal >= 1) return text;
-  const letters = graphemeUnits(text).filter((char) => char.trim()).length;
-  if (letters === 0) return text;
-  const shown = Math.max(0, Math.ceil(reveal * letters));
-  let count = 0;
-  let out = '';
-  for (const char of text) {
-    if (count >= shown) break;
-    out += char;
-    if (char.trim()) count += 1;
-  }
-  return out;
 }
 
 /** CRC-32 for the stored zip writer below. */

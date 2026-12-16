@@ -49,7 +49,7 @@ export function sanitiseText(value: string): string {
     .replace(/\p{Extended_Pictographic}/gu, '')
     .replace(/[\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}\u20e3\ufe0e\ufe0f]/gu, '')
     .replace(/\u200d{2,}/g, '\u200d')
-    .replace(/(?<!\p{L})\u200d|\u200d(?!\p{L})/gu, '')
+    .replace(/(?<![\p{L}\p{Mn}])\u200d|\u200d(?!\p{L})/gu, '')
     // One trailing space pauses the runner. A run of them used
     // to shrink the whole garden around one visible letter.
     .replace(/ {2,}$/, ' ');
