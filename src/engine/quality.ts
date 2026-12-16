@@ -39,7 +39,7 @@ export interface QualityProfile {
 export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
   high: {
     tier: 'high', particleScale: 1, filters: true, crayonWarp: true,
-    frameIntervalMs: 0, previewFps: 30, loopFps: 30, loopMaxEdge: 1920,
+    frameIntervalMs: 16, previewFps: 30, loopFps: 30, loopMaxEdge: 1920,
     stillMaxPixels: 9_000_000, posterExportEdge: 1080, posterZipFps: 10,
     maxPopDrops: 48, maxFalling: 16, prefetch: true,
   },
@@ -61,6 +61,8 @@ export interface QualitySignals {
   deviceMemory?: number;
   hardwareConcurrency?: number;
   saveData?: boolean;
+  /** 2g / slow-2g: prefetching unused chunks is not free. */
+  slowConnection?: boolean;
   reducedMotion?: boolean;
   devicePixelRatio?: number;
   viewportWidth?: number;
@@ -80,7 +82,8 @@ export function initialQualityTier(signals: QualitySignals): QualityTier {
     || ((memory !== undefined && memory <= 3) && (cores !== undefined && cores <= 4))
   ) return 'low';
   if (
-    signals.reducedMotion
+    signals.slowConnection
+    || signals.reducedMotion
     || (memory !== undefined && memory <= 4)
     || (cores !== undefined && cores <= 4)
     || (signals.coarsePointer && pixels > 2_600_000)
@@ -93,12 +96,14 @@ export function browserQualitySignals(reducedMotion = false): QualitySignals {
   if (typeof window === 'undefined') return { reducedMotion };
   const nav = navigator as Navigator & {
     deviceMemory?: number;
-    connection?: { saveData?: boolean };
+    connection?: { saveData?: boolean; effectiveType?: string };
   };
   return {
     deviceMemory: nav.deviceMemory,
     hardwareConcurrency: nav.hardwareConcurrency,
     saveData: nav.connection?.saveData,
+    slowConnection: nav.connection?.effectiveType === '2g'
+      || nav.connection?.effectiveType === 'slow-2g',
     reducedMotion,
     devicePixelRatio: window.devicePixelRatio,
     viewportWidth: window.innerWidth,

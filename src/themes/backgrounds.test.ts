@@ -27,13 +27,20 @@ describe('palette contrast', () => {
       const theme = BACKGROUNDS[id];
       expect(contrast(theme.text, theme.page), `${id} flat`)
         .toBeGreaterThan(4.5);
-      // Themed deep is the darkest backdrop the type sits on.
-      expect(contrast(theme.text, themedGarden(theme).deep), `${id} garden`)
-        .toBeGreaterThan(3.5);
-      expect(contrast(theme.text, themedSky(theme).deep), `${id} sky`)
-        .toBeGreaterThan(3.5);
-      expect(contrast(theme.text, themedHearth(theme).deep), `${id} hearth`)
-        .toBeGreaterThan(3.5);
+      // Every themed gradient stop the chrome and type sit on
+      // clears AA for small text, Tomato included.
+      const garden = themedGarden(theme);
+      const sky = themedSky(theme);
+      const hearth = themedHearth(theme);
+      for (const [name, stop] of [
+        ['garden deep', garden.deep], ['garden horizon', garden.horizon],
+        ['sky deep', sky.deep], ['sky horizon', sky.horizon],
+        ['hearth deep', hearth.deep], ['hearth smoke', hearth.smoke],
+        ['hearth ash', hearth.ash],
+      ] as const) {
+        expect(contrast(theme.text, stop), `${id} ${name}`)
+          .toBeGreaterThan(4.5);
+      }
     }
   });
 });
