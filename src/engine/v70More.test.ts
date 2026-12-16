@@ -11,11 +11,12 @@ describe('v70 more', () => {
     const scene = generateEmberScene('ember garden', 7);
     for (const letter of scene.letters) {
       const shelf = (letter.anchor.y - letter.smokeNode.y) / X_HEIGHT;
-      expect(shelf <= 0.34 || shelf >= 0.86).toBe(true);
+      expect(shelf >= 0.34 && shelf <= 0.9).toBe(true);
       expect(Math.abs(letter.smokeNode.x - letter.anchor.x)).toBeGreaterThan(letter.width * 0.28);
     }
     for (const wisp of scene.wisps.filter((form) => form.kind === 'coal')) {
-      expect(wisp.size).toBeLessThan(X_HEIGHT * 0.72);
+      // Full-size since v75: shrunk coals vanished under type.
+      expect(wisp.size).toBeLessThan(X_HEIGHT * 0.9);
     }
     const source = read('../components/EmberScene.tsx');
     expect(source).not.toContain('ribbon.echoPath');
@@ -56,7 +57,7 @@ describe('v70 more', () => {
 
   it('serves the offline shell without hanging on a flaky network', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v74'");
+    expect(worker).toContain("const CACHE = 'typeverse-v75'");
     expect(worker).toContain('setTimeout(() => resolve(null), 2800)');
     expect(worker).not.toContain('cache.addAll(CORE)');
   });

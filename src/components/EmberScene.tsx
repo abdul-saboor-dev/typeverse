@@ -8,7 +8,7 @@ import {
   type EmberRibbon,
 } from '../engine/ember';
 import { isLightColour, relativeLuminance, themedHearth, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
-import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { DEFAULT_STYLE_PARAMS, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   popDropOpacity, popDropScale, type PopDrop,
 } from '../engine/life';
@@ -201,6 +201,12 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
   const rough = paint.mode === 'crayon' && paint.quality.crayonWarp
     ? `url(#${paint.uid}-rough)` : undefined;
   const bend = form.bend * 12;
+  // Seeded silhouette variance: one fixed twin-tongue path made
+  // every flame the same stamp. Tongue heights and lean now
+  // follow the wisp phase, so no two flames share an outline.
+  const lean = Math.sin(form.phase) * 10;
+  const tall = 112 + Math.cos(form.phase * 1.7) * 18;
+  const short = 88 + Math.sin(form.phase * 2.3) * 26;
   return (
     <g
       aria-hidden="true"
@@ -242,19 +248,19 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
         {form.kind === 'flame' && (
           <g>
             {/* Outer tongue, deep underlay offset like Bloom roses. */}
-            <path d={`M-40 12 C-52 -34 -30 -78 ${f(bend - 6)} -124 C-2 -88 14 -70 22 -38 C34 -66 40 -92 34 -118 C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
+            <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
               fill={colours.deep} opacity="0.38" transform="translate(3 3)" />
-            <path d={`M-40 12 C-52 -34 -30 -78 ${f(bend - 6)} -124 C-2 -88 14 -70 22 -38 C34 -66 40 -92 34 -118 C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
+            <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
               fill={fill} fillOpacity={paint.lightStage ? 0.78 : 0.92}
               stroke={colours.deep} strokeWidth="2.2" strokeLinejoin="round" />
             {/* Mid tongue in amber, hot core in ivory. */}
-            <path d={`M-24 12 C-30 -24 -16 -54 ${f(bend)} -86 C2 -58 12 -44 16 -20 C24 -40 28 -58 25 -78 C40 -46 38 -12 24 12 C8 20 -12 20 -24 12 Z`}
+            <path d={`M-24 12 C-30 -24 -16 ${f(-tall * 0.44)} ${f(bend + lean * 0.6)} ${f(-tall * 0.7)} C2 -58 12 -44 16 -20 C24 -40 28 ${f(-short * 0.5)} 25 ${f(-short * 0.66)} C40 -46 38 -12 24 12 C8 20 -12 20 -24 12 Z`}
               fill={paint.amber} opacity={paint.lightStage ? 0.55 : 0.7} />
-            <path d={`M-11 12 C-14 -12 -6 -32 ${f(bend + 2)} -54 C6 -34 12 -22 12 -6 C18 -20 20 -32 18 -44 C28 -22 24 2 13 12 C4 17 -6 17 -11 12 Z`}
+            <path d={`M-11 12 C-14 -12 -6 ${f(-tall * 0.26)} ${f(bend + lean * 0.4 + 2)} ${f(-tall * 0.44)} C6 -34 12 -22 12 -6 C18 -20 20 ${f(-short * 0.28)} 18 ${f(-short * 0.38)} C28 -22 24 2 13 12 C4 17 -6 17 -11 12 Z`}
               fill={paint.ivory} opacity={paint.lightStage ? 0.45 : 0.6} />
             <g fill={colours.light}>
-              <circle cx={f(bend - 18)} cy="-132" r="4.6" />
-              <circle cx="42" cy="-104" r="3.8" />
+              <circle cx={f(bend + lean - 18)} cy={f(-tall - 8)} r="4.6" />
+              <circle cx="42" cy={f(-short - 6)} r="3.8" />
               <circle cx="-46" cy="-86" r="3.2" />
             </g>
           </g>
@@ -297,7 +303,9 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
               <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="8" />
               <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="7.5" />
             </g>
-            <g stroke={stitch ? colours.main : colours.deep}>
+            {/* Amber-deep branches: coal-black strokes read as a
+                bare stick figure on dark stages. */}
+            <g stroke={stitch ? colours.main : paint.amberDeep}>
               <path d={`M0 12 C${f(-4 + bend)} -30 ${f(5 + bend)} -68 ${f(bend)} -112`} strokeWidth="7" />
               <path d="M-2 -38 C-30 -52 -44 -74 -50 -102" strokeWidth="5.5" />
               <path d="M3 -56 C30 -68 42 -88 46 -116" strokeWidth="5" />
@@ -456,10 +464,15 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
       <path d={ribbon.bedPath} fill={paint.flame}
         opacity={paint.lightStage ? 0.03 : 0.035} />
       {paint.mode === 'original' && (
-        // A soft body around the bright core, so the ribbon
-        // reads as smoke rather than a single orange line.
-        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth={paint.compact ? 30 : 38}
-          strokeLinecap="round" opacity={paint.lightStage ? 0.16 : 0.22} />
+        // Layered soft body around the bright core. One solid
+        // wide stroke read as a brown pipe zigzagging through
+        // the letters; two faint widths read as smoke.
+        <g fill="none" stroke={paint.smoke} strokeLinecap="round">
+          <path d={ribbon.path} strokeWidth={paint.compact ? 44 : 56}
+            opacity={paint.lightStage ? 0.07 : 0.1} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 20 : 26}
+            opacity={paint.lightStage ? 0.09 : 0.12} />
+        </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
         strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.3 : 0.34}
@@ -599,9 +612,11 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
 ) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const controls = EMBER_MOTION;
+  const bucketScale = paintScale(fit.scale);
+  const compactStage = viewBox.width < 700;
   const paint = useMemo(
-    () => resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls, viewBox.width < 700),
-    [theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls, viewBox.width],
+    () => resolvePaint(theme, styleMode, styleParams, uid, bucketScale, quality, backgroundMode, controls, compactStage),
+    [theme, styleMode, styleParams, uid, bucketScale, quality, backgroundMode, controls, compactStage],
   );
   const backdropViewBox = useMemo(
     () => (backdrop === 'frame' && backdropFrame

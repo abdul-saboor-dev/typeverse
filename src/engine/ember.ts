@@ -132,7 +132,9 @@ function smokeNodeFor(anchor: CharacterAnchor, seed: number): Point {
   // Nodes sit at glyph edges, just above x-height or near the
   // baseline. The ribbon weaves around counters instead of
   // striking through them like a rule across the word.
-  const shelf = [0.92, 0.28, 1.0, 0.18][anchor.index % 4];
+  // Gentle shelf swing: the old 0.92/0.28/1.0/0.18 alternation
+  // zigzagged every letter and the ribbon read as a pipe.
+  const shelf = [0.76, 0.44, 0.84, 0.38][anchor.index % 4];
   const side = anchor.index % 2 === 0 ? -1 : 1;
   return {
     x: anchor.x + side * anchor.width * range(rng, 0.3, 0.46),
@@ -200,6 +202,10 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     const side = slot % 4 < 2 ? -1 : 1;
     const depth = Math.min(1, 0.34 + (slot % 3) * 0.24 + range(rng, 0, 0.14));
     const hero = slot % 4 === 0;
+    // Authored size rhythm, like Bloom rose sizes: a narrow
+    // seeded range made every flame the same stamp at the same
+    // height. Neighbouring slots now differ by up to 1.8x.
+    const rhythm = [1.2, 0.64, 0.94, 1.02, 0.76, 1.08][slot % 6];
     forms.push({
       id: `ember-wisp-${seed}-${letter.characterIndex}`,
       characterIndex: letter.characterIndex,
@@ -209,18 +215,24 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
         // Below forms still rise upward from a lower ember shelf,
         // like flames licking up past the baseline.
         y: letter.anchor.y + (above
-          ? -X_HEIGHT * range(rng, 0.5, 0.68)
+          ? -X_HEIGHT * range(rng, 0.4, 0.74)
           : kind === 'twig'
-            ? X_HEIGHT * range(rng, 0.4, 0.52)
-            : X_HEIGHT * range(rng, 0.3, 0.42)),
+            ? X_HEIGHT * range(rng, 0.34, 0.48)
+            : kind === 'coal'
+              ? X_HEIGHT * range(rng, 0.16, 0.3)
+              : X_HEIGHT * range(rng, 0.26, 0.42)),
       },
       // Below-baseline flames stay small and rooted at the ember
       // bed. Full-size ones read as hanging droplets on light stages.
-      size: X_HEIGHT * range(rng, 0.68, 0.84) * (hero ? 1.16 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1) * (kind === 'coal' ? 0.78 : kind === 'twig' ? 0.82 : above ? 1 : 0.62),
-      rotation: side * range(rng, 3, 13) + range(rng, -4, 4),
+      // Coal and twig carry full size: shrunk, they read as tiny
+      // black props under the baseline instead of hearth detail.
+      size: X_HEIGHT * range(rng, 0.62, 0.9) * rhythm * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 1.04 : kind === 'twig' ? 1.1 : above ? 1 : 0.62),
+      rotation: side * range(rng, 2, 17) + range(rng, -5, 5),
       bend: range(rng, -1, 1),
       depth,
-      layer: !above && slot % 3 === 1 ? 'front' : 'back',
+      // Coal and twig sit below the baseline; behind type they
+      // vanished into the glyphs. Front layer shows the hearth.
+      layer: kind !== 'flame' || (!above && slot % 3 === 1) ? 'front' : 'back',
       above,
       tone: (slot % 3) as 0 | 1 | 2,
       delay: Math.min(letter.characterIndex, 14) * 70 + 180,

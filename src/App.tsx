@@ -174,6 +174,21 @@ function allGrowthIds(text: string, seed: number): string[] {
   return ids;
 }
 
+/** Edge tails exposed by a backspace. The removed tail retracts
+ * in the ghost layer; the newly exposed live tail must not also
+ * draw in over it, or two tails compete at the word edge. */
+function exposedTailIds(text: string, seed: number): string[] {
+  const units = graphemeUnits(text);
+  for (let index = units.length - 1; index >= 0; index -= 1) {
+    if (units[index] === ' ') continue;
+    return [
+      `tail-${seed}-${index}-1`, `tail-${seed}-${index}--1`,
+      `comet-tail-${seed}-${index}-1`, `comet-tail-${seed}-${index}--1`,
+    ];
+  }
+  return [];
+}
+
 function stageViewBox(width: number, height: number): StageViewBox {
   // The viewBox is the viewport itself, so scene fitting works in real
   // pixels and the stage proportions match the reference exactly.
@@ -492,6 +507,11 @@ export default function App() {
   const previousCosmicRef = useRef<{ scene: CosmicSceneModel; fit: SceneFit; seed: number } | null>(null);
   const previousEmberRef = useRef<{ scene: EmberSceneModel; fit: SceneFit; seed: number } | null>(null);
   const previousBirthTextRef = useRef<{ text: string; seed: number } | null>(null);
+  // Birth-drop timers live in a registry, not effect cleanup:
+  // the next keystroke or a keyboard refit used to cancel the
+  // drops for every letter except the last one typed.
+  const birthTimersRef = useRef<Set<number>>(new Set());
+  const fitRef = useRef<{ scale: number; tx: number; ty: number }>({ scale: 1, tx: 0, ty: 0 });
   const previousTextRef = useRef(state.text);
   const posterEditHistoryRef = useRef(false);
   const helpOpenRef = useRef(false);
@@ -628,6 +648,7 @@ export default function App() {
     );
   }, [activeScene, displayText, naturalWidth, fitInfo]);
   sceneRef.current = scene;
+  fitRef.current = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
   if (scene?.butterfly) {
     perchesRef.current = scene.butterfly.perches
       .filter((perch) => !prunedSet.has(perch.plantId));
@@ -941,38 +962,46 @@ export default function App() {
     if (!scene && !cosmicScene && !emberScene) return;
     const previous = previousBirthTextRef.current;
     previousBirthTextRef.current = { text: displayText, seed: state.seed };
-    if (!previous || reducedMotion || previous.seed !== state.seed) return;
-    const before = previous.text;
+    const before = previous?.text ?? '';
     const after = displayText;
-    if (after.length <= before.length || !after.startsWith(before)) return;
+    // Delete, clear, reseed or reduced motion cancels pending
+    // birth drops; appending and refits never do.
+    if (!previous || reducedMotion || previous.seed !== state.seed
+      || after.length < before.length || !after.startsWith(before)) {
+      for (const timer of birthTimersRef.current) window.clearTimeout(timer);
+      birthTimersRef.current.clear();
+      return;
+    }
+    if (after.length <= before.length) return;
+    const schedule = (spawn: (fitArg: { scale: number; tx: number; ty: number }) => void, delayMs: number) => {
+      if (birthTimersRef.current.size >= 12) return;
+      const timer = window.setTimeout(() => {
+        birthTimersRef.current.delete(timer);
+        spawn(fitRef.current);
+      }, delayMs);
+      birthTimersRef.current.add(timer);
+    };
     if (isEmber) {
-      const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
       const freshLetters = (emberScene?.letters ?? [])
         .filter((letter) => letter.characterIndex >= graphemeLength(before))
         .slice(0, 5);
       if (freshLetters.length === 0) return;
-      const timer = window.setTimeout(() => {
-        spawnDrops(freshLetters.flatMap((letter) => makePopDrops(
-          letter.centre.x, letter.centre.y, 3, Math.random, fitArg,
-          0.6 * EMBER_MOTION.birthSpeed / 100, EMBER_MOTION.birthSpeed / 100,
-        )));
-      }, motionDuration(620, EMBER_MOTION.birthSpeed));
-      return () => window.clearTimeout(timer);
+      schedule((fitArg) => spawnDrops(freshLetters.flatMap((letter) => makePopDrops(
+        letter.centre.x, letter.centre.y, 3, Math.random, fitArg,
+        0.6 * EMBER_MOTION.birthSpeed / 100, EMBER_MOTION.birthSpeed / 100,
+      ))), motionDuration(620, EMBER_MOTION.birthSpeed));
+      return;
     }
     if (isCosmic) {
-      const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
       const freshSystems = (cosmicScene?.systems ?? [])
         .filter((system) => system.characterIndex >= graphemeLength(before))
         .slice(0, 5);
       if (freshSystems.length === 0) return;
-      const timer = window.setTimeout(() => {
-        const birth = COSMIC_MOTION.birthSpeed;
-        spawnDrops(freshSystems.flatMap((system) => makePopDrops(
-          system.body.x, system.body.y, 3, Math.random, fitArg,
-          0.6 * birth / 100, birth / 100,
-        )));
-      }, motionDuration(760, COSMIC_MOTION.birthSpeed));
-      return () => window.clearTimeout(timer);
+      schedule((fitArg) => spawnDrops(freshSystems.flatMap((system) => makePopDrops(
+        system.body.x, system.body.y, 3, Math.random, fitArg,
+        0.6 * COSMIC_MOTION.birthSpeed / 100, COSMIC_MOTION.birthSpeed / 100,
+      ))), motionDuration(760, COSMIC_MOTION.birthSpeed));
+      return;
     }
     if (!scene) return;
     // Fresh by character index, like Cosmic and Ember. Diffing
@@ -984,20 +1013,16 @@ export default function App() {
         && !stillIds.has(plant.id) && plant.flower,
     ).slice(0, 5);
     if (fresh.length === 0) return;
-    const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
-    const timer = window.setTimeout(() => {
-      spawnDrops(fresh.flatMap((plant) => makePopDrops(
-        plant.base.x + plant.flower!.x,
-        plant.base.y + plant.flower!.y,
-        3,
-        Math.random,
-        fitArg,
-        0.72 * BLOOM_MOTION.bloomPop / 100,
-        BLOOM_MOTION.growthSpeed / 100,
-      )));
-    }, motionDuration(980, BLOOM_MOTION.growthSpeed));
-    return () => window.clearTimeout(timer);
-  }, [scene, cosmicScene, emberScene, displayText, fit, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic, isEmber]);
+    schedule((fitArg) => spawnDrops(fresh.flatMap((plant) => makePopDrops(
+      plant.base.x + plant.flower!.x,
+      plant.base.y + plant.flower!.y,
+      3,
+      Math.random,
+      fitArg,
+      0.72 * BLOOM_MOTION.bloomPop / 100,
+      BLOOM_MOTION.growthSpeed / 100,
+    ))), motionDuration(980, BLOOM_MOTION.growthSpeed));
+  }, [scene, cosmicScene, emberScene, displayText, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic, isEmber]);
 
   const announce = useCallback((message: string) => {
     // Routine selections are already visible on the control.
@@ -1927,6 +1952,12 @@ export default function App() {
     // retyping grows a fresh garden instead of a canned repeat.
     const seed = seedForNewWord(state.text, nextText, state.seed);
     pruneStillIds(nextText, seed);
+    if (nextText.length < state.text.length && state.text.startsWith(nextText)) {
+      const exposed = exposedTailIds(nextText, seed);
+      if (exposed.length > 0) {
+        setStillIds((current) => new Set([...current, ...exposed]));
+      }
+    }
     const next = { ...state, text: nextText, seed, prunedIds: seed === state.seed ? livePrunedIds(state.prunedIds, state.text, nextText, seed) : [] };
     // One undo step per typing burst. A paste is its own step
     // and never absorbs the keystrokes after it.
@@ -1993,10 +2024,19 @@ export default function App() {
       setHistory((current) => [...current.slice(-49), state]);
     }
     editBurstRef.current = null;
+    // A word edit breaks any look-change burst, like stage
+    // typing: the next palette change gets its own undo step.
+    lookBurstRef.current = null;
     setFuture([]);
     setFallingRoses([]);
     setPopDrops([]);
     const seed = seedForNewWord(state.text, nextText, state.seed);
+    if (nextText.length < state.text.length && state.text.startsWith(nextText)) {
+      const exposed = exposedTailIds(nextText, seed);
+      if (exposed.length > 0) {
+        setStillIds((current) => new Set([...current, ...exposed]));
+      }
+    }
     setState((current) => ({ ...current, text: nextText, seed, prunedIds: seed === current.seed ? livePrunedIds(current.prunedIds, current.text, nextText, seed) : [] }));
   };
 

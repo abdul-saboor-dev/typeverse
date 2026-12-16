@@ -15,7 +15,7 @@ import {
   type RunnerSegment,
 } from '../engine/scene';
 import { isLightColour, relativeLuminance, themedGarden, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
-import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { DEFAULT_STYLE_PARAMS, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   fallingOpacity, fallingPopScale, popDropOpacity, popDropScale,
   type ButterflyPose, type FallingRose, type PopDrop,
@@ -939,9 +939,10 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
   const caretY = caretYFor(scene);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const controls = BLOOM_MOTION;
+  const bucketScale = paintScale(fit.scale);
   const rs = useMemo(
-    () => resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale, quality, controls),
-    [theme, styleMode, styleParams, uid, fit.scale, quality, controls],
+    () => resolveRenderStyle(theme, styleMode, styleParams, uid, bucketScale, quality, controls),
+    [theme, styleMode, styleParams, uid, bucketScale, quality, controls],
   );
   const backdropViewBox = useMemo(
     () => (backdrop === 'frame' && backdropFrame
