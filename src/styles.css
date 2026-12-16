@@ -278,7 +278,9 @@ button:focus-visible {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Minimal corner chrome: small monospace pills, hairline borders. */
+/* Minimal corner chrome: slim 38px monospace pills, hairline
+   borders, one solid hierarchy pill top-left. Visual height stays
+   38px like the reference; pseudo hit areas keep targets at 44px. */
 .chrome-top-left {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
@@ -309,7 +311,7 @@ button:focus-visible {
 .pill {
   position: relative;
   min-height: 38px;
-  padding: 0 16px;
+  padding: 0 13px;
   border: 1px solid var(--ui-border);
   border-radius: 999px;
   background: transparent;
@@ -329,6 +331,20 @@ button:focus-visible {
   border-color: var(--ui-text);
 }
 
+/* Hierarchy: share is the one solid light pill, regrow and undo
+   stay quiet dark outlines beside it. */
+.pill-primary {
+  background: var(--selected-bg);
+  border-color: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: 600;
+}
+
+.pill-primary:hover:not(:disabled) {
+  border-color: var(--selected-bg);
+  opacity: 0.88;
+}
+
 .segmented {
   display: flex;
   border: 1px solid var(--ui-border);
@@ -337,8 +353,9 @@ button:focus-visible {
 }
 
 .segmented button {
+  position: relative;
   min-height: 38px;
-  padding: 0 15px;
+  padding: 0 11px;
   border: 0;
   background: transparent;
   color: var(--ui-text);
@@ -353,6 +370,12 @@ button:focus-visible {
 .segmented .selected {
   background: var(--selected-bg);
   color: var(--selected-fg);
+}
+
+/* Coming-soon worlds read as quiet labels, not rival controls. */
+.segmented button:disabled {
+  opacity: 0.5;
+  font-size: 0.72rem;
 }
 
 .hint {
@@ -376,21 +399,33 @@ button:focus-visible {
   gap: 8px;
 }
 
+/* All ten palette dots live in one long pill. */
 .theme-dots {
   display: flex;
-  gap: 2px;
-  margin-right: 2px;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 7px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
 }
 
 .theme-dot {
-  width: 44px;
-  height: 44px;
+  position: relative;
+  width: 29px;
+  height: 30px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
   background: transparent;
   padding: 0;
+}
+
+/* Hit area reaches 44px tall without fattening the pill. */
+.theme-dot::after {
+  content: "";
+  position: absolute;
+  inset: -7px -4px;
 }
 
 .dot-face {
@@ -445,13 +480,17 @@ button:focus-visible {
   }
 
   .pill {
-    padding: 0 13px;
+    padding: 0 11px;
     font-size: 0.74rem;
   }
 
   .segmented button {
-    padding: 0 11px;
+    padding: 0 9px;
     font-size: 0.74rem;
+  }
+
+  .segmented button:disabled {
+    font-size: 0.68rem;
   }
 
   .credit {
@@ -471,9 +510,18 @@ button:focus-visible {
     gap: 5px;
   }
 
+  .theme-dots {
+    padding: 3px 5px;
+  }
+
   .theme-dot {
-    width: 40px;
-    height: 44px;
+    width: 22px;
+    height: 30px;
+  }
+
+  .dot-face {
+    width: 16px;
+    height: 16px;
   }
 
   .toast {

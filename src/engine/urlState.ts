@@ -1,4 +1,4 @@
-import { isBackgroundId, type BackgroundId } from '../themes/backgrounds';
+import { resolveBackgroundId, type BackgroundId } from '../themes/backgrounds';
 
 export interface SharedState {
   text: string;
@@ -29,7 +29,8 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   const text = params.get('t');
   if (text !== null) result.text = sanitiseText(text);
   const background = params.get('bg');
-  if (isBackgroundId(background)) result.background = background;
+  const resolved = resolveBackgroundId(background);
+  if (resolved) result.background = resolved;
   const seed = params.get('seed');
   if (seed !== null) {
     const parsed = Number.parseInt(seed, 10);

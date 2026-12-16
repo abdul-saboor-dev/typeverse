@@ -36,7 +36,7 @@ function stageViewBox(width: number, height: number): StageViewBox {
 }
 
 /**
- * Reference proportions: rendered x-height capped near 16.7 percent
+ * Reference proportions: rendered x-height capped near 15 percent
  * of viewport height however short the word, baseline about 61
  * percent down, optically centred. Long words reach about 80 percent
  * of the width before shrinking. The caret counts as part of the
@@ -71,13 +71,13 @@ function distanceToPolyline(point: Point, points: Point[]): number {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'noir', prunedIds: [] };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', prunedIds: [] };
   }
   const shared = decodeSharedState(window.location.search);
   return {
     text: shared.text ?? '',
     seed: shared.seed ?? DEFAULT_SEED,
-    background: shared.background ?? 'noir',
+    background: shared.background ?? 'rose-noir',
     prunedIds: [],
   };
 }
@@ -811,7 +811,7 @@ export default function App() {
         <>
         <div className={`chrome-top-left${chromeClass}`}>
           <div className="pill-row" aria-label="Garden actions">
-            <button type="button" className="pill" onClick={share} title="Copy a link to this exact garden">share</button>
+            <button type="button" className="pill pill-primary" onClick={share} title="Copy a link to this exact garden">share</button>
             <button type="button" className="pill" onClick={regrow} title="Grow the same words with a new seed">regrow</button>
             <button type="button" className="pill" onClick={undo} disabled={history.length === 0} title="Undo the last change">undo</button>
           </div>
@@ -821,8 +821,8 @@ export default function App() {
         <div className={`chrome-top-right${chromeClass}`}>
           <div className="segmented" role="group" aria-label="World">
             <button type="button" aria-pressed="true" className="selected">bloom</button>
-            <button type="button" disabled title="Cosmic is coming soon">cosmic</button>
-            <button type="button" disabled title="Neon Rain is coming soon">neon rain</button>
+            <button type="button" disabled title="Cosmic is coming soon"aria-label="Cosmic world, coming soon">cosmic</button>
+            <button type="button" disabled title="Neon Rain is coming soon"aria-label="Neon Rain world, coming soon">neon rain</button>
           </div>
         </div>
 
@@ -854,8 +854,8 @@ export default function App() {
               );
             })}
           </div>
-          <button type="button" className="pill" onClick={downloadPng} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download a high-resolution PNG'}>png</button>
-          <button type="button" className="pill" onClick={downloadSvg} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download the vector artwork as SVG'}>svg</button>
+          <button type="button" className="pill" onClick={downloadPng} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download a high-resolution PNG'}>PNG</button>
+          <button type="button" className="pill" onClick={downloadSvg} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download the vector artwork as SVG'}>SVG</button>
         </div>
         </>
         )}

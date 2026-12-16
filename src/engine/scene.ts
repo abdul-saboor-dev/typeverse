@@ -334,14 +334,14 @@ function tendrilPath(start: Point, direction: -1 | 1, side: number, rng: () => n
 
 /**
  * Stage fit scale. Type is capped by viewport height: the rendered
- * x-height stays near 16.7 percent of the height however short the
+ * x-height stays near 15 percent of the height however short the
  * word is. Playfair Display's x-height is 0.514em; the app passes
  * the measured x-height of the loaded font so the cap holds for
  * fallbacks too. Long lines shrink only once the word would pass
  * about 80 percent of the viewport width.
  */
 export const GLYPH_X_HEIGHT = BASE_FONT_SIZE * 0.514;
-export const TYPE_HEIGHT_FRACTION = 0.17;
+export const TYPE_HEIGHT_FRACTION = 0.15;
 
 export function fitScale(
   contentWidth: number,
