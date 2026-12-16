@@ -767,7 +767,11 @@ export function Poster({
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                event.currentTarget.blur();
+                // Done dismisses the phone keyboard. Desktop
+                // keeps focus so typing never goes dead.
+                if (window.matchMedia('(pointer: coarse)').matches) {
+                  event.currentTarget.blur();
+                }
               }
             }}
             disabled={Boolean(exporting)}
@@ -928,7 +932,7 @@ export function Poster({
             <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : 'Restart motion preview from the beginning'} onClick={() => { setSettledPreview(false); setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
             <button type="button" className={effectiveSettled ? 'pill selected-chip' : 'pill'} aria-pressed={effectiveSettled} disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion already holds the settled artwork' : 'Preview the exact Settled PNG artwork, with no motion or visitor'} onClick={() => { setSettledPreview((settled) => !settled); announce(settledPreview ? 'Motion preview restored' : 'Settled preview. This is the PNG artwork'); }}>Settled</button>
           </div>
-          <p className="poster-note">Preview artwork lives inside. Saved loops move the whole artwork.</p>
+          <p className="poster-note">Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; other loops move the whole frame.</p>
           {reducedMotion && (
             <p className="poster-note">Reduced motion holds the preview still.</p>
           )}
@@ -983,7 +987,7 @@ export function Poster({
                   <span
                     className="poster-swatch"
                     style={{
-                      background: `linear-gradient(90deg, ${option.dotFlower} 0 50%, ${option.dotVine} 50% 100%)`,
+                      background: `linear-gradient(90deg, ${option.page} 0 34%, ${option.dotFlower} 34% 67%, ${option.dotVine} 67% 100%)`,
                       borderColor: 'rgba(0, 0, 0, 0.38)',
                     }}
                     aria-hidden="true"

@@ -66,7 +66,7 @@ interface Props {
   quality?: QualityProfile;
   fullQuality?: boolean;
   onFullQualityChange?: (fullQuality: boolean) => void;
-  onClose: () => void;
+  onClose: (intent?: 'type') => void;
 }
 
 /** canvas.toBlob with Cancel honoured during the encode, not
@@ -382,13 +382,18 @@ export function ExportPanel({
   const loadFrameImage = async (
     layer: SvgExportLayer = 'composite',
     signal?: AbortSignal,
+    target?: { width: number; height: number },
   ): Promise<HTMLImageElement> => {
     const raw = serialiseFrameSvg(layer);
     // The backdrop carries no letters, so it skips the font embed.
     const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal);
     if (layer !== 'backdrop') fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
     const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
-    const markup = embedded ? resizeSvgMarkup(embedded, spec.width * 2, spec.height * 2) : null;
+    // Rasterise at the size the file will use. Decoding a 2x
+    // frame then downscaling wastes tens of MB on low phones.
+    const markup = embedded ? resizeSvgMarkup(
+      embedded, target?.width ?? spec.width * 2, target?.height ?? spec.height * 2,
+    ) : null;
     if (!markup) throw new Error('Frame not ready');
     if (signal?.aborted) throw new Error('Export cancelled');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
@@ -455,12 +460,16 @@ export function ExportPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const image = await loadFrameImage('composite', controller.signal);
+      const scale = stillPngScale(spec.width, spec.height, quality);
+      const target = {
+        width: Math.round(spec.width * scale),
+        height: Math.round(spec.height * scale),
+      };
+      const image = await loadFrameImage('composite', controller.signal, target);
       if (controller.signal.aborted) throw new Error('Export cancelled');
       const canvas = document.createElement('canvas');
-      const scale = stillPngScale(spec.width, spec.height, quality);
-      canvas.width = Math.round(spec.width * scale);
-      canvas.height = Math.round(spec.height * scale);
+      canvas.width = target.width;
+      canvas.height = target.height;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Canvas unavailable');
       context.fillStyle = theme.page;
@@ -510,10 +519,10 @@ export function ExportPanel({
     try {
       const [backdropImage, image] = twoLayer
         ? await Promise.all([
-          loadFrameImage('backdrop', controller.signal),
-          loadFrameImage('artwork', controller.signal),
+          loadFrameImage('backdrop', controller.signal, loopSize),
+          loadFrameImage('artwork', controller.signal, loopSize),
         ])
-        : [null, await loadFrameImage('composite', controller.signal)];
+        : [null, await loadFrameImage('composite', controller.signal, loopSize)];
       setExporting('Loop video');
       setExportPercent(0);
       const recorded = await recordLoop({
@@ -629,7 +638,7 @@ export function ExportPanel({
           background: theme.page,
         }}
       >
-        {!hasWords && <div className="export-empty"><strong>Add a word first</strong><button type="button" className="pill pill-primary" onClick={onClose}>Type words</button></div>}
+        {!hasWords && <div className="export-empty"><strong>Add a word first</strong><button type="button" className="pill pill-primary" onClick={() => onClose('type')}>Type words</button></div>}
         {twoLayer && lineScenes[0] && (
           <div
             className="export-line export-backdrop-line"
@@ -675,7 +684,7 @@ export function ExportPanel({
             ref={closeRef}
             type="button"
             className="pill"
-            onClick={onClose}
+            onClick={() => onClose()}
             disabled={Boolean(exporting)}
             title={exporting ? 'Cancel the export before closing' : 'Close Export (Esc)'}
             aria-label="Close export panel"
@@ -720,7 +729,7 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-        {saveMode !== 'loop' ? <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork. Preview is still, exactly as saved.</p> : <p className="export-help">Preview artwork lives inside. Saved loop moves the whole artwork.</p>}
+        {saveMode !== 'loop' ? <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork. Preview is still, exactly as saved.</p> : <p className="export-help">Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; Sway moves the whole frame.</p>}
         {saveMode === 'loop' && (
           <>
           <p className="export-group-label" aria-hidden="true">motion</p>

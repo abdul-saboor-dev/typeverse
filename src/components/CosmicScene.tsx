@@ -495,6 +495,13 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, 
  * dark gradient never bands. Light palettes get the same
  * structure at paper strength from their own colour roles.
  */
+// Seeded sky points are pure geometry. Cache them so gravity
+// drags and preview ticks do not regenerate the whole sky.
+const cosmicSkyCache = new Map<string, {
+  stars: Array<{ x: number; y: number; r: number; opacity: number; warm: boolean; twinkle: boolean; phase: number }>;
+  galaxies: Array<{ x: number; y: number; rx: number; tilt: number; opacity: number }>;
+}>();
+
 function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   paint: Paint;
   viewBox: StageViewBox;
@@ -509,28 +516,37 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
         data-background-mode="minimal" data-layer="backdrop" />
     );
   }
-  const rng = rngFor(['cosmic-sky', seed, index]);
-  const areaScale = Math.max(0.75, Math.min(1.8, Math.sqrt((w * h) / 900000)));
-  const starCount = Math.round(
-    Math.max(18, Math.min(118, (w * h) / 9800))
-    * paint.quality.particleScale,
-  );
-  const stars = Array.from({ length: starCount }, (_, i) => ({
-    x: x + rng() * w,
-    y: y + rng() * h,
-    r: range(rng, 0.55, 1.9) * areaScale,
-    opacity: range(rng, 0.14, 0.68),
-    warm: rng() < 0.24,
-    twinkle: paint.quality.tier !== 'low' && i % 12 === 0,
-    phase: range(rng, 0, 6),
-  }));
-  const galaxies = Array.from({ length: paint.quality.tier === 'low' ? 0 : paint.quality.tier === 'balanced' ? 1 : 2 }, () => ({
-    x: x + range(rng, 0.08, 0.92) * w,
-    y: y + range(rng, 0.1, 0.9) * h,
-    rx: range(rng, 0.018, 0.042) * w,
-    tilt: range(rng, -42, 42),
-    opacity: range(rng, 0.1, 0.22),
-  }));
+  const skyKey = [seed, index, x, y, w, h, paint.quality.tier].join(':');
+  let sky = cosmicSkyCache.get(skyKey);
+  if (!sky) {
+    const rng = rngFor(['cosmic-sky', seed, index]);
+    const areaScale = Math.max(0.75, Math.min(1.8, Math.sqrt((w * h) / 900000)));
+    const starCount = Math.round(
+      Math.max(18, Math.min(118, (w * h) / 9800))
+      * paint.quality.particleScale,
+    );
+    sky = {
+      stars: Array.from({ length: starCount }, (_, i) => ({
+        x: x + rng() * w,
+        y: y + rng() * h,
+        r: range(rng, 0.55, 1.9) * areaScale,
+        opacity: range(rng, 0.14, 0.68),
+        warm: rng() < 0.24,
+        twinkle: paint.quality.tier !== 'low' && i % 12 === 0,
+        phase: range(rng, 0, 6),
+      })),
+      galaxies: Array.from({ length: paint.quality.tier === 'low' ? 0 : paint.quality.tier === 'balanced' ? 1 : 2 }, () => ({
+        x: x + range(rng, 0.08, 0.92) * w,
+        y: y + range(rng, 0.1, 0.9) * h,
+        rx: range(rng, 0.018, 0.042) * w,
+        tilt: range(rng, -42, 42),
+        opacity: range(rng, 0.1, 0.22),
+      })),
+    };
+    if (cosmicSkyCache.size > 24) cosmicSkyCache.clear();
+    cosmicSkyCache.set(skyKey, sky);
+  }
+  const { stars, galaxies } = sky;
   const styleFactor = paint.mode === 'cross-stitch' ? 0.38
       : paint.mode === 'crayon' ? 0.72 : 0.86;
   const strength = (paint.signatureSky ? 0.62 : 0.42)

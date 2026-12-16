@@ -58,12 +58,19 @@ import {
 // A deploy can retire the hashed chunk an open tab is about to
 // request. One reload lands on the new build; a second failure
 // is real and reaches the error boundary.
-function loadChunk<T>(load: () => Promise<T>): Promise<T> {
+function loadChunk<T>(load: () => Promise<T>, quiet = false): Promise<T> {
   return load().then((loaded) => {
-    try { window.sessionStorage.removeItem('typeverse-chunk-reload'); } catch { /* ignore */ }
+    // A quiet prefetch success must not clear the recovery guard:
+    // another chunk may still be the retired one.
+    if (!quiet) {
+      try { window.sessionStorage.removeItem('typeverse-chunk-reload'); } catch { /* ignore */ }
+    }
     return loaded;
   }).catch((error: unknown) => {
-    if (!navigator.onLine) throw error;
+    // Prefetch and hover loads are optional. Their failure must
+    // never reload the page or discard unshared words; only a
+    // chunk the user actually opened may recover by reloading.
+    if (quiet || !navigator.onLine) throw error;
     const key = 'typeverse-chunk-reload';
     try {
       if (!window.sessionStorage.getItem(key)) {
@@ -75,11 +82,11 @@ function loadChunk<T>(load: () => Promise<T>): Promise<T> {
     throw error;
   });
 }
-const loadBloomScene = () => loadChunk(() => import('./components/BloomScene'));
-const loadCosmicScene = () => loadChunk(() => import('./components/CosmicScene'));
-const loadEmberScene = () => loadChunk(() => import('./components/EmberScene'));
-const loadPoster = () => loadChunk(() => import('./components/Poster'));
-const loadExportPanel = () => loadChunk(() => import('./components/ExportPanel'));
+const loadBloomScene = (quiet = false) => loadChunk(() => import('./components/BloomScene'), quiet);
+const loadCosmicScene = (quiet = false) => loadChunk(() => import('./components/CosmicScene'), quiet);
+const loadEmberScene = (quiet = false) => loadChunk(() => import('./components/EmberScene'), quiet);
+const loadPoster = (quiet = false) => loadChunk(() => import('./components/Poster'), quiet);
+const loadExportPanel = (quiet = false) => loadChunk(() => import('./components/ExportPanel'), quiet);
 const BloomScene = lazy(() => loadBloomScene().then((m) => ({ default: m.BloomScene })));
 const CosmicScene = lazy(() => loadCosmicScene().then((m) => ({ default: m.CosmicScene })));
 const EmberScene = lazy(() => loadEmberScene().then((m) => ({ default: m.EmberScene })));
@@ -356,9 +363,14 @@ export default function App() {
   // bar keeps t and seed current as it changes, so a reload
   // restores the garden on screen instead of the stale shared one.
   // Plain loads never gain t, so reload still runs the preloader.
-  const [sharedSync, setSharedSync] = useState(() =>
-    typeof window !== 'undefined'
-    && Boolean(sanitiseText(new URLSearchParams(window.location.search).get('t') ?? '').trim()));
+  const [sharedSync, setSharedSync] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    // Poster is a studio: its words persist across reload even
+    // when the visit did not start from a shared garden link.
+    return params.get('mode') === 'poster'
+      || Boolean(sanitiseText(params.get('t') ?? '').trim());
+  });
   const [butterflyPoses, setButterflyPoses] = useState<ButterflyPose[]>([]);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
   const [popDrops, setPopDrops] = useState<PopDrop[]>([]);
@@ -396,7 +408,7 @@ export default function App() {
   const exportReturnFocusRef = useRef<HTMLElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef<{ pointerId: number; pointerType: string; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
+  const dragRef = useRef<{ pointerId: number; pointerType: string; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean; inputWasActive: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const clickBurstIdRef = useRef(0);
   const tapNonceRef = useRef(0);
@@ -419,6 +431,13 @@ export default function App() {
   const helpOpenRef = useRef(false);
   const moreOpenRef = useRef(false);
   const suppressGhostRef = useRef(false);
+  // Suppression belongs to one commit only. Expire it after the
+  // effects run so a later backspace keeps its pop even when the
+  // suppressed commit was longer, equal, or reduced-motion.
+  const suppressGhostOnce = useCallback(() => {
+    suppressGhostRef.current = true;
+    window.setTimeout(() => { suppressGhostRef.current = false; }, 0);
+  }, []);
   const ghostKeyRef = useRef(0);
   const preloaderLettersRef = useRef(0);
   // Synchronous mirror of "intro still running" for event
@@ -867,8 +886,9 @@ export default function App() {
 
   useEffect(() => {
     if (state.text.trim()) setHasTyped(true);
+    // Any look change makes a just-copied link stale.
     setShareDone('');
-  }, [state.text, state.world]);
+  }, [state, styleMode, styleParams, mode, posterPreset]);
 
   useEffect(() => {
     helpOpenRef.current = helpOpen;
@@ -959,11 +979,11 @@ export default function App() {
     if (connection?.saveData || connection?.effectiveType === '2g'
       || connection?.effectiveType === 'slow-2g') return;
     const load = () => {
-      void loadBloomScene();
-      void loadCosmicScene();
-      void loadEmberScene();
-      void loadExportPanel();
-      void loadPoster();
+      void loadBloomScene(true).catch(() => {});
+      void loadCosmicScene(true).catch(() => {});
+      void loadEmberScene(true).catch(() => {});
+      void loadExportPanel(true).catch(() => {});
+      void loadPoster(true).catch(() => {});
     };
     const idle = window.requestIdleCallback?.(load, { timeout: 2500 });
     const timer = idle === undefined ? window.setTimeout(load, 1400) : 0;
@@ -1188,7 +1208,10 @@ export default function App() {
         const interval = poses.length > 0
           && poses.every((pose) => pose.mode === 'perch')
           ? Math.max(120, qualityRef.current.frameIntervalMs)
-          : qualityRef.current.frameIntervalMs;
+          // Flying paint re-diffs the whole garden, so cap it
+          // below display rate; wing motion stays smooth.
+          : Math.max(qualityRef.current.tier === 'low' ? 66 : 33,
+            qualityRef.current.frameIntervalMs);
         if (now - lastPaint >= interval) {
           lastPaint = now;
           setButterflyPoses(poses);
@@ -1428,7 +1451,7 @@ export default function App() {
     const restored = [...visibleIds(previous)].filter((id) => !beforeIds.has(id));
     setStillIds((current) => new Set([...current, ...restored]));
     // Undo is instant both ways: no un-grow, no birth replay.
-    suppressGhostRef.current = true;
+    suppressGhostOnce();
     setGhosts([]);
     setCosmicGhosts([]);
     setEmberGhosts([]);
@@ -1459,7 +1482,7 @@ export default function App() {
     setFuture((current) => current.slice(0, -1));
     setHistory((current) => [...current.slice(-49), state]);
     setStillIds(new Set(allGrowthIds(next.text, next.seed)));
-    suppressGhostRef.current = true;
+    suppressGhostOnce();
     setGhosts([]);
     setCosmicGhosts([]);
     setEmberGhosts([]);
@@ -1486,7 +1509,15 @@ export default function App() {
       // IME composition owns its keys: Enter confirms the
       // candidate, Backspace edits the composition. Neither may
       // clear the garden or delete a planted letter.
-      if (isComposingEvent(event)) return;
+      if (isComposingEvent(event) || event.key === 'Dead') {
+        // Composition or a dead key starting on a control must
+        // land in the stage input, not vanish into the button.
+        if (mode === 'type' && !exportOpen && !helpOpen
+          && document.activeElement !== inputRef.current) {
+          inputRef.current?.focus({ preventScroll: true });
+        }
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key === '/') {
         event.preventDefault();
         if (exportOpen || posterExporting) {
@@ -1635,7 +1666,9 @@ export default function App() {
         focusStage();
         clearGarden();
       } else if ([...event.key].length === 1
-        && !(onButton && event.key === ' ' && !state.text)) {
+        && !(onButton && event.key === ' '
+          && (!state.text
+            || (target as HTMLElement).matches(':focus-visible')))) {
         event.preventDefault();
         setMoreOpen(false);
         // First typed key moves focus to the hidden input, so
@@ -1723,7 +1756,7 @@ export default function App() {
     if (nextText.length < state.text.length && state.text.endsWith(' ')) {
       // Backspacing a trailing space removes no plant, so no new
       // pop starts. Pops already falling finish on their own.
-      suppressGhostRef.current = true;
+      suppressGhostOnce();
     }
     if (nextText.length > state.text.length) {
       setBirthStartIndex(graphemeLength(state.text));
@@ -1818,11 +1851,16 @@ export default function App() {
       // Returning from Poster shows the complete garden at once.
       setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     }
-    if (next === 'poster') posterEditHistoryRef.current = false;
+    if (next === 'poster') {
+      posterEditHistoryRef.current = false;
+      setSharedSync(true);
+    }
     setMode(next);
     announce(next === 'poster' ? 'Poster studio open. Words, world, style, motion, palette and export are in the panel' : 'Type mode open. Type anywhere on the stage');
     if (next === 'type') {
-      window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
+      // Respect a dismissed phone keyboard on return, like
+      // every other route back to the stage.
+      window.setTimeout(() => focusStage(), 0);
     } else if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
       // Keyboard users land in the words field, not on body.
       window.setTimeout(
@@ -1836,7 +1874,7 @@ export default function App() {
     // Enter: letters clear instantly to the centred caret while
     // every flower pops off with drops and falls away. The
     // butterflies fly out through the edges on their own.
-    suppressGhostRef.current = true;
+    suppressGhostOnce();
     posterEditHistoryRef.current = false;
     dragRef.current = null;
     setGhosts([]);
@@ -1925,7 +1963,7 @@ export default function App() {
     noteInteraction();
     posterEditHistoryRef.current = false;
     dragRef.current = null;
-    suppressGhostRef.current = true;
+    suppressGhostOnce();
     setGhosts([]);
     setCosmicGhosts([]);
     setEmberGhosts([]);
@@ -2501,6 +2539,8 @@ export default function App() {
       lastY: event.clientY,
       pruning: false,
       historyPushed: false,
+      inputWasActive: document.activeElement === inputRef.current
+        || viewportRef.current.keyboardOpen,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -2579,6 +2619,10 @@ export default function App() {
       // input so typing and the mobile keyboard stay ready.
       handleStageTap(event.clientX, event.clientY);
       inputRef.current?.focus({ preventScroll: true });
+    } else if (drag.inputWasActive) {
+      // A drag must not close a keyboard that was open before
+      // it. A dismissed keyboard stays dismissed.
+      inputRef.current?.focus({ preventScroll: true });
     }
   };
 
@@ -2625,8 +2669,8 @@ export default function App() {
         aria-pressed={mode === 'poster'}
         className={mode === 'poster' ? 'selected' : undefined}
         title="Poster studio: words, world, style, motion, palette and export (Alt+P)"
-        onMouseEnter={() => { void loadPoster(); }}
-        onFocus={() => { void loadPoster(); }}
+        onMouseEnter={() => { void loadPoster(true).catch(() => {}); }}
+        onFocus={() => { void loadPoster(true).catch(() => {}); }}
         onClick={() => switchMode('poster')}
       >
         Poster
@@ -2700,6 +2744,7 @@ export default function App() {
       <h1 className="sr-only">Typeverse: type a word and watch {isCosmic ? 'Cosmic' : isEmber ? 'Ember' : 'Bloom'} grow around it</h1>
       {mode === 'poster' ? (
         <>
+          <div className="poster-toggle-wrap" inert={helpOpen || undefined}>{modeToggle}</div>
           <Suspense fallback={<div className="panel-loading" role="status">Loading poster studio</div>}>
           <Poster
             text={state.text}
@@ -2737,7 +2782,6 @@ export default function App() {
             inert={helpOpen}
           />
           </Suspense>
-          <div className="poster-toggle-wrap" inert={helpOpen || undefined}>{modeToggle}</div>
         </>
       ) : (
       <section
@@ -2994,9 +3038,9 @@ export default function App() {
             </div>
             <div className="chrome-group chrome-group-right">
               <div className="segmented world-toggle" role="group" aria-label="World">
-                <button type="button" aria-pressed={state.world === 'bloom'} className={state.world === 'bloom' ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
-                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(); }} onFocus={() => { void loadCosmicScene(); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
-                <button type="button" aria-pressed={isEmber} className={isEmber ? 'selected' : undefined} aria-label="Ember world" title="Ember world: smoke, flame wisps and sparks (Alt+F)" aria-keyshortcuts="Alt+F" onMouseEnter={() => { void loadEmberScene(); }} onFocus={() => { void loadEmberScene(); }} onClick={() => changeWorld('ember')}>ember</button>
+                <button type="button" aria-pressed={state.world === 'bloom'} className={state.world === 'bloom' ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(true).catch(() => {}); }} onFocus={() => { void loadBloomScene(true).catch(() => {}); }} onClick={() => changeWorld('bloom')}>bloom</button>
+                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(true).catch(() => {}); }} onFocus={() => { void loadCosmicScene(true).catch(() => {}); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
+                <button type="button" aria-pressed={isEmber} className={isEmber ? 'selected' : undefined} aria-label="Ember world" title="Ember world: smoke, flame wisps and sparks (Alt+F)" aria-keyshortcuts="Alt+F" onMouseEnter={() => { void loadEmberScene(true).catch(() => {}); }} onFocus={() => { void loadEmberScene(true).catch(() => {}); }} onClick={() => changeWorld('ember')}>ember</button>
               </div>
             </div>
             <div className="chrome-group chrome-group-right visitor-trigger-group">
@@ -3077,7 +3121,7 @@ export default function App() {
                   <span
                     className="dot-face"
                     style={{
-                      background: `linear-gradient(90deg, ${option.dotFlower} 0 50%, ${option.dotVine} 50% 100%)`,
+                      background: `linear-gradient(90deg, ${option.page} 0 34%, ${option.dotFlower} 34% 67%, ${option.dotVine} 67% 100%)`,
                       borderColor: 'rgba(0, 0, 0, 0.38)',
                     }}
                     aria-hidden="true"
@@ -3092,8 +3136,8 @@ export default function App() {
             type="button"
             className="pill pill-primary export-pill"
             aria-label={isCosmic ? 'Export system' : isEmber ? 'Export hearth' : 'Export garden'}
-            onMouseEnter={() => { void loadExportPanel(); }}
-            onFocus={() => { void loadExportPanel(); }}
+            onMouseEnter={() => { void loadExportPanel(true).catch(() => {}); }}
+            onFocus={() => { void loadExportPanel(true).catch(() => {}); }}
             onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); flushPendingStyle(); clearClickMotion(); setExportOpen(true); }}
             title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
@@ -3123,9 +3167,13 @@ export default function App() {
           quality={quality}
           fullQuality={fullQualityExport}
           onFullQualityChange={setFullQualityExport}
-          onClose={() => {
+          onClose={(intent?: 'type') => {
             setExportOpen(false);
             window.setTimeout(() => {
+              if (intent === 'type') {
+                inputRef.current?.focus({ preventScroll: true });
+                return;
+              }
               const trigger = exportReturnFocusRef.current;
               if (trigger?.matches(':focus-visible') || document.activeElement === document.body) {
                 (trigger ?? inputRef.current)?.focus({ preventScroll: true });
