@@ -9,8 +9,8 @@ export interface StyleParams {
   crw: number;
   /** Thread weight, as a fraction of x-height. */
   tw: number;
-  /** Pen weight in Ink, as a fraction of x-height. */
-  pen: number;
+  /** Pen weight in Ink, as a fraction of x-height. URL key is pw. */
+  pw: number;
 }
 
 export const STYLE_ORDER: StyleMode[] = ['original', 'cross-stitch', 'thread', 'ink', 'crayon'];
@@ -35,14 +35,14 @@ export const DEFAULT_STYLE_PARAMS: StyleParams = {
   spx: 20,
   crw: 0.018,
   tw: 0.022,
-  pen: 0.011,
+  pw: 0.011,
 };
 
 export const STYLE_RANGES = {
   spx: { min: 4, max: 20, step: 0.5 },
   crw: { min: 0.018, max: 0.04, step: 0.001 },
   tw: { min: 0.009, max: 0.022, step: 0.0005 },
-  pen: { min: 0.005, max: 0.02, step: 0.001 },
+  pw: { min: 0.007, max: 0.018, step: 0.0005 },
 } as const;
 
 const clamp = (value: number, min: number, max: number) =>
@@ -57,8 +57,8 @@ export function clampStyleParams(params: Partial<StyleParams>): StyleParams {
       STYLE_RANGES.crw.min, STYLE_RANGES.crw.max),
     tw: clamp(Number.isFinite(merged.tw) ? merged.tw : DEFAULT_STYLE_PARAMS.tw,
       STYLE_RANGES.tw.min, STYLE_RANGES.tw.max),
-    pen: clamp(Number.isFinite(merged.pen) ? merged.pen : DEFAULT_STYLE_PARAMS.pen,
-      STYLE_RANGES.pen.min, STYLE_RANGES.pen.max),
+    pw: clamp(Number.isFinite(merged.pw) ? merged.pw : DEFAULT_STYLE_PARAMS.pw,
+      STYLE_RANGES.pw.min, STYLE_RANGES.pw.max),
   };
 }
 
@@ -90,7 +90,9 @@ export function parseStyleUrl(search: string): StyleUrlState {
       spx: readNumber(params, 'spx'),
       crw: readNumber(params, 'crw'),
       tw: readNumber(params, 'tw'),
-      pen: readNumber(params, 'pen'),
+      // pw is the current key. Older links used pen, so read that
+      // as a fallback and let applyStyleUrl rewrite it as pw.
+      pw: readNumber(params, 'pw') ?? readNumber(params, 'pen' as keyof StyleParams),
     }),
     background: resolveBackgroundId(params.get('p')),
   };
@@ -111,24 +113,30 @@ export function applyStyleUrl(
   url.searchParams.set('spx', clamped.spx.toFixed(1));
   url.searchParams.set('crw', clamped.crw.toFixed(3));
   url.searchParams.set('tw', clamped.tw.toFixed(4));
-  url.searchParams.set('pen', clamped.pen.toFixed(3));
+  url.searchParams.set('pw', clamped.pw.toFixed(4));
+  url.searchParams.delete('pen');
   return url.toString();
 }
 
 export function hintForStyle(style: StyleMode): string {
   const verb = {
     original: 'withers',
-    'cross-stitch': 'unpicks',
-    thread: 'unstitches',
+    'cross-stitch': 'unstitches',
+    thread: 'unthreads',
     ink: 'erases',
     crayon: 'rubs out',
   }[style];
-  return `type to grow   space cuts   backspace ${verb}   enter clears`;
+  return `type to grow      space cuts      backspace ${verb}      enter clears`;
 }
 
 export interface StyleSlider {
   key: keyof StyleParams;
+  /** Short visible label beside the slider. */
   label: string;
+  /** Full accessible name for the range input. */
+  ariaLabel: string;
+  /** Only Cross-stitch shows a numeric readout: Stitch 20.0. */
+  showValue: boolean;
   min: number;
   max: number;
   step: number;
@@ -142,22 +150,26 @@ export function sliderForStyle(style: StyleMode): StyleSlider | null {
   switch (style) {
     case 'cross-stitch':
       return {
-        key: 'spx', label: 'Stitches per x-height',
+        key: 'spx', label: 'Stitch', ariaLabel: 'Stitches per x-height',
+        showValue: true,
         ...STYLE_RANGES.spx, format: (v) => v.toFixed(1),
       };
     case 'thread':
       return {
-        key: 'tw', label: 'Thread weight',
+        key: 'tw', label: 'Thread', ariaLabel: 'Thread weight',
+        showValue: false,
         ...STYLE_RANGES.tw, format: (v) => v.toFixed(4),
       };
     case 'ink':
       return {
-        key: 'pen', label: 'Pen weight',
-        ...STYLE_RANGES.pen, format: (v) => v.toFixed(3),
+        key: 'pw', label: 'Pen', ariaLabel: 'Pen weight',
+        showValue: false,
+        ...STYLE_RANGES.pw, format: (v) => v.toFixed(4),
       };
     case 'crayon':
       return {
-        key: 'crw', label: 'Crayon weight',
+        key: 'crw', label: 'Crayon', ariaLabel: 'Crayon weight',
+        showValue: false,
         ...STYLE_RANGES.crw, format: (v) => v.toFixed(3),
       };
     default:

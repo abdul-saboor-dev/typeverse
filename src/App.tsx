@@ -9,9 +9,9 @@ import {
 } from './engine/styleModes';
 import {
   initialButterfly, makeFallingRose, stepButterfly, stepFallingRoses,
-  type ButterflyPose, type ButterflyState, type FallingRose,
+  type ButterflyPose, type ButterflyState, type FallingKind, type FallingRose,
 } from './engine/life';
-import { ambientTiming, BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
+import { ambientTiming, BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, growthIds, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -131,6 +131,7 @@ export default function App() {
   const [butterflyPose, setButterflyPose] = useState<ButterflyPose | null>(null);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
   const [caretDim, setCaretDim] = useState(false);
+  const [birthStartIndex, setBirthStartIndex] = useState(0);
   const butterflyRef = useRef<ButterflyState | null>(null);
   // Bumps when the display font finishes loading, so glyph widths
   // and the x-height cap re-measure against the real serif.
@@ -197,16 +198,21 @@ export default function App() {
     window.history.replaceState(null, '', url);
   }, [state.background, styleMode, styleParams, preloader]);
 
-  // Caret fades once a word settles, full strength while typing
-  // and on the empty stage.
+  // Caret hides once a word settles, full strength while typing
+  // and on the empty stage. A trailing space keeps a subtle caret.
   useEffect(() => {
     setCaretDim(false);
     if (!state.text || preloader) return;
-    const timer = window.setTimeout(() => setCaretDim(true), 2200);
+    const timer = window.setTimeout(() => setCaretDim(true), 1600);
     return () => window.clearTimeout(timer);
   }, [state.text, preloader]);
 
-  const detachRoses = useCallback((fromScene: Scene, ids: string[], fromFit: SceneFit) => {
+  const detachRoses = useCallback((
+    fromScene: Scene,
+    ids: string[],
+    fromFit: SceneFit,
+    kind: FallingKind = 'edit',
+  ) => {
     const idSet = new Set(ids);
     const detached: FallingRose[] = [];
     for (const plant of fromScene.plants) {
@@ -222,11 +228,20 @@ export default function App() {
           plant.base.y + head.y,
           Math.random,
           { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty },
+          kind,
         ));
       }
     }
     if (detached.length > 0) {
-      setFallingRoses((current) => [...current.slice(-24), ...detached]);
+      setFallingRoses((current) => {
+        if (kind === 'edit') {
+          // Edit detachments replace anything already falling, so
+          // backspace and Enter stay clean and bounded.
+          return detached.slice(-12);
+        }
+        const ambient = current.filter((rose) => rose.kind === 'ambient');
+        return [...ambient.slice(-5), ...detached.slice(-1)];
+      });
     }
   }, []);
 
@@ -504,10 +519,10 @@ export default function App() {
         const headed = current?.plants.filter((plant) => plant.flower) ?? [];
         if (current && headed.length > 0) {
           const plant = headed[Math.floor(Math.random() * headed.length)];
-          detachRoses(current, [plant.id], fit);
+          detachRoses(current, [plant.id], fit, 'ambient');
         }
         schedule();
-      }, 16000 + Math.random() * 16000);
+      }, 22000 + Math.random() * 18000);
     };
     schedule();
     return () => window.clearTimeout(timer);
@@ -546,6 +561,7 @@ export default function App() {
     // Undo is instant both ways: no un-grow, no birth replay.
     suppressGhostRef.current = true;
     setGhosts([]);
+    setFallingRoses([]);
     setState(previous);
   }, [cancelPreloader, history, state, noteInteraction]);
 
@@ -632,6 +648,12 @@ export default function App() {
     }
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
+    if (nextText.length > state.text.length) {
+      // Retyping purges shed roses and starts the rose stagger at
+      // the first new character.
+      setFallingRoses([]);
+      setBirthStartIndex(state.text.length);
+    }
     // Backspace: the letter and recentring are instant. The removed
     // plant alone un-grows over about 150ms, handled by the ghost
     // effect above. No droop, fall or wither. A new word starting
@@ -647,6 +669,7 @@ export default function App() {
   const handlePosterText = (value: string) => {
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
+    setFallingRoses([]);
     const seed = seedForNewWord(state.text, nextText, state.seed);
     setState((current) => ({ ...current, text: nextText, seed, prunedIds: [] }));
   };
@@ -654,6 +677,12 @@ export default function App() {
   const switchMode = (next: 'type' | 'poster') => {
     cancelPreloader();
     noteInteraction();
+    setFallingRoses([]);
+    setGhosts([]);
+    if (next === 'type') {
+      // Returning from Poster shows the complete garden at once.
+      setStillIds(new Set(growthIds(sceneRef.current ?? scene)));
+    }
     setMode(next);
     if (next === 'type') {
       window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
@@ -684,6 +713,8 @@ export default function App() {
     noteInteraction();
     suppressGhostRef.current = true;
     setGhosts([]);
+    setFallingRoses([]);
+    setBirthStartIndex(0);
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
@@ -696,6 +727,17 @@ export default function App() {
     // reference. The preloader only ever runs once, on load.
     noteInteraction();
     updateWithHistory({ ...state, background });
+  };
+
+  const changeStyle = (next: StyleMode) => {
+    if (next === styleMode) return;
+    noteInteraction();
+    // Complete garden, instant crossfade: existing growth is marked
+    // still so nothing replays, and shed roses never carry over.
+    setStillIds(new Set(growthIds(scene)));
+    setFallingRoses([]);
+    setGhosts([]);
+    setStyleMode(next);
   };
 
   const share = async () => {
@@ -853,16 +895,15 @@ export default function App() {
   const chromeVisible = !preloader || preloader.chromeVisible;
   const chromeClass = chromePop ? ' chrome-pop' : '';
 
-  // Ink renders on cream notebook paper whatever the palette, so the
-  // chrome flips to dark ink with it or it vanishes on the page.
-  const inkChrome = styleMode === 'ink' && mode === 'type';
+  // Ink keeps the selected palette ground, so chrome stays in the
+  // palette too and remains readable on light and dark stages.
   const cssVars = {
-    '--page-bg': inkChrome ? '#f7f2e4' : theme.page,
-    '--ui-border': inkChrome ? 'rgba(35, 39, 47, 0.4)' : theme.uiBorder,
-    '--ui-text': inkChrome ? '#23272f' : theme.uiText,
-    '--ui-muted': inkChrome ? 'rgba(35, 39, 47, 0.55)' : theme.muted,
-    '--selected-bg': inkChrome ? '#23272f' : theme.text,
-    '--selected-fg': inkChrome ? '#f7f2e4' : theme.page,
+    '--page-bg': theme.page,
+    '--ui-border': theme.uiBorder,
+    '--ui-text': theme.uiText,
+    '--ui-muted': theme.muted,
+    '--selected-bg': theme.text,
+    '--selected-fg': theme.page,
   } as React.CSSProperties;
 
   const modeToggle = (
@@ -936,6 +977,7 @@ export default function App() {
           butterflyPose={butterflyPose}
           fallingRoses={fallingRoses}
           caretDim={caretDim}
+          birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
 
         {/* Typing lives on the stage. This real input stays visually
@@ -975,28 +1017,13 @@ export default function App() {
         </div>
 
         <div className={`chrome-top-right${chromeClass}`}>
-          <div className="style-stack">
-            <div className="segmented style-toggle" role="group" aria-label="Style">
-              {STYLE_ORDER.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={styleMode === id}
-                  aria-label={`${STYLE_LABELS[id]} style`}
-                  title={`${STYLE_LABELS[id]} style`}
-                  className={styleMode === id ? 'selected' : undefined}
-                  onClick={() => { noteInteraction(); setStyleMode(id); }}
-                >
-                  {STYLE_GLYPHS[id]}
-                </button>
-              ))}
-            </div>
+          <div className="style-row">
             {sliderForStyle(styleMode) && (
               <label className="style-slider">
                 <span>{sliderForStyle(styleMode)!.label}</span>
                 <input
                   type="range"
-                  aria-label={sliderForStyle(styleMode)!.label}
+                  aria-label={sliderForStyle(styleMode)!.ariaLabel}
                   min={sliderForStyle(styleMode)!.min}
                   max={sliderForStyle(styleMode)!.max}
                   step={sliderForStyle(styleMode)!.step}
@@ -1009,15 +1036,34 @@ export default function App() {
                     }));
                   }}
                 />
-                <output>{sliderForStyle(styleMode)!.format(styleParams[sliderForStyle(styleMode)!.key])}</output>
+                {sliderForStyle(styleMode)!.showValue && (
+                  <output>{sliderForStyle(styleMode)!.format(styleParams[sliderForStyle(styleMode)!.key])}</output>
+                )}
               </label>
             )}
+            <div className="segmented style-toggle" role="group" aria-label="Style">
+              {STYLE_ORDER.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={styleMode === id}
+                  aria-label={`${STYLE_LABELS[id]} style`}
+                  title={`${STYLE_LABELS[id]} style`}
+                  className={styleMode === id ? 'selected' : undefined}
+                  onClick={() => changeStyle(id)}
+                >
+                  {STYLE_GLYPHS[id]}
+                </button>
+              ))}
+            </div>
           </div>
-          {modeToggle}
-          <div className="segmented world-toggle" role="group" aria-label="World">
-            <button type="button" aria-pressed="true" className="selected">bloom</button>
-            <button type="button" disabled title="Cosmic is coming soon"aria-label="Cosmic world, coming soon">cosmic</button>
-            <button type="button" disabled title="Neon Rain is coming soon"aria-label="Neon Rain world, coming soon">neon rain</button>
+          <div className="chrome-second-row">
+            {modeToggle}
+            <div className="segmented world-toggle" role="group" aria-label="World">
+              <button type="button" aria-pressed="true" className="selected">bloom</button>
+              <button type="button" disabled title="Cosmic is coming soon" aria-label="Cosmic world, coming soon">cosmic</button>
+              <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon rain</button>
+            </div>
           </div>
         </div>
 
@@ -1042,7 +1088,10 @@ export default function App() {
                 >
                   <span
                     className="dot-face"
-                    style={{ background: `linear-gradient(90deg, ${option.dotFlower} 50%, ${option.dotVine} 50%)` }}
+                    style={{
+                      background: `radial-gradient(circle, ${option.dotFlower} 0 38%, transparent 40%)`,
+                      borderColor: option.dotVine,
+                    }}
                     aria-hidden="true"
                   />
                 </button>

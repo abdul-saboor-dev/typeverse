@@ -102,7 +102,7 @@ describe('stable per-character plants', () => {
     for (const plant of scene.plants) {
       expect(plant.leaves.length).toBeGreaterThanOrEqual(4);
       expect(plant.leaves.length).toBeLessThanOrEqual(4);
-      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(2);
+      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(3);
       if (plant.flower) {
         expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.58 * X_HEIGHT);
         expect(plant.flower.diameter).toBeLessThanOrEqual(1.2 * X_HEIGHT);
@@ -117,23 +117,21 @@ describe('stable per-character plants', () => {
         expect(Math.abs(plant.flower.rotation)).toBeLessThanOrEqual(18);
         for (const lobe of plant.flower.lobes) {
           expect(lobe.radius).toBeGreaterThanOrEqual(0.75);
-          expect(lobe.radius).toBeLessThanOrEqual(1.12);
+          expect(lobe.radius).toBeLessThanOrEqual(1.14);
           expect(Math.abs(lobe.jitter)).toBeLessThanOrEqual(0.07);
           // Shallow valleys: smooth scalloped cloud, no star points.
           expect(lobe.valley).toBeGreaterThanOrEqual(0.88);
           expect(lobe.valley).toBeLessThanOrEqual(0.96);
         }
-        // Partial contours only: small off-centre spiral plus a
-        // wavy lower arc, never concentric target rings.
-        // Exactly two partial arcs: spiral plus lower wave.
-        // No edge inner outline, no concentric target.
+        // Two or three overlapping concentric petal arcs, offset
+        // enough to stay organic rather than target rings.
         expect(plant.flower.contours.length).toBeGreaterThanOrEqual(2);
         expect(plant.flower.contours.length).toBeLessThanOrEqual(3);
         for (const arc of plant.flower.contours) {
-          if (arc.wavy) expect(arc.sweep).toBeLessThanOrEqual(210);
+          if (arc.wavy) expect(arc.sweep).toBeLessThanOrEqual(320);
           else {
-            expect(arc.sweep).toBeGreaterThanOrEqual(230);
-            expect(arc.sweep).toBeLessThanOrEqual(330);
+            expect(arc.sweep).toBeGreaterThanOrEqual(170);
+            expect(arc.sweep).toBeLessThanOrEqual(340);
           }
           expect(Math.abs(arc.cx)).toBeLessThanOrEqual(0.2);
         }
@@ -156,8 +154,8 @@ describe('stable per-character plants', () => {
         expect(head.contours.length).toBeLessThanOrEqual(3);
       }
       for (const leaf of plant.leaves) {
-        expect(leaf.length).toBeGreaterThanOrEqual(0.4 * X_HEIGHT);
-        expect(leaf.length).toBeLessThanOrEqual(0.78 * X_HEIGHT);
+        expect(leaf.length).toBeGreaterThanOrEqual(0.28 * X_HEIGHT);
+        expect(leaf.length).toBeLessThanOrEqual(0.56 * X_HEIGHT);
         // Leaf sprays fan at varied angles, one leaf may hang.
         const upright = Math.abs(leaf.rotation) <= 80;
         const hanging = leaf.rotation >= 142 && leaf.rotation <= 198;
@@ -424,7 +422,7 @@ describe('type cap', () => {
     for (let seed = 1; seed <= 24; seed += 1) {
       const c = rendered('ABDUL SABOOR', seed * 7919);
       expect(c.scene.plants.every((plant) => plant.flower)).toBe(true);
-      expect(c.heads.length).toBeGreaterThanOrEqual(13);
+      expect(c.heads.length).toBeGreaterThanOrEqual(16);
       expect(c.heads.length).toBeLessThanOrEqual(22);
       const left = c.scene.plants.filter((plant) => plant.characterIndex < 6);
       const right = c.scene.plants.filter((plant) => plant.characterIndex >= 6);
@@ -474,7 +472,7 @@ describe('reference presentation', () => {
     expect(generateBloomScene('', 7).tails).toHaveLength(0);
   });
 
-  it('keeps buds plain and small, stronger sway, 2 to 3px stems', () => {
+  it('keeps buds plain and small, stronger sway, thicker stems, smaller butterfly', () => {
     const scene = generateBloomScene('blooming gardens everywhere', 9);
     for (const plant of scene.plants) {
       if (plant.bud) {
@@ -483,12 +481,12 @@ describe('reference presentation', () => {
       }
       expect(plant.swayDuration).toBeGreaterThanOrEqual(3.8);
       expect(plant.swayDuration).toBeLessThanOrEqual(5.6);
-      expect(plant.stemWidth).toBeGreaterThanOrEqual(2.3);
-      expect(plant.stemWidth).toBeLessThanOrEqual(3.0);
+      expect(plant.stemWidth).toBeGreaterThanOrEqual(3.2);
+      expect(plant.stemWidth).toBeLessThanOrEqual(4.0);
     }
     expect(scene.butterfly).not.toBeNull();
-    expect(scene.butterfly!.scale).toBeGreaterThanOrEqual(0.68);
-    expect(scene.butterfly!.scale).toBeLessThanOrEqual(0.8);
+    expect(scene.butterfly!.scale).toBeGreaterThanOrEqual(0.58);
+    expect(scene.butterfly!.scale).toBeLessThanOrEqual(0.68);
     expect(scene.butterfly!.perches.length).toBeGreaterThan(0);
   });
 

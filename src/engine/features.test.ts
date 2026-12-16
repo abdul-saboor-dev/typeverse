@@ -34,14 +34,16 @@ describe('style modes and URL params', () => {
   });
 
   it('clamps out-of-range slider values and resets invalid ones', () => {
-    const clamped = clampStyleParams({ spx: 99, crw: 0, tw: 1, pen: Number.NaN });
+    const clamped = clampStyleParams({ spx: 99, crw: 0, tw: 1, pw: Number.NaN });
     expect(clamped.spx).toBe(20);
     expect(clamped.crw).toBe(0.018);
     expect(clamped.tw).toBe(0.022);
-    expect(clamped.pen).toBe(0.011);
+    expect(clamped.pw).toBe(0.011);
     expect(clampStyleParams({ spx: 1 }).spx).toBe(4);
     expect(clampStyleParams({ crw: 0.09 }).crw).toBe(0.04);
     expect(clampStyleParams({ tw: 0.001 }).tw).toBe(0.009);
+    expect(clampStyleParams({ pw: 0.001 }).pw).toBe(0.007);
+    expect(clampStyleParams({ pw: 0.09 }).pw).toBe(0.018);
   });
 
   it('writes params immediately while preserving other URL state', () => {
@@ -49,7 +51,7 @@ describe('style modes and URL params', () => {
       'https://example.com/typeverse?t=bloom&seed=42',
       'midnight',
       'crayon',
-      { spx: 12, crw: 0.03, tw: 0.015, pen: 0.011 },
+      { spx: 12, crw: 0.03, tw: 0.015, pw: 0.011 },
     );
     const parsed = new URL(url);
     expect(parsed.searchParams.get('t')).toBe('bloom');
@@ -59,19 +61,39 @@ describe('style modes and URL params', () => {
     expect(parsed.searchParams.get('spx')).toBe('12.0');
     expect(parsed.searchParams.get('crw')).toBe('0.030');
     expect(parsed.searchParams.get('tw')).toBe('0.0150');
+    expect(parsed.searchParams.get('pw')).toBe('0.0110');
+    expect(parsed.searchParams.has('pen')).toBe(false);
     const roundTrip = parseStyleUrl(parsed.search);
     expect(roundTrip.style).toBe('crayon');
     expect(roundTrip.background).toBe('midnight');
   });
 
+  it('migrates the legacy pen param to pw', () => {
+    expect(parseStyleUrl('?pen=0.014').params.pw).toBeCloseTo(0.014);
+    expect(parseStyleUrl('?pw=0.009&pen=0.014').params.pw).toBeCloseTo(0.009);
+    const url = applyStyleUrl('https://example.com/?pen=0.014', 'midnight', 'ink',
+      { spx: 20, crw: 0.018, tw: 0.022, pw: 0.014 });
+    const parsed = new URL(url);
+    expect(parsed.searchParams.get('pw')).toBe('0.0140');
+    expect(parsed.searchParams.has('pen')).toBe(false);
+  });
+
   it('gives each style its slider and backspace verb', () => {
     expect(sliderForStyle('original')).toBeNull();
-    expect(sliderForStyle('cross-stitch')?.label).toBe('Stitches per x-height');
-    expect(sliderForStyle('thread')?.label).toBe('Thread weight');
-    expect(sliderForStyle('ink')?.label).toBe('Pen weight');
-    expect(sliderForStyle('crayon')?.label).toBe('Crayon weight');
-    expect(hintForStyle('cross-stitch')).toContain('backspace unpicks');
-    expect(hintForStyle('thread')).toContain('backspace unstitches');
+    expect(sliderForStyle('cross-stitch')?.label).toBe('Stitch');
+    expect(sliderForStyle('cross-stitch')?.ariaLabel).toBe('Stitches per x-height');
+    expect(sliderForStyle('cross-stitch')?.showValue).toBe(true);
+    expect(sliderForStyle('cross-stitch')?.format(20)).toBe('20.0');
+    expect(sliderForStyle('thread')?.label).toBe('Thread');
+    expect(sliderForStyle('thread')?.showValue).toBe(false);
+    expect(sliderForStyle('ink')?.label).toBe('Pen');
+    expect(sliderForStyle('ink')?.key).toBe('pw');
+    expect(sliderForStyle('ink')?.showValue).toBe(false);
+    expect(sliderForStyle('crayon')?.label).toBe('Crayon');
+    expect(sliderForStyle('crayon')?.showValue).toBe(false);
+    expect(hintForStyle('original')).toContain('type to grow      space cuts      backspace withers      enter clears');
+    expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
+    expect(hintForStyle('thread')).toContain('backspace unthreads');
     expect(hintForStyle('ink')).toContain('backspace erases');
     expect(hintForStyle('crayon')).toContain('backspace rubs out');
   });
@@ -100,6 +122,7 @@ describe('export panel specs', () => {
 
   it('wraps portrait frames and keeps wide frames on one line', () => {
     expect(wrapForFrame('ABDUL SABOOR', 'screen')).toEqual(['ABDUL SABOOR']);
+    expect(wrapForFrame('ABDUL SABOOR', '1:1')).toEqual(['ABDUL', 'SABOOR']);
     expect(wrapForFrame('ABDUL SABOOR', '4:5')).toEqual(['ABDUL', 'SABOOR']);
     expect(wrapForFrame('ABDUL SABOOR', '9:16')).toEqual(['ABDUL', 'SABOOR']);
     expect(wrapForFrame('blooming gardens everywhere', '9:16').length).toBeGreaterThan(2);
@@ -115,6 +138,12 @@ describe('export panel specs', () => {
     expect(exportMotionFrame('typed', 0.36).reveal).toBeGreaterThan(0.3);
     expect(exportMotionFrame('typed', 0.36).reveal).toBeLessThan(0.8);
     expect(exportMotionFrame('typed', 0.9).reveal).toBe(1);
+    for (const at of [0, 0.36, 0.9, 1]) {
+      const typed = exportMotionFrame('typed', at);
+      expect(typed.scale).toBe(1);
+      expect(typed.rotateDeg).toBe(0);
+      expect(typed.translateY).toBe(0);
+    }
   });
 });
 
@@ -179,27 +208,35 @@ describe('butterfly flight', () => {
 });
 
 describe('shedding roses', () => {
-  it('falls slowly, drifts, persists tens of seconds, then fades', () => {
+  it('ambient shedding falls slowly and stays bounded, edit roses clear in about a second', () => {
     const scene = generateBloomScene('ABDUL SABOOR', 20261216);
     const heads = scene.plants.flatMap((plant) => [
       ...(plant.flower ? [plant.flower] : []),
       ...plant.extraHeads,
     ]);
-    expect(heads.length).toBeGreaterThanOrEqual(13);
+    expect(heads.length).toBeGreaterThanOrEqual(16);
     expect(heads.length).toBeLessThanOrEqual(22);
     const rose = makeFallingRose(heads[0], 100, -160, () => 0.5);
     expect(rose.fallSpeed).toBeGreaterThanOrEqual(5);
     expect(rose.fallSpeed).toBeLessThanOrEqual(10);
-    expect(rose.lifeSeconds).toBeGreaterThanOrEqual(24);
+    expect(rose.kind).toBe('ambient');
+    expect(rose.lifeSeconds).toBeGreaterThanOrEqual(9);
+    expect(rose.lifeSeconds).toBeLessThanOrEqual(15);
     let roses = [rose];
-    for (let i = 0; i < 100; i += 1) roses = stepFallingRoses(roses, 0.1);
+    for (let i = 0; i < 50; i += 1) roses = stepFallingRoses(roses, 0.1);
     expect(roses).toHaveLength(1);
-    expect(roses[0].y).toBeGreaterThan(-160 + 45);
-    expect(roses[0].y).toBeLessThan(-160 + 105);
+    expect(roses[0].y).toBeGreaterThan(-160 + 20);
+    expect(roses[0].y).toBeLessThan(-160 + 55);
     expect(fallingOpacity(roses[0])).toBeGreaterThan(0.8);
-    for (let i = 0; i < 400 && roses.length > 0; i += 1) {
+    for (let i = 0; i < 200 && roses.length > 0; i += 1) {
       roses = stepFallingRoses(roses, 0.1);
     }
     expect(roses).toHaveLength(0);
+    const edit = makeFallingRose(heads[0], 100, -160, () => 0.5, undefined, 'edit');
+    expect(edit.lifeSeconds).toBeGreaterThanOrEqual(0.9);
+    expect(edit.lifeSeconds).toBeLessThanOrEqual(1.2);
+    let editRoses = [edit];
+    for (let i = 0; i < 13; i += 1) editRoses = stepFallingRoses(editRoses, 0.1);
+    expect(editRoses).toHaveLength(0);
   });
 });
