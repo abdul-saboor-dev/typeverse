@@ -5,7 +5,7 @@
 
 **Type. Watch worlds grow.**
 
-Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: one flat rose species with contour arcs, plain buds, lanceolate leaves with dark centre veins, spiral tendrils, a weaving runner vine that runs past the word edges, and an occasional tiny white butterfly, grown deterministically around your text.
+Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: one flat irregular rose species with broken contour arcs, plain buds, narrow lanceolate leaves, spiral tendrils, and a weaving runner vine that runs past the word edges, grown deterministically around your text. A tiny white butterfly perches on the roses, and if you leave the garden idle the roses slowly bloom larger, shed a few drops, then settle back.
 
 ## Try it
 

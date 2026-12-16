@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit, type StageViewBox } from './components/BloomScene';
-import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, X_HEIGHT, type BloomScene as Scene, type Point } from './engine/scene';
+import { ambientTiming, fitScale, generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -35,16 +35,15 @@ function stageViewBox(width: number, height: number): StageViewBox {
 }
 
 /**
- * Reference proportions: x-height about 17 percent of viewport height,
- * baseline about 61 percent down, optically centred. Type shrinks only
- * when the line would exceed about 88 percent of the width. The caret
- * counts as part of the line so it never leaves the stage.
+ * Reference proportions: rendered x-height capped near 16.7 percent
+ * of viewport height however short the word, baseline about 61
+ * percent down, optically centred. Long words reach about 80 percent
+ * of the width before shrinking. The caret counts as part of the
+ * line so it never leaves the stage.
  */
 function fitScene(scene: Scene, viewBox: StageViewBox): SceneFit {
-  const heightScale = (viewBox.height * 0.17) / X_HEIGHT;
   const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
-  const widthScale = (viewBox.width * 0.88) / (lineWidth + X_HEIGHT * 1.6);
-  const scale = Math.min(heightScale, widthScale);
+  const scale = fitScale(scene.contentWidth, viewBox.width, viewBox.height);
   const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * 0.61;
   return {
     scale,
@@ -112,6 +111,11 @@ export default function App() {
   const [stillIds, setStillIds] = useState<ReadonlySet<string>>(new Set());
   const [reducedMotion, setReducedMotion] = useState(false);
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
+  // Ambient idle bloom cycle. Any interaction resets the wait.
+  const [ambientPhase, setAmbientPhase] = useState<AmbientPhase>('idle');
+  const [ambientCycle, setAmbientCycle] = useState(0);
+  const [perchIndex, setPerchIndex] = useState(0);
+  const [interactionNonce, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
@@ -228,6 +232,52 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [chromePop]);
 
+  const noteInteraction = useCallback(() => {
+    setInteractionNonce((current) => current + 1);
+  }, []);
+
+  // Delayed ambient bloom-and-wither cycle, measured from the
+  // reference: after 45 to 60 seconds idle, roses scale up about
+  // 1.4x over 5 to 6 seconds with extra roses growing in and a few
+  // drops falling, hold 25 to 30 seconds, then shrink back over
+  // about 6 seconds. Typing or any interaction resets the wait.
+  // Reduced motion and the preloader never run it.
+  useEffect(() => {
+    setAmbientPhase('idle');
+    if (reducedMotion || preloader || !state.text.trim()) return;
+    const timing = ambientTiming();
+    const timers: number[] = [];
+    timers.push(window.setTimeout(() => {
+      setAmbientCycle((current) => current + 1);
+      setAmbientPhase('bloom');
+      timers.push(window.setTimeout(() => {
+        setAmbientPhase('hold');
+        timers.push(window.setTimeout(() => {
+          setAmbientPhase('wither');
+          timers.push(window.setTimeout(() => {
+            setAmbientPhase('idle');
+            noteInteraction();
+          }, timing.witherMs));
+        }, timing.holdMs));
+      }, timing.bloomMs));
+    }, timing.idleMs));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [interactionNonce, reducedMotion, preloader, state.text, noteInteraction]);
+
+  // The butterfly relocates between rose tops every so often.
+  useEffect(() => {
+    if (reducedMotion || preloader || !state.text.trim()) return;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        setPerchIndex((current) => current + 1);
+        schedule();
+      }, ambientTiming().perchMs);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [reducedMotion, preloader, state.text]);
+
   const pushHistory = useCallback((snapshot: Snapshot) => {
     setHistory((current) => [...current.slice(-49), snapshot]);
   }, []);
@@ -241,6 +291,7 @@ export default function App() {
     const previous = history[history.length - 1];
     if (!previous) return;
     cancelPreloader();
+    noteInteraction();
     setHistory((current) => current.slice(0, -1));
     // Undo restores instantly: anything coming back is marked still,
     // so its rose does not replay the pop.
@@ -257,7 +308,7 @@ export default function App() {
     const restored = [...visibleIds(previous)].filter((id) => !beforeIds.has(id));
     setStillIds((current) => new Set([...current, ...restored]));
     setState(previous);
-  }, [cancelPreloader, history, state]);
+  }, [cancelPreloader, history, state, noteInteraction]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -364,6 +415,7 @@ export default function App() {
 
   const regrow = () => {
     cancelPreloader();
+    noteInteraction();
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
@@ -374,6 +426,7 @@ export default function App() {
     if (background === state.background) return;
     // Palette switches instantly, garden preserved, like the
     // reference. The preloader only ever runs once, on load.
+    noteInteraction();
     updateWithHistory({ ...state, background });
   };
 
@@ -410,6 +463,8 @@ export default function App() {
     }
     // Strip animation classes so the exported artwork is the final grown scene.
     clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
+    // Ambient idle scaling never reaches exports.
+    clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent = `.scene-text { font-family: 'Playfair Display', Didot, 'Bodoni MT', Georgia, serif; }`;
     clone.insertBefore(style, clone.firstChild);
@@ -481,6 +536,10 @@ export default function App() {
         const centre = { x: plant.base.x + plant.bud.x, y: plant.base.y + plant.bud.y };
         score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.bud.length * 0.5));
       }
+      for (const head of plant.extraHeads) {
+        const centre = { x: plant.base.x + head.x, y: plant.base.y + head.y };
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - head.diameter * 0.42));
+      }
       for (const leaf of plant.leaves) {
         const centre = { x: plant.base.x + leaf.x, y: plant.base.y + leaf.y };
         score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - leaf.length * 0.45));
@@ -513,6 +572,7 @@ export default function App() {
       }
     }
     if (!bestId) return;
+    noteInteraction();
     const cutId = bestId;
     if (dragRef.current && !dragRef.current.historyPushed) {
       pushHistory(state);
@@ -528,6 +588,7 @@ export default function App() {
 
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if ((event.target as HTMLElement).closest('button, input, a')) return;
+    noteInteraction();
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -620,6 +681,9 @@ export default function App() {
           fit={fit}
           exportFit={exportFit}
           caretStill={reducedMotion}
+          ambientPhase={reducedMotion ? 'idle' : ambientPhase}
+          ambientCycle={ambientCycle}
+          perchIndex={perchIndex}
         />
 
         {/* Typing lives on the stage. This real input stays visually
