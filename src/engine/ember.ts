@@ -247,7 +247,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       // bed. Full-size ones read as hanging droplets on light stages.
       // Coal and twig carry full size: shrunk, they read as tiny
       // black props under the baseline instead of hearth detail.
-      size: Math.min(X_HEIGHT * 0.86, X_HEIGHT * range(rng, 0.62, 0.9) * rhythm * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.92 : kind === 'twig' ? 0.9 : above ? 1.18 : 0.74)),
+      size: Math.min(X_HEIGHT * 0.92, X_HEIGHT * range(rng, 0.62, 0.9) * rhythm * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 1.05 : kind === 'twig' ? 1.02 : above ? 1.18 : 0.82)),
       rotation: side * range(rng, 2, 17) + range(rng, -5, 5),
       bend: range(rng, -1, 1),
       depth,

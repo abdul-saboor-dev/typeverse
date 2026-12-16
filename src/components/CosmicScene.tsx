@@ -437,7 +437,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
         />
       )}
       {showBody && (
-        <g transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(1)`}>
+        <g transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(${paint.compact ? 1.18 : 1})`}>
           <g
             className={mode === 'grow' ? 'cosmic-pop' : mode === 'ungrow' ? 'cosmic-collapse' : undefined}
             style={mode === 'grow'
@@ -464,7 +464,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                 <g key={i}>
                   <ellipse rx={f(moon.distance)} ry={f(moon.distance * 0.36)}
                     transform={`rotate(${f(system.ringTilt + 14)})`}
-                    fill="none" stroke={paint.orbit} strokeOpacity="0.3"
+                    fill="none" stroke={paint.orbit} strokeOpacity="0.18"
                     strokeWidth="1.4" strokeDasharray="2 8" />
                   {/* The moon travels the same tilted ellipse its
                       guide draws. Rigid rotation traced a circle
@@ -634,7 +634,7 @@ const CosmicBackdrop = memo(function CosmicBackdrop({ paint, viewBox, seed, band
       {/* Distant galaxies: tilted discs with a bright core. */}
       {galaxies.map((galaxy, i) => (
         <g key={i} transform={`translate(${f(galaxy.x)} ${f(galaxy.y)}) rotate(${f(galaxy.tilt)})`}
-          opacity={galaxy.opacity * 0.55 * (paint.lightStage ? 0.55 : 1)}>
+          opacity={galaxy.opacity * 0.55 * (paint.lightStage ? 0.4 : 1)}>
           <ellipse rx={f(galaxy.rx)} ry={f(galaxy.rx * 0.34)}
             fill="none" stroke={paint.sky.star} strokeWidth={Math.max(0.8, galaxy.rx * 0.04)} strokeDasharray="2 5" />
           <ellipse rx={f(galaxy.rx * 0.62)} ry={f(galaxy.rx * 0.2)}
@@ -646,7 +646,7 @@ const CosmicBackdrop = memo(function CosmicBackdrop({ paint, viewBox, seed, band
       {stars.map((star, i) => (
         <circle key={i} cx={f(star.x)} cy={f(star.y)} r={f(star.r)}
           fill={star.warm ? paint.sky.dust : paint.sky.star}
-          opacity={star.opacity * (paint.lightStage ? 0.72 : 1)}
+          opacity={star.opacity * (paint.lightStage ? 0.5 : 1)}
           className={star.twinkle && paint.controls.twinkle > 0 ? 'cosmic-twinkle' : undefined}
           style={star.twinkle && paint.controls.twinkle > 0 ? {
             animationDelay: `${-star.phase * 100 / paint.controls.twinkle}s`,
@@ -927,9 +927,9 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
           {scene.tails.map((tail) => (
             <g key={tail.id} data-growth-id={tail.id}>
-              <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.16"
+              <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.1"
                 strokeWidth="6" strokeLinecap="round" />
-              <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.55"
+              <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.42"
                 strokeWidth="2.1" strokeLinecap="round" strokeDasharray="1 9"
                 className={modeFor(tail.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
                 style={orbitMotionStyle(controls, modeFor(tail.id))}
@@ -942,7 +942,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
                 </g>
               ) : (
                 <g transform={`translate(${f(tail.comet.x)} ${f(tail.comet.y)}) rotate(${f(tail.cometAngle)})`}>
-                  <path d="M 0 0 L -92 -14 M 0 0 L -118 1 M 0 0 L -84 17" stroke={`url(#${uid}-comet-tail)`}
+                  <path d="M 0 0 L -64 -14 M 0 0 L -82 1 M 0 0 L -58 17" stroke={`url(#${uid}-comet-tail)`}
                     strokeWidth="3.4" strokeLinecap="round" opacity="0.8"
                     className={controls.cometSpeed > 0 ? 'cosmic-tail-trail' : undefined}
                     style={controls.cometSpeed > 0 ? { animationDuration: `${2.8 * 100 / controls.cometSpeed}s` } : undefined} />
@@ -1040,7 +1040,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
           {ghost.scene.tails.filter((tail) => ghost.ids.has(tail.id)).map((tail) => (
             <g key={tail.id} data-growth-id={tail.id}>
-              <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.55"
+              <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.42"
                 strokeWidth="2.1" strokeLinecap="round" strokeDasharray="1 9"
                 className="cosmic-orbit-retract"
                 style={orbitMotionStyle(controls, 'ungrow')} pathLength={1} />

@@ -40,7 +40,7 @@ describe('v70 more', () => {
   it('flushes Poster slider before every export and tiers zip memory', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster.match(/await flushPendingStyle\(\)/g)).toHaveLength(3);
-    expect(poster).toContain("quality.tier === 'low' ? 48_000_000");
+    expect(poster).toContain("deviceQuality.tier === 'low' ? 48_000_000");
     expect(poster).toContain('Video recording is not supported in this browser');
     expect(poster).toContain('The saved loop still moves');
   });
@@ -57,7 +57,7 @@ describe('v70 more', () => {
 
   it('serves the offline shell without hanging on a flaky network', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v76'");
+    expect(worker).toContain("const CACHE = 'typeverse-v77'");
     expect(worker).toContain('setTimeout(() => resolve(null), 2800)');
     expect(worker).not.toContain('cache.addAll(CORE)');
   });

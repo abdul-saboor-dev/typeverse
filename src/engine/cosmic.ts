@@ -230,7 +230,7 @@ function generateSystem(
     return {
       x: point.x + range(rng, -14, 14),
       y: point.y + range(rng, -14, 14),
-      size: range(rng, 4, 8),
+      size: range(rng, 3.5, 6.5),
       phase: range(rng, 0, Math.PI * 2),
     };
   });
