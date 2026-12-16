@@ -27,12 +27,18 @@ import { decodeSharedState, encodeSharedState, removeLastCodePoint, sanitiseText
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
 import { hintForWorldStyle, type WorldId } from './engine/world';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
-import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
+import {
+  BACKGROUND_ORDER, BACKGROUNDS, backgroundForWorldSwitch,
+  type BackgroundId,
+} from './themes/backgrounds';
 
 interface Snapshot {
   text: string;
   seed: number;
   background: BackgroundId;
+  /** False until the user or a shared link chooses a palette.
+   * Cosmic may then use Void Nebula without overriding a choice. */
+  backgroundChosen: boolean;
   prunedIds: string[];
   world: WorldId;
 }
@@ -105,15 +111,18 @@ function distanceToPolyline(point: Point, points: Point[]): number {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', prunedIds: [], world: 'bloom' };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, prunedIds: [], world: 'bloom' };
   }
   const shared = decodeSharedState(window.location.search);
+  const world = shared.world ?? 'bloom';
   return {
     text: shared.text ?? '',
     seed: shared.seed ?? DEFAULT_SEED,
-    background: shared.background ?? 'rose-noir',
+    background: shared.background
+      ?? backgroundForWorldSwitch('rose-noir', world, false),
+    backgroundChosen: shared.background !== undefined,
     prunedIds: shared.text?.trim() ? (shared.prunedIds ?? []) : [],
-    world: shared.world ?? 'bloom',
+    world,
   };
 }
 
@@ -1021,7 +1030,7 @@ export default function App() {
     // Palette switches instantly, garden preserved, like the
     // reference. The preloader only ever runs once, on load.
     noteInteraction();
-    updateWithHistory({ ...state, background });
+    updateWithHistory({ ...state, background, backgroundChosen: true });
     focusStage();
     window.setTimeout(focusStage, 0);
   };
@@ -1043,9 +1052,9 @@ export default function App() {
 
   const changeWorld = (world: WorldId) => {
     if (world === state.world) return;
-    // World and background are separate choices: switching world
-    // transforms the same words live, seed, palette and style
-    // untouched, and the new system arrives complete and still.
+    // World and background are separate choices. An explicit
+    // palette is preserved exactly. Before any palette choice,
+    // Cosmic lands on Void Nebula and Bloom returns to Rose noir.
     noteInteraction();
     setStillIds(new Set([...growthIds(scene), ...cosmicGrowthIds(cosmicScene)]));
     setGhosts([]);
@@ -1055,7 +1064,13 @@ export default function App() {
     setPopDrops([]);
     duoRef.current = null;
     setButterflyPoses([]);
-    updateWithHistory({ ...state, world });
+    updateWithHistory({
+      ...state,
+      world,
+      background: backgroundForWorldSwitch(
+        state.background, world, state.backgroundChosen,
+      ),
+    });
     focusStage();
     window.setTimeout(focusStage, 0);
   };

@@ -22,7 +22,9 @@ import {
 } from './scene';
 import { hashString, mulberry32 } from './rng';
 import { decodeSharedState, encodeSharedState, sanitiseText } from './urlState';
-import { BACKGROUND_ORDER, BACKGROUNDS } from '../themes/backgrounds';
+import {
+  BACKGROUND_ORDER, BACKGROUNDS, backgroundForWorldSwitch,
+} from '../themes/backgrounds';
 import { POSTER_PRESETS, crc32, posterFrame, revealedText, zipStore } from './poster';
 
 describe('deterministic generation', () => {
@@ -331,13 +333,14 @@ describe('background palettes', () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
-  it('ships ten palettes in reference order with readable type', () => {
+  it('ships eleven palettes with Void Nebula first and readable type', () => {
     expect(BACKGROUND_ORDER).toEqual([
-      'rose-noir', 'paper', 'midnight', 'citrus', 'orchid',
-      'moss', 'tomato', 'butter', 'blush', 'mono',
+      'void-nebula', 'rose-noir', 'paper', 'midnight', 'citrus',
+      'orchid', 'moss', 'tomato', 'butter', 'blush', 'mono',
     ]);
     // V35 richer values: stage, type, stem, rose, contour.
     const sampled: Record<string, string[]> = {
+      'void-nebula': ['#030612', '#f7f3ff', '#8fb7ff', '#ff6b57', '#ffe8d6'],
       'rose-noir': ['#000000', '#ffffff', '#5b7bff', '#ff2a1a', '#ffc2b4'],
       paper: ['#f3eee4', '#111111', '#2a3fa8', '#f43a1e', '#fff3e2'],
       midnight: ['#0d1b4c', '#ffffff', '#a9bfff', '#ff6a55', '#fff0e2'],
@@ -737,5 +740,16 @@ describe('poster studio', () => {
     const tail = bytes.slice(bytes.length - 22);
     expect([...tail.slice(0, 4)]).toEqual([0x50, 0x4b, 0x05, 0x06]);
     expect(tail[8] + tail[9] * 256).toBe(2);
+  });
+});
+
+
+describe('Cosmic signature background', () => {
+  it('uses Void Nebula only until a background is explicitly chosen', () => {
+    expect(backgroundForWorldSwitch('rose-noir', 'cosmic', false)).toBe('void-nebula');
+    expect(backgroundForWorldSwitch('void-nebula', 'bloom', false)).toBe('rose-noir');
+    expect(backgroundForWorldSwitch('paper', 'cosmic', true)).toBe('paper');
+    expect(backgroundForWorldSwitch('void-nebula', 'bloom', true)).toBe('void-nebula');
+    expect(BACKGROUNDS['void-nebula'].sky?.deep).toBe('#01020a');
   });
 });

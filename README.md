@@ -5,7 +5,7 @@
 
 **Type. Watch worlds grow.**
 
-Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. Two worlds are live. **Bloom** grows one flat irregular rose species with broken contour arcs, plain buds, narrow lanceolate leaves, spiral tendrils, and a weaving runner vine that runs past the word edges, with a butterfly that perches, plays with a visitor, and leaves through the screen edge. **Cosmic** makes each letter a gravity anchor: a tilted orbit threads the glyph, banded and ringed planets, cratered moons and sparkle stars ride the rings, constellation spans join letter to letter, nebula washes sit behind the systems, and a comet visitor crosses the stage. Both are grown deterministically around your text, and switching world transforms the same words live.
+Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. Two worlds are live. **Bloom** grows one flat irregular rose species with broken contour arcs, plain buds, narrow lanceolate leaves, spiral tendrils, and a weaving runner vine that runs past the word edges, with a butterfly that perches, plays with a visitor, and leaves through the screen edge. **Cosmic** makes each letter a gravity anchor: a tilted orbit threads the glyph, banded and ringed planets, cratered moons and sparkle stars ride the rings, constellation spans join letter to letter, a deep-space sky with Milky Way, dust lane and nebula washes sits behind the systems, and a comet visitor crosses the stage. Both are grown deterministically around your text, and switching world transforms the same words live.
 
 ## Try it
 
@@ -16,7 +16,7 @@ Typeverse is a living-typography experience by **DevJunex**. Type a word or phra
 - Press **Enter** to clear the garden. **Undo** brings it back.
 - In Bloom, drag across stems with the scissors cursor to prune them. In Cosmic, drag to bend gravity: systems lean toward the pointer and spring back on release. Backspace collapses a Cosmic system into stardust.
 - Use **Regrow** to keep the same words with a new composition.
-- Switch the **Background** independently from the world with the two-tone dots: ten palettes from Rose noir (default) to Paper, Midnight, Citrus, Orchid, Moss, Tomato, Butter, Blush and Mono. The palette changes instantly and your garden stays exactly as it was.
+- Switch the **Background** independently from the world with the two-tone dots: eleven palettes from Void Nebula and Rose noir to Paper, Midnight, Citrus, Orchid, Moss, Tomato, Butter, Blush and Mono. The palette changes instantly and your garden stays exactly as it was.
 - Switch the drawing **Style**: Original, Cross-stitch, Ink or Crayon, each with its own intensity slider. The old dotted Thread style was removed; legacy links carrying it land on Original.
 - Use **Share** to copy a link containing the text, world, background, style and seed.
 - Use **Export** for a looping MP4 (WebM where MP4 recording is unsupported, labelled honestly), a still PNG, or a vector SVG, in Screen, 1:1, 4:5, 9:16 or 16:9 frames.
@@ -47,7 +47,7 @@ Typeverse is a React, Vite and TypeScript application with no heavy runtime depe
 ### World and background are separate
 
 - A **world theme** decides what grows, how it moves and how the user interacts with it. Bloom owns flowers, vines, sway and pruning. Cosmic owns planets, orbits, constellations and gravity.
-- A **background theme** is a flat palette. Rose noir is a black stage with white type, red roses and blue vines. The ten palettes remap the same colour roles, flower, deep shade, contour, vine and leaf, for contrast without resetting the text or composition.
+- A **background theme** is a palette. Rose noir is Bloom's untouched default, a black stage with white type, red roses and blue vines. Void Nebula is Cosmic's untouched signature default, a blue-black deep-space sky with a Milky Way band, dust lane, nebula washes, aurora, layered stars, vignette and grain. Once a background is explicitly chosen, switching world preserves it. The eleven palettes remap the same colour roles, flower, deep shade, contour, vine and leaf, for contrast without resetting the text or composition.
 
 That separation allows combinations such as Cosmic on Paper or Bloom on Midnight without treating every combination as a separate theme. All four styles, Original, Cross-stitch, Ink and Crayon, redraw both worlds.
 
