@@ -564,10 +564,16 @@ button:focus-visible {
   font-size: 0.82rem;
 }
 
+.world-toggle {
+  opacity: 0.72;
+  transform: scale(0.88);
+  transform-origin: top right;
+}
+
 .world-toggle button {
-  min-height: 34px;
-  padding: 0 9px;
-  font-size: 0.72rem;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 0.68rem;
 }
 
 .world-toggle button:disabled {

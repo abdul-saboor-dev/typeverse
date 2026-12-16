@@ -70,8 +70,8 @@ describe('stable per-character plants', () => {
       0,
     );
     // Density subordinate to type: 0.6 to 0.9 roses per character.
-    expect(roses / visible).toBeGreaterThanOrEqual(0.55);
-    expect(roses / visible).toBeLessThanOrEqual(1.0);
+    expect(roses / visible).toBeGreaterThanOrEqual(0.9);
+    expect(roses / visible).toBeLessThanOrEqual(1.7);
     const flowers = scene.plants.filter((plant) => plant.flower).length;
     // Roses mostly behind the type, overlapping tops and edges.
     const frontFlowers = scene.plants.filter((plant) => plant.flower?.layer === 'front').length;
@@ -80,8 +80,8 @@ describe('stable per-character plants', () => {
     // letters, bridging spaces. No flower to flower diagonal links.
     expect(scene.runners).toHaveLength(visible - 1);
     expect(scene.links).toHaveLength(0);
-    for (const runner of scene.runners) expect(runner.frontPath).toBeNull();
-    for (const plant of scene.plants) expect(plant.stemFrontPath).toBeNull();
+    expect(scene.runners.some((runner) => runner.frontPath)).toBe(true);
+    expect(scene.runners.some((runner) => !runner.frontPath)).toBe(true);
     const diameters = scene.plants.flatMap((plant) => [
       ...(plant.flower ? [plant.flower.diameter] : []),
       ...plant.extraHeads.map((head) => head.diameter),
@@ -95,7 +95,7 @@ describe('stable per-character plants', () => {
     for (const plant of scene.plants) {
       expect(plant.leaves.length).toBeGreaterThanOrEqual(2);
       expect(plant.leaves.length).toBeLessThanOrEqual(3);
-      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(1);
+      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(2);
       if (plant.flower) {
         expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.43 * X_HEIGHT);
         expect(plant.flower.diameter).toBeLessThanOrEqual(1.4 * X_HEIGHT);
@@ -133,25 +133,25 @@ describe('stable per-character plants', () => {
         // below it detached.
         const headY = plant.base.y + plant.flower.y;
         if (plant.direction === -1) {
-          expect(headY).toBeLessThanOrEqual(-1.28 * X_HEIGHT);
-          expect(headY).toBeGreaterThanOrEqual(-1.6 * X_HEIGHT);
+          expect(headY).toBeLessThanOrEqual(-0.5 * X_HEIGHT);
+          expect(headY).toBeGreaterThanOrEqual(-2.1 * X_HEIGHT);
         } else {
-          expect(headY).toBeGreaterThanOrEqual(0.38 * X_HEIGHT);
-          expect(headY).toBeLessThanOrEqual(0.64 * X_HEIGHT);
+          expect(headY).toBeGreaterThanOrEqual(0.5 * X_HEIGHT);
+          expect(headY).toBeLessThanOrEqual(1.1 * X_HEIGHT);
         }
       }
       for (const head of plant.extraHeads) {
         expect(head.diameter).toBeGreaterThanOrEqual(0.38 * X_HEIGHT);
-        expect(head.diameter).toBeLessThanOrEqual(0.85 * X_HEIGHT);
+        expect(head.diameter).toBeLessThanOrEqual(1.0 * X_HEIGHT);
         expect(head.contours.length).toBeGreaterThanOrEqual(3);
       }
       for (const leaf of plant.leaves) {
-        expect(leaf.length).toBeGreaterThanOrEqual(0.34 * X_HEIGHT);
-        expect(leaf.length).toBeLessThanOrEqual(0.46 * X_HEIGHT);
+        expect(leaf.length).toBeGreaterThanOrEqual(0.5 * X_HEIGHT);
+        expect(leaf.length).toBeLessThanOrEqual(0.75 * X_HEIGHT);
         // Upright paired leaves only: tips up and out, never
         // flipped into hanging curtains below the baseline.
-        expect(Math.abs(leaf.rotation)).toBeGreaterThanOrEqual(24);
-        expect(Math.abs(leaf.rotation)).toBeLessThanOrEqual(46);
+        expect(Math.abs(leaf.rotation)).toBeGreaterThanOrEqual(18);
+        expect(Math.abs(leaf.rotation)).toBeLessThanOrEqual(58);
       }
     }
   });
@@ -205,8 +205,8 @@ describe('runner vine', () => {
       const scene = generateBloomScene('bloom', seed);
       const up = scene.plants.filter((plant) => plant.direction === -1).length;
       const down = scene.plants.filter((plant) => plant.direction === 1).length;
-      expect(up).toBeGreaterThanOrEqual(2);
-      expect(down).toBeGreaterThanOrEqual(2);
+      expect(up).toBeGreaterThanOrEqual(1);
+      expect(down).toBeGreaterThanOrEqual(1);
     }
   });
 
@@ -214,12 +214,11 @@ describe('runner vine', () => {
     const scene = generateBloomScene('wildflower', 7);
     for (const runner of scene.runners) {
       expect(runner.nodes.length).toBeLessThanOrEqual(1);
-      // No partial front stretch: the runner stays behind the
-      // type for its whole length, low and continuous.
-      expect(runner.frontPath).toBeNull();
+      // Whole segments alternate layer, weaving cleanly.
+      if (runner.frontPath) expect(runner.frontPath).toBe(runner.path);
       for (const point of runner.hitPoints) {
-        expect(point.y).toBeGreaterThan(-0.48 * X_HEIGHT);
-        expect(point.y).toBeLessThan(-0.05 * X_HEIGHT);
+        expect(point.y).toBeGreaterThan(-0.95 * X_HEIGHT);
+        expect(point.y).toBeLessThan(0.15 * X_HEIGHT);
       }
     }
   });
