@@ -75,6 +75,51 @@ export function removeLastCodePoint(value: string): string {
 
 const PRUNED_ID_PATTERN = /^(plant|runner|link|tail)-\d+-.+$/;
 
+/** Compact cut tokens. A heavily pruned garden used to repeat
+ * the seed and character in every id, so the share link grew
+ * by about 22 characters per snip. The seed and text already
+ * ride in the link, so a cut only needs its kind and index:
+ * p12 plant, r3 runner, t11l/t11r tails. Ids whose seed or
+ * character does not match the link keep the long form, and
+ * long-form tokens from older links still decode. */
+function compactCutToken(id: string, seed: number, units: string[]): string | null {
+  const plant = /^plant-(\d+)-(\d+)-([\s\S]+)$/.exec(id);
+  if (plant) {
+    const index = Number(plant[2]);
+    return Number(plant[1]) === (seed >>> 0) && units[index] === plant[3]
+      ? `p${index}` : null;
+  }
+  const runner = /^runner-(\d+)-(\d+)$/.exec(id);
+  if (runner) {
+    return Number(runner[1]) === (seed >>> 0) ? `r${Number(runner[2])}` : null;
+  }
+  const tail = /^tail-(\d+)-(\d+)-(-?1)$/.exec(id);
+  if (tail) {
+    return Number(tail[1]) === (seed >>> 0)
+      ? `t${Number(tail[2])}${tail[3] === '-1' ? 'l' : 'r'}` : null;
+  }
+  return null;
+}
+
+function expandCutToken(
+  token: string,
+  seed: number | undefined,
+  units: string[],
+): string | null {
+  if (seed === undefined) return null;
+  const plant = /^p(\d+)$/.exec(token);
+  if (plant) {
+    const index = Number(plant[1]);
+    return units[index] !== undefined
+      ? `plant-${seed >>> 0}-${index}-${units[index]}` : null;
+  }
+  const runner = /^r(\d+)$/.exec(token);
+  if (runner) return `runner-${seed >>> 0}-${Number(runner[1])}`;
+  const tail = /^t(\d+)([lr])$/.exec(token);
+  if (tail) return `tail-${seed >>> 0}-${Number(tail[1])}-${tail[2] === 'l' ? -1 : 1}`;
+  return null;
+}
+
 export function encodeSharedState(state: SharedState, baseUrl: string): string {
   const url = new URL(baseUrl);
   // A share link carries the exact setup and nothing else:
@@ -100,13 +145,18 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   if (state.text.trim()) {
     url.searchParams.set('t', state.text);
     url.searchParams.set('seed', String(state.seed >>> 0));
-    const pruned = (state.prunedIds ?? []).filter((id) => PRUNED_ID_PATTERN.test(id));
+    const pruned = [...new Set(state.prunedIds ?? [])]
+      .filter((id) => PRUNED_ID_PATTERN.test(id));
     if (pruned.length > 0) {
+      // Decode strips leading spaces, so compact indices are
+      // only safe when the shared text has none to strip.
+      const units = state.text.startsWith(' ') ? null : graphemeUnits(state.text);
       // encodeURIComponent leaves '.' alone, and '.' is the
       // separator: a cut on a full-stop character used to split
       // into two invalid ids on decode and silently restore.
       url.searchParams.set('cut', pruned.slice(0, 128)
-        .map((id) => encodeURIComponent(id).replace(/\./g, '%2E')).join('.'));
+        .map((id) => (units ? compactCutToken(id, state.seed, units) : null)
+          ?? encodeURIComponent(id).replace(/\./g, '%2E')).join('.'));
     }
     else url.searchParams.delete('cut');
   } else {
@@ -195,9 +245,12 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   }
   const cut = params.get('cut');
   if (cut) {
-    result.prunedIds = cut.split('.').map((part) => {
-      try { return decodeURIComponent(part); } catch { return ''; }
-    }).filter((id) => PRUNED_ID_PATTERN.test(id)).slice(0, 128);
+    const units = graphemeUnits(result.text ?? '');
+    result.prunedIds = [...new Set(cut.split('.').map((part) => {
+      let token = '';
+      try { token = decodeURIComponent(part); } catch { return ''; }
+      return expandCutToken(token, result.seed, units) ?? token;
+    }).filter((id) => PRUNED_ID_PATTERN.test(id)))].slice(0, 128);
   }
   return result;
 }

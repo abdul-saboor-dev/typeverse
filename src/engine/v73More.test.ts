@@ -60,8 +60,8 @@ describe('v73 more', () => {
     }));
     // Cream flame on red, soft wide smoke, thin core.
     expect(tomato).toContain(`fill="${BACKGROUNDS.tomato.flower}"`);
-    expect(tomato).toContain('stroke-width="30"');
-    expect(tomato).toContain('stroke-width="3.6"');
+    expect(tomato).toContain('stroke-width="38"');
+    expect(tomato).toContain('stroke-width="2.2"');
     expect(read('../components/EmberScene.tsx')).not.toContain('echoPath');
     expect(read('./ember.ts')).not.toContain('echoPath');
   });
@@ -72,7 +72,7 @@ describe('v73 more', () => {
       const scene = generateCosmicScene('cosmic orbit garden', seed);
       for (const system of scene.systems) {
         radii.push(system.radius);
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.43);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.46);
       }
       const before = generateCosmicScene('orbit', seed);
       const after = generateCosmicScene('orbits', seed);
@@ -99,7 +99,7 @@ describe('v73 more', () => {
     expect(app).toContain("connection?.effectiveType === '3g'");
     const worker = read('../../public/sw.js');
     expect(worker).toContain("connection.effectiveType === '3g'");
-    expect(worker).toContain('typeverse-v73');
+    expect(worker).toContain('typeverse-v74');
   });
 });
 

@@ -1208,6 +1208,37 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
               <Runner runner={runner} theme={theme} rs={rs} part="front" mode="ungrow" compact={compact} />
             </g>
           ))}
+          {/* Tails and links un-grow with the rest. They used to
+              vanish in the same frame the letter left, while the
+              runner beside them was still retracting. */}
+          {ghost.scene.tails.filter((tail) => ghost.ids.has(tail.id)).map((tail) => (
+            <g key={tail.id}>
+              <path
+                data-growth-id={tail.id}
+                className="stem-retract"
+                style={stemMotionStyle(rs, 'ungrow')}
+                pathLength={1}
+                d={tail.path}
+                fill="none"
+                {...stemPaint(rs, tail.stemWidth)}
+                strokeLinecap="round"
+              />
+              {tail.cutBud && <Bud bud={tail.cutBud} theme={theme} rs={rs} direction={-1} mode="ungrow" delayOverride={0} />}
+            </g>
+          ))}
+          {ghost.scene.links.filter((link) => ghost.ids.has(link.id)).map((link) => (
+            <path
+              key={link.id}
+              data-growth-id={link.id}
+              className="stem-retract"
+              style={stemMotionStyle(rs, 'ungrow')}
+              pathLength={1}
+              d={link.path}
+              fill="none"
+              {...stemPaint(rs, link.stemWidth)}
+              strokeLinecap="round"
+            />
+          ))}
         </g>
       ))}
       {/* Tall white caret after the last letter, dead centre when

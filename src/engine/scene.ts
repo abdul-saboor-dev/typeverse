@@ -49,6 +49,9 @@ export const BIRTH_TIMING = {
 export const TEXT_CONDENSE = 1.0;
 /** Cap height in local units, about 0.72em for Playfair Display. */
 export const CAP_HEIGHT = BASE_FONT_SIZE * 0.72;
+/** Runner and tail stem width scale, applied at generation so
+ * cached growth is never mutated after the fact. */
+const VINE_SCALE = 0.45 + 100 / 182;
 
 export interface Point {
   x: number;
@@ -1183,7 +1186,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
     // A duplicated front half doubled the line and tangled it.
     frontPath: rng() < 0.4 ? path : null,
     nodes,
-    stemWidth: range(rng, 2.3, 2.8),
+    stemWidth: range(rng, 2.3, 2.8) * VINE_SCALE,
     hitPoints: [
       ...Array.from({ length: 9 }, (_, i) => cubicPoint(p0, c1, c2, mid, i / 8)),
       ...Array.from({ length: 8 }, (_, i) => cubicPoint(mid, c3, c4, p3, (i + 1) / 8)),
@@ -1219,7 +1222,7 @@ function generateTail(anchor: CharacterAnchor, seed: number, side: -1 | 1, befor
   return {
     id: `tail-${seed}-${anchor.index}-${side}`,
     path: `${runPath} ${curl.slice(curl.indexOf('L'))}`,
-    stemWidth: range(rng, 2.2, 2.7),
+    stemWidth: range(rng, 2.2, 2.7) * VINE_SCALE,
     hitPoints: [
       ...Array.from({ length: 13 }, (_, i) => cubicPoint(start, runC1, runC2, approach, i / 12)),
       ...curlPoints.slice(1),
@@ -1304,6 +1307,26 @@ export function seedForNewWord(
   return Math.floor(random() * 0xffffffff) >>> 0;
 }
 
+/** Per-plant cache. Typing appends one letter, but the whole
+ * garden used to regenerate every plant on each keystroke:
+ * about 1.2ms at 48 characters on a fast machine, several
+ * times that on a low-end phone. A plant depends only on its
+ * seed and anchor geometry, so an unchanged anchor reuses the
+ * exact same plant object. Bounded: a full cache clears. */
+const plantCache = new Map<string, PlantSystem>();
+
+function cachedPlant(anchor: CharacterAnchor, seed: number): PlantSystem {
+  const key = [seed, anchor.index, anchor.char,
+    anchor.x.toFixed(2), anchor.y, anchor.width.toFixed(2),
+    anchor.direction].join('|');
+  const hit = plantCache.get(key);
+  if (hit) return hit;
+  if (plantCache.size >= 600) plantCache.clear();
+  const plant = generatePlant(anchor, seed);
+  plantCache.set(key, plant);
+  return plant;
+}
+
 export function generateBloomScene(
   text: string,
   seed: number,
@@ -1316,7 +1339,7 @@ export function generateBloomScene(
   // the next typed character grows, and its runner segment
   // bridges back across the gap to the previous word.
   const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
-  const plants = letterAnchors.map((anchor) => generatePlant(anchor, seed));
+  const plants = letterAnchors.map((anchor) => cachedPlant(anchor, seed));
 
   const runners: RunnerSegment[] = [];
   // No flower to flower links. The runner is the only connection.
@@ -1349,10 +1372,6 @@ export function generateBloomScene(
       ));
     });
   }
-
-  const vineScale = 0.45 + 100 / 182;
-  runners.forEach((runner) => { runner.stemWidth *= vineScale; });
-  tails.forEach((tail) => { tail.stemWidth *= vineScale; });
 
   const lastAnchor = anchors[anchors.length - 1];
   const lineCount = anchors.length

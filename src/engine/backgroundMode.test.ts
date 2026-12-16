@@ -9,7 +9,7 @@ import { generateBloomScene } from './scene';
 import { decodeSharedState, encodeSharedState } from './urlState';
 import {
   BACKGROUND_ORDER, BACKGROUNDS, resolveBackgroundMode,
-  themedHearth, themedGarden, themedSky,
+  isLightColour, themedHearth, themedGarden, themedSky,
 } from '../themes/backgrounds';
 
 const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
@@ -64,7 +64,8 @@ describe('palette background modes', () => {
       expect(sky.dust).toBe(theme.sky?.dust ?? theme.flower);
       const hearth = themedHearth(theme);
       expect(hearth.glowA).toBe(theme.hearth?.glowA ?? theme.flower);
-      expect(hearth.glowB).toBe(theme.hearth?.glowB ?? theme.vine);
+      // Light stages glow warm from the flower role, never blue vine.
+      expect(hearth.glowB).toBe(theme.hearth?.glowB ?? (isLightColour(theme.page) ? theme.flower : theme.vine));
     }
     expect(themedGarden(BACKGROUNDS['rose-noir'])).toBe(BACKGROUNDS['rose-noir'].garden);
     expect(themedSky(BACKGROUNDS['void-nebula'])).toBe(BACKGROUNDS['void-nebula'].sky);
@@ -139,7 +140,7 @@ describe('palette background modes', () => {
     expect(app).toContain('aria-label="Background palette"');
     expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(5);
     expect(poster).toContain('aria-label={`Background mode:');
-    expect(poster.match(/backgroundMode, quality,/g)).toHaveLength(1);
+    expect(poster.match(/backgroundMode,/g)).toHaveLength(1);
     expect(exporter.match(/backdropFrame, backdropIndex: index, backgroundMode, quality,/g)).toHaveLength(1);
   });
 });

@@ -132,7 +132,7 @@ function resolvePaint(
   const amber = contrast(amberBase, theme.page) < 2
     ? mixHex(theme.flower, '#ffb056', 0.55) : amberBase;
   const smokeBase = lightStage ? mixHex(theme.flowerDeep, theme.page, 0.35) : theme.vine;
-  const smoke = contrast(smokeBase, theme.page) < 1.55
+  const smoke = contrast(smokeBase, theme.page) < 2
     ? mixHex(smokeBase, theme.text, 0.38) : smokeBase;
   return {
     mode, uid,
@@ -141,7 +141,11 @@ function resolvePaint(
     smoke,
     smokeDeep: lightStage ? deep(theme.flower) : theme.leaf,
     flame,
-    flameDeep: deep(theme.flowerDeep),
+    // Cream Tomato flames need the palette's dark outline: the
+    // deepened contour sits at about 1.3 contrast on red and
+    // the flame reads as a pale decal instead of fire.
+    flameDeep: contrast(deep(theme.flowerDeep), theme.page) < 1.5
+      ? theme.text : deep(theme.flowerDeep),
     amber,
     amberDeep: lightStage ? deep(theme.flower) : theme.flowerDeep,
     // Coals are dark rocks with hot cracks in every palette.
@@ -187,7 +191,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
   wind: Point | null;
 }) {
   const colours = wispColours(form, paint);
-  const s = (form.size / 112) * (paint.compact ? 0.94 : 1);
+  const s = form.size / 112;
   const direction = 1;
   const pull = windPull(form.root, wind, 0.42 + form.depth * 0.25);
   const stitch = paint.mode === 'cross-stitch';
@@ -203,7 +207,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
       data-growth-id={form.id}
       data-ember-wisp-form={form.kind}
       data-ember-layer={form.layer}
-      transform={`translate(${f(form.root.x + pull.x)} ${f(form.root.y + pull.y)}) rotate(${f(form.rotation + pull.x * 0.035)}) scale(${f(s)} ${f(s * direction)})`}
+      transform={`translate(${f(form.root.x + pull.x)} ${f(form.root.y + pull.y)}) rotate(${f(form.rotation + pull.x * 0.035)}) scale(${f(s * (0.84 + 0.22 * Math.abs(form.bend)))} ${f(s * direction * (1.04 - 0.14 * Math.abs(form.bend)))})`}
       opacity={0.85 + form.depth * 0.15}
       style={{
         transition: wind
@@ -218,14 +222,14 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
         style={mode === 'grow'
           ? {
             animationDelay: `${motionDelay(form.delay, paint.controls.birthSpeed)}ms`,
-            animationDuration: `${motionDuration(900, paint.controls.birthSpeed)}ms`,
+            animationDuration: `${motionDuration(720, paint.controls.birthSpeed)}ms`,
           }
           : mode === 'ungrow'
             ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
             : paint.quality.tier !== 'low'
               ? {
                 animationDelay: `${-form.phase * 100 / paint.controls.smokeSpeed}s`,
-                animationDuration: `${3.8 * 100 / paint.controls.smokeSpeed}s`,
+                animationDuration: `${(3.4 + form.depth * 1.6) * 100 / paint.controls.smokeSpeed}s`,
               }
               : undefined}
         filter={rough}
@@ -423,7 +427,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 3.2 : 3.6;
+    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 2 : 2.2;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
@@ -431,7 +435,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
               strokeWidth={mainWidth * 0.55} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.2 : 0.34} />
+              opacity={paint.lightStage ? 0.14 : 0.2} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
@@ -450,15 +454,15 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
         : undefined}>
       <path d={ribbon.bedPath} fill={paint.flame}
-        opacity={paint.lightStage ? 0.05 : 0.06} />
+        opacity={paint.lightStage ? 0.03 : 0.035} />
       {paint.mode === 'original' && (
         // A soft body around the bright core, so the ribbon
         // reads as smoke rather than a single orange line.
-        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth={paint.compact ? 24 : 30}
-          strokeLinecap="round" opacity={paint.lightStage ? 0.13 : 0.19} />
+        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth={paint.compact ? 30 : 38}
+          strokeLinecap="round" opacity={paint.lightStage ? 0.16 : 0.22} />
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.42 : 0.55}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.3 : 0.34}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {
@@ -742,8 +746,8 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
             <g key={i}
               className={quality.tier !== 'low' ? 'ember-glow-pool' : undefined}
               style={{ animationDelay: `${-pool.phase}s` }}>
-              <ellipse cx={f(pool.x)} cy={f(pool.y)} rx={f(pool.rx)} ry={f(pool.rx * 0.13)}
-                fill={paint.hearth.glowB} opacity={paint.lightStage ? 0.032 : 0.045} />
+              <ellipse cx={f(pool.x)} cy={f(pool.y)} rx={f(pool.rx)} ry={f(pool.rx * 0.09)}
+                fill={paint.hearth.glowB} opacity={paint.lightStage ? 0.02 : 0.025} />
               {pool.paths.map((path, j) => (
                 <path key={j} d={path} fill="none" stroke={paint.hearth.spark}
                   strokeWidth={j === 1 ? 2.4 : 1.5} strokeLinecap="round"
