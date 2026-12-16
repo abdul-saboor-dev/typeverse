@@ -1,5 +1,7 @@
 # Typeverse
 
+![Typeverse Bloom roses and Cosmic planets](public/og-image.png)
+
 
 **Live preview:** https://devjunex.github.io/typeverse/
 
@@ -18,9 +20,11 @@ Typeverse is a living-typography experience by **DevJunex**. Type a word or phra
 - Use **Regrow** to keep the same words with a new composition.
 - Switch the **Background** independently from the world with the two-tone dots: eleven palettes from Void Nebula and Rose noir, the minimal signature backgrounds for Cosmic and Bloom, to Paper, Midnight, Citrus, Orchid, Moss, Tomato, Butter, Blush and Mono. The palette changes instantly and your garden stays exactly as it was.
 - Switch the drawing **Style**: Original, Cross-stitch or Crayon. Cross-stitch and Crayon each carry an intensity slider. The old Thread and Pen/Ink styles were removed; legacy links carrying them land on Original.
-- Use **Share** to copy a link containing the text, world, background, style and seed.
+- Use **Share** to open the native share sheet on touch devices, or copy a link containing the text, world, background, style and seed on desktop.
 - Use **Export** for a looping MP4 (WebM where MP4 recording is unsupported, labelled honestly), a still PNG, or a vector SVG, in Screen, 1:1, 4:5, 9:16 or 16:9 frames.
 - Use **Poster** for a square poster studio with motion presets, PNG, loop video and PNG frame zip exports.
+- Press the **?** button or **Ctrl+/** for help and keyboard shortcuts. Alt+B/C switch Bloom/Cosmic, Alt+S shares, Alt+R regrows, Alt+E exports and Alt+P toggles Poster. Plain typing always grows the garden.
+- Typeverse can be installed as an app from supporting browsers. After the first visit, the shell, fonts and artwork chunks keep working offline; online navigations always check for the newest deploy first.
 
 Neon Rain is a planned world. It appears in the selector as a disabled “coming soon” option rather than being simulated with recoloured artwork.
 
@@ -63,7 +67,7 @@ Animation respects `prefers-reduced-motion`.
 
 ### Sharing and export
 
-Share links encode text, world, background, style and seed in the URL. Bloom is the unmarked default, Cosmic carries `w=cosmic`, so older links keep their meaning. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene with animation classes stripped. Playfair Display and IBM Plex Mono are self-hosted under the SIL Open Font License (public/fonts), and exports embed Playfair as a data URI so exported letters keep their metrics on any machine. Loop video records through MediaRecorder, trying MP4 candidates first and falling back to WebM with an honest label when MP4 recording fails.
+Share links encode text, world, background, style and seed in the URL. The document carries canonical, Open Graph and Twitter metadata with original Bloom/Cosmic artwork, a complete favicon and touch-icon set, and a web app manifest with Bloom and Cosmic shortcuts. A small service worker caches the shell, hashed chunks, fonts and icons for offline use while keeping navigations network-first, so updates are not trapped behind an old cache. Bloom is the unmarked default, Cosmic carries `w=cosmic`, so older links keep their meaning. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene with animation classes stripped. Playfair Display and IBM Plex Mono are self-hosted under the SIL Open Font License (public/fonts), and exports embed Playfair as a data URI so exported letters keep their metrics on any machine. Loop video records through MediaRecorder, trying MP4 candidates first and falling back to WebM with an honest label when MP4 recording fails.
 
 ## Roadmap
 

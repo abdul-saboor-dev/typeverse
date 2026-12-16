@@ -3,8 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Typeverse: type a word and watch a living world grow around it." />
+    <meta name="description" content="Typeverse is living typography by DevJunex. Type a word and watch Bloom roses or Cosmic planets grow around it, then export a loop, still or vector." />
+    <meta name="author" content="DevJunex" />
+    <meta name="application-name" content="Typeverse" />
     <meta name="theme-color" content="#170a0e" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'" />
+    <link rel="canonical" href="https://devjunex.github.io/typeverse/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Typeverse" />
+    <meta property="og:title" content="Typeverse: Type. Watch worlds grow." />
+    <meta property="og:description" content="Type a word and watch Bloom roses or Cosmic planets grow around it. Share the link or export a loop, still or vector." />
+    <meta property="og:url" content="https://devjunex.github.io/typeverse/" />
+    <meta property="og:image" content="https://devjunex.github.io/typeverse/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Typeverse lettering with Bloom roses and vines on one side and Cosmic planets and orbits on the other" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Typeverse: Type. Watch worlds grow." />
+    <meta name="twitter:description" content="Living typography: Bloom roses or Cosmic planets grow around your words." />
+    <meta name="twitter:image" content="https://devjunex.github.io/typeverse/og-image.png" />
+    <meta name="twitter:image:alt" content="Typeverse lettering with Bloom roses and Cosmic planets" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Typeverse" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <script>
       // First paint in the URL palette, so a p=midnight link
       // never flashes a black frame before the app loads.
@@ -25,7 +51,11 @@
         if (meta) meta.setAttribute('content', bg);
       })();
     </script>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23000'/%3E%3Ccircle cx='26' cy='24' r='11' fill='%23ff1400'/%3E%3Cpath d='M14 52c10-8 22-10 36-8' fill='none' stroke='%233257ff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="./icons/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <!-- Self-hosted fonts (SIL OFL): no Google Fonts request, and
          exports can embed Playfair so letters keep their metrics. -->
     <link rel="preload" href="./fonts/playfair-500.woff2" as="font" type="font/woff2" crossorigin />
@@ -39,7 +69,26 @@
     <title>Typeverse: Type. Watch worlds grow.</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-fallback" role="status" aria-label="Loading Typeverse">
+        <span aria-hidden="true">T</span>
+        <p>typeverse</p>
+      </div>
+    </div>
+    <noscript>
+      <div class="noscript-fallback">
+        <h1>Typeverse</h1>
+        <p>Typeverse needs JavaScript to grow Bloom and Cosmic around your words. Please enable JavaScript and reload.</p>
+      </div>
+    </noscript>
+    <style>
+      .boot-fallback,.noscript-fallback{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:.35rem;margin:0;padding:2rem;text-align:center;color:#fffaf2;font-family:Georgia,serif}
+      .boot-fallback span{font-size:5rem;line-height:.9}
+      .boot-fallback p{margin:0;font-family:ui-monospace,monospace;font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;opacity:.78}
+      .noscript-fallback{font-family:ui-monospace,monospace;background:#170a0e}
+      .noscript-fallback h1{margin:0;font-family:Georgia,serif;font-weight:500}
+      .noscript-fallback p{max-width:34rem;line-height:1.6}
+    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
