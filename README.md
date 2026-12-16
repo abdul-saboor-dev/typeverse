@@ -9,7 +9,8 @@ Typeverse is a living-typography experience by **DevJunex**. Type a word or phra
 
 ## Try it
 
-- Type to grow Bloom around your words.
+- On first load, TYPEVERSE types itself into the garden, holds, then backspaces away. Tap or press any key to skip. Changing the background replays it faster in the new theme, then your words return exactly as they were.
+- There is no type box. A blinking caret waits on the stage: just start typing, or tap the stage on mobile to open the keyboard.
 - Press **Space** to separate words; vines do not connect across spaces.
 - Press **Backspace** to remove characters.
 - Press **Enter** to clear the garden. **Undo** brings it back.

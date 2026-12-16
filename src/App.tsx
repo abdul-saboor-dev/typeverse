@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type PetalBurst, type SceneFit, type StageViewBox } from './components/BloomScene';
 import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, type BloomScene as Scene, type PlantSystem, type Point } from './engine/scene';
+import {
+  INTRO_TIMING,
+  PRELOADER_WORD,
+  REPLAY_TIMING,
+  preloaderDuration,
+  preloaderFrame,
+  type PreloaderTiming,
+} from './engine/preloader';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
 
@@ -9,7 +17,14 @@ interface Snapshot {
   seed: number;
   background: BackgroundId;
   prunedIds: string[];
-  isDemo: boolean;
+}
+
+interface PreloaderState {
+  kind: 'intro' | 'replay';
+  timing: PreloaderTiming;
+  letters: number;
+  /** Increments per run so a fresh replay restarts the sequence. */
+  run: number;
 }
 
 const DEFAULT_SEED = 20261216;
@@ -33,7 +48,7 @@ function fitScene(scene: Scene, viewBox: StageViewBox, viewportWidth: number): S
   const unitsPerPx = viewBox.width / Math.max(1, viewportWidth);
   const stacked = viewportWidth <= 980;
   const reservedTop = (stacked ? 78 : 86) * unitsPerPx;
-  const reservedBottom = (stacked ? 252 : 122) * unitsPerPx;
+  const reservedBottom = (stacked ? 196 : 108) * unitsPerPx;
   const availableWidth = viewBox.width * (stacked ? 0.96 : 0.94);
   const availableHeight = Math.max(240, viewBox.height - reservedTop - reservedBottom);
   const scale = Math.min(1.34, availableWidth / boundsWidth, availableHeight / boundsHeight);
@@ -64,7 +79,7 @@ function distanceToPolyline(point: Point, points: Point[]): number {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'forest', prunedIds: [], isDemo: true };
+    return { text: '', seed: DEFAULT_SEED, background: 'forest', prunedIds: [] };
   }
   const shared = decodeSharedState(window.location.search);
   return {
@@ -72,8 +87,16 @@ function initialState(): Snapshot {
     seed: shared.seed ?? DEFAULT_SEED,
     background: shared.background ?? 'forest',
     prunedIds: [],
-    isDemo: shared.text === undefined,
   };
+}
+
+function initialPreloader(): PreloaderState | null {
+  if (typeof window === 'undefined') return null;
+  // Shared links go straight to the shared garden. Reduced motion skips
+  // the typing sequence entirely and lands on the stage.
+  if (decodeSharedState(window.location.search).text !== undefined) return null;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  return { kind: 'intro', timing: INTRO_TIMING, letters: 0, run: 0 };
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -97,7 +120,8 @@ export default function App() {
   const [lean, setLean] = useState({ x: 0, y: 0 });
   const [pulsedPlantId, setPulsedPlantId] = useState<string | null>(null);
   const [petalBursts, setPetalBursts] = useState<PetalBurst[]>([]);
-  const [demoLetters, setDemoLetters] = useState(0);
+  const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
+  const [inputFocused, setInputFocused] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
     height: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
@@ -109,9 +133,14 @@ export default function App() {
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const fallingTimers = useRef(new Map<string, number>());
   const witheringTimers = useRef(new Map<string, number>());
+  const lastPruneAtRef = useRef(0);
+  const sceneRef = useRef<Scene | null>(null);
+  const preloaderLettersRef = useRef(0);
 
   const theme = BACKGROUNDS[state.background];
-  const displayText = state.isDemo ? 'bloom'.slice(0, demoLetters) : state.text;
+  // During the preloader the stage shows TYPEVERSE growing and withering
+  // in the current theme, while the user's own word waits untouched.
+  const displayText = preloader ? PRELOADER_WORD.slice(0, preloader.letters) : state.text;
   const scene = useMemo(() => generateBloomScene(displayText, state.seed), [displayText, state.seed]);
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
@@ -121,6 +150,7 @@ export default function App() {
     [scene],
   );
   const fallingSet = useMemo(() => new Set(fallingIds), [fallingIds]);
+  sceneRef.current = scene;
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -153,28 +183,64 @@ export default function App() {
     }
   }, []);
 
-  // First load: the demo word types itself in, letter by letter, so the
-  // growth choreography is the onboarding. Typing interrupts it at once.
+  const cancelPreloader = useCallback(() => {
+    setPreloader((current) => {
+      if (current) preloaderLettersRef.current = 0;
+      return null;
+    });
+    setWithering([]);
+  }, []);
+
+  // Preloader: TYPEVERSE types itself in the current theme, holds, then
+  // backspaces away letter by letter. First load uses the deliberate
+  // intro timing, theme changes replay it faster. The user's word,
+  // seed and pruned state sit untouched underneath and return as-is.
   useEffect(() => {
-    if (!state.isDemo) return;
+    if (!preloader) return;
     if (reducedMotion) {
-      setDemoLetters(5);
+      cancelPreloader();
       return;
     }
-    setDemoLetters(0);
-    let count = 0;
+    const { timing } = preloader;
+    const startedAt = performance.now();
+    preloaderLettersRef.current = 0;
     const timer = window.setInterval(() => {
-      count += 1;
-      setDemoLetters(count);
-      if (count >= 5) window.clearInterval(timer);
-    }, 420);
-    const start = window.setTimeout(() => {}, 0);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
+      const elapsed = performance.now() - startedAt;
+      const frame = preloaderFrame(elapsed, timing);
+      const previous = preloaderLettersRef.current;
+      if (frame.letters < previous) {
+        // Backspacing: the removed letter's plant withers as it goes.
+        const removed = (sceneRef.current?.plants ?? [])
+          .filter((plant) => plant.characterIndex >= frame.letters);
+        if (removed.length > 0) {
+          const stamp = Date.now();
+          const entries = removed.map((plant, i) => ({ key: `pre-${plant.id}-${stamp}-${i}`, plant }));
+          setWithering((current) => [...current, ...entries].slice(-24));
+          entries.forEach((entry) => {
+            const witherTimer = window.setTimeout(() => {
+              setWithering((current) => current.filter((item) => item.key !== entry.key));
+              witheringTimers.current.delete(entry.key);
+            }, 900);
+            witheringTimers.current.set(entry.key, witherTimer);
+          });
+        }
+      }
+      preloaderLettersRef.current = frame.letters;
+      if (frame.phase === 'done' || elapsed >= preloaderDuration(timing)) {
+        window.clearInterval(timer);
+        setPreloader(null);
+        preloaderLettersRef.current = 0;
+        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+          inputRef.current?.focus({ preventScroll: true });
+        }
+      } else {
+        setPreloader((current) => (current ? { ...current, letters: frame.letters } : current));
+      }
+    }, 40);
+    return () => window.clearInterval(timer);
+    // Restart only when a new preloader run begins, not on every letter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.isDemo, reducedMotion]);
+  }, [preloader?.run, reducedMotion, cancelPreloader]);
 
   const pushHistory = useCallback((snapshot: Snapshot) => {
     setHistory((current) => [...current.slice(-49), snapshot]);
@@ -188,12 +254,13 @@ export default function App() {
   const undo = useCallback(() => {
     const previous = history[history.length - 1];
     if (!previous) return;
+    cancelPreloader();
     setHistory((current) => current.slice(0, -1));
     setFallingIds([]);
     setWithering([]);
     setState(previous);
     announce('Undone');
-  }, [announce, history]);
+  }, [announce, cancelPreloader, history]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -202,16 +269,54 @@ export default function App() {
         undo();
         return;
       }
+      // Any keypress skips the preloader and restores the stage as it was.
+      if (preloader && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Enter' || event.key === 'Escape') {
+          event.preventDefault();
+          cancelPreloader();
+          inputRef.current?.focus({ preventScroll: true });
+        }
+        return;
+      }
       const target = event.target as HTMLElement | null;
       const isFormField = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
-      if (!isFormField && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1) {
+      if (isFormField || event.metaKey || event.ctrlKey || event.altKey) return;
+      // Typing works anywhere on the stage, no box to click first. Space
+      // and Enter still activate a focused button for keyboard users.
+      const onButton = target?.tagName === 'BUTTON';
+      if (event.key === 'Backspace') {
         event.preventDefault();
         inputRef.current?.focus({ preventScroll: true });
-        handleTextChange((state.isDemo ? '' : state.text) + event.key);
+        handleTextChange(state.text.slice(0, -1));
+      } else if (event.key === 'Enter' && !onButton) {
+        event.preventDefault();
+        inputRef.current?.focus({ preventScroll: true });
+        clearGarden();
+      } else if (event.key.length === 1 && !(onButton && event.key === ' ')) {
+        event.preventDefault();
+        inputRef.current?.focus({ preventScroll: true });
+        handleTextChange(state.text + event.key);
       }
     };
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
+      const pasted = event.clipboardData?.getData('text');
+      if (!pasted) return;
+      event.preventDefault();
+      if (preloader) {
+        cancelPreloader();
+        return;
+      }
+      inputRef.current?.focus({ preventScroll: true });
+      handleTextChange(state.text + pasted);
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('paste', onPaste);
+    };
   });
 
   const captureWithering = (removed: PlantSystem[]) => {
@@ -229,26 +334,38 @@ export default function App() {
   };
 
   const handleTextChange = (value: string) => {
+    if (preloader) {
+      cancelPreloader();
+      return;
+    }
     const nextText = sanitiseText(value);
-    if (!state.isDemo && nextText === state.text) return;
-    if (!state.isDemo && nextText.length < state.text.length && state.text.startsWith(nextText)) {
+    if (nextText === state.text) return;
+    if (nextText.length < state.text.length && state.text.startsWith(nextText)) {
       captureWithering(scene.plants.filter((plant) => plant.characterIndex >= nextText.length));
     }
-    updateWithHistory({ ...state, text: nextText, isDemo: false });
+    updateWithHistory({ ...state, text: nextText });
+  };
+
+  const clearGarden = () => {
+    if (!state.text) return;
+    captureWithering(scene.plants.filter((plant) => !prunedSet.has(plant.id)));
+    updateWithHistory({ ...state, text: '', prunedIds: [] });
+    announce('Garden cleared. Undo can bring it back');
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (displayText) {
-        captureWithering(scene.plants.filter((plant) => !prunedSet.has(plant.id)));
-        updateWithHistory({ ...state, text: '', isDemo: false, prunedIds: [] });
-        announce('Garden cleared. Undo can bring it back');
+      if (preloader) {
+        cancelPreloader();
+        return;
       }
+      clearGarden();
     }
   };
 
   const regrow = () => {
+    cancelPreloader();
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     setFallingIds([]);
     setWithering([]);
@@ -261,11 +378,23 @@ export default function App() {
     if (background === state.background) return;
     updateWithHistory({ ...state, background });
     announce(`${BACKGROUNDS[background].label} background`);
+    // The preloader replays in the new theme, then the user's exact
+    // word and composition return. Reduced motion just switches.
+    if (!reducedMotion) {
+      setWithering([]);
+      setPreloader((current) => ({
+        kind: 'replay',
+        timing: REPLAY_TIMING,
+        letters: 0,
+        run: (current?.run ?? 0) + 1,
+      }));
+    }
   };
 
   const share = async () => {
+    cancelPreloader();
     const url = encodeSharedState(
-      { text: displayText, background: state.background, seed: state.seed },
+      { text: state.text, background: state.background, seed: state.seed },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -347,6 +476,7 @@ export default function App() {
   };
 
   const pruneAt = (point: Point) => {
+    if (preloader) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
     // ~20 screen px of tolerance, converted into local scene units.
@@ -457,6 +587,13 @@ export default function App() {
     const drag = dragRef.current;
     dragRef.current = null;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.pruning) lastPruneAtRef.current = Date.now();
+    if (preloader) {
+      // A tap skips the preloader and lands ready to type.
+      cancelPreloader();
+      inputRef.current?.focus({ preventScroll: true });
+      return;
+    }
     if (!drag.pruning) {
       // A tap on a flower makes it pulse and shed one petal. A tap
       // anywhere else focuses the input, ready for typing.
@@ -470,6 +607,7 @@ export default function App() {
           })
         : undefined;
       if (tapped?.flower && point) {
+        inputRef.current?.focus({ preventScroll: true });
         setPulsedPlantId(tapped.id);
         window.setTimeout(() => setPulsedPlantId((current) => (current === tapped.id ? null : current)), 950);
         if (!reducedMotion) {
@@ -486,6 +624,14 @@ export default function App() {
         inputRef.current?.focus({ preventScroll: true });
       }
     }
+  };
+
+  // Focus lands on click, not pointerup: the click that follows a tap
+  // would otherwise reset focus to the body and close the keyboard.
+  const onStageClick = (event: React.MouseEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest('button, input, a')) return;
+    if (Date.now() - lastPruneAtRef.current < 350) return;
+    inputRef.current?.focus({ preventScroll: true });
   };
 
   const cssVars = {
@@ -508,6 +654,7 @@ export default function App() {
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
+        onClick={onStageClick}
         onPointerCancel={() => { dragRef.current = null; }}
         onPointerLeave={() => setLean({ x: 0, y: 0 })}
       >
@@ -525,7 +672,33 @@ export default function App() {
           lean={reducedMotion ? { x: 0, y: 0 } : lean}
           pulsedPlantId={pulsedPlantId}
           petalBursts={petalBursts}
+          caretFocused={inputFocused}
+          caretStill={reducedMotion}
         />
+
+        {/* Typing lives on the stage. This real input stays visually
+            hidden so mobile keyboards open on tap, with its label and
+            help text intact for screen readers. The blinking caret in
+            the garden is its visible face. */}
+        <label className="sr-only" htmlFor="typeverse-text">Your words</label>
+        <input
+          ref={inputRef}
+          id="typeverse-text"
+          className="stage-input"
+          value={state.text}
+          onChange={(event) => handleTextChange(event.target.value)}
+          onKeyDown={handleInputKeyDown}
+          onFocus={() => setInputFocused(true)}
+          onBlur={() => setInputFocused(false)}
+          maxLength={MAX_TEXT_LENGTH}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          aria-describedby="typeverse-help"
+        />
+        <span id="typeverse-help" className="sr-only">
+          Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.
+        </span>
 
         <header className="brand">
           <p className="eyebrow">A DevJunex garden</p>
@@ -537,18 +710,22 @@ export default function App() {
           <button type="button" onClick={regrow} title="Grow the same words with a new seed">Regrow</button>
           <button type="button" onClick={undo} disabled={history.length === 0} title="Undo the last change">Undo</button>
           <button type="button" onClick={share} title="Copy a link to this exact garden">Share</button>
-          <button type="button" onClick={downloadPng} title="Download a high-resolution PNG">PNG</button>
-          <button type="button" onClick={downloadSvg} title="Download the vector artwork as SVG">SVG</button>
+          <button type="button" onClick={downloadPng} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download a high-resolution PNG'}>PNG</button>
+          <button type="button" onClick={downloadSvg} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download the vector artwork as SVG'}>SVG</button>
         </div>
 
-        <div className="hint" aria-hidden="true">
-          <span>{state.isDemo ? 'Your turn: type a word' : 'Type to grow'}</span>
-          <span>Drag across stems to prune, tap a flower</span>
-          <span>Enter clears, Undo brings it back</span>
-        </div>
+        {preloader ? (
+          <p className="skip-hint" aria-hidden="true">Tap or press any key to skip</p>
+        ) : (
+          <div className="hint" aria-hidden="true">
+            <span>{state.text ? 'Type to grow' : 'Start typing, Bloom grows around your words'}</span>
+            <span>Drag across stems to prune, tap a flower</span>
+            <span>Enter clears, Undo brings it back</span>
+          </div>
+        )}
 
-        {!displayText && (
-          <p className="empty-prompt">Type a word and Bloom will grow around it.</p>
+        {!preloader && !state.text && (
+          <p className="empty-prompt" aria-hidden="true">Start typing</p>
         )}
       </section>
 
@@ -560,26 +737,6 @@ export default function App() {
             <button type="button" disabled title="Cosmic is coming next">Cosmic <small>coming soon</small></button>
             <button type="button" disabled title="Neon Rain is coming next">Neon Rain <small>coming soon</small></button>
           </div>
-        </div>
-
-        <div className="type-box">
-          <label htmlFor="typeverse-text">Your words</label>
-          <input
-            ref={inputRef}
-            id="typeverse-text"
-            value={state.isDemo ? '' : state.text}
-            onChange={(event) => handleTextChange(event.target.value)}
-            onKeyDown={handleInputKeyDown}
-            placeholder="Type a word, watch it bloom"
-            maxLength={MAX_TEXT_LENGTH}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            aria-describedby="typeverse-help"
-          />
-          <span id="typeverse-help" className="sr-only">
-            Typing grows the Bloom world. Press Enter to clear. Use Undo to restore.
-          </span>
         </div>
 
         <div className="control-group">
