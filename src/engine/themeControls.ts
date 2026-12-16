@@ -15,6 +15,8 @@ export interface BloomControls {
   shed: number;
   pruneMotion: number;
   ambient: number;
+  tapBloom: number;
+  visitorCall: number;
 }
 
 export interface CosmicControls {
@@ -26,6 +28,8 @@ export interface CosmicControls {
   birthSpeed: number;
   collapseSpeed: number;
   nebulaDrift: number;
+  tapPulse: number;
+  visitorCall: number;
 }
 
 export interface ThemeControls {
@@ -41,6 +45,8 @@ export const DEFAULT_BLOOM_CONTROLS: BloomControls = {
   shed: 50,
   pruneMotion: 100,
   ambient: 50,
+  tapBloom: 100,
+  visitorCall: 100,
 };
 
 export const DEFAULT_COSMIC_CONTROLS: CosmicControls = {
@@ -52,6 +58,8 @@ export const DEFAULT_COSMIC_CONTROLS: CosmicControls = {
   birthSpeed: 100,
   collapseSpeed: 100,
   nebulaDrift: 100,
+  tapPulse: 100,
+  visitorCall: 100,
 };
 
 export const DEFAULT_THEME_CONTROLS: ThemeControls = {
@@ -74,8 +82,10 @@ export const BLOOM_CONTROL_SPECS: ThemeControlSpec<keyof BloomControls>[] = [
   { key: 'bloomPop', label: 'Bloom pop', help: 'Overshoot and drops when a rose opens or leaves', min: 0, max: 200, step: 5, group: 'Motion' },
   { key: 'sway', label: 'Garden sway', help: 'Idle breathing around each stem base', min: 0, max: 200, step: 5, group: 'Motion' },
   { key: 'butterflyFlight', label: 'Butterfly flight', help: 'Flight, hops, pair play and wingbeat pace', min: 0, max: 200, step: 5, group: 'Life' },
+  { key: 'visitorCall', label: 'Visitor call', help: 'How readily a second butterfly visits or answers a tap', min: 0, max: 200, step: 5, group: 'Life' },
   { key: 'shed', label: 'Petal shed', help: 'How often a rose pops drops off', min: 0, max: 100, step: 5, group: 'Life' },
   { key: 'ambient', label: 'Ambient bloom', help: 'Slow idle swell, hold and settle cycle', min: 0, max: 100, step: 5, group: 'Life' },
+  { key: 'tapBloom', label: 'Tap bloom', help: 'Rose pop and drops when you tap a flower', min: 0, max: 200, step: 5, group: 'Touch' },
   { key: 'pruneMotion', label: 'Prune motion', help: 'Snip, un-grow and falling flower pace', min: 25, max: 200, step: 5, group: 'Touch' },
 ];
 
@@ -87,6 +97,8 @@ export const COSMIC_CONTROL_SPECS: ThemeControlSpec<keyof CosmicControls>[] = [
   { key: 'birthSpeed', label: 'Birth speed', help: 'Orbits drawing and planets popping in', min: 25, max: 200, step: 5, group: 'Events' },
   { key: 'collapseSpeed', label: 'Collapse speed', help: 'Backspace shrink and stardust burst', min: 25, max: 200, step: 5, group: 'Events' },
   { key: 'cometSpeed', label: 'Comet speed', help: 'Visitor crossing pace and return rhythm', min: 0, max: 200, step: 5, group: 'Events' },
+  { key: 'visitorCall', label: 'Visitor call', help: 'How readily the comet returns or answers a tap', min: 0, max: 200, step: 5, group: 'Events' },
+  { key: 'tapPulse', label: 'Tap pulse', help: 'Planet pulse and orbit ripple when you tap a body', min: 0, max: 200, step: 5, group: 'Touch' },
   { key: 'gravitySpring', label: 'Gravity spring', help: 'How eagerly systems spring back after drag', min: 25, max: 200, step: 5, group: 'Touch' },
 ];
 
@@ -104,6 +116,8 @@ export function clampBloomControls(value: Partial<BloomControls> = {}): BloomCon
     shed: clamp(value.shed, 0, 100, DEFAULT_BLOOM_CONTROLS.shed),
     pruneMotion: clamp(value.pruneMotion, 25, 200, DEFAULT_BLOOM_CONTROLS.pruneMotion),
     ambient: clamp(value.ambient, 0, 100, DEFAULT_BLOOM_CONTROLS.ambient),
+    tapBloom: clamp(value.tapBloom, 0, 200, DEFAULT_BLOOM_CONTROLS.tapBloom),
+    visitorCall: clamp(value.visitorCall, 0, 200, DEFAULT_BLOOM_CONTROLS.visitorCall),
   };
 }
 
@@ -117,6 +131,8 @@ export function clampCosmicControls(value: Partial<CosmicControls> = {}): Cosmic
     birthSpeed: clamp(value.birthSpeed, 25, 200, DEFAULT_COSMIC_CONTROLS.birthSpeed),
     collapseSpeed: clamp(value.collapseSpeed, 25, 200, DEFAULT_COSMIC_CONTROLS.collapseSpeed),
     nebulaDrift: clamp(value.nebulaDrift, 0, 200, DEFAULT_COSMIC_CONTROLS.nebulaDrift),
+    tapPulse: clamp(value.tapPulse, 0, 200, DEFAULT_COSMIC_CONTROLS.tapPulse),
+    visitorCall: clamp(value.visitorCall, 0, 200, DEFAULT_COSMIC_CONTROLS.visitorCall),
   };
 }
 
@@ -144,11 +160,13 @@ export function isDefaultCosmicControls(value: CosmicControls): boolean {
 const bloomValues = (value: BloomControls) => [
   value.growthSpeed, value.bloomPop, value.sway, value.butterflyFlight,
   value.shed, value.pruneMotion, value.ambient,
+  value.tapBloom, value.visitorCall,
 ];
 
 const cosmicValues = (value: CosmicControls) => [
   value.orbitSpeed, value.drift, value.twinkle, value.cometSpeed,
   value.gravitySpring, value.birthSpeed, value.collapseSpeed, value.nebulaDrift,
+  value.tapPulse, value.visitorCall,
 ];
 
 /**
@@ -187,8 +205,12 @@ function parseValues(raw: string | null, count: number): number[] | null {
  */
 export function parseThemeControls(search: string): ThemeControls {
   const params = new URLSearchParams(search);
-  const bloomMotion = parseValues(params.get('bmo'), 7);
-  const cosmicMotion = parseValues(params.get('cmo'), 8);
+  // v49 appends tap and visitor-call values after the v48
+  // fields, so v48 links keep every value they already carried.
+  const bloomMotion = parseValues(params.get('bmo'), 9)
+    ?? parseValues(params.get('bmo'), 7);
+  const cosmicMotion = parseValues(params.get('cmo'), 10)
+    ?? parseValues(params.get('cmo'), 8);
   const legacyBloom = parseValues(params.get('bc'), 7);
   const legacyCosmic = parseValues(params.get('cc'), 7);
 
@@ -200,6 +222,8 @@ export function parseThemeControls(search: string): ThemeControls {
     shed: bloomMotion[4],
     pruneMotion: bloomMotion[5],
     ambient: bloomMotion[6],
+    tapBloom: bloomMotion[7],
+    visitorCall: bloomMotion[8],
   } : legacyBloom ? {
     butterflyFlight: legacyBloom[4] === 0 ? 0 : DEFAULT_BLOOM_CONTROLS.butterflyFlight,
     shed: legacyBloom[6],
@@ -214,6 +238,8 @@ export function parseThemeControls(search: string): ThemeControls {
     birthSpeed: cosmicMotion[5],
     collapseSpeed: cosmicMotion[6],
     nebulaDrift: cosmicMotion[7],
+    tapPulse: cosmicMotion[8],
+    visitorCall: cosmicMotion[9],
   } : legacyCosmic ? {
     cometSpeed: legacyCosmic[6] * 2,
   } : {};
@@ -224,6 +250,7 @@ export function parseThemeControls(search: string): ThemeControls {
 const OFF_KEYS = new Set([
   'bloomPop', 'sway', 'butterflyFlight', 'shed', 'ambient',
   'orbitSpeed', 'drift', 'twinkle', 'cometSpeed', 'nebulaDrift',
+  'tapBloom', 'tapPulse', 'visitorCall',
 ]);
 
 export function controlValueLabel(value: number, key: string): string {

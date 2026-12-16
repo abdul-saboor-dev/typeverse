@@ -268,6 +268,7 @@ export function stepButterflyDuo(
   timeSeconds: number,
   random: () => number = Math.random,
   speedPercent = 100,
+  visitorCall = 100,
 ): ButterflyDuoState {
   // Flight pace scales the whole lifecycle: entry, perch rests,
   // hops, pair play, exits and wingbeats all share one clock.
@@ -348,7 +349,9 @@ export function stepButterflyDuo(
         // visits keep coming at least every third event, mixed
         // with hops and trips offscreen.
         const roll = random();
-        const visit = next.events === 1 || next.events % 3 === 0 || roll < 0.3;
+        const visitChance = Math.min(0.9, 0.3 * visitorCall / 100);
+        const visit = visitorCall > 0 && (next.events === 1
+          || next.events % 3 === 0 || roll < visitChance);
         const leave = !visit && roll > 0.78;
         next.phaseTime = 0;
         if (visit) {
@@ -473,6 +476,53 @@ export function stepButterflyDuo(
       break;
   }
   return next;
+}
+
+/**
+ * Call the visitor in now, from a tap, the Tune panel or the
+ * keyboard. The visitor always enters through an edge and the
+ * lonely butterfly rises to play; nobody teleports mid-stage.
+ * Calling during a visit simply lets the pair play longer.
+ */
+export function summonButterflyVisitor(
+  duo: ButterflyDuoState,
+  perches: Point[],
+  bounds: ButterflyBounds,
+  random: () => number = Math.random,
+): ButterflyDuoState {
+  if (perches.length === 0) return duo;
+  const next: ButterflyDuoState = {
+    ...duo,
+    lonely: cloneButterfly(duo.lonely),
+    visitor: cloneButterfly(duo.visitor),
+  };
+  const centre: Point = {
+    x: perches.reduce((sum, p) => sum + p.x, 0) / perches.length,
+    y: perches.reduce((sum, p) => sum + p.y, 0) / perches.length - 95,
+  };
+  if (next.phase === 'play') {
+    next.phaseFor = Math.max(next.phaseFor, next.phaseTime + 7);
+    return next;
+  }
+  if (next.phase === 'visitor-enter') return next;
+  const side = next.lonely.pose.x < centre.x ? 1 : -1;
+  beginEnter(next.visitor, bounds, centre, side as -1 | 1);
+  if (next.lonely.pose.mode === 'away' || next.phase === 'away' || next.phase === 'lonely-exit') {
+    const perch = perches[next.lonely.perchIndex % perches.length];
+    beginEnter(next.lonely, bounds, perch, (side * -1) as -1 | 1);
+  } else {
+    setMode(next.lonely, 'takeoff');
+    next.lonely.vy = -58;
+    next.lonely.vx = (random() - 0.5) * 30;
+  }
+  next.phase = 'visitor-enter';
+  next.phaseTime = 0;
+  next.phaseFor = 0;
+  return next;
+}
+
+export function butterflyVisitorActive(duo: ButterflyDuoState | null): boolean {
+  return Boolean(duo && (duo.phase === 'visitor-enter' || duo.phase === 'play'));
 }
 
 /** Visible poses, lonely first. Away butterflies are offscreen

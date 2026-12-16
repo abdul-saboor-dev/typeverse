@@ -28,7 +28,7 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
       'cross-stitch': 'unstitches',
       crayon: 'rubs out',
     }[style];
-    return `type to grow      space cuts      backspace ${verb}      enter clears`;
+    return `type to grow      tap a rose      space cuts      backspace ${verb}      enter clears`;
   }
   const verb = {
     original: 'collapses',
@@ -37,6 +37,6 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
   }[style];
   // Phones get the short form so the hint stays one line above
   // the dock; the full verbs live in the aria label.
-  if (compact) return 'type to orbit    space gaps    drag gravity    enter clears';
-  return `type to orbit      space gaps      backspace ${verb}      drag bends gravity      enter clears`;
+  if (compact) return 'type to orbit    tap a planet    drag gravity    enter clears';
+  return `type to orbit      tap a planet      space gaps      backspace ${verb}      drag bends gravity      enter clears`;
 }
