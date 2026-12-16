@@ -1,0 +1,49 @@
+/** Panel copy and availability rules shared by stage, Export and Poster.
+ * Keeping these decisions pure makes every disabled state explainable
+ * and testable instead of leaving a silent grey button. */
+
+export interface PanelActionState {
+  enabled: boolean;
+  reason: string;
+}
+
+export function wordsActionState(text: string, action: string): PanelActionState {
+  return text.trim()
+    ? { enabled: true, reason: `${action} is ready` }
+    : { enabled: false, reason: `Add a word first to ${action.toLowerCase()}` };
+}
+
+export function undoActionState(historyLength: number): PanelActionState {
+  return historyLength > 0
+    ? { enabled: true, reason: `Undo the last change (${historyLength} available)` }
+    : { enabled: false, reason: 'Nothing to undo yet' };
+}
+
+export function exportStatusLine(input: {
+  hasWords: boolean;
+  exporting: string;
+  percent: number;
+  error: string;
+  summary: string;
+}): string {
+  if (input.error) return input.error;
+  if (input.exporting) return `${input.exporting}: ${input.percent}% complete. Cancel stops without saving a partial file.`;
+  if (!input.hasWords) return 'Add a word first. Format and frame choices stay available to preview.';
+  return input.summary;
+}
+
+export function posterExportSummary(size: number, durationSeconds: number, fps: number): string {
+  return `${size} by ${size} square, ${durationSeconds}s motion, video at ${fps} fps where supported.`;
+}
+
+export const EXPORT_FORMAT_HELP = {
+  loop: 'Moving video for social posts',
+  still: 'One high resolution image',
+  vector: 'Scalable artwork for print and editing',
+} as const;
+
+export const EXPORT_MOTION_HELP = {
+  sway: 'Gentle drift, best for a calm loop',
+  grow: 'Reveals left to right, then holds',
+  typed: 'Reveals like typing across the frame',
+} as const;

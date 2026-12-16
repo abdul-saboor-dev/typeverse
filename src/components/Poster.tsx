@@ -18,7 +18,8 @@ import {
   BACKGROUND_MODES, BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
-import type { StyleMode, StyleParams } from '../engine/styleModes';
+import { STYLE_LABELS, STYLE_ORDER, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { posterExportSummary } from '../engine/panel';
 import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
 import { recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
@@ -39,6 +40,14 @@ interface Props {
   onTextChange: (value: string) => void;
   onRegrow: () => void;
   onBackgroundChange: (background: BackgroundId) => void;
+  onWorldChange?: (world: WorldId) => void;
+  onStyleChange?: (style: StyleMode) => void;
+  onShare?: () => void;
+  shareBusy?: boolean;
+  onUndo?: () => void;
+  onClear?: () => void;
+  canUndo?: boolean;
+  onExportingChange?: (exporting: boolean) => void;
   announce: (message: string) => void;
   prunedIds?: string[];
   world?: WorldId;
@@ -108,27 +117,30 @@ function posterLines(value: string, seed: number, size: number, world: WorldId =
  */
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
+  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onShare, shareBusy = false, onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
   const [exportSourceReady, setExportSourceReady] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [previewPaused, setPreviewPaused] = useState(false);
+  const [previewNonce, setPreviewNonce] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const cancelFramesRef = useRef(false);
   const exportSize = quality.posterExportEdge;
   const exportLineRefs = useRef<(SVGSVGElement | null)[]>([]);
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  useEffect(() => { onExportingChange?.(Boolean(exporting)); }, [exporting, onExportingChange]);
   const theme = BACKGROUNDS[background];
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
   const hasWords = text.trim().length > 0;
 
   // Looping preview clock. Reduced motion holds a still frame.
   useEffect(() => {
-    if (reducedMotion) {
-      setProgress(0.5);
-      return;
-    }
+    if (reducedMotion || previewPaused) return;
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
@@ -145,7 +157,7 @@ export function Poster({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [preset.durationSeconds, presetId, reducedMotion, quality.previewFps]);
+  }, [preset.durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, previewNonce]);
 
   const frame = posterFrame(presetId, progress);
   const displayText = presetId === 'typed' && !reducedMotion
@@ -284,6 +296,7 @@ export function Poster({
     if (!hasWords || exporting) return;
     setExporting('PNG poster');
     setExportPercent(40);
+    setExportError('');
     try {
       const image = await loadExportImage();
       const canvas = document.createElement('canvas');
@@ -299,7 +312,9 @@ export function Poster({
       downloadBlob(blob, world === 'cosmic' ? 'typeverse-cosmic-poster.png' : 'typeverse-poster.png');
       announce(`Poster PNG saved, ${exportSize} by ${exportSize}`);
     } catch {
-      announce('Poster PNG export failed');
+      const message = 'Poster PNG export failed. Try PNG frames zip instead';
+      setExportError(message);
+      announce(message);
     } finally {
       setExporting('');
       setExportPercent(0);
@@ -318,6 +333,9 @@ export function Poster({
     }
     setExporting('Loop video');
     setExportPercent(0);
+    setExportError('');
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const image = await loadExportImage();
       const recorded = await recordLoop({
@@ -325,6 +343,7 @@ export function Poster({
         durationMs: preset.durationSeconds * 1000,
         fps: quality.loopFps,
         isMounted: () => mountedRef.current,
+        signal: controller.signal,
         onProgress: setExportPercent,
         draw: (at) => drawFrame(context, image, exportSize, at),
       });
@@ -334,11 +353,16 @@ export function Poster({
         : 'Poster WebM saved, MP4 recording is not supported here');
     } catch (error) {
       if (mountedRef.current) {
-        announce(error instanceof Error && error.message.includes('hidden')
-          ? 'Video export stopped because the tab was hidden. Keep Typeverse in front and try again'
-          : 'Video export failed. PNG frames still work');
+        const message = controller.signal.aborted
+          ? 'Poster video cancelled. No partial file was saved'
+          : error instanceof Error && error.message.includes('hidden')
+            ? 'Video export stopped because the tab was hidden. Keep Typeverse in front and try again'
+            : 'Video export failed. PNG frames still work';
+        if (!controller.signal.aborted) setExportError(message);
+        announce(message);
       }
     } finally {
+      abortRef.current = null;
       if (mountedRef.current) { setExporting(''); setExportPercent(0); }
     }
   };
@@ -347,6 +371,8 @@ export function Poster({
     if (!hasWords || exporting) return;
     setExporting('PNG frames');
     setExportPercent(0);
+    setExportError('');
+    cancelFramesRef.current = false;
     try {
       const image = await loadExportImage();
       const fps = quality.posterZipFps;
@@ -359,7 +385,7 @@ export function Poster({
       if (!context) throw new Error('Canvas unavailable');
       const entries = [];
       for (let i = 0; i < frameCount; i += 1) {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || cancelFramesRef.current) throw new Error('Frames cancelled');
         drawFrame(context, image, size, i / frameCount);
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error('Frame export failed');
@@ -372,8 +398,10 @@ export function Poster({
       }
       downloadBlob(zipStore(entries), world === 'cosmic' ? 'typeverse-cosmic-poster-frames.zip' : 'typeverse-poster-frames.zip');
       announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
-    } catch {
-      announce('Frame export failed');
+    } catch (error) {
+      const message = error instanceof Error && error.message === 'Frames cancelled' ? 'Poster frames cancelled. No partial zip was saved' : 'Frame export failed. Try PNG poster instead';
+      if (!message.includes('cancelled')) setExportError(message);
+      announce(message);
     } finally {
       setExporting('');
       setExportPercent(0);
@@ -403,12 +431,33 @@ export function Poster({
             spellCheck={false}
             placeholder="Type a word"
           />
-          <button type="button" className="pill poster-regrow" onClick={onRegrow} disabled={Boolean(exporting)}>
-            {world === 'cosmic' ? 'Regrow system' : 'Regrow garden'}
-          </button>
+          <p className="poster-note">{[...text].length} / {MAX_TEXT_LENGTH} characters. Caps and spaces are kept exactly.</p>
+          <div className="poster-action-row">
+            <button type="button" className="pill" onClick={onRegrow} disabled={Boolean(exporting)} title={hasWords ? 'Same words, new arrangement' : 'Add a word first, then regrow it'}>
+              {world === 'cosmic' ? 'Regrow system' : 'Regrow garden'}
+            </button>
+            <button type="button" className="pill" onClick={onClear} disabled={Boolean(exporting) || !text} title={text ? 'Clear poster words. Undo restores them' : 'Nothing to clear yet'}>Clear</button>
+            <button type="button" className="pill" onClick={onUndo} disabled={Boolean(exporting) || !canUndo} title={canUndo ? 'Undo the last change' : 'Nothing to undo yet'}>Undo</button>
+            <button type="button" className="pill" onClick={onShare} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} title={hasWords ? 'Share this exact poster setup' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : 'Share'}</button>
+          </div>
           {!hasWords && (
             <p className="poster-note">Add a word first. Exports stay off while the poster is empty.</p>
           )}
+        </section>
+
+        <section className="poster-section" aria-labelledby="poster-world-heading">
+          <h2 id="poster-world-heading">World and style</h2>
+          <div className="segmented poster-choice-row" role="group" aria-label="World">
+            <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
+            <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
+            <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">Neon soon</button>
+          </div>
+          <div className="segmented poster-choice-row" role="group" aria-label="Style">
+            {STYLE_ORDER.map((id) => (
+              <button key={id} type="button" aria-pressed={styleMode === id} className={styleMode === id ? 'selected' : undefined} disabled={Boolean(exporting)} title={`${STYLE_LABELS[id]} style`} onClick={() => onStyleChange?.(id)}>{id === 'cross-stitch' ? 'Stitch' : STYLE_LABELS[id]}</button>
+            ))}
+          </div>
+          <p className="poster-note">World, style, palette and background mode are independent. Changing one keeps your words.</p>
         </section>
 
         <section className="poster-section" aria-labelledby="poster-motion-heading">
@@ -421,7 +470,8 @@ export function Poster({
                 className={item.id === presetId ? 'poster-card selected' : 'poster-card'}
                 aria-pressed={item.id === presetId}
                 disabled={Boolean(exporting)}
-                onClick={() => setPresetId(item.id)}
+                title={`${item.label}: ${item.durationSeconds} second loop`}
+                onClick={() => { setPresetId(item.id); setExportError(''); setPreviewPaused(false); setProgress(0); setPreviewNonce((n) => n + 1); }}
               >
                 <span className="poster-card-label">{item.label}</span>
                 <span className="poster-card-meta">{item.durationSeconds}s · {world === 'cosmic'
@@ -429,6 +479,10 @@ export function Poster({
                       : item.description}</span>
               </button>
             ))}
+          </div>
+          <div className="poster-action-row">
+            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play preview' : 'Pause preview'}</button>
+            <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
           </div>
           {reducedMotion && (
             <p className="poster-note">Reduced motion is on, so the preview holds still. Exports still render the loop.</p>
@@ -471,7 +525,8 @@ export function Poster({
                   aria-pressed={id === background}
                   aria-label={`${option.label} palette: ${option.description}`}
                   disabled={Boolean(exporting)}
-                  onClick={() => onBackgroundChange(id)}
+                  title={`${option.label}: ${option.description}`}
+                  onClick={() => { setExportError(''); onBackgroundChange(id); }}
                 >
                   <span
                     className="poster-swatch"
@@ -481,7 +536,7 @@ export function Poster({
                     }}
                     aria-hidden="true"
                   />
-                  <span className="poster-card-label">{option.label}</span>
+                  <span className="poster-card-label">{option.label}{id === background ? ' · selected' : ''}</span>
                 </button>
               );
             })}
@@ -490,18 +545,19 @@ export function Poster({
 
         <section className="poster-section" aria-labelledby="poster-export-heading">
           <h2 id="poster-export-heading">Export</h2>
-          <p className="poster-note">{exportSize} by {exportSize}. Video is MP4 where the browser supports it, WebM otherwise, labelled honestly.</p>
+          <p className="poster-note">{posterExportSummary(exportSize, preset.durationSeconds, quality.loopFps)} Video is MP4 where supported, WebM otherwise, labelled honestly.</p>
           <div className="poster-export-row">
-            <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)}>
+            <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save one ${exportSize} by ${exportSize} PNG`}>
               PNG poster
             </button>
-            <button type="button" className="pill" onClick={exportVideo} disabled={!hasWords || Boolean(exporting)}>
+            <button type="button" className="pill" onClick={exportVideo} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the ${preset.label} loop as video`}>
               Loop video
             </button>
-            <button type="button" className="pill" onClick={exportFrames} disabled={!hasWords || Boolean(exporting)}>
+            <button type="button" className="pill" onClick={exportFrames} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save ${preset.label} as a zip of PNG frames`}>
               PNG frames zip
             </button>
           </div>
+          {exportError && <p className="poster-note poster-error" role="alert">{exportError}</p>}
           {exporting && (
             <div className="poster-progress">
               <span>{exporting} {exportPercent}%</span>
@@ -515,6 +571,7 @@ export function Poster({
               >
                 <span style={{ width: `${exportPercent}%` }} />
               </div>
+              <button type="button" className="pill poster-cancel" disabled={exporting === 'PNG poster'} onClick={() => { abortRef.current?.abort(); cancelFramesRef.current = true; }} title={exporting === 'PNG poster' ? 'PNG poster finishes quickly and cannot be cancelled' : 'Stop this export and discard the partial file'}>Cancel export</button>
             </div>
           )}
         </section>

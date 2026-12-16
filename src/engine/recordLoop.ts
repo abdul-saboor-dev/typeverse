@@ -47,6 +47,7 @@ export interface RecordLoopOptions {
   /** Draw the frame at progress 0..1 onto the canvas. */
   draw: (at: number) => void;
   isMounted: () => boolean;
+  signal?: AbortSignal;
   onProgress: (percent: number) => void;
 }
 
@@ -58,7 +59,7 @@ export interface RecordedLoop {
 
 async function recordWithMime(
   mime: string,
-  { canvas, durationMs, fps = 30, draw, isMounted, onProgress }: RecordLoopOptions,
+  { canvas, durationMs, fps = 30, draw, isMounted, signal, onProgress }: RecordLoopOptions,
 ): Promise<RecordedLoop> {
   const capture = (canvas as HTMLCanvasElement & {
     captureStream?: (fps: number) => MediaStream;
@@ -95,7 +96,7 @@ async function recordWithMime(
     await new Promise<void>((resolve, reject) => {
       let lastPercent = -1;
       const tick = () => {
-        if (!isMounted()) { resolve(); return; }
+        if (!isMounted() || signal?.aborted) { resolve(); return; }
         if (document.hidden) {
           reject(new Error('Recording paused while the tab was hidden'));
           return;
@@ -116,7 +117,7 @@ async function recordWithMime(
     });
     if (recorder.state !== 'inactive') recorder.stop();
     await stopped;
-    if (!isMounted()) throw new Error('Recording cancelled');
+    if (!isMounted() || signal?.aborted) throw new Error('Recording cancelled');
     const realMime = recorder.mimeType || mime;
     const blob = new Blob(chunks, { type: realMime });
     // An empty or near-empty file is a failed recording, never a
@@ -140,12 +141,12 @@ export async function recordLoop(options: RecordLoopOptions): Promise<RecordedLo
   if (candidates.length === 0) throw new Error('No supported video format');
   let lastError: unknown = null;
   for (const mime of candidates) {
-    if (!options.isMounted()) throw new Error('Recording cancelled');
+    if (!options.isMounted() || options.signal?.aborted) throw new Error('Recording cancelled');
     try {
       return await recordWithMime(mime, options);
     } catch (error) {
       lastError = error;
-      if (!options.isMounted()) throw error;
+      if (!options.isMounted() || options.signal?.aborted) throw error;
       options.onProgress(0);
     }
   }

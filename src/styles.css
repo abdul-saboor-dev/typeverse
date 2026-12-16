@@ -1982,3 +1982,127 @@ button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .help-overlay { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+
+/* V46 functional panel: every control names its job, selected
+   state is not colour alone, disabled reasons stay in titles and
+   status text, and long exports can be cancelled in place. */
+.action-toggle .action-primary {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: 700;
+}
+.segmented button[aria-disabled="true"] { opacity: 0.62; }
+.segmented button:active:not(:disabled),
+.pill:active:not(:disabled),
+.theme-dot:active { transform: translateY(1px); }
+.style-toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+}
+.style-name { font-size: 0.68rem; letter-spacing: 0.01em; }
+.soon-label { opacity: 0.75; font-size: 0.85em; }
+.slider-reset {
+  min-height: 44px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-left: 1px solid var(--ui-border);
+  background: transparent;
+  color: var(--ui-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.background-status {
+  margin: 0;
+  padding-right: 10px;
+  color: var(--ui-muted);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast button {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-text);
+  pointer-events: auto;
+}
+.help-dialog h3 { margin: 20px 0 8px; font-size: 0.9rem; }
+.panel-guide { margin: 0; padding-left: 18px; color: var(--ui-muted); }
+.panel-guide li + li { margin-top: 6px; }
+.panel-guide strong { color: var(--ui-text); }
+.export-help {
+  margin: 6px 2px 0;
+  color: var(--ui-text);
+  opacity: 0.78;
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+.export-spec { white-space: normal; overflow: visible; text-overflow: clip; }
+.export-error { color: #ffd7d7; opacity: 1; font-weight: 600; }
+.export-preview-actions { display: flex; gap: 6px; margin-top: 8px; }
+.export-preview-actions .pill { flex: 1; }
+.export-cancel { width: 100%; margin-top: 8px; }
+.export-empty {
+  position: absolute;
+  z-index: 3;
+  inset: 18% 10%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--page-bg) 88%, transparent);
+  color: var(--ui-text);
+  text-align: center;
+}
+.export-empty strong { font-family: "Playfair Display", Georgia, serif; font-size: 1.5rem; font-weight: 500; }
+.export-empty span { color: var(--ui-muted); font-size: 0.78rem; line-height: 1.5; }
+.poster-action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.poster-action-row .pill { flex: 1 1 auto; min-height: 44px; }
+.poster-choice-row { width: 100%; margin-top: 8px; }
+.poster-choice-row button { flex: 1; min-height: 44px; padding: 0 6px; }
+.poster-choice-row .selected { font-weight: 700; }
+.poster-error { color: #ffd7d7; font-weight: 600; }
+.poster-cancel { width: 100%; margin-top: 10px; min-height: 44px; }
+.poster-card:focus-visible,
+.poster-words:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .style-name { display: none; }
+  .style-toggle button { padding: 0 8px; }
+  .background-status { align-self: flex-end; padding-right: 2px; }
+  .hint { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 124px); }
+  .export-controls { max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .export-frame { margin-bottom: 430px; }
+}
+@media (max-width: 380px) {
+  .action-toggle button { padding: 0 5px; }
+  .world-toggle button { padding: 0 5px; }
+}
+.action-short { display: none; }
+@media (min-width: 761px) { .background-status { display: none; } }
+@media (max-width: 760px) {
+  .action-full { display: none; }
+  .action-short { display: inline; }
+  .action-toggle button { padding: 0 7px; font-size: 0.68rem; }
+  .help-button { min-width: 34px; padding: 0 7px !important; }
+}
+@media (max-width: 380px) {
+  .action-toggle button { padding: 0 5px; font-size: 0.62rem; }
+  .style-toggle button { min-width: 32px; padding: 0 5px; }
+}
