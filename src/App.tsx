@@ -2306,7 +2306,7 @@ export default function App() {
               <li><strong>Share, regrow, undo, clear:</strong> act on the current words. Disabled undo means there is no earlier state.</li>
               <li><strong>Style:</strong> Original is solid. Stitch and Crayon reveal a slider with a reset.</li>
               <li><strong>World and background:</strong> independent choices. Palette colour stays; Minimal is flat, Themed adds the world motif.</li>
-              <li><strong>Tune:</strong> motion only. Bloom sets growth, pop, sway, butterfly flight, visitor call, tap bloom, shed, prune pace and ambient bloom. Cosmic sets orbit, drift, twinkle, comet, visitor call, tap pulse, gravity spring, birth, collapse and nebula drift. Call the visitor, reset and regrow live in the same panel.</li>
+              <li><strong>Tune:</strong> signature motion only. Pick Still, Living or Playful garden in Bloom, or Still, Orbital or Eventful system in Cosmic, then fine tune sliders. Call the visitor, reset and regrow live in the same panel.</li>
               <li><strong>Export:</strong> choose format, frame and motion, watch progress, or cancel without saving a partial file.</li>
               <li><strong>Poster:</strong> edit words, world, style, motion and palette in one panel, then export.</li>
             </ul>

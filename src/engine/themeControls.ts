@@ -67,6 +67,110 @@ export const DEFAULT_THEME_CONTROLS: ThemeControls = {
   cosmic: DEFAULT_COSMIC_CONTROLS,
 };
 
+export type BloomMotionPresetId = 'still-garden' | 'living-garden' | 'playful-garden';
+export type CosmicMotionPresetId = 'still-system' | 'orbital-system' | 'eventful-system';
+
+export interface MotionPreset<Id extends string, Controls> {
+  id: Id;
+  label: string;
+  help: string;
+  controls: Controls;
+}
+
+/** One-tap motion language per world. Presets only move the
+ * existing motion sliders; they never change authored artwork. */
+export const BLOOM_MOTION_PRESETS: MotionPreset<BloomMotionPresetId, BloomControls>[] = [
+  {
+    id: 'still-garden',
+    label: 'Still garden',
+    help: 'Slow growth, quiet sway, rare visitors',
+    controls: {
+      growthSpeed: 70, bloomPop: 55, sway: 25, butterflyFlight: 55,
+      shed: 0, pruneMotion: 75, ambient: 0, tapBloom: 70, visitorCall: 0,
+    },
+  },
+  {
+    id: 'living-garden',
+    label: 'Living garden',
+    help: 'Balanced growth, sway and garden life',
+    controls: { ...DEFAULT_BLOOM_CONTROLS },
+  },
+  {
+    id: 'playful-garden',
+    label: 'Playful garden',
+    help: 'Quick blooms, lively visitors and taps',
+    controls: {
+      growthSpeed: 145, bloomPop: 150, sway: 140, butterflyFlight: 155,
+      shed: 85, pruneMotion: 135, ambient: 80, tapBloom: 160, visitorCall: 165,
+    },
+  },
+];
+
+export const COSMIC_MOTION_PRESETS: MotionPreset<CosmicMotionPresetId, CosmicControls>[] = [
+  {
+    id: 'still-system',
+    label: 'Still system',
+    help: 'Slow orbits, soft twinkle, rare comets',
+    controls: {
+      orbitSpeed: 35, drift: 30, twinkle: 45, cometSpeed: 55,
+      gravitySpring: 70, birthSpeed: 70, collapseSpeed: 75,
+      nebulaDrift: 25, tapPulse: 65, visitorCall: 0,
+    },
+  },
+  {
+    id: 'orbital-system',
+    label: 'Orbital system',
+    help: 'Balanced orbits, drift and events',
+    controls: { ...DEFAULT_COSMIC_CONTROLS },
+  },
+  {
+    id: 'eventful-system',
+    label: 'Eventful system',
+    help: 'Fast births, bright twinkle, frequent comets',
+    controls: {
+      orbitSpeed: 150, drift: 135, twinkle: 160, cometSpeed: 155,
+      gravitySpring: 150, birthSpeed: 145, collapseSpeed: 140,
+      nebulaDrift: 130, tapPulse: 160, visitorCall: 170,
+    },
+  },
+];
+
+export function activeBloomMotionPreset(
+  controls: BloomControls,
+): BloomMotionPresetId | 'custom' {
+  const current = JSON.stringify(clampBloomControls(controls));
+  return BLOOM_MOTION_PRESETS.find(
+    (preset) => JSON.stringify(preset.controls) === current,
+  )?.id ?? 'custom';
+}
+
+export function activeCosmicMotionPreset(
+  controls: CosmicControls,
+): CosmicMotionPresetId | 'custom' {
+  const current = JSON.stringify(clampCosmicControls(controls));
+  return COSMIC_MOTION_PRESETS.find(
+    (preset) => JSON.stringify(preset.controls) === current,
+  )?.id ?? 'custom';
+}
+
+export function applyBloomMotionPreset(
+  controls: ThemeControls,
+  presetId: BloomMotionPresetId,
+): ThemeControls {
+  const preset = BLOOM_MOTION_PRESETS.find((item) => item.id === presetId)
+    ?? BLOOM_MOTION_PRESETS[1];
+  return { bloom: { ...preset.controls }, cosmic: { ...controls.cosmic } };
+}
+
+export function applyCosmicMotionPreset(
+  controls: ThemeControls,
+  presetId: CosmicMotionPresetId,
+): ThemeControls {
+  const preset = COSMIC_MOTION_PRESETS.find((item) => item.id === presetId)
+    ?? COSMIC_MOTION_PRESETS[1];
+  return { bloom: { ...controls.bloom }, cosmic: { ...preset.controls } };
+}
+
 export interface ThemeControlSpec<K extends string> {
   key: K;
   label: string;

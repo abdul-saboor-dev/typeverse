@@ -201,7 +201,7 @@ export function Poster({
       ? 'Comet visitor called into the poster preview'
       : 'Butterfly visitor called into the poster preview');
   };
-  const frame = posterFrame(presetId, progress, motionPace.amplitude);
+  const frame = posterFrame(presetId, progress, motionPace.amplitude, world);
   const displayText = presetId === 'typed' && !reducedMotion
     ? revealedText(text, frame.reveal)
     : text;
@@ -316,12 +316,12 @@ export function Poster({
     size: number,
     atProgress: number,
   ) => {
-    const motion = posterFrame(presetId, atProgress, motionPace.amplitude);
+    const motion = posterFrame(presetId, atProgress, motionPace.amplitude, world);
     context.save();
     context.fillStyle = theme.page;
     context.fillRect(0, 0, size, size);
     context.globalAlpha = motion.opacity;
-    context.translate(size / 2, size / 2 + (motion.translateY / POSTER_SIZE) * size);
+    context.translate(size / 2 + (motion.translateX / POSTER_SIZE) * size, size / 2 + (motion.translateY / POSTER_SIZE) * size);
     context.rotate((motion.rotateDeg * Math.PI) / 180);
     context.transform(1, 0, Math.tan((motion.skewXDeg * Math.PI) / 180), 1, 0, 0);
     context.scale(motion.scale, motion.scale * motion.scaleY);
@@ -535,10 +535,10 @@ export function Poster({
                 className={item.id === presetId ? 'poster-card selected' : 'poster-card'}
                 aria-pressed={item.id === presetId}
                 disabled={Boolean(exporting)}
-                title={`${item.label}: ${itemPace.durationSeconds} second loop`}
+                title={`${world === 'cosmic' ? { breathe: 'Orbit drift', 'grow-wither': 'Birth and collapse', typed: 'Orbit typed', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Stardust scatter', visitor: 'Comet visitor' }[item.id] : item.label}: ${itemPace.durationSeconds} second loop`}
                 onClick={() => { setPresetId(item.id); setExportError(''); setPreviewPaused(false); setProgress(0); setPreviewNonce((n) => n + 1); }}
               >
-                <span className="poster-card-label">{item.label}</span>
+                <span className="poster-card-label">{world === 'cosmic' ? { breathe: 'Orbit drift', 'grow-wither': 'Birth and collapse', typed: 'Orbit typed', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Stardust scatter', visitor: 'Comet visitor' }[item.id] : item.label}</span>
                 <span className="poster-card-meta">{itemPace.durationSeconds}s · {world === 'cosmic'
                       ? { breathe: 'Gentle drift and swell', 'grow-wither': 'Systems open, then settle back', typed: 'Letters orbit one by one', gust: 'Solar wind leans through the system', reach: 'Orbits stretch toward the light', scatter: 'Stardust drifts and fades', visitor: 'A comet crosses the system' }[item.id]
                       : item.description}</span>
@@ -652,7 +652,7 @@ export function Poster({
           <div
             className="poster-motion"
             style={{
-              transform: `translateY(${frame.translateY / 10}%) rotate(${frame.rotateDeg}deg) skewX(${frame.skewXDeg}deg) scale(${frame.scale}, ${frame.scale * frame.scaleY})`,
+              transform: `translate(${frame.translateX / 10}%, ${frame.translateY / 10}%) rotate(${frame.rotateDeg}deg) skewX(${frame.skewXDeg}deg) scale(${frame.scale}, ${frame.scale * frame.scaleY})`,
               opacity: frame.opacity,
             }}
           >

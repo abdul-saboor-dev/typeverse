@@ -15,6 +15,7 @@ import {
   EXPORT_MOTIONS,
   exportDuration,
   exportMotionFrame,
+  exportMotionLabel,
   exportMotionPace,
   exportSaveButtonLabel,
   exportSaveLabel,
@@ -162,8 +163,8 @@ export function ExportPanel({
   }, [duration, motion, reducedMotion, saveMode, quality.previewFps, previewPaused, previewNonce]);
 
   const frame = saveMode === 'loop'
-    ? exportMotionFrame(motion, progress, motionPace.amplitude)
-    : { scale: 1, rotateDeg: 0, translateY: 0, opacity: 1, reveal: 1 };
+    ? exportMotionFrame(motion, progress, motionPace.amplitude, world)
+    : { scale: 1, rotateDeg: 0, translateX: 0, translateY: 0, opacity: 1, reveal: 1 };
 
   const lineScenes = useMemo(() => lines.map((line, index) => {
     const glyphs = measureGlyphs(line);
@@ -355,12 +356,12 @@ export function ExportPanel({
         signal: controller.signal,
         onProgress: setExportPercent,
         draw: (at) => {
-          const motionFrame = exportMotionFrame(motion, at, motionPace.amplitude);
+          const motionFrame = exportMotionFrame(motion, at, motionPace.amplitude, world);
           context.save();
           context.fillStyle = theme.page;
           context.fillRect(0, 0, loopSize.width, loopSize.height);
           context.globalAlpha = motionFrame.opacity;
-          context.translate(loopSize.width / 2, loopSize.height / 2 + motionFrame.translateY * (loopSize.height / spec.height));
+          context.translate(loopSize.width / 2 + motionFrame.translateX * (loopSize.width / spec.width), loopSize.height / 2 + motionFrame.translateY * (loopSize.height / spec.height));
           context.rotate((motionFrame.rotateDeg * Math.PI) / 180);
           context.scale(motionFrame.scale, motionFrame.scale);
           if (motion === 'typed' || motion === 'grow') {
@@ -416,7 +417,7 @@ export function ExportPanel({
         <div
           className="export-frame-motion"
           style={{
-            transform: `translateY(${frame.translateY}px) rotate(${frame.rotateDeg}deg) scale(${frame.scale})`,
+            transform: `translate(${frame.translateX}px, ${frame.translateY}px) rotate(${frame.rotateDeg}deg) scale(${frame.scale})`,
             opacity: frame.opacity,
             clipPath: saveMode === 'loop' && (motion === 'typed' || motion === 'grow') ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)` : undefined,
           }}
@@ -548,14 +549,14 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                title={EXPORT_MOTION_HELP[item.id]}
+                title={world === 'cosmic' ? { sway: 'Elliptical orbit drift, best for a calm loop', grow: 'Systems are born left to right, then hold', typed: 'Letters orbit in like typing across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
                 onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
-                {item.label}
+                {exportMotionLabel(item.id, world)}
               </button>
             ))}
           </div>
-          <p className="export-help">{EXPORT_MOTION_HELP[motion]}</p>
+          <p className="export-help">{world === 'cosmic' ? { sway: 'Elliptical orbit drift, best for a calm loop', grow: 'Systems are born left to right, then hold', typed: 'Letters orbit in like typing across the frame' }[motion] : EXPORT_MOTION_HELP[motion]}</p>
           <div className="export-preview-actions">
             <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play preview' : 'Pause preview'}</button>
             <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
