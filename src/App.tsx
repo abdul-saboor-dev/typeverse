@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BloomScene, type GhostGrowth, type SceneFit, type StageViewBox } from './components/BloomScene';
+import { BloomScene, type SceneFit, type StageViewBox } from './components/BloomScene';
 import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, X_HEIGHT, type BloomScene as Scene, type Point } from './engine/scene';
 import {
   INTRO_TIMING,
@@ -106,8 +106,10 @@ export default function App() {
   const [state, setState] = useState<Snapshot>(initialState);
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [toast, setToast] = useState('');
-  const [fallingIds, setFallingIds] = useState<string[]>([]);
-  const [withering, setWithering] = useState<GhostGrowth[]>([]);
+  // Growth restored by undo appears at final size instantly. Ids stay
+  // in this set only while that growth is on stage, so deleting and
+  // retyping the same letter pops again like a fresh keystroke.
+  const [stillIds, setStillIds] = useState<ReadonlySet<string>>(new Set());
   const [reducedMotion, setReducedMotion] = useState(false);
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
   const [chromePop, setChromePop] = useState(false);
@@ -120,14 +122,12 @@ export default function App() {
   const stageRef = useRef<HTMLElement | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
-  const fallingTimers = useRef(new Map<string, number>());
-  const witheringTimers = useRef(new Map<string, number>());
   const lastPruneAtRef = useRef(0);
   const sceneRef = useRef<Scene | null>(null);
   const preloaderLettersRef = useRef(0);
 
   const theme = BACKGROUNDS[state.background];
-  // During the preloader the stage shows TYPEVERSE growing and withering
+  // During the preloader the stage shows TYPEVERSE growing and backspacing
   // in the current theme, while the user's own word waits untouched.
   const displayText = preloader ? PRELOADER_WORD.slice(0, preloader.letters) : state.text;
   const scene = useMemo(() => generateBloomScene(displayText, state.seed), [displayText, state.seed]);
@@ -138,16 +138,7 @@ export default function App() {
     () => fitScene(scene, { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT }),
     [scene],
   );
-  const fallingSet = useMemo(() => new Set(fallingIds), [fallingIds]);
   sceneRef.current = scene;
-  // While cleared growth is still withering on an empty stage, keep
-  // the fit it grew at. Otherwise the empty-stage fit would zoom the
-  // ghosts up and shove them sideways as they fade.
-  const lastWordFitRef = useRef<SceneFit | null>(null);
-  if (displayText) lastWordFitRef.current = fit;
-  const effectiveFit = !displayText && withering.length > 0 && lastWordFitRef.current
-    ? lastWordFitRef.current
-    : fit;
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -188,13 +179,12 @@ export default function App() {
       }
       return null;
     });
-    setWithering([]);
   }, []);
 
   // Preloader, once when the site loads: TYPEVERSE types on a blank
   // stage with no chrome at all. The moment the word is complete the
-  // whole screen UI pops up, then the word backspaces away with its
-  // plants withering, landing on the empty stage ready to type.
+  // whole screen UI pops up, then the word backspaces away letter by
+  // letter, each plant vanishing instantly with its letter.
   useEffect(() => {
     if (!preloader) return;
     if (reducedMotion) {
@@ -207,32 +197,8 @@ export default function App() {
     const timer = window.setInterval(() => {
       const elapsed = performance.now() - startedAt;
       const frame = preloaderFrame(elapsed, timing);
-      const previous = preloaderLettersRef.current;
-      if (frame.letters < previous) {
-        // Backspacing: the removed letter's plant withers as it goes.
-        const currentScene = sceneRef.current;
-        const removed = (currentScene?.plants ?? [])
-          .filter((plant) => plant.characterIndex >= frame.letters);
-        const removedRunners = (currentScene?.runners ?? [])
-          .filter((runner) => runner.toIndex >= frame.letters);
-        const removedTails = frame.letters === 0 ? (currentScene?.tails ?? []) : [];
-        if (removed.length > 0 || removedRunners.length > 0 || removedTails.length > 0) {
-          const stamp = Date.now();
-          const entries: GhostGrowth[] = [
-            ...removed.map((plant, i) => ({ key: `pre-${plant.id}-${stamp}-${i}`, delay: 0, plant })),
-            ...removedRunners.map((runner, i) => ({ key: `pre-${runner.id}-${stamp}-${i}`, delay: 0, runner })),
-            ...removedTails.map((tail, i) => ({ key: `pre-${tail.id}-${stamp}-${i}`, delay: 0, tail })),
-          ];
-          setWithering((current) => [...current, ...entries].slice(-40));
-          entries.forEach((entry) => {
-            const witherTimer = window.setTimeout(() => {
-              setWithering((current) => current.filter((item) => item.key !== entry.key));
-              witheringTimers.current.delete(entry.key);
-            }, 1750);
-            witheringTimers.current.set(entry.key, witherTimer);
-          });
-        }
-      }
+      // Each backspace removes a letter and its plant instantly,
+      // exactly like backspacing in the garden itself.
       preloaderLettersRef.current = frame.letters;
       if (elapsed >= preloaderDuration(timing)) {
         window.clearInterval(timer);
@@ -276,11 +242,22 @@ export default function App() {
     if (!previous) return;
     cancelPreloader();
     setHistory((current) => current.slice(0, -1));
-    setFallingIds([]);
-    setWithering([]);
+    // Undo restores instantly: anything coming back is marked still,
+    // so its rose does not replay the pop.
+    const visibleIds = (snapshot: Snapshot) => {
+      const snapshotScene = generateBloomScene(snapshot.text, snapshot.seed);
+      const pruned = new Set(snapshot.prunedIds);
+      return new Set([
+        ...snapshotScene.plants.map((plant) => plant.id),
+        ...snapshotScene.runners.map((runner) => runner.id),
+        ...snapshotScene.tails.map((tail) => tail.id),
+      ].filter((id) => !pruned.has(id)));
+    };
+    const beforeIds = visibleIds(state);
+    const restored = [...visibleIds(previous)].filter((id) => !beforeIds.has(id));
+    setStillIds((current) => new Set([...current, ...restored]));
     setState(previous);
-    announce('Undone');
-  }, [announce, cancelPreloader, history]);
+  }, [cancelPreloader, history, state]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -339,40 +316,19 @@ export default function App() {
     };
   });
 
-  /**
-   * Removed growth lingers as an orphan, then withers, shrinks and
-   * fades over about 1.6 seconds while the rest glides to recentre.
-   * A stagger makes a whole cleared garden leave gradually.
-   */
-  const captureWithering = (ghosts: Array<Omit<GhostGrowth, 'key' | 'delay'>>, staggerMs = 0) => {
-    if (reducedMotion || ghosts.length === 0) return;
-    const stamp = Date.now();
-    const entries: GhostGrowth[] = ghosts.map((ghost, i) => ({
-      ...ghost,
-      key: `ghost-${stamp}-${i}-${ghost.plant?.id ?? ghost.runner?.id ?? ghost.tail?.id ?? i}`,
-      delay: Math.min(i * staggerMs, 700),
-    }));
-    setWithering((current) => [...current, ...entries].slice(-64));
-    entries.forEach((entry) => {
-      const timer = window.setTimeout(() => {
-        setWithering((current) => current.filter((item) => item.key !== entry.key));
-        witheringTimers.current.delete(entry.key);
-      }, 1750 + entry.delay);
-      witheringTimers.current.set(entry.key, timer);
+  const pruneStillIds = (nextText: string, nextSeed: number) => {
+    setStillIds((current) => {
+      if (current.size === 0) return current;
+      const nextScene = generateBloomScene(nextText, nextSeed);
+      const present = new Set([
+        ...nextScene.plants.map((plant) => plant.id),
+        ...nextScene.runners.map((runner) => runner.id),
+        ...nextScene.tails.map((tail) => tail.id),
+      ]);
+      const kept = [...current].filter((id) => present.has(id));
+      return kept.length === current.size ? current : new Set(kept);
     });
   };
-
-  const ghostsFrom = (fromIndex: number) => [
-    ...scene.plants
-      .filter((plant) => plant.characterIndex >= fromIndex && !prunedSet.has(plant.id))
-      .map((plant) => ({ plant })),
-    ...scene.runners
-      .filter((runner) => runner.toIndex >= fromIndex && !prunedSet.has(runner.id))
-      .map((runner) => ({ runner })),
-    ...(fromIndex === 0
-      ? scene.tails.filter((tail) => !prunedSet.has(tail.id)).map((tail) => ({ tail }))
-      : []),
-  ];
 
   const handleTextChange = (value: string) => {
     if (preloader) {
@@ -381,19 +337,18 @@ export default function App() {
     }
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
-    if (nextText.length < state.text.length && state.text.startsWith(nextText)) {
-      captureWithering(ghostsFrom(nextText.length));
-    }
+    // Backspace is instant and simultaneous: letter, rose, leaves,
+    // stem and runner segment are gone in the same frame, and the
+    // garden is already recentred. No wither animation.
+    pruneStillIds(nextText, state.seed);
     updateWithHistory({ ...state, text: nextText });
   };
 
   const clearGarden = () => {
     if (!state.text) return;
-    // Enter: the whole garden withers and falls away gradually,
-    // staggered plant by plant, instead of vanishing instantly.
-    captureWithering(ghostsFrom(0), 55);
+    // Enter: instant total clear to the lone caret. Undo restores.
+    pruneStillIds('', state.seed);
     updateWithHistory({ ...state, text: '', prunedIds: [] });
-    announce('Garden cleared. Undo can bring it back');
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -410,10 +365,8 @@ export default function App() {
   const regrow = () => {
     cancelPreloader();
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
-    setFallingIds([]);
-    setWithering([]);
+    pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
-    announce('Regrown with a new seed');
     inputRef.current?.focus({ preventScroll: true });
   };
 
@@ -422,7 +375,6 @@ export default function App() {
     // Palette switches instantly, garden preserved, like the
     // reference. The preloader only ever runs once, on load.
     updateWithHistory({ ...state, background });
-    announce(`${BACKGROUNDS[background].label} background`);
   };
 
   const share = async () => {
@@ -506,7 +458,7 @@ export default function App() {
     if (!rect) return null;
     const viewX = viewBox.x + ((clientX - rect.left) / rect.width) * viewBox.width;
     const viewY = viewBox.y + ((clientY - rect.top) / rect.height) * viewBox.height;
-    return { x: (viewX - effectiveFit.tx) / effectiveFit.scale, y: (viewY - effectiveFit.ty) / effectiveFit.scale };
+    return { x: (viewX - fit.tx) / fit.scale, y: (viewY - fit.ty) / fit.scale };
   };
 
   const pruneAt = (point: Point) => {
@@ -514,7 +466,7 @@ export default function App() {
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
     // Stem hit-testing with a small tolerance, like scissors on a stem.
-    const threshold = 14 / (effectiveFit.scale * (rect.width / viewBox.width));
+    const threshold = 14 / (fit.scale * (rect.width / viewBox.width));
     let bestId: string | null = null;
     let bestScore = threshold;
 
@@ -566,19 +518,12 @@ export default function App() {
       pushHistory(state);
       dragRef.current.historyPushed = true;
     }
+    // Cut growth vanishes the moment the scissors path crosses it,
+    // mid-drag. No falling piece, fade, particles or toast.
     setState((current) => ({
       ...current,
       prunedIds: [...new Set([...current.prunedIds, cutId])],
     }));
-    if (!reducedMotion) {
-      setFallingIds((current) => [...new Set([...current, cutId])]);
-      window.clearTimeout(fallingTimers.current.get(cutId));
-      const timer = window.setTimeout(() => {
-        setFallingIds((current) => current.filter((id) => id !== cutId));
-        fallingTimers.current.delete(cutId);
-      }, 860);
-      fallingTimers.current.set(cutId, timer);
-    }
   };
 
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
@@ -669,14 +614,12 @@ export default function App() {
           scene={scene}
           theme={theme}
           prunedIds={prunedSet}
-          fallingIds={fallingSet}
-          withering={withering}
+          stillIds={stillIds}
           displayText={displayText}
           viewBox={viewBox}
-          fit={effectiveFit}
+          fit={fit}
           exportFit={exportFit}
           caretStill={reducedMotion}
-          caretHidden={!displayText && withering.length > 0}
         />
 
         {/* Typing lives on the stage. This real input stays visually
@@ -724,7 +667,7 @@ export default function App() {
         </div>
 
         <p className={`hint${chromeClass}`} aria-hidden="true">
-          type to grow, drag to prune, enter clears
+          type to grow&nbsp;&nbsp;&nbsp;space cuts&nbsp;&nbsp;&nbsp;backspace withers&nbsp;&nbsp;&nbsp;enter clears
         </p>
 
         <div className={`chrome-bottom-right${chromeClass}`}>

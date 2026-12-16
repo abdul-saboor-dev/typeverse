@@ -49,7 +49,8 @@ describe('stable per-character plants', () => {
   it('locks density and scale to the type size', () => {
     const scene = generateBloomScene('blooming gardens everywhere', 9);
     const visible = scene.anchors.filter((anchor) => anchor.char.trim()).length;
-    expect(scene.plants).toHaveLength(visible);
+    // One plant per character, spaces included: a space grows a flower.
+    expect(scene.plants).toHaveLength(scene.anchors.length);
     const flowers = scene.plants.filter((plant) => plant.flower).length;
     expect(flowers / visible).toBeGreaterThanOrEqual(0.7);
     expect(flowers / visible).toBeLessThanOrEqual(1);
@@ -99,13 +100,30 @@ describe('stable per-character plants', () => {
 });
 
 describe('runner vine', () => {
-  it('does not connect across spaces', () => {
+  it('cuts the runner into a space and continues from the space system', () => {
     const scene = generateBloomScene('two words', 7);
     const space = scene.anchors.find((anchor) => anchor.char === ' ')!;
-    expect(scene.runners.some(
-      (runner) => runner.fromIndex === space.index || runner.toIndex === space.index,
-    )).toBe(false);
-    expect(scene.runners).toHaveLength(6);
+    // Nothing runs into the space; the space system runs into the
+    // next word, which continues from it.
+    expect(scene.runners.some((runner) => runner.toIndex === space.index)).toBe(false);
+    expect(scene.runners.some((runner) => runner.fromIndex === space.index)).toBe(true);
+    expect(scene.runners).toHaveLength(7);
+  });
+
+  it('grows a rose after the gap when a space is typed', () => {
+    const scene = generateBloomScene('a ', 7);
+    const space = scene.anchors[1];
+    const spacePlant = scene.plants.find((plant) => plant.characterIndex === space.index)!;
+    expect(spacePlant).toBeDefined();
+    expect(spacePlant.flower).not.toBeNull();
+    // Stem and head start after the gap, never inside it.
+    const gapEnd = space.x + space.width / 2;
+    expect(spacePlant.base.x).toBeGreaterThan(gapEnd - space.width * 0.2);
+    expect(spacePlant.base.x + spacePlant.flower!.x).toBeGreaterThan(gapEnd);
+    // Backspacing over the space removes its plant with it.
+    const after = generateBloomScene('a', 7);
+    expect(after.plants).toHaveLength(1);
+    expect(after.plants[0]).toEqual(scene.plants[0]);
   });
 
   it('balances growth above and below the type in a short word', () => {
@@ -129,10 +147,14 @@ describe('runner vine', () => {
     expect(front).toBeLessThan(scene.runners.length);
   });
 
-  it('leaves a clear gap at spaces with no plants', () => {
+  it('keeps the space gap empty and grows the space flower after it', () => {
     const scene = generateBloomScene('a b', 7);
-    expect(scene.plants.map((plant) => plant.characterIndex)).toEqual([0, 2]);
+    expect(scene.plants.map((plant) => plant.characterIndex)).toEqual([0, 1, 2]);
     expect(scene.anchors[1].width).toBeCloseTo(0.35 * BASE_FONT_SIZE);
+    const spacePlant = scene.plants[1];
+    expect(spacePlant.flower).not.toBeNull();
+    const gapEnd = scene.anchors[1].x + scene.anchors[1].width / 2;
+    expect(spacePlant.base.x + spacePlant.flower!.x).toBeGreaterThan(gapEnd);
   });
 });
 
@@ -174,9 +196,11 @@ describe('reference presentation', () => {
     for (const anchor of before.anchors) expect(anchor.y).toBe(0);
   });
 
-  it('extends runner tails past both word edges and cuts them at spaces', () => {
+  it('extends runner tails past outer edges and curls short before a space', () => {
     const scene = generateBloomScene('two words', 7);
-    expect(scene.tails).toHaveLength(4);
+    // Left edge, short curl before the gap, right edge. No left tail
+    // after the space: the space system grows there instead.
+    expect(scene.tails).toHaveLength(3);
     for (const tail of scene.tails) expect(tail.path).toContain('L');
     expect(generateBloomScene('bloom', 7).tails).toHaveLength(2);
     expect(generateBloomScene('', 7).tails).toHaveLength(0);
@@ -196,5 +220,20 @@ describe('reference presentation', () => {
     }
     expect(scene.butterfly).not.toBeNull();
     expect(scene.butterfly!.scale).toBeLessThanOrEqual(0.55);
+  });
+
+  it('has no intro delays: only the rose pop is slow', () => {
+    // Reference timing: letter, stems, leaves and runner are final in
+    // the first frame, so nothing in the scene carries a delay. The
+    // rose pop and contour lag live in CSS keyframes.
+    const scene = generateBloomScene('bloom garden', 7);
+    for (const plant of scene.plants) {
+      if (plant.flower) expect(plant.flower.delay).toBe(0);
+      if (plant.bud) expect(plant.bud.delay).toBe(0);
+      for (const leaf of plant.leaves) expect(leaf.delay).toBe(0);
+    }
+    for (const runner of scene.runners) {
+      for (const node of runner.nodes) expect(node.delay).toBe(0);
+    }
   });
 });

@@ -8,18 +8,7 @@ import {
   type PlantSystem,
   type RunnerNode,
   type RunnerSegment,
-  type RunnerTail,
 } from '../engine/scene';
-
-/** Growth that is leaving the stage: withering after backspace or
- * enter, with an optional stagger so a whole garden goes gradually. */
-export interface GhostGrowth {
-  key: string;
-  delay: number;
-  plant?: PlantSystem;
-  runner?: RunnerSegment;
-  tail?: RunnerTail;
-}
 import type { BackgroundTheme } from '../themes/backgrounds';
 
 export interface StageViewBox { x: number; y: number; width: number; height: number; }
@@ -34,16 +23,15 @@ interface Props {
   scene: Scene;
   theme: BackgroundTheme;
   prunedIds: ReadonlySet<string>;
-  fallingIds: ReadonlySet<string>;
-  withering: GhostGrowth[];
+  /** Growth restored by undo: shown at final size instantly, with no
+   * replay of the rose pop. */
+  stillIds: ReadonlySet<string>;
   displayText: string;
   viewBox: StageViewBox;
   fit: SceneFit;
   exportFit: SceneFit;
   /** Reduced motion: caret stays steady instead of blinking. */
   caretStill: boolean;
-  /** Hide the caret while cleared growth is still withering. */
-  caretHidden?: boolean;
 }
 
 const f = (n: number) => n.toFixed(1);
@@ -99,12 +87,11 @@ function Flower({ flower, theme, direction, animate }: {
   ].slice(0, flower.contours + 1);
   return (
     <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 0.87)`}>
+      {/* The rose is the only slow element: it pops from a bud dot at
+          the stem tip with a spring overshoot, no fade or rotation. */}
       <g
         className={animate ? 'flower-grow' : undefined}
-        style={animate ? {
-          animationDelay: `${flower.delay}ms`,
-          transformOrigin: direction === -1 ? '50% 100%' : '50% 0%',
-        } : undefined}
+        style={{ transformOrigin: direction === -1 ? '50% 100%' : '50% 0%' }}
       >
         {/* One flat rose: opaque fill, thin contour arcs, nothing else. */}
         <path d={flowerPath(flower)} fill={theme.flower} />
@@ -113,7 +100,7 @@ function Flower({ flower, theme, direction, animate }: {
             <path
               key={i}
               className={animate ? 'contour-in' : undefined}
-              style={animate ? { animationDelay: `${flower.delay + 300 + i * 110}ms` } : undefined}
+              style={animate ? { animationDelay: `${500 + i * 60}ms` } : undefined}
               d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy)}
               strokeWidth={Math.max(2.1, radius * 0.052)}
             />
@@ -145,12 +132,11 @@ function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }
   );
 }
 
-function Leaf({ leaf, theme, animate }: { leaf: LeafSpec; theme: BackgroundTheme; animate: boolean }) {
+function Leaf({ leaf, theme }: { leaf: LeafSpec; theme: BackgroundTheme }) {
+  // Leaves are formed at full size in the first frame.
   return (
     <g transform={`translate(${f(leaf.x)} ${f(leaf.y)}) rotate(${f(leaf.rotation)})`}>
-      <g className={animate ? 'leaf-grow' : undefined} style={animate ? { animationDelay: `${leaf.delay}ms` } : undefined}>
-        <LeafShape length={leaf.length} theme={theme} />
-      </g>
+      <LeafShape length={leaf.length} theme={theme} />
     </g>
   );
 }
@@ -166,10 +152,7 @@ function Bud({ bud, theme, direction, animate }: {
     <g transform={`translate(${f(bud.x)} ${f(bud.y)}) rotate(${f(bud.rotation)})`}>
       <g
         className={animate ? 'flower-grow' : undefined}
-        style={animate ? {
-          animationDelay: `${bud.delay}ms`,
-          transformOrigin: direction === -1 ? '50% 100%' : '50% 0%',
-        } : undefined}
+        style={{ transformOrigin: direction === -1 ? '50% 100%' : '50% 0%' }}
       >
         {/* Plain bud: flat teardrop, no contours. */}
         <path
@@ -181,33 +164,27 @@ function Bud({ bud, theme, direction, animate }: {
   );
 }
 
-type PlantMode = 'normal' | 'falling' | 'withering';
-
-function PlantLayer({ plant, theme, layer, mode, delay = 0 }: {
+function PlantLayer({ plant, theme, layer, animate }: {
   plant: PlantSystem;
   theme: BackgroundTheme;
-  layer: 'back' | 'front' | 'all';
-  mode: PlantMode;
-  delay?: number;
+  layer: 'back' | 'front';
+  animate: boolean;
 }) {
-  const animate = mode === 'normal';
-  const showBack = layer === 'back' || layer === 'all';
-  const showFront = layer === 'front' || layer === 'all';
+  const showBack = layer === 'back';
+  const showFront = layer === 'front';
   return (
     <g transform={`translate(${f(plant.base.x)} ${f(plant.base.y)})`}>
       <g
-        className={mode === 'normal' ? 'plant-sway' : mode === 'falling' ? 'plant-falling' : 'plant-withering'}
-        style={mode === 'normal' ? {
+        className="plant-sway"
+        style={{
           animationDuration: `${plant.swayDuration}s`,
           animationDelay: `${-plant.phase}s`,
-        } : delay ? { animationDelay: `${delay}ms` } : undefined}
+        }}
       >
         {showBack && (
           <>
             <path
               d={plant.stemPath}
-              pathLength={1}
-              className={animate ? 'stem-draw' : undefined}
               fill="none"
               stroke={theme.vine}
               strokeWidth={plant.stemWidth}
@@ -217,9 +194,6 @@ function PlantLayer({ plant, theme, layer, mode, delay = 0 }: {
               <path
                 key={i}
                 d={tendril}
-                pathLength={1}
-                className={animate ? 'tendril-draw' : undefined}
-                style={animate ? { animationDelay: `${140 + i * 130}ms` } : undefined}
                 fill="none"
                 stroke={theme.vine}
                 strokeWidth={2.6}
@@ -230,7 +204,7 @@ function PlantLayer({ plant, theme, layer, mode, delay = 0 }: {
               <circle cx={f(plant.tipDot.x)} cy={f(plant.tipDot.y)} r="4.2" fill={theme.vine} />
             )}
             {plant.leaves.filter((leaf) => leaf.layer === 'back').map((leaf) => (
-              <Leaf key={leaf.id} leaf={leaf} theme={theme} animate={animate} />
+              <Leaf key={leaf.id} leaf={leaf} theme={theme} />
             ))}
             {plant.flower?.layer === 'back' && (
               <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} />
@@ -243,8 +217,6 @@ function PlantLayer({ plant, theme, layer, mode, delay = 0 }: {
             {plant.stemFrontPath && (
               <path
                 d={plant.stemFrontPath}
-                pathLength={1}
-                className={animate ? 'stem-front-draw' : undefined}
                 fill="none"
                 stroke={theme.vine}
                 strokeWidth={plant.stemWidth}
@@ -252,7 +224,7 @@ function PlantLayer({ plant, theme, layer, mode, delay = 0 }: {
               />
             )}
             {plant.leaves.filter((leaf) => leaf.layer === 'front').map((leaf) => (
-              <Leaf key={leaf.id} leaf={leaf} theme={theme} animate={animate} />
+              <Leaf key={leaf.id} leaf={leaf} theme={theme} />
             ))}
             {plant.flower?.layer === 'front' && (
               <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} />
@@ -298,26 +270,23 @@ function RunnerNodeMark({ node, theme, animate }: { node: RunnerNode; theme: Bac
         phase: node.phase,
       }}
       theme={theme}
-      animate={animate}
     />
   );
 }
 
-function Runner({ runner, theme, animate, part }: {
+function Runner({ runner, theme, part, animate }: {
   runner: RunnerSegment;
   theme: BackgroundTheme;
+  part: 'main' | 'front';
   animate: boolean;
-  part: 'main' | 'front' | 'all';
 }) {
-  const showMain = part === 'main' || part === 'all';
-  const showFront = part === 'front' || part === 'all';
+  const showMain = part === 'main';
+  const showFront = part === 'front';
   return (
     <g>
       {showMain && (
         <path
           d={runner.path}
-          pathLength={1}
-          className={animate ? 'runner-draw' : undefined}
           fill="none"
           stroke={theme.vine}
           strokeWidth={runner.stemWidth}
@@ -330,8 +299,6 @@ function Runner({ runner, theme, animate, part }: {
       {showFront && runner.frontPath && (
         <path
           d={runner.frontPath}
-          pathLength={1}
-          className={animate ? 'runner-front-draw' : undefined}
           fill="none"
           stroke={theme.vine}
           strokeWidth={runner.stemWidth}
@@ -369,15 +336,14 @@ function Butterfly({ scene, theme }: { scene: Scene; theme: BackgroundTheme }) {
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, fallingIds, withering, displayText, viewBox, fit, exportFit, caretStill, caretHidden },
+  { scene, theme, prunedIds, stillIds, displayText, viewBox, fit, exportFit, caretStill },
   ref,
 ) {
+  // Removal is instant and simultaneous: pruned or deleted growth is
+  // simply not rendered. There are no ghosts, falls or fades.
   const livePlants = scene.plants.filter((plant) => !prunedIds.has(plant.id));
-  const fallingPlants = scene.plants.filter((plant) => fallingIds.has(plant.id));
   const liveRunners = scene.runners.filter((runner) => !prunedIds.has(runner.id));
-  const fallingRunners = scene.runners.filter((runner) => fallingIds.has(runner.id));
   const liveTails = scene.tails.filter((tail) => !prunedIds.has(tail.id));
-  const fallingTails = scene.tails.filter((tail) => fallingIds.has(tail.id));
   const lastAnchor = scene.anchors[scene.anchors.length - 1];
   const caretX = lastAnchor ? lastAnchor.x + lastAnchor.width / 2 + 16 : 0;
 
@@ -403,8 +369,6 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             <path
               key={tail.id}
               d={tail.path}
-              pathLength={1}
-              className="runner-draw"
               fill="none"
               stroke={theme.vine}
               strokeWidth={tail.stemWidth}
@@ -412,10 +376,10 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             />
           ))}
           {liveRunners.map((runner) => (
-            <Runner key={`${runner.id}-main`} runner={runner} theme={theme} animate part="main" />
+            <Runner key={`${runner.id}-main`} runner={runner} theme={theme} part="main" animate={!stillIds.has(runner.id)} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} layer="back" mode="normal" />
+            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} layer="back" animate={!stillIds.has(plant.id)} />
           ))}
         </g>
         <text
@@ -433,15 +397,14 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         </text>
         <g aria-hidden="true">
           {liveRunners.map((runner) => (
-            <Runner key={`${runner.id}-front`} runner={runner} theme={theme} animate part="front" />
+            <Runner key={`${runner.id}-front`} runner={runner} theme={theme} part="front" animate={!stillIds.has(runner.id)} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} layer="front" mode="normal" />
+            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} layer="front" animate={!stillIds.has(plant.id)} />
           ))}
         </g>
         {/* Tall white caret after the last letter, dead centre when empty.
             Hard blink, steady under reduced motion, never exported. */}
-        {!caretHidden && (
         <rect
           aria-hidden="true"
           data-export-ignore="true"
@@ -452,46 +415,6 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           height={f(ASCENDER)}
           fill={theme.text}
         />
-        )}
-        <g aria-hidden="true" data-export-ignore="true">
-          {withering.map((ghost) => ghost.plant ? (
-            <PlantLayer key={ghost.key} plant={ghost.plant} theme={theme} layer="all" mode="withering" delay={ghost.delay} />
-          ) : ghost.runner ? (
-            <g key={ghost.key} className="runner-withering" style={ghost.delay ? { animationDelay: `${ghost.delay}ms` } : undefined}>
-              <Runner runner={ghost.runner} theme={theme} animate={false} part="all" />
-            </g>
-          ) : ghost.tail ? (
-            <path
-              key={ghost.key}
-              className="runner-withering"
-              style={ghost.delay ? { animationDelay: `${ghost.delay}ms` } : undefined}
-              d={ghost.tail.path}
-              fill="none"
-              stroke={theme.vine}
-              strokeWidth={ghost.tail.stemWidth}
-              strokeLinecap="round"
-            />
-          ) : null)}
-          {fallingPlants.map((plant) => (
-            <PlantLayer key={`falling-${plant.id}`} plant={plant} theme={theme} layer="all" mode="falling" />
-          ))}
-          {fallingRunners.map((runner) => (
-            <g key={`falling-${runner.id}`} className="runner-falling">
-              <Runner runner={runner} theme={theme} animate={false} part="all" />
-            </g>
-          ))}
-          {fallingTails.map((tail) => (
-            <path
-              key={`falling-${tail.id}`}
-              className="runner-falling"
-              d={tail.path}
-              fill="none"
-              stroke={theme.vine}
-              strokeWidth={tail.stemWidth}
-              strokeLinecap="round"
-            />
-          ))}
-        </g>
         <Butterfly scene={scene} theme={theme} />
       </g>
     </svg>
