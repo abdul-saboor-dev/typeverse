@@ -9,6 +9,7 @@ import {
   zipStore,
   type PosterPresetId,
 } from '../engine/poster';
+import { wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from '../themes/backgrounds';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
@@ -41,16 +42,44 @@ function downloadBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function posterFit(contentWidth: number, fitInfo: TypeFit, size: number): SceneFit {
-  const lineWidth = contentWidth > 0 ? contentWidth + 30 : 0;
-  const scale = fitInfo.scale * (size / POSTER_SIZE);
-  return {
-    scale,
-    tx: size / 2 - scale * (lineWidth / 2),
-    ty: size * 0.56,
-    condense: fitInfo.condense,
-    capSquash: fitInfo.capSquash,
-  };
+interface PosterLine {
+  line: string;
+  scene: ReturnType<typeof generateBloomScene>;
+  fit: SceneFit;
+  bandHeight: number;
+  bandTop: number;
+}
+
+/** Square posters wrap long phrases into large centred lines, so
+ * roses and leaves scale with the words instead of shrinking. */
+function posterLines(value: string, seed: number, size: number): PosterLine[] {
+  const lines = wrapForFrame(value, '1:1');
+  return lines.map((line, index) => {
+    const glyphs = measureGlyphs(line);
+    const natural = [...line].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
+    const bandHeight = size * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
+    const bandTop = (size - bandHeight * lines.length) / 2 + index * bandHeight;
+    const fitInfo: TypeFit = typeFit(line, natural, size, Math.max(bandHeight, size * 0.42));
+    const scene = generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
+    const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
+    const scale = Math.min(
+      lineWidth > 0 ? (size * 0.86) / lineWidth : fitInfo.scale,
+      bandHeight * 0.0059,
+    );
+    return {
+      line,
+      scene,
+      bandHeight,
+      bandTop,
+      fit: {
+        scale,
+        tx: size / 2 - scale * (lineWidth / 2),
+        ty: bandHeight * 0.58,
+        condense: fitInfo.condense,
+        capSquash: fitInfo.capSquash,
+      },
+    };
+  });
 }
 
 /**
@@ -67,7 +96,7 @@ export function Poster({
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
-  const exportSvgRef = useRef<SVGSVGElement | null>(null);
+  const exportLineRefs = useRef<(SVGSVGElement | null)[]>([]);
   const theme = BACKGROUNDS[background];
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
   const hasWords = text.trim().length > 0;
@@ -97,72 +126,49 @@ export function Poster({
     ? revealedText(text, frame.reveal)
     : text;
 
-  const glyphs = useMemo(
-    () => measureGlyphs(text),
+  const previewLines = useMemo(
+    () => posterLines(displayText, seed, POSTER_SIZE),
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, glyphVersion],
+    [displayText, seed, glyphVersion],
   );
-  const naturalWidth = useMemo(
-    () => [...text].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0),
-    [text, glyphs],
-  );
-  const fitInfo = useMemo(
-    () => typeFit(text, naturalWidth, POSTER_SIZE, POSTER_SIZE),
-    [text, naturalWidth],
-  );
-  const scene = useMemo(
-    () => generateBloomScene(displayText, seed, condenseWidths(glyphs.widths, fitInfo.condense)),
-    [displayText, seed, glyphs, fitInfo.condense],
-  );
-  const fit = useMemo(
-    () => posterFit(scene.contentWidth, fitInfo, POSTER_SIZE),
-    [scene, fitInfo],
-  );
-  const exportFit = useMemo(
-    () => posterFit(scene.contentWidth, fitInfo, EXPORT_SIZE),
-    [scene, fitInfo],
-  );
-
-  // Full-word scene for exports, so a Typed preview mid-reveal
+  // Full-word lines for exports, so a Typed preview mid-reveal
   // never exports a partial word as the still.
-  const fullGlyphs = useMemo(
-    () => measureGlyphs(text),
+  const exportLines = useMemo(
+    () => posterLines(text, seed, EXPORT_SIZE),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, glyphVersion],
+    [text, seed, glyphVersion],
   );
-  const fullScene = useMemo(
-    () => generateBloomScene(text, seed, condenseWidths(fullGlyphs.widths, fitInfo.condense)),
-    [text, seed, fullGlyphs, fitInfo.condense],
-  );
-  const fullExportFit = useMemo(
-    () => posterFit(fullScene.contentWidth, fitInfo, EXPORT_SIZE),
-    [fullScene, fitInfo],
-  );
-  const fullStillIds = useMemo(() => new Set(growthIds(fullScene)), [fullScene]);
 
   const serialiseExportSvg = (): string | null => {
-    const svg = exportSvgRef.current;
-    if (!svg) return null;
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    clone.setAttribute('viewBox', `0 0 ${EXPORT_SIZE} ${EXPORT_SIZE}`);
-    clone.setAttribute('width', String(EXPORT_SIZE));
-    clone.setAttribute('height', String(EXPORT_SIZE));
-    clone.removeAttribute('class');
-    clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
-    const fitGroup = clone.querySelector('.scene-fit');
-    if (fitGroup) {
-      fitGroup.setAttribute('transform', fitGroup.getAttribute('data-export-transform') ?? '');
-      fitGroup.removeAttribute('style');
-      fitGroup.removeAttribute('data-export-transform');
+    const parts: string[] = [];
+    for (let i = 0; i < exportLines.length; i += 1) {
+      const svg = exportLineRefs.current[i];
+      if (!svg) return null;
+      const clone = svg.cloneNode(true) as SVGSVGElement;
+      const { bandHeight, bandTop, fit } = exportLines[i];
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('x', '0');
+      clone.setAttribute('y', String(Math.round(bandTop - bandHeight * 0.3)));
+      clone.setAttribute('width', String(EXPORT_SIZE));
+      clone.setAttribute('height', String(Math.round(bandHeight * 1.6)));
+      clone.setAttribute('viewBox', `0 ${Math.round(-bandHeight * 0.3)} ${EXPORT_SIZE} ${Math.round(bandHeight * 1.6)}`);
+      clone.removeAttribute('class');
+      clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
+      const fitGroup = clone.querySelector('.scene-fit');
+      if (fitGroup) {
+        fitGroup.setAttribute('transform', `translate(${fit.tx.toFixed(1)} ${fit.ty.toFixed(1)}) scale(${fit.scale})`);
+        fitGroup.removeAttribute('style');
+        fitGroup.removeAttribute('data-export-transform');
+      }
+      clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
+      clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
+      parts.push(new XMLSerializer().serializeToString(clone));
     }
-    clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
-    clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
-    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-    style.textContent = `.scene-text { font-family: 'Playfair Display', Didot, 'Bodoni MT', Georgia, serif; }`;
-    clone.insertBefore(style, clone.firstChild);
-    return new XMLSerializer().serializeToString(clone);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${EXPORT_SIZE} ${EXPORT_SIZE}" width="${EXPORT_SIZE}" height="${EXPORT_SIZE}">`
+      + `<style>.scene-text { font-family: 'Playfair Display', Didot, 'Bodoni MT', Georgia, serif; }</style>`
+      + parts.join('')
+      + '</svg>';
   };
 
   const loadExportImage = async (): Promise<HTMLImageElement> => {
@@ -375,10 +381,6 @@ export function Poster({
                 aria-pressed={item.id === presetId}
                 onClick={() => setPresetId(item.id)}
               >
-                <span className={`poster-mini poster-mini-${item.id}`} aria-hidden="true">
-                  <span className="poster-mini-rose" />
-                  <span className="poster-mini-stem" />
-                </span>
                 <span className="poster-card-label">{item.label}</span>
                 <span className="poster-card-meta">{item.durationSeconds}s · {item.description}</span>
               </button>
@@ -405,7 +407,10 @@ export function Poster({
                 >
                   <span
                     className="poster-swatch"
-                    style={{ background: `linear-gradient(90deg, ${option.dotFlower} 50%, ${option.dotVine} 50%)` }}
+                    style={{
+                      background: `radial-gradient(circle, ${option.dotFlower} 0 38%, transparent 40%)`,
+                      borderColor: option.dotVine,
+                    }}
                     aria-hidden="true"
                   />
                   <span className="poster-card-label">{option.label}</span>
@@ -460,47 +465,61 @@ export function Poster({
               opacity: frame.opacity,
             }}
           >
-            <BloomScene
-              scene={scene}
-              theme={theme}
-              prunedIds={new Set()}
-              stillIds={new Set()}
-              ghosts={[]}
-              displayText={displayText}
-              viewBox={{ x: 0, y: 0, width: POSTER_SIZE, height: POSTER_SIZE }}
-              fit={fit}
-              exportFit={exportFit}
-              caretStill
-              ambientPhase="idle"
-              ambientCycle={0}
-              perchIndex={frame.perchStep}
-              styleMode={styleMode}
-              styleParams={styleParams}
-              hideCaret
-            />
+            {previewLines.map(({ line, scene, fit, bandHeight, bandTop }, index) => (
+              <div
+                key={`${index}-${line}`}
+                className="poster-line"
+                style={{
+                  height: `${(bandHeight / POSTER_SIZE) * 100}%`,
+                  top: `${(bandTop / POSTER_SIZE) * 100}%`,
+                }}
+              >
+                <BloomScene
+                  scene={scene}
+                  theme={theme}
+                  prunedIds={new Set()}
+                  stillIds={new Set(growthIds(scene))}
+                  ghosts={[]}
+                  displayText={line}
+                  viewBox={{ x: 0, y: 0, width: POSTER_SIZE, height: Math.round(bandHeight) }}
+                  fit={fit}
+                  exportFit={fit}
+                  caretStill
+                  ambientPhase="idle"
+                  ambientCycle={0}
+                  perchIndex={frame.perchStep}
+                  styleMode={styleMode}
+                  styleParams={styleParams}
+                  hideCaret
+                />
+              </div>
+            ))}
           </div>
         </div>
         {/* Full-word artwork kept offscreen for export serialisation. */}
         <div className="poster-export-source" aria-hidden="true">
-          <BloomScene
-            ref={exportSvgRef}
-            scene={fullScene}
-            theme={theme}
-            prunedIds={new Set()}
-            stillIds={fullStillIds}
-            ghosts={[]}
-            displayText={text}
-            viewBox={{ x: 0, y: 0, width: EXPORT_SIZE, height: EXPORT_SIZE }}
-            fit={fullExportFit}
-            exportFit={fullExportFit}
-            caretStill
-            ambientPhase="idle"
-            ambientCycle={0}
-            perchIndex={0}
-            styleMode={styleMode}
-            styleParams={styleParams}
-            hideCaret
-          />
+          {exportLines.map(({ line, scene, fit, bandHeight }, index) => (
+            <BloomScene
+              key={`${index}-${line}`}
+              ref={(node) => { exportLineRefs.current[index] = node; }}
+              scene={scene}
+              theme={theme}
+              prunedIds={new Set()}
+              stillIds={new Set(growthIds(scene))}
+              ghosts={[]}
+              displayText={line}
+              viewBox={{ x: 0, y: 0, width: EXPORT_SIZE, height: Math.round(bandHeight) }}
+              fit={fit}
+              exportFit={fit}
+              caretStill
+              ambientPhase="idle"
+              ambientCycle={0}
+              perchIndex={0}
+              styleMode={styleMode}
+              styleParams={styleParams}
+              hideCaret
+            />
+          ))}
         </div>
       </section>
     </div>

@@ -170,8 +170,14 @@ export function stepButterfly(
   return next;
 }
 
+export type FallingKind = 'ambient' | 'edit';
+
 export interface FallingRose {
   id: number;
+  /** Ambient shed drifts slowly. Edit detachments clear in about
+   * a second so backspace, Enter and pruning never contaminate
+   * the next garden. */
+  kind: FallingKind;
   flower: FlowerSpec;
   /** Absolute local position at detach. */
   x: number;
@@ -194,24 +200,26 @@ export function makeFallingRose(
   y: number,
   random: () => number = Math.random,
   fit?: { scale: number; tx: number; ty: number },
+  kind: FallingKind = 'ambient',
 ): FallingRose {
   fallingId += 1;
   return {
     id: fallingId,
+    kind,
     flower,
     x,
     y,
     rotation: flower.rotation,
-    fallSpeed: 5 + random() * 5,
+    fallSpeed: kind === 'edit' ? 52 + random() * 34 : 5 + random() * 5,
     driftPhase: random() * Math.PI * 2,
     age: 0,
-    lifeSeconds: 24 + random() * 18,
+    lifeSeconds: kind === 'edit' ? 0.95 + random() * 0.2 : 9 + random() * 6,
     fit,
   };
 }
 
-/** Shed roses drift down slowly, swaying and turning, and persist
- * for tens of seconds before fading at the end of their life. */
+/** Ambient shed roses drift down slowly and fade inside a bounded
+ * life. Edit roses fall faster and are gone in about a second. */
 export function stepFallingRoses(roses: FallingRose[], dtSeconds: number): FallingRose[] {
   const dt = clamp(dtSeconds, 0, 0.1);
   return roses
@@ -226,7 +234,8 @@ export function stepFallingRoses(roses: FallingRose[], dtSeconds: number): Falli
 }
 
 export function fallingOpacity(rose: FallingRose): number {
-  const fadeIn = clamp(rose.age / 0.25, 0, 1);
-  const fadeOut = clamp((rose.lifeSeconds - rose.age) / 4, 0, 1);
+  const fadeIn = clamp(rose.age / 0.12, 0, 1);
+  const fadeWindow = rose.kind === 'edit' ? 0.38 : 2.4;
+  const fadeOut = clamp((rose.lifeSeconds - rose.age) / fadeWindow, 0, 1);
   return Math.min(fadeIn, fadeOut);
 }

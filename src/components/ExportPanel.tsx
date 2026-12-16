@@ -56,6 +56,7 @@ export function ExportPanel({
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
   const [motion, setMotion] = useState<ExportMotionId>('sway');
+  const [saveMode, setSaveMode] = useState<'loop' | 'still' | 'vector'>('loop');
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
@@ -82,8 +83,13 @@ export function ExportPanel({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // Looping motion preview inside the frame.
+  // Looping motion preview inside the frame. Still and Vector show
+  // the settled garden.
   useEffect(() => {
+    if (saveMode !== 'loop') {
+      setProgress(0.5);
+      return;
+    }
     if (reducedMotion) {
       setProgress(0.5);
       return;
@@ -100,15 +106,18 @@ export function ExportPanel({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [duration, motion, reducedMotion]);
+  }, [duration, motion, reducedMotion, saveMode]);
 
-  const frame = exportMotionFrame(motion, progress);
+  const frame = saveMode === 'loop'
+    ? exportMotionFrame(motion, progress)
+    : { scale: 1, rotateDeg: 0, translateY: 0, opacity: 1, reveal: 1 };
 
   const lineScenes = useMemo(() => lines.map((line, index) => {
     const glyphs = measureGlyphs(line);
     const natural = [...line].reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
-    // Lines form one centred block, not equal slices of a tall frame.
-    const bandHeight = spec.height * (lines.length === 1 ? 0.46 : Math.min(1 / lines.length, 0.3));
+    // Lines form one centred block. Two lines in a square frame
+    // stay large, like a poster, instead of shrinking to slices.
+    const bandHeight = spec.height * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
     const bandTop = (spec.height - bandHeight * lines.length) / 2 + index * bandHeight;
     const fitInfo = typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42));
     const scene = generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
@@ -116,8 +125,8 @@ export function ExportPanel({
     // Fill the frame width like a poster, capped by band height so
     // heads stay inside their line.
     const scale = Math.min(
-      lineWidth > 0 ? (spec.width * 0.8) / lineWidth : fitInfo.scale,
-      bandHeight * 0.0042,
+      lineWidth > 0 ? (spec.width * 0.86) / lineWidth : fitInfo.scale,
+      bandHeight * 0.0059,
     );
     const fit: SceneFit = {
       scale,
@@ -141,10 +150,10 @@ export function ExportPanel({
       const { bandHeight, bandTop, fit } = lineScenes[i];
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       clone.setAttribute('x', '0');
-      clone.setAttribute('y', String(Math.round(bandTop)));
+      clone.setAttribute('y', String(Math.round(bandTop - bandHeight * 0.3)));
       clone.setAttribute('width', String(spec.width));
-      clone.setAttribute('height', String(Math.round(bandHeight)));
-      clone.setAttribute('viewBox', `0 0 ${spec.width} ${Math.round(bandHeight)}`);
+      clone.setAttribute('height', String(Math.round(bandHeight * 1.6)));
+      clone.setAttribute('viewBox', `0 ${Math.round(-bandHeight * 0.3)} ${spec.width} ${Math.round(bandHeight * 1.6)}`);
       clone.removeAttribute('class');
       clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
       const fitGroup = clone.querySelector('.scene-fit');
@@ -309,14 +318,17 @@ export function ExportPanel({
           style={{
             transform: `translateY(${frame.translateY}px) rotate(${frame.rotateDeg}deg) scale(${frame.scale})`,
             opacity: frame.opacity,
-            clipPath: motion === 'typed' ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)` : undefined,
+            clipPath: saveMode === 'loop' && motion === 'typed' ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)` : undefined,
           }}
         >
-          {lineScenes.map(({ line, scene, fit, bandHeight }, index) => (
+          {lineScenes.map(({ line, scene, fit, bandHeight, bandTop }, index) => (
             <div
               key={`${index}-${line}`}
               className="export-line"
-              style={{ height: `${(bandHeight / spec.height) * 100}%` }}
+              style={{
+                height: `${(bandHeight / spec.height) * 100}%`,
+                top: `${(bandTop / spec.height) * 100}%`,
+              }}
             >
               <BloomScene
                 ref={(node) => { lineRefs.current[index] = node; }}
@@ -355,14 +367,23 @@ export function ExportPanel({
             close
           </button>
         </div>
-        <p className="export-meta">
-          {spec.label} · {spec.width} by {spec.height} · {duration}s loop · {EXPORT_FPS} fps
-        </p>
-        {!hasWords && (
-          <p className="export-note">Add a word first. Saving stays off while the garden is empty.</p>
-        )}
-
-        <h3>Frame</h3>
+        <div className="export-chip-row" role="group" aria-label="Save as">
+          {([
+            ['loop', 'Loop'],
+            ['still', 'Still'],
+            ['vector', 'Vector'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={saveMode === id ? 'pill selected-chip' : 'pill'}
+              aria-pressed={saveMode === id}
+              onClick={() => setSaveMode(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="export-chip-row" role="group" aria-label="Frame">
           {EXPORT_FRAMES.map((item) => (
             <button
@@ -376,51 +397,52 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-
-        <h3>Motion</h3>
-        <div className="export-chip-row" role="group" aria-label="Motion">
-          {EXPORT_MOTIONS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={item.id === motion ? 'pill selected-chip' : 'pill'}
-              aria-pressed={item.id === motion}
-              onClick={() => setMotion(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <h3>Save</h3>
-        <div className="export-save-col">
-          <button type="button" className="pill pill-primary" onClick={saveLoop} disabled={!hasWords || Boolean(exporting)}>
-            {mp4Supported ? 'Loop MP4' : 'Loop WebM'}
-          </button>
-          <button type="button" className="pill" onClick={savePng} disabled={!hasWords || Boolean(exporting)}>
-            Still PNG
-          </button>
-          <button type="button" className="pill" onClick={saveSvg} disabled={!hasWords || Boolean(exporting)}>
-            Vector SVG
-          </button>
-        </div>
-        <p className="export-note">
-          Still PNG renders at {spec.width * PNG_SCALE} by {spec.height * PNG_SCALE}. Vector SVG scales to any size.
-          {!mp4Supported && ' This browser records WebM instead of MP4.'}
+        {saveMode === 'loop' && (
+          <div className="export-chip-row" role="group" aria-label="Motion">
+            {EXPORT_MOTIONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={item.id === motion ? 'pill selected-chip' : 'pill'}
+                aria-pressed={item.id === motion}
+                onClick={() => setMotion(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="export-spec">
+          {!hasWords
+            ? 'Add a word first'
+            : saveMode === 'loop'
+              ? `${spec.label} ${spec.width} by ${spec.height}, ${duration}s, ${EXPORT_FPS} fps${mp4Supported ? '' : ', WebM in this browser'}`
+              : saveMode === 'still'
+                ? `${spec.label} PNG ${spec.width * PNG_SCALE} by ${spec.height * PNG_SCALE}`
+                : `${spec.label} SVG, scales to any size`}
         </p>
+        <button
+          type="button"
+          className="pill pill-primary export-save"
+          disabled={!hasWords || Boolean(exporting)}
+          onClick={() => {
+            if (saveMode === 'loop') void saveLoop();
+            else if (saveMode === 'still') void savePng();
+            else saveSvg();
+          }}
+        >
+          {exporting ? `${exporting} ${exportPercent}%` : 'Save'}
+        </button>
         {exporting && (
-          <div className="poster-progress">
-            <span>{exporting} {exportPercent}%</span>
-            <div
-              className="poster-progress-bar"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={exportPercent}
-              aria-label={`${exporting} progress`}
-            >
-              <span style={{ width: `${exportPercent}%` }} />
-            </div>
+          <div
+            className="poster-progress-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={exportPercent}
+            aria-label={`${exporting} progress`}
+          >
+            <span style={{ width: `${exportPercent}%` }} />
           </div>
         )}
       </aside>

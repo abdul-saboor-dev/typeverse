@@ -76,8 +76,10 @@ export function exportMotionFrame(motion: ExportMotionId, progress: number): Exp
     case 'typed': {
       const reveal = t < 0.72 ? easeInOut(t / 0.72) : 1;
       return {
-        scale: 1 + 0.008 * wave,
-        rotateDeg: 0.3 * wave,
+        // Centred and unscaled, so the reveal clip can never push
+        // the garden past any frame edge.
+        scale: 1,
+        rotateDeg: 0,
         translateY: 0,
         opacity: 1,
         reveal,
@@ -95,7 +97,10 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [''];
   const aspect = frameSpec(frame).width / frameSpec(frame).height;
-  const maxChars = aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 10 : 7;
+  // Square frames wrap phrases into two large lines instead of
+  // shrinking one ribbon across the middle.
+  const maxChars = frame === '1:1' ? 7
+    : aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 10 : 7;
   if ([...trimmed].length <= maxChars) return [trimmed];
   const lines: string[] = [];
   let current = '';
