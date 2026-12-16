@@ -36,12 +36,18 @@
       // never flashes a black frame before the app loads.
       (function () {
         var palettes = {
-          'ember-night': '#170b06', 'deep-reef': '#170b06', 'neon-alley': '#170b06', 'void-nebula': '#030612', 'rose-noir': '#170a0e', paper: '#f3eee4', midnight: '#0d1b4c',
-          citrus: '#0e1a12', orchid: '#140a1f', moss: '#133a2a',
+          'ember-night': '#170b06', 'deep-reef': '#170b06', 'neon-alley': '#170b06', 'void-nebula': '#030612', 'rose-noir': '#170a0e', noir: '#170a0e', paper: '#f3eee4', midnight: '#0d1b4c',
+          citrus: '#0e1a12', orchid: '#140a1f', moss: '#133a2a', forest: '#133a2a',
           tomato: '#f92c12', butter: '#ffe9a8', blush: '#fad4d8', mono: '#000000'
         };
         var params = new URLSearchParams(window.location.search);
-        var bg = palettes[params.get('p')] || palettes[params.get('bg')]
+        // Own keys only: p=toString must not inherit a function
+        // and paint an invalid background before the app loads.
+        var lookup = function (key) {
+          return key && Object.prototype.hasOwnProperty.call(palettes, key)
+            ? palettes[key] : null;
+        };
+        var bg = lookup(params.get('p')) || lookup(params.get('bg'))
           || (params.get('w') === 'cosmic' ? '#030612' : (params.get('w') === 'ember' || params.get('w') === 'ocean' || params.get('w') === 'neon-rain') ? '#170b06' : '#170a0e');
         document.documentElement.style.background = bg;
         // Boot text must read on light palettes too: near-white

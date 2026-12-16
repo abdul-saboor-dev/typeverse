@@ -133,54 +133,104 @@ export function exportMotionFrame(
 }
 
 /**
- * Wrap text into garden lines for a frame. Portrait frames wrap
- * by words first, then by character chunks, so the garden reflows
- * inside the frame instead of shrinking to a ribbon.
+ * Wrap text into garden lines for a frame. The line count is
+ * chosen by the scale the frame can actually render, then the
+ * lines are balanced around that count. A fixed seven-character
+ * column made long square posters shrink into a narrow stack
+ * with huge side margins, even though fewer, longer lines would
+ * render far larger. Word breaks win unless a word itself must
+ * chunk; graphemes never split.
  */
 const graphemes = graphemeUnits;
 
+function wrapWeight(unit: string): number {
+  if (unit === ' ') return 0.45;
+  if (/[iljtfI.,'!|]/.test(unit)) return 0.5;
+  if (/[mwMW]/.test(unit)) return 1.35;
+  if (/\p{Lu}/u.test(unit)) return 1.18;
+  return 1;
+}
+
 export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
-  const trimmed = text.trim();
+  const trimmed = text.trim().replace(/\s+/g, ' ');
   if (!trimmed) return [''];
-  const aspect = frameSpec(frame).width / frameSpec(frame).height;
-  // Square frames wrap phrases into two large lines instead of
-  // shrinking one ribbon across the middle.
-  // Portrait 4:5 wraps phrases into two large lines too: one
-  // ribbon across a tall frame left most of it empty.
+  const spec = frameSpec(frame);
+  const aspect = spec.width / spec.height;
+  // Short phrases keep their authored one-line or two-line
+  // poster shape. Only longer text enters the scale search.
   const maxChars = frame === '1:1' ? 7
     : aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 9 : 7;
-  if (graphemes(trimmed).length <= maxChars) return [trimmed];
-  const lines: string[] = [];
-  let current = '';
-  for (const word of trimmed.split(/\s+/)) {
-    const wordParts = graphemes(word);
-    if (wordParts.length > maxChars) {
-      if (current) lines.push(current);
-      const chunks: string[] = [];
-      for (let i = 0; i < wordParts.length; i += maxChars) {
-        chunks.push(wordParts.slice(i, i + maxChars).join(''));
-      }
-      // Keep a short final chunk open, so the next word can share
-      // its line instead of wasting a line on one letter.
-      const last = chunks[chunks.length - 1];
-      if (graphemes(last).length < maxChars) {
-        lines.push(...chunks.slice(0, -1));
-        current = last;
+  const units = graphemes(trimmed);
+  if (units.length <= maxChars) return [trimmed];
+
+  const minLineChars = aspect >= 1.6 ? 12 : frame === '9:16' ? 6 : 7;
+  const maxLines = Math.max(2, Math.ceil(units.length / minLineChars));
+  const totalWeight = units.reduce((sum, unit) => sum + wrapWeight(unit), 0);
+
+  const partition = (lineCount: number): { lines: string[]; cost: number } | null => {
+    const target = totalWeight / lineCount;
+    const memo = new Map<string, { lines: string[]; cost: number } | null>();
+    const solve = (pos: number, linesLeft: number): { lines: string[]; cost: number } | null => {
+      const key = `${pos}:${linesLeft}`;
+      if (memo.has(key)) return memo.get(key) ?? null;
+      let best: { lines: string[]; cost: number } | null = null;
+      if (linesLeft === 1) {
+        const line = units.slice(pos).join('').trim();
+        if (line) {
+          const weight = graphemes(line).reduce((sum, unit) => sum + wrapWeight(unit), 0);
+          best = { lines: [line], cost: (weight - target) ** 2 };
+        }
       } else {
-        lines.push(...chunks);
-        current = '';
+        // Leave at least one grapheme for every remaining line.
+        for (let end = pos + 1; end <= units.length - linesLeft + 1; end += 1) {
+          const line = units.slice(pos, end).join('').trim();
+          if (!line) continue;
+          const rest = solve(end, linesLeft - 1);
+          if (!rest) continue;
+          const lineUnits = graphemes(line);
+          const weight = lineUnits.reduce((sum, unit) => sum + wrapWeight(unit), 0);
+          const breaksWord = end < units.length
+            && units[end - 1] !== ' ' && units[end] !== ' ';
+          const cost = (weight - target) ** 2
+            + (breaksWord ? 18 : 0)
+            + (lineUnits.length < 3 ? 30 : 0)
+            + (weight > target * 1.45 ? (weight - target * 1.45) ** 2 * 2 : 0)
+            + rest.cost;
+          if (!best || cost < best.cost) {
+            best = { lines: [line, ...rest.lines], cost };
+          }
+        }
       }
-    } else if (!current) {
-      current = word;
-    } else if (graphemes(current).length + 1 + wordParts.length <= maxChars) {
-      current = `${current} ${word}`;
-    } else {
-      lines.push(current);
-      current = word;
+      memo.set(key, best);
+      return best;
+    };
+    return solve(0, lineCount);
+  };
+
+  let bestLines: string[] | null = null;
+  let bestScore = Number.NEGATIVE_INFINITY;
+  for (let lineCount = 1; lineCount <= maxLines; lineCount += 1) {
+    const candidate = partition(lineCount);
+    if (!candidate) continue;
+    const maxWeight = Math.max(...candidate.lines.map((line) => (
+      graphemes(line).reduce((sum, unit) => sum + wrapWeight(unit), 0)
+    )));
+    // Mirror Poster/Export geometry: width scale against the
+    // widest line, band scale against the stacked line height.
+    const widthScale = (spec.width * 0.82) / (maxWeight * 96 + 44);
+    const bandHeight = spec.height
+      * (lineCount === 1 ? 0.46 : lineCount === 2 ? 0.34 : Math.min(1 / lineCount, 0.3));
+    const bandScale = bandHeight * (lineCount <= 2 ? 0.0051 : 0.0036);
+    const raggedness = Math.sqrt(candidate.cost / lineCount);
+    const score = Math.min(widthScale, bandScale)
+      - raggedness * 0.004
+      - (lineCount - 1) * 0.002;
+    if (score > bestScore) {
+      bestScore = score;
+      bestLines = candidate.lines;
     }
   }
-  if (current) lines.push(current);
-  return lines;
+  return bestLines ?? [trimmed];
 }
 
 export type ExportSaveMode = 'loop' | 'still' | 'vector';

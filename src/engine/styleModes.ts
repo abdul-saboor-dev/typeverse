@@ -128,8 +128,8 @@ export interface StyleSlider {
   /** Every slider shows its numeric readout, so intensity
    * changes are visible in the pill as well as on stage. */
   showValue: boolean;
-  /** Cross-stitch thumb sits left at spx 20 and moves right as
-   * stitches grow chunkier, so ArrowRight lowers spx. */
+  /** Cross-stitch input is mirrored: moving right lowers spx,
+   * so stitches grow chunkier in the direction of travel. */
   reversed: boolean;
   min: number;
   max: number;
@@ -160,8 +160,8 @@ export function sliderForStyle(style: StyleMode): StyleSlider | null {
 }
 
 /** Range input position for a parameter value. Reversed sliders
- * mirror around the range, so spx 20 rests at the left stop and
- * each ArrowRight press lowers spx by one step toward chunkier X. */
+ * mirror around the range, so each ArrowRight press lowers spx
+ * by one step toward chunkier X. */
 export function sliderInputValue(slider: StyleSlider, value: number): number {
   return slider.reversed ? slider.min + slider.max - value : value;
 }

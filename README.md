@@ -1,6 +1,6 @@
 # Typeverse
 
-![Typeverse Bloom roses and Cosmic planets](public/og-image.png)
+![Typeverse Bloom, Cosmic and Ember artwork](public/og-image.png)
 
 
 **Live preview:** https://devjunex.github.io/typeverse/
@@ -57,11 +57,11 @@ That separation allows combinations such as Cosmic on Paper or Bloom on Midnight
 
 ### Seeded scene generation
 
-The engine creates a structured scene model from the text and seed. Each character owns one stable plant system seeded by its index, character and the garden seed, generated at a fixed type size in local coordinates. Appending or deleting characters never reshuffles existing plants; the whole garden, letters and plants together, is fitted to the viewport with a single near-instant transform, so recentring completes within about 120ms. The same text and seed produce the same composition in either world; Regrow changes the seed.
+The engine creates a structured scene model from the text and seed. Each character owns one stable plant system seeded by its index, character and the garden seed, generated at a fixed type size in local coordinates. Appending or deleting characters never reshuffles existing plants; the whole garden, letters and plants together, is fitted to the viewport with a single near-instant transform, so recentring completes within about 120ms. The same text, seed and world produce the same composition; Regrow changes the seed.
 
 ### SVG rendering and growth choreography
 
-Typography and artwork are structured SVG, keeping the scene crisp and exportable as vector graphics. Each letter lands instantly, its stems draw along their path over about 190ms and its leaves unfold from their attachment over about 220ms, so the plant looks complete by about 250ms yet feels grown. The rose is the slow element: it blooms from a tiny bud dot at the stem tip, near full size around 400ms, overshooting to about 120 percent of final area near 650ms and settling by about 1.3s, with its contour arcs arriving last across 600 to 1600ms. A space cuts the runner, advances the caret and grows a fresh flower right after the gap. Idle sway is barely there, a few pixels over about 3 seconds. Backspace, Enter and pruning remove the letter instantly while the plant un-grows over about 150ms, flower shrinking to its bud, leaves folding and stems retracting, with no fade, droop or fall; Undo restores instantly with no replay. Pruning snips only the plant whose stem the scissors actually cross.
+Typography and artwork are structured SVG, keeping the scene crisp and exportable as vector graphics. Each letter lands instantly, its stems draw along their path over about 190ms and its leaves unfold from their attachment over about 220ms, so the plant looks complete by about 250ms yet feels grown. The rose is the slow element: it blooms from a tiny bud dot at the stem tip, near full size around 400ms, overshooting to about 120 percent of final area near 650ms and settling by about 1.3s, with its contour arcs arriving last across 600 to 1600ms. Space itself grows no flower; the next character bridges the runner across the gap. Idle sway is barely there, a few pixels over about 3 seconds. Backspace, Enter and pruning remove the letter instantly while flowers pop off with drops and fall away; Undo restores instantly with no replay. Pruning snips only the plant whose stem the scissors actually cross.
 
 Tap bursts, visitor calls and panel press motion respect `prefers-reduced-motion`, and tap bursts never appear in exports. Animation respects `prefers-reduced-motion`.
 
@@ -74,5 +74,5 @@ Share links encode text, world, palette, style and seed in the URL. Poster links
 1. **Bloom world**: live.
 2. **Cosmic world**: live, planets, constellations, orbits and gravity interaction.
 3. **Ember world**: live, connected smoke ribbon, hero flame wisps, coals and twigs, layered sparks and glow, firefly visitors and drag wind.
-4. **Poster studio**: square, portrait and landscape formats with animated export.
-5. Additional backgrounds, saved creations and richer word-aware effects.
+4. **Poster studio**: live, square studio with Settled PNG, loop video and PNG frame zip.
+5. Saved creations and richer word-aware effects.

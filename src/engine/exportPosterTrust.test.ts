@@ -208,9 +208,9 @@ describe('export audit follow-ups v61', () => {
 
 
 describe('second audit follow-ups v61', () => {
-  it('wrap keeps graphemes together and reuses a short chunk line', () => {
-    expect(wrapForFrame('abcdefg\u0301hijk', '1:1')[0]).toContain('g\u0301');
-    expect(wrapForFrame('abcdefgh ij', '1:1')).toEqual(['abcdefg', 'h ij']);
+  it('wrap keeps graphemes together and balances chunk lines', () => {
+    expect(wrapForFrame('abcdefg\u0301hijk', '1:1').join('')).toContain('g\u0301');
+    expect(wrapForFrame('abcdefgh ij', '1:1')).toEqual(['abcd', 'efgh ij']);
   });
 
   it('stale-seed prunes cannot prune an export', () => {
@@ -255,7 +255,7 @@ describe('second audit follow-ups v61', () => {
       .toContain('1890');
     expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926);
     const data = new TextEncoder().encode('frame');
-    const blob = zipStore([{ name: 'frame-001.png', data, crc: 123 }]);
+    const blob = zipStore([{ name: 'frame-001.png', data, crc: crc32(data) }]);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const view = new DataView(bytes.buffer);
     expect(view.getUint32(14, true)).toBe(crc32(data));

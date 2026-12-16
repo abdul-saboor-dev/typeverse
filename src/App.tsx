@@ -34,7 +34,8 @@ import { pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
-  backgroundForWorldSwitch, type BackgroundId, type BackgroundMode,
+  backgroundForWorldSwitch, isLightColour,
+  type BackgroundId, type BackgroundMode,
 } from './themes/backgrounds';
 import { undoActionState, wordsActionState } from './engine/panel';
 import {
@@ -334,8 +335,13 @@ export default function App() {
   const [shareBusy, setShareBusy] = useState(false);
   const [shareDone, setShareDone] = useState<'' | 'copied' | 'shared'>('');
   const shareDoneTimerRef = useRef(0);
+  // Synchronous guard: state alone lets a held Alt+S repeat
+  // double-fire the native sheet before React re-renders.
+  const shareBusyRef = useRef(false);
   const [hasTyped, setHasTyped] = useState(() => Boolean(state.text.trim()));
   const [posterExporting, setPosterExporting] = useState(false);
+  // One full-quality choice for Export and Poster this session.
+  const [fullQualityExport, setFullQualityExport] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [sliderDraft, setSliderDraft] = useState<number | null>(null);
@@ -424,6 +430,12 @@ export default function App() {
   const preloaderSettlingRef = useRef(false);
 
   const theme = BACKGROUNDS[state.background];
+  // Browser chrome follows the palette, not just the palette
+  // the page happened to load with.
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme.page);
+  }, [theme.page]);
   // During the preloader the stage shows TYPEVERSE growing and backspacing
   // in the current theme, while the user's own word waits untouched.
   const displayText = preloader ? PRELOADER_WORD.slice(0, preloader.letters) : state.text;
@@ -778,7 +790,7 @@ export default function App() {
     if (isEmber) {
       const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
       const freshLetters = (emberScene?.letters ?? [])
-        .filter((letter) => letter.characterIndex >= [...before].length)
+        .filter((letter) => letter.characterIndex >= graphemeLength(before))
         .slice(0, 5);
       if (freshLetters.length === 0) return;
       const timer = window.setTimeout(() => {
@@ -792,7 +804,7 @@ export default function App() {
     if (isCosmic) {
       const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
       const freshSystems = (cosmicScene?.systems ?? [])
-        .filter((system) => system.characterIndex >= [...before].length)
+        .filter((system) => system.characterIndex >= graphemeLength(before))
         .slice(0, 5);
       if (freshSystems.length === 0) return;
       const timer = window.setTimeout(() => {
@@ -994,6 +1006,7 @@ export default function App() {
 
   useEffect(() => {
     let raf = 0;
+    let baseline = { width: window.innerWidth, height: window.innerHeight };
     const update = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
@@ -1003,6 +1016,11 @@ export default function App() {
         // zoom reports a scale and is ignored, so zooming never
         // refits the word under the fingers.
         const visual = window.visualViewport;
+        const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+        if (!coarse || Math.abs(baseline.width - window.innerWidth) > 2
+          || window.innerHeight > baseline.height) {
+          baseline = { width: window.innerWidth, height: window.innerHeight };
+        }
         const next = viewportFit({
           innerWidth: window.innerWidth,
           innerHeight: window.innerHeight,
@@ -1010,6 +1028,8 @@ export default function App() {
           visualHeight: visual?.height,
           visualOffsetTop: visual?.offsetTop,
           visualScale: visual?.scale,
+          baselineWidth: coarse ? baseline.width : undefined,
+          baselineHeight: coarse ? baseline.height : undefined,
         });
         setViewport((current) => (
           current.width === next.width && current.height === next.height
@@ -1279,19 +1299,19 @@ export default function App() {
   /** Typing always registers: every route back to the stage
    * refocuses the hidden input, and the key handler below also
    * catches keystrokes aimed at buttons and sliders. */
-  const focusStage = useCallback((force = false) => {
+  const focusStage = useCallback((force = false, forTyping = false) => {
     // Keyboard activation keeps focus on the control used, so
     // tabbing to Cosmic and pressing Enter does not teleport
     // focus to the hidden input and restart the tab journey.
     // Pointer activation still refocuses, keeping the mobile
     // keyboard open.
     const active = document.activeElement as HTMLElement | null;
-    if (active && active !== inputRef.current
+    if (!forTyping && active && active !== inputRef.current
       && active.matches('button, input[type="range"], a[href]')
       && active.matches(':focus-visible')) return;
     // A dismissed mobile keyboard stays dismissed when a control
     // is tapped. Tapping the stage itself still opens it.
-    if (!force && window.matchMedia?.('(pointer: coarse)').matches
+    if (!force && !forTyping && window.matchMedia?.('(pointer: coarse)').matches
       && !viewportRef.current.keyboardOpen
       && document.activeElement !== inputRef.current) return;
     inputRef.current?.focus({ preventScroll: true });
@@ -1306,18 +1326,12 @@ export default function App() {
       if (active && active !== document.body && active !== inputRef.current) return;
       focusStage();
     };
-    const onPointerDown = (event: PointerEvent) => {
-      if (mode !== 'type' || exportOpen) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('.stage') && !target.closest('button, input, a')) {
-        focusStage(true);
-      }
-    };
+    // Stage focus waits for tap pointerup/click. Focusing on
+    // pointerdown reopened a dismissed keyboard at the start
+    // of every prune, gravity and wind drag.
     window.addEventListener('focus', onWindowFocus);
-    window.addEventListener('pointerdown', onPointerDown);
     return () => {
       window.removeEventListener('focus', onWindowFocus);
-      window.removeEventListener('pointerdown', onPointerDown);
     };
   }, [mode, exportOpen, helpOpen, moreOpen, focusStage]);
 
@@ -1420,7 +1434,9 @@ export default function App() {
     announce(previous.styleMode !== state.styleMode
       ? `Undone. ${STYLE_LABELS[previous.styleMode]} style restored`
       : previous.text.trim() ? 'Undone. Previous words restored' : 'Undone. Stage restored');
-    if (mode === 'type') focusStage();
+    // Final Undo disables its own button; move focus before
+    // it drops to the body.
+    if (mode === 'type') focusStage(false, history.length === 1);
   }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle]);
 
   const redo = useCallback(() => {
@@ -1449,7 +1465,7 @@ export default function App() {
     announce(next.styleMode !== state.styleMode
       ? `Redone. ${STYLE_LABELS[next.styleMode]} style restored`
       : next.text.trim() ? 'Redone. Words restored' : 'Redone. Stage restored');
-    if (mode === 'type') focusStage();
+    if (mode === 'type') focusStage(false, future.length === 1);
   }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle]);
 
   // Latest-handler refs: the listeners register once, instead
@@ -1559,7 +1575,7 @@ export default function App() {
         event.preventDefault();
         setMoreOpen(false);
         cancelPreloader();
-        focusStage();
+        focusStage(false, true);
         handleTextChange(deleteLastWord(state.text));
         return;
       }
@@ -1591,36 +1607,46 @@ export default function App() {
       const isStageInput = target === inputRef.current;
       if (isStageInput) return; // Native change handling types.
       const isRange = target instanceof HTMLInputElement && target.type === 'range';
-      // A focused slider owns its keys: Enter there used to
-      // clear the whole garden, Backspace deleted a letter.
-      if (isRange) return;
+      // A focused slider owns adjustment keys and Enter, so
+      // Enter there cannot clear the garden. Typing keys still
+      // belong to the stage: adjusting then typing must not
+      // swallow the first word.
+      if (isRange && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+        'Home', 'End', 'PageUp', 'PageDown', 'Enter'].includes(event.key)) return;
       const onButton = target?.tagName === 'BUTTON';
       if (event.key === 'Backspace') {
         event.preventDefault();
         setMoreOpen(false);
-        focusStage();
+        focusStage(false, true);
         handleTextChange(removeLastCodePoint(state.text));
-      } else if (event.key === 'Enter' && !onButton) {
+      } else if (event.key === 'Enter' && !onButton && !isRange) {
         event.preventDefault();
         // Holding Enter clears once, not a toast per repeat.
         if (event.repeat) return;
         setMoreOpen(false);
         focusStage();
         clearGarden();
-      } else if ([...event.key].length === 1 && !(onButton && event.key === ' ')) {
+      } else if ([...event.key].length === 1
+        && !(onButton && event.key === ' ' && !state.text)) {
         event.preventDefault();
         setMoreOpen(false);
-        focusStage();
+        // First typed key moves focus to the hidden input, so
+        // the following Space separates words instead of
+        // reactivating the control the typer tabbed through.
+        focusStage(false, true);
         handleTextChange(state.text + event.key);
       }
     };
     const onPaste = (event: ClipboardEvent) => {
-      if (mode === 'poster' || exportOpen) return;
+      // Help is modal: pasting must not plant words behind it
+      // or steal focus out of the dialog.
+      if (mode === 'poster' || exportOpen || helpOpen) return;
       const target = event.target as HTMLElement | null;
       if (target === inputRef.current || target?.tagName === 'TEXTAREA') return;
       const pasted = event.clipboardData?.getData('text');
       if (!pasted) return;
       event.preventDefault();
+      setMoreOpen(false);
       if (preloaderActiveRef.current) {
         // Pasting skips the intro and plants the pasted words,
         // instead of silently discarding them.
@@ -1663,10 +1689,10 @@ export default function App() {
 
   const handleTextChange = (value: string) => {
     if (preloaderSettlingRef.current) cancelPreloader();
-    if (preloaderActiveRef.current) {
-      cancelPreloader();
-      return;
-    }
+    // Native paste, dictation and IME commits arrive here
+    // without a printable keydown. Skipping the intro must
+    // keep their words, not discard the whole change.
+    if (preloaderActiveRef.current) cancelPreloader();
     const nextText = stripLeadingSpaces(sanitiseText(value));
     if (/\p{Extended_Pictographic}/u.test(value) && Date.now() - capAnnouncedAtRef.current > 4000) { capAnnouncedAtRef.current = Date.now(); announce('Letters grow here. Emoji do not'); }
     if (nextText === state.text) {
@@ -1828,30 +1854,34 @@ export default function App() {
     updateWithHistory({ ...state, text: '', prunedIds: [] });
     announce('Cleared. Undo brings your words back');
     // Clearing from the More menu used to drop focus to the
-    // body and close the mobile keyboard.
-    if (mode === 'type') focusStage();
+    // body and close the mobile keyboard. The menu button is
+    // about to unmount, so this transfer bypasses the
+    // keyboard-activation guard.
+    if (mode === 'type') focusStage(false, true);
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     // IME composition owns Enter and Backspace until it commits.
     if (isComposingEvent(event.nativeEvent)) return;
-    if (event.key === 'Backspace') {
+    if (event.key === 'Backspace' || event.key === 'Delete') {
       // Native deletion works in UTF-16 units and can leave a
       // lone surrogate behind for astral letters.
       event.preventDefault();
       if (preloaderActiveRef.current) { cancelPreloader(); return; }
-      if (event.ctrlKey || event.metaKey || event.altKey) {
-        handleTextChange(deleteLastWord(state.text));
-        return;
-      }
       const { selectionStart, selectionEnd } = event.currentTarget;
       if (selectionStart !== null && selectionEnd !== null
         && selectionStart !== selectionEnd) {
-        // Ctrl+A then Backspace clears the selection, not one
-        // letter. Offsets are UTF-16, matching the input value.
+        // Ctrl+A then Backspace or Delete clears the selection,
+        // not one letter. Offsets are UTF-16, matching the
+        // input value.
         handleTextChange(
           state.text.slice(0, selectionStart) + state.text.slice(selectionEnd),
         );
+        return;
+      }
+      if (event.key === 'Delete') return;
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        handleTextChange(deleteLastWord(state.text));
         return;
       }
       handleTextChange(removeLastCodePoint(state.text));
@@ -1872,7 +1902,7 @@ export default function App() {
     // the middle, so the next letter planted mid-word while
     // Backspace still removed from the end.
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-      'Home', 'End', 'PageUp', 'PageDown', 'Delete'].includes(event.key)) {
+      'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
       event.preventDefault();
     }
   };
@@ -1901,7 +1931,7 @@ export default function App() {
     pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
     announce(isCosmic ? 'New Cosmic arrangement grown' : isEmber ? 'New Ember arrangement kindled' : 'New Bloom arrangement grown');
-    if (mode === 'type') inputRef.current?.focus({ preventScroll: true });
+    if (mode === 'type') focusStage();
   };
 
   const changeBackground = (background: BackgroundId) => {
@@ -1914,6 +1944,7 @@ export default function App() {
         updateWithHistory({ ...state, backgroundChosen: true });
         announce(`${BACKGROUNDS[background].label} palette pinned`);
       }
+      if (mode === 'type') focusStage();
       return;
     }
     // Palette switches instantly, garden preserved, like the
@@ -1926,7 +1957,10 @@ export default function App() {
 
   const changeBackgroundMode = (backgroundMode: BackgroundMode) => {
     cancelPreloader();
-    if (backgroundMode === state.backgroundMode) return;
+    if (backgroundMode === state.backgroundMode) {
+      if (mode === 'type') focusStage();
+      return;
+    }
     // Palette colour stays the base theme either way. Minimal
     // removes the signature motifs; Themed tints them by palette.
     noteInteraction();
@@ -1939,7 +1973,10 @@ export default function App() {
 
   const changeStyle = (next: StyleMode) => {
     cancelPreloader();
-    if (next === styleMode) return;
+    if (next === styleMode) {
+      if (mode === 'type') focusStage();
+      return;
+    }
     noteInteraction();
     // Complete garden, instant crossfade: existing growth is marked
     // still so nothing replays, and shed roses never carry over.
@@ -1981,7 +2018,10 @@ export default function App() {
 
   const changeWorld = (world: WorldId) => {
     cancelPreloader();
-    if (world === state.world) return;
+    if (world === state.world) {
+      if (mode === 'type') focusStage();
+      return;
+    }
     // A drag never survives into another world, where the same
     // pointer would be reinterpreted as scissors or gravity.
     dragRef.current = null;
@@ -2020,7 +2060,7 @@ export default function App() {
   };
 
   const share = async (overrideStyleParams?: StyleParams) => {
-    if (shareBusy) return;
+    if (shareBusyRef.current) return;
     cancelPreloader();
     if (!state.text.trim()) {
       announce(isCosmic ? 'Add a word first, then share the system' : isEmber ? 'Add a word first, then share the hearth' : 'Add a word first, then share the garden');
@@ -2029,6 +2069,7 @@ export default function App() {
       } else focusStage();
       return;
     }
+    shareBusyRef.current = true;
     setShareBusy(true);
     setSharedSync(true);
     const effectiveStyleParams = overrideStyleParams ?? flushPendingStyle();
@@ -2057,7 +2098,7 @@ export default function App() {
         setShareDone('shared');
         window.clearTimeout(shareDoneTimerRef.current);
         shareDoneTimerRef.current = window.setTimeout(() => setShareDone(''), 1800);
-        setShareBusy(false);
+        shareBusyRef.current = false; setShareBusy(false);
         if (mode === 'type') focusStage();
         return;
       } catch (error) {
@@ -2065,7 +2106,7 @@ export default function App() {
         // must not fall through to a surprise clipboard copy.
         if (error instanceof DOMException && error.name === 'AbortError') {
           announce('Share cancelled. Nothing was copied');
-          setShareBusy(false);
+          shareBusyRef.current = false; setShareBusy(false);
           if (mode === 'type') focusStage();
           return;
         }
@@ -2080,7 +2121,7 @@ export default function App() {
     } catch {
       announce('Copy was blocked. The share link is ready in the address bar');
     } finally {
-      setShareBusy(false);
+      shareBusyRef.current = false; setShareBusy(false);
     }
     if (mode === 'type') focusStage();
   };
@@ -2427,7 +2468,9 @@ export default function App() {
   };
 
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (!event.isPrimary || dragRef.current) return;
+    // Only the primary button plays. A right- or middle-button
+    // drag must not prune, bend gravity or stir wind.
+    if (!event.isPrimary || event.button !== 0 || dragRef.current) return;
     if ((event.target as HTMLElement).closest('button, input, a')) return;
     noteInteraction();
     dragRef.current = {
@@ -2523,6 +2566,7 @@ export default function App() {
   // Focus lands on click, not pointerup: the click that follows a tap
   // would otherwise reset focus to the body and close the keyboard.
   const onStageClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest('button, input, a')) return;
     if (Date.now() - lastPruneAtRef.current < 350) return;
     inputRef.current?.focus({ preventScroll: true });
@@ -2542,8 +2586,7 @@ export default function App() {
     '--selected-fg': theme.page,
     '--app-height': `${viewport.height}px`,
     '--visual-offset-top': `${viewport.offsetTop}px`,
-    colorScheme: theme.page === '#f3eee4' || theme.page === '#ffe9a8'
-      || theme.page === '#fad4d8' || theme.page === '#f92c12' ? 'light' : 'dark',
+    colorScheme: isLightColour(theme.page) ? 'light' : 'dark',
   } as React.CSSProperties;
 
   const modeToggle = (
@@ -2581,7 +2624,7 @@ export default function App() {
     const inputValue = sliderInputValue(activeSlider, value);
     const fill = ((inputValue - activeSlider.min) / (activeSlider.max - activeSlider.min)) * 100;
     return (
-      <label className="style-slider">
+      <div className="style-slider">
         <span>{activeSlider.label}</span>
         <input
           type="range"
@@ -2624,7 +2667,7 @@ export default function App() {
         />
         <output aria-hidden="true">{activeSlider.format(value)}</output>
         <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); handleStyleParamsChange({ ...styleParams, [activeSlider.key]: defaults[activeSlider.key] }, true); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); }}><span aria-hidden="true">↺</span></button>
-      </label>
+      </div>
     );
   })() : null;
 
@@ -2665,6 +2708,8 @@ export default function App() {
             prunedIds={state.prunedIds}
             world={state.world}
             quality={quality}
+            fullQuality={fullQualityExport}
+            onFullQualityChange={setFullQualityExport}
             inert={helpOpen}
           />
           </Suspense>
@@ -3052,6 +3097,8 @@ export default function App() {
           prunedIds={state.prunedIds}
           world={state.world}
           quality={quality}
+          fullQuality={fullQualityExport}
+          onFullQualityChange={setFullQualityExport}
           onClose={() => {
             setExportOpen(false);
             window.setTimeout(() => {
@@ -3088,14 +3135,18 @@ export default function App() {
             tabIndex={0}
             onKeyDown={(event) => {
               if (event.key !== 'Tab') return;
-              const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>(
-                'button:not([disabled]), a[href], input:not([disabled])',
-              )];
-              if (focusable.length === 0) return;
+              // The dialog itself is in the cycle, so keyboard
+              // users can reach and scroll its content instead
+              // of bouncing on the close button forever.
+              const focusable = [
+                event.currentTarget,
+                ...event.currentTarget.querySelectorAll<HTMLElement>(
+                  'button:not([disabled]), a[href], input:not([disabled])',
+                ),
+              ];
               const first = focusable[0];
               const last = focusable[focusable.length - 1];
-              if (event.shiftKey && (document.activeElement === first
-                || document.activeElement === event.currentTarget)) {
+              if (event.shiftKey && document.activeElement === first) {
                 event.preventDefault();
                 last.focus();
               } else if (!event.shiftKey && document.activeElement === last) {

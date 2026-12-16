@@ -32,6 +32,7 @@ import {
 } from '../engine/exportPanel';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
 import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
+import { resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata } from '../engine/svgExport';
 import { loopRecordingSupported, mp4Claimed, recordLoop } from '../engine/recordLoop';
 import type { BackgroundMode, BackgroundTheme } from '../themes/backgrounds';
 import { EXPORT_FORMAT_HELP, EXPORT_MOTION_HELP, exportStatusLine } from '../engine/panel';
@@ -45,7 +46,6 @@ const EMPTY_POSES: never[] = [];
 // world or palette. Session only: a reload starts at defaults.
 let savedFrameId: ExportFrameId = '4:5';
 let savedMotion: ExportMotionId = 'sway';
-let savedFullQuality = false;
 let savedSaveMode: ExportSaveMode = 'loop';
 
 interface Props {
@@ -61,6 +61,8 @@ interface Props {
   prunedIds?: string[];
   world?: WorldId;
   quality?: QualityProfile;
+  fullQuality?: boolean;
+  onFullQualityChange?: (fullQuality: boolean) => void;
   onClose: () => void;
 }
 
@@ -101,7 +103,7 @@ function downloadBlob(blob: Blob, filename: string) {
 export function ExportPanel({
   text, seed, theme, backgroundMode = 'themed', styleMode, styleParams, reducedMotion,
   glyphVersion, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high,
-  onClose,
+  fullQuality: controlledFullQuality, onFullQualityChange, onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>(savedFrameId);
   const [motion, setMotion] = useState<ExportMotionId>(savedMotion);
@@ -112,8 +114,13 @@ export function ExportPanel({
   const [exportError, setExportError] = useState('');
   const [previewPaused, setPreviewPaused] = useState(false);
   const [previewNonce, setPreviewNonce] = useState(0);
-  const [fullQuality, setFullQuality] = useState(savedFullQuality);
-  useEffect(() => { savedFullQuality = fullQuality; }, [fullQuality]);
+  const [localFullQuality, setLocalFullQuality] = useState(false);
+  const fullQuality = controlledFullQuality ?? localFullQuality;
+  const setFullQuality = (next: boolean | ((full: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(fullQuality) : next;
+    setLocalFullQuality(value);
+    onFullQualityChange?.(value);
+  };
   const quality = fullQuality ? QUALITY_PROFILES.high : deviceQuality;
   useEffect(() => { savedFrameId = frameId; }, [frameId]);
   useEffect(() => { savedMotion = motion; }, [motion]);
@@ -134,7 +141,8 @@ export function ExportPanel({
   const recorderSupported = loopRecordingSupported();
   const loopUnsupported = saveMode === 'loop' && !recorderSupported;
   const exportingRef = useRef('');
-  exportingRef.current = exporting;
+  // Synchronous export guard: state alone lets a double tap
+  // start two exports before React re-renders the buttons.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const cancelRef = useRef<HTMLButtonElement | null>(null);
@@ -331,13 +339,18 @@ export function ExportPanel({
       clone.querySelectorAll('text').forEach((node) => node.setAttribute('font-family', "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif"));
       clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
       clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
+      stripDeadSvgStyles(clone);
       parts.push(new XMLSerializer().serializeToString(clone));
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${spec.width} ${spec.height}" width="${spec.width}" height="${spec.height}">`
+    return withSvgMetadata(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${spec.width} ${spec.height}" width="${spec.width}" height="${spec.height}">`
       + `<defs><clipPath id="frame-clip"><rect width="${spec.width}" height="${spec.height}"/></clipPath></defs>`
       + `<rect width="${spec.width}" height="${spec.height}" fill="${theme.page}"/>`
       + `<g clip-path="url(#frame-clip)">` + parts.join('') + '</g>'
-      + '</svg>';
+      + '</svg>',
+      `${text.trim() || 'Typeverse'} in Typeverse ${world}`,
+      `Typeverse ${world} artwork spelling ${text.trim() || 'an empty stage'}.`,
+    );
   };
 
   const fontFallbackRef = useRef(false);
@@ -345,7 +358,8 @@ export function ExportPanel({
     const raw = serialiseFrameSvg();
     const fontCss = await loadFontEmbedCss(text, signal);
     fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
-    const markup = raw ? embedFontInSvg(raw, fontCss) : null;
+    const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
+    const markup = embedded ? resizeSvgMarkup(embedded, spec.width * 2, spec.height * 2) : null;
     if (!markup) throw new Error('Frame not ready');
     if (signal?.aborted) throw new Error('Export cancelled');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
@@ -372,7 +386,8 @@ export function ExportPanel({
   };
 
   const saveSvg = async () => {
-    if (!hasWords || exporting) return;
+    if (!hasWords || exportingRef.current) return;
+    exportingRef.current = 'busy';
     setExporting('Vector SVG');
     setExportPercent(40);
     setExportError('');
@@ -395,6 +410,7 @@ export function ExportPanel({
       if (!controller.signal.aborted) setExportError(message);
       announce(message);
     } finally {
+      exportingRef.current = '';
       abortRef.current = null;
       setExporting('');
       setExportPercent(0);
@@ -402,7 +418,8 @@ export function ExportPanel({
   };
 
   const savePng = async () => {
-    if (!hasWords || exporting) return;
+    if (!hasWords || exportingRef.current) return;
+    exportingRef.current = 'busy';
     setExporting('Still PNG');
     setExportPercent(40);
     setExportError('');
@@ -432,6 +449,7 @@ export function ExportPanel({
       if (!controller.signal.aborted) setExportError(message);
       announce(message);
     } finally {
+      exportingRef.current = '';
       abortRef.current = null;
       setExporting('');
       setExportPercent(0);
@@ -439,7 +457,8 @@ export function ExportPanel({
   };
 
   const saveLoop = async () => {
-    if (!hasWords || exporting) return;
+    if (!hasWords || exportingRef.current) return;
+    exportingRef.current = 'busy';
     const loopSize = loopCanvasSize(spec.width, spec.height, quality);
     const canvas = document.createElement('canvas');
     canvas.width = loopSize.width;
@@ -449,6 +468,7 @@ export function ExportPanel({
       const message = 'Loop export is not supported in this browser. Still PNG and Vector SVG still work';
       setExportError(message);
       announce(message);
+      exportingRef.current = '';
       return;
     }
     // Honest label until the recorder confirms its real mime:
@@ -503,6 +523,7 @@ export function ExportPanel({
         announce(message);
       }
     } finally {
+      exportingRef.current = '';
       abortRef.current = null;
       if (mountedRef.current) { setExporting(''); setExportPercent(0); }
     }
