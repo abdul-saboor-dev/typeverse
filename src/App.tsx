@@ -4,7 +4,7 @@ import { Poster } from './components/Poster';
 import { ExportPanel } from './components/ExportPanel';
 import {
   STYLE_GLYPHS, STYLE_LABELS, STYLE_ORDER, applyStyleUrl, clampStyleParams,
-  hintForStyle, parseStyleUrl, sliderForStyle,
+  hintForStyle, parseStyleUrl, sliderForStyle, sliderInputValue, sliderParamValue,
   type StyleMode, type StyleParams,
 } from './engine/styleModes';
 import {
@@ -201,10 +201,9 @@ export default function App() {
   // Caret hides once a word settles, full strength while typing
   // and on the empty stage. A trailing space keeps a subtle caret.
   useEffect(() => {
+    // No caret after a settled word. The empty stage caret stays
+    // centred and blinking, so Enter lands on it instantly.
     setCaretDim(false);
-    if (!state.text || preloader) return;
-    const timer = window.setTimeout(() => setCaretDim(true), 1600);
-    return () => window.clearTimeout(timer);
   }, [state.text, preloader]);
 
   const detachRoses = useCallback((
@@ -240,7 +239,7 @@ export default function App() {
           return detached.slice(-12);
         }
         const ambient = current.filter((rose) => rose.kind === 'ambient');
-        return [...ambient.slice(-5), ...detached.slice(-1)];
+        return [...ambient.slice(-1), ...detached.slice(-1)];
       });
     }
   }, []);
@@ -462,14 +461,22 @@ export default function App() {
   // lazy wing open-close while perched. Reduced motion perches.
   useEffect(() => {
     if (preloader || mode !== 'type' || !scene.butterfly) {
-      setButterflyPose(null);
-      butterflyRef.current = null;
+      // Keep the last pose and simulation. Clearing them here made
+      // the butterfly vanish and restart on idle scene changes.
       return;
     }
     const perches = scene.butterfly.perches;
     if (!butterflyRef.current) {
       butterflyRef.current = initialButterfly(perches, state.seed % 97);
+    } else if (butterflyRef.current.pose.mode === 'perch') {
+      const perch = perches[butterflyRef.current.perchIndex % perches.length];
+      butterflyRef.current = {
+        ...butterflyRef.current,
+        pose: { ...butterflyRef.current.pose, x: perch.x, y: perch.y },
+        target: perch,
+      };
     }
+    setButterflyPose(butterflyRef.current.pose);
     if (reducedMotion) {
       setButterflyPose(butterflyRef.current.pose);
       return;
@@ -522,7 +529,7 @@ export default function App() {
           detachRoses(current, [plant.id], fit, 'ambient');
         }
         schedule();
-      }, 22000 + Math.random() * 18000);
+      }, 34000 + Math.random() * 22000);
     };
     schedule();
     return () => window.clearTimeout(timer);
@@ -648,6 +655,13 @@ export default function App() {
     }
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
+    if (nextText.length < state.text.length && state.text.endsWith(' ')) {
+      // Backspacing a trailing space is clean: no ghost, no shed
+      // roses, no floating cluster left behind.
+      suppressGhostRef.current = true;
+      setGhosts([]);
+      setFallingRoses([]);
+    }
     if (nextText.length > state.text.length) {
       // Retyping purges shed roses and starts the rose stagger at
       // the first new character.
@@ -691,8 +705,12 @@ export default function App() {
 
   const clearGarden = () => {
     if (!state.text) return;
-    // Enter: instant clear to the lone caret, garden un-growing
-    // over about 150ms. Undo restores instantly.
+    // Enter: instant clean clear to the centred caret. No ghost,
+    // no falling cluster, nothing floating over the empty stage.
+    suppressGhostRef.current = true;
+    setGhosts([]);
+    setFallingRoses([]);
+    setCaretDim(false);
     pruneStillIds('', state.seed);
     updateWithHistory({ ...state, text: '', prunedIds: [] });
   };
@@ -977,6 +995,7 @@ export default function App() {
           butterflyPose={butterflyPose}
           fallingRoses={fallingRoses}
           caretDim={caretDim}
+          showCaret={Boolean(preloader) || state.text.length === 0}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
 
@@ -1018,29 +1037,36 @@ export default function App() {
 
         <div className={`chrome-top-right${chromeClass}`}>
           <div className="style-row">
-            {sliderForStyle(styleMode) && (
+            {sliderForStyle(styleMode) && (() => {
+              const slider = sliderForStyle(styleMode)!;
+              const value = styleParams[slider.key];
+              const inputValue = sliderInputValue(slider, value);
+              const fill = ((inputValue - slider.min) / (slider.max - slider.min)) * 100;
+              return (
               <label className="style-slider">
-                <span>{sliderForStyle(styleMode)!.label}</span>
+                <span>{slider.label}</span>
                 <input
                   type="range"
-                  aria-label={sliderForStyle(styleMode)!.ariaLabel}
-                  min={sliderForStyle(styleMode)!.min}
-                  max={sliderForStyle(styleMode)!.max}
-                  step={sliderForStyle(styleMode)!.step}
-                  value={styleParams[sliderForStyle(styleMode)!.key]}
+                  aria-label={slider.ariaLabel}
+                  aria-valuetext={slider.showValue ? slider.format(value) : slider.format(value)}
+                  min={slider.min}
+                  max={slider.max}
+                  step={slider.step}
+                  value={inputValue}
+                  style={{ '--slider-fill': `${fill}%` } as React.CSSProperties}
                   onChange={(event) => {
-                    const slider = sliderForStyle(styleMode)!;
                     setStyleParams((current) => clampStyleParams({
                       ...current,
-                      [slider.key]: Number.parseFloat(event.target.value),
+                      [slider.key]: sliderParamValue(slider, Number.parseFloat(event.target.value)),
                     }));
                   }}
                 />
-                {sliderForStyle(styleMode)!.showValue && (
-                  <output>{sliderForStyle(styleMode)!.format(styleParams[sliderForStyle(styleMode)!.key])}</output>
+                {slider.showValue && (
+                  <output>{slider.format(value)}</output>
                 )}
               </label>
-            )}
+              );
+            })()}
             <div className="segmented style-toggle" role="group" aria-label="Style">
               {STYLE_ORDER.map((id) => (
                 <button
@@ -1067,7 +1093,7 @@ export default function App() {
           </div>
         </div>
 
-        <p className={`hint${chromeClass}`} aria-hidden="true">
+        <p className={`hint${chromeClass}`} role="note" aria-label={`Keyboard hints: ${hintForStyle(styleMode).replace(/\s+/g, ' ')}`}>
           {hintForStyle(styleMode)}
         </p>
 
@@ -1089,8 +1115,8 @@ export default function App() {
                   <span
                     className="dot-face"
                     style={{
-                      background: `radial-gradient(circle, ${option.dotFlower} 0 38%, transparent 40%)`,
-                      borderColor: option.dotVine,
+                      background: `linear-gradient(90deg, ${option.dotFlower} 0 50%, ${option.dotVine} 50% 100%)`,
+                      borderColor: 'rgba(0, 0, 0, 0.38)',
                     }}
                     aria-hidden="true"
                   />

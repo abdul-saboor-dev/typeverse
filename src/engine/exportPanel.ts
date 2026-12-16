@@ -124,3 +124,32 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   if (current) lines.push(current);
   return lines.slice(0, 6);
 }
+
+export type ExportSaveMode = 'loop' | 'still' | 'vector';
+
+export function exportSaveLabel(mode: ExportSaveMode, mp4Supported = true): string {
+  if (mode === 'loop') return mp4Supported ? 'Loop MP4' : 'Loop WebM';
+  return mode === 'still' ? 'Still PNG' : 'Vector SVG';
+}
+
+export function exportSaveButtonLabel(mode: ExportSaveMode, mp4Supported = true): string {
+  if (mode === 'loop') return mp4Supported ? 'Save MP4' : 'Save WebM';
+  return mode === 'still' ? 'Save PNG' : 'Save SVG';
+}
+
+/** One-line spec, for example 1080 \u00d7 1350 \u00b7 3.4s \u00b7 30fps. */
+export function exportSpecLine(
+  mode: ExportSaveMode,
+  frame: ExportFrameId,
+  motion: ExportMotionId,
+  text: string,
+): string {
+  const spec = frameSpec(frame);
+  if (mode === 'loop') {
+    return `${spec.width} \u00d7 ${spec.height} \u00b7 ${exportDuration(motion, text).toFixed(1)}s \u00b7 ${EXPORT_FPS}fps`;
+  }
+  if (mode === 'still') {
+    return `${spec.width * PNG_SCALE} \u00d7 ${spec.height * PNG_SCALE} \u00b7 PNG`;
+  }
+  return `${spec.width} \u00d7 ${spec.height} \u00b7 SVG`;
+}

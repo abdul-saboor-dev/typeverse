@@ -39,7 +39,7 @@ export const DEFAULT_STYLE_PARAMS: StyleParams = {
 };
 
 export const STYLE_RANGES = {
-  spx: { min: 4, max: 20, step: 0.5 },
+  spx: { min: 4, max: 20, step: 0.1 },
   crw: { min: 0.018, max: 0.04, step: 0.001 },
   tw: { min: 0.009, max: 0.022, step: 0.0005 },
   pw: { min: 0.007, max: 0.018, step: 0.0005 },
@@ -121,8 +121,8 @@ export function applyStyleUrl(
 export function hintForStyle(style: StyleMode): string {
   const verb = {
     original: 'withers',
-    'cross-stitch': 'unstitches',
-    thread: 'unthreads',
+    'cross-stitch': 'unpicks',
+    thread: 'unstitches',
     ink: 'erases',
     crayon: 'rubs out',
   }[style];
@@ -137,6 +137,9 @@ export interface StyleSlider {
   ariaLabel: string;
   /** Only Cross-stitch shows a numeric readout: Stitch 20.0. */
   showValue: boolean;
+  /** Cross-stitch thumb sits left at spx 20 and moves right as
+   * stitches grow chunkier, so ArrowRight lowers spx. */
+  reversed: boolean;
   min: number;
   max: number;
   step: number;
@@ -151,28 +154,40 @@ export function sliderForStyle(style: StyleMode): StyleSlider | null {
     case 'cross-stitch':
       return {
         key: 'spx', label: 'Stitch', ariaLabel: 'Stitches per x-height',
-        showValue: true,
+        showValue: true, reversed: true,
         ...STYLE_RANGES.spx, format: (v) => v.toFixed(1),
       };
     case 'thread':
       return {
         key: 'tw', label: 'Thread', ariaLabel: 'Thread weight',
-        showValue: false,
+        showValue: false, reversed: false,
         ...STYLE_RANGES.tw, format: (v) => v.toFixed(4),
       };
     case 'ink':
       return {
         key: 'pw', label: 'Pen', ariaLabel: 'Pen weight',
-        showValue: false,
+        showValue: false, reversed: false,
         ...STYLE_RANGES.pw, format: (v) => v.toFixed(4),
       };
     case 'crayon':
       return {
         key: 'crw', label: 'Crayon', ariaLabel: 'Crayon weight',
-        showValue: false,
+        showValue: false, reversed: false,
         ...STYLE_RANGES.crw, format: (v) => v.toFixed(3),
       };
     default:
       return null;
   }
+}
+
+/** Range input position for a parameter value. Reversed sliders
+ * mirror around the range, so spx 20 rests at the left stop and
+ * each ArrowRight press lowers spx by one step toward chunkier X. */
+export function sliderInputValue(slider: StyleSlider, value: number): number {
+  return slider.reversed ? slider.min + slider.max - value : value;
+}
+
+export function sliderParamValue(slider: StyleSlider, inputValue: number): number {
+  const value = slider.reversed ? slider.min + slider.max - inputValue : inputValue;
+  return Math.round(value * 10000) / 10000;
 }

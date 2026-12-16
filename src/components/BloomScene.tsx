@@ -65,6 +65,8 @@ interface Props {
   perchIndex: number;
   /** Poster artwork carries no caret. */
   hideCaret?: boolean;
+  /** Preloader caret rides the typing word. Settled words carry none. */
+  showCaret?: boolean;
   styleMode?: StyleMode;
   styleParams?: StyleParams;
   butterflyPose?: ButterflyPose | null;
@@ -131,14 +133,17 @@ function resolveRenderStyle(
 function stemPaint(rs: RenderStyle, width: number) {
   switch (rs.mode) {
     case 'cross-stitch':
+      // Chunky X thread along the whole vine, rescaling with spx.
       return {
-        stroke: rs.vine, strokeWidth: Math.min(7, Math.max(2, rs.stitchCell * 0.46)),
-        strokeDasharray: `${rs.stitchCell * 0.78} ${rs.stitchCell * 0.26}`,
+        stroke: `url(#${rs.uid}-stitch-vine)`,
+        strokeWidth: Math.max(5, rs.stitchCell * 1.35),
+        strokeDasharray: undefined,
       };
     case 'thread':
       return {
         stroke: rs.vine, strokeWidth: rs.threadW,
-        strokeDasharray: `${rs.threadW * 2.6} ${rs.threadW * 1.7}`,
+        // Paths carry pathLength 1, so dashes are fractions.
+        strokeDasharray: '0.05 0.032',
       };
     case 'ink':
       return { stroke: rs.vine, strokeWidth: Math.max(1, rs.penW), strokeDasharray: undefined };
@@ -236,7 +241,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
 }) {
   const birthDelay = delayOverride ?? flower.delay;
   const ambientOn = ambientPhase === 'bloom' || ambientPhase === 'hold';
-  const ambientScale = ambientExtra ? (ambientOn ? 1 : 0.01) : ambientOn ? 1.16 : 1;
+  const ambientScale = ambientExtra ? (ambientOn ? 1 : 0.01) : ambientOn ? 1.05 : 1;
   const ambientMs = ambientPhase === 'bloom' ? 5500 : ambientPhase === 'wither' ? 6000 : 900;
   const radius = flower.diameter / 2;
   // Broken uneven arcs only: a wavy scallop line near the edge and
@@ -281,17 +286,17 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
         />
         {/* Thread fills the rose with concentric running-stitch
             rings. Crayon fills with saturated scribble layers. */}
-        {(rs.mode === 'thread' || rs.mode === 'crayon') && [0.76, 0.54, 0.32].map((scale) => (
+        {(rs.mode === 'thread' || rs.mode === 'crayon' || rs.mode === 'ink') && [0.8, 0.6, 0.4, 0.22].map((scale) => (
           <path
             key={scale}
             d={flowerPath(flower)}
             transform={`scale(${scale})`}
             fill="none"
             stroke={rs.flower}
-            strokeOpacity={rs.mode === 'crayon' ? 0.62 : 0.92}
-            strokeWidth={rs.mode === 'thread' ? rs.threadW * 0.86 : rs.crayonW * 1.2}
+            strokeOpacity={rs.mode === 'crayon' ? 0.62 : rs.mode === 'ink' ? 0.88 : 0.92}
+            strokeWidth={rs.mode === 'thread' ? rs.threadW * 0.86 : rs.mode === 'ink' ? rs.penW * 0.95 : rs.crayonW * 1.2}
             strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.4} ${rs.threadW * 1.55}` : undefined}
-            filter={rs.mode === 'crayon' ? `url(#${rs.uid}-rough)` : undefined}
+            filter={rs.mode === 'crayon' || rs.mode === 'ink' ? `url(#${rs.uid}-rough)` : undefined}
           />
         ))}
         {/* Contours lead the ambient bloom slightly. */}
@@ -303,7 +308,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
             : rs.contour}
           strokeLinecap="round"
           style={{
-            transform: `scale(${ambientOn && !ambientExtra ? 1.07 : 1})`,
+            transform: `scale(${ambientOn && !ambientExtra ? 1.02 : 1})`,
             transformBox: 'fill-box',
             transformOrigin: '50% 50%',
             transition: `transform ${Math.round(ambientMs * 0.78)}ms ease-in-out`,
@@ -337,7 +342,7 @@ function LeafShape({ length, theme, rs }: { length: number; theme: BackgroundThe
   const l = length;
   // Narrow lanceolate blade, widest below the middle with a
   // pointed curved tip, staying in negative space.
-  const w = l * 0.145;
+  const w = l * 0.25;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
@@ -346,11 +351,10 @@ function LeafShape({ length, theme, rs }: { length: number; theme: BackgroundThe
         d={`M 0 0 C ${f(-w * 0.95)} ${f(-l * 0.16)}, ${f(-w * 1.05)} ${f(-l * 0.42)}, ${f(-w * 0.55)} ${f(-l * 0.76)} C ${f(-w * 0.3)} ${f(-l * 0.92)}, ${f(-w * 0.08)} ${f(-l * 0.97)}, ${f(w * 0.22)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`}
         fill={
           rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-vine)`
-          : rs.mode === 'thread' || rs.mode === 'ink' ? 'none'
-          : rs.mode === 'crayon' ? rs.vine
+          : rs.mode === 'thread' || rs.mode === 'ink' || rs.mode === 'crayon' ? 'none'
           : theme.vine
         }
-        fillOpacity={rs.mode === 'crayon' ? 0.62 : 1}
+        fillOpacity={1}
         stroke={rs.mode === 'thread' || rs.mode === 'ink' || rs.mode === 'crayon' ? rs.vine : 'none'}
         strokeWidth={rs.mode === 'thread' ? rs.threadW : rs.mode === 'ink' ? rs.penW : rs.crayonW}
         strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.4} ${rs.threadW * 1.6}` : undefined}
@@ -359,10 +363,10 @@ function LeafShape({ length, theme, rs }: { length: number; theme: BackgroundThe
       <path
         d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.02)} ${f(-l * 0.38)}, ${f(l * 0.045)} ${f(-l * 0.68)}, ${f(l * 0.055)} ${f(-l * 0.92)}`}
         fill="none"
-        stroke={rs.mode === 'thread' ? 'none' : rs.mode === 'cross-stitch' ? rs.vine : rs.vein}
+        stroke={rs.mode === 'cross-stitch' ? rs.vine : rs.mode === 'thread' || rs.mode === 'crayon' ? rs.vine : rs.vein}
         strokeWidth={rs.mode === 'cross-stitch' ? Math.max(1.2, rs.stitchCell * 0.26)
           : rs.mode === 'thread' ? rs.threadW * 0.8
-          : Math.max(0.9, l * 0.016)}
+          : Math.max(1.2, l * 0.024)}
         strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.2} ${rs.threadW * 1.5}`
           : rs.mode === 'cross-stitch' ? `${rs.stitchCell * 0.6} ${rs.stitchCell * 0.3}` : undefined}
         strokeLinecap="round"
@@ -439,6 +443,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
   birthStartIndex?: number;
 }) {
   const showBack = layer === 'back';
+  const threadOnly = rs.mode === 'thread';
   const showFront = layer === 'front';
   // Vines draw first, leaves unfold next, roses bloom last with a
   // per-letter delay measured from the newest growth.
@@ -494,11 +499,11 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
             {plant.leaves.filter((leaf) => leaf.layer === 'back').map((leaf) => (
               <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={70 + leaf.delay} />
             ))}
-            {plant.flower?.layer === 'back' && (
+            {!threadOnly && plant.flower?.layer === 'back' && (
               <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} />
             )}
-            {plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />}
-            {plant.extraHeads.filter((head) => head.layer === 'back').map((head, i) => (
+            {!threadOnly && plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />}
+            {!threadOnly && plant.extraHeads.filter((head) => head.layer === 'back').map((head, i) => (
               <Flower key={`extra-back-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} />
             ))}
           </>
@@ -518,13 +523,13 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
             {plant.leaves.filter((leaf) => leaf.layer === 'front').map((leaf) => (
               <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={70 + leaf.delay} />
             ))}
-            {plant.flower?.layer === 'front' && (
+            {!threadOnly && plant.flower?.layer === 'front' && (
               <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} />
             )}
-            {plant.bud?.layer === 'front' && (
+            {!threadOnly && plant.bud?.layer === 'front' && (
               <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />
             )}
-            {plant.extraHeads.filter((head) => head.layer === 'front').map((head, i) => (
+            {!threadOnly && plant.extraHeads.filter((head) => head.layer === 'front').map((head, i) => (
               <Flower key={`extra-front-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} />
             ))}
           </>
@@ -535,6 +540,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
 }
 
 function RunnerNodeMark({ node, theme, rs, mode }: { node: RunnerNode; theme: BackgroundTheme; rs: RenderStyle; mode: GrowthMode }) {
+  if (rs.mode === 'thread' && node.kind === 'bud') return null;
   if (node.kind === 'bud') {
     return (
       <Bud
@@ -686,7 +692,7 @@ function Butterfly({ scene, theme, rs, perchIndex, pose }: {
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, fallingRoses = [], caretDim, birthStartIndex = 0 },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, fallingRoses = [], caretDim, birthStartIndex = 0 },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -722,9 +728,9 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
     <>
       {/* A soft thread-colour ground under bright crosses keeps
           coarse spx values filled instead of lattice-like. */}
-      <rect width={rs.stitchCell} height={rs.stitchCell} fill={color} opacity="0.34" />
+      <rect width={rs.stitchCell} height={rs.stitchCell} fill={color} opacity="0.42" />
       <path d={`M ${f(rs.stitchCell * 0.08)} ${f(rs.stitchCell * 0.08)} L ${f(rs.stitchCell * 0.92)} ${f(rs.stitchCell * 0.92)} M ${f(rs.stitchCell * 0.92)} ${f(rs.stitchCell * 0.08)} L ${f(rs.stitchCell * 0.08)} ${f(rs.stitchCell * 0.92)}`}
-        stroke={color} strokeWidth={Math.max(1.5, rs.stitchCell * 0.42)} strokeLinecap="round" />
+        stroke={color} strokeWidth={Math.max(2, rs.stitchCell * 0.52)} strokeLinecap="round" />
     </>
   );
 
@@ -737,6 +743,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
       role="img"
       aria-label={displayText ? `The word ${displayText} surrounded by generated flowers and leaves` : 'An empty Typeverse garden waiting for a word'}
       xmlns="http://www.w3.org/2000/svg"
+      style={rs.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' } : undefined}
     >
       <defs>
         <pattern id={`${uid}-stitch-flower`} width={rs.stitchCell} height={rs.stitchCell} patternUnits="userSpaceOnUse">
@@ -752,15 +759,15 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           {stitch(rs.contour)}
         </pattern>
         <pattern id={`${uid}-aida`} width={rs.stitchCell} height={rs.stitchCell} patternUnits="userSpaceOnUse">
-          <circle cx={rs.stitchCell / 2} cy={rs.stitchCell / 2} r={Math.max(0.45, rs.stitchCell * 0.055)} fill={rs.text} opacity="0.07" />
+          <circle cx={rs.stitchCell / 2} cy={rs.stitchCell / 2} r={Math.max(0.7, rs.stitchCell * 0.085)} fill={rs.text} opacity="0.16" />
         </pattern>
-        <pattern id={`${uid}-hatch`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
-          <rect width="7" height="7" fill="none" />
-          <path d="M 0 0 L 0 7" stroke={rs.text} strokeWidth={Math.max(1, rs.penW * 0.9)} />
+        <pattern id={`${uid}-hatch`} width="3.6" height="3.6" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+          <rect width="3.6" height="3.6" fill="none" />
+          <path d="M 0 0 L 0 3.6" stroke={rs.text} strokeWidth={Math.max(0.8, rs.penW * 0.72)} />
         </pattern>
         <filter id={`${uid}-rough`} x="-8%" y="-8%" width="116%" height="116%">
           <feTurbulence type="fractalNoise" baseFrequency="0.055" numOctaves="2" seed="7" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(2, rs.crayonW * 1.7)} />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(2, (rs.mode === 'ink' ? rs.penW : rs.crayonW) * 1.9)} />
         </filter>
       </defs>
       <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={rs.page} />
@@ -769,18 +776,18 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
       )}
       {rs.mode === 'ink' && (
         <>
-          {/* Sparse notebook ruling over the selected palette
+          {/* Notebook ruling every 122px over the selected palette
               ground: eight faint lines and one red margin. */}
-          {Array.from({ length: 8 }, (_, i) => {
-            const y = viewBox.y + (viewBox.height * (i + 1)) / 9;
-            return (
-              <line key={i} x1={viewBox.x} y1={y} x2={viewBox.x + viewBox.width} y2={y}
-                stroke={rs.text} strokeOpacity="0.13" strokeWidth="1.2" />
-            );
-          })}
-          <line x1={viewBox.x + viewBox.width * 0.08} y1={viewBox.y}
-            x2={viewBox.x + viewBox.width * 0.08} y2={viewBox.y + viewBox.height}
-            stroke="#d66a5e" strokeOpacity="0.72" strokeWidth="2" />
+          {Array.from(
+            { length: Math.max(1, Math.floor(viewBox.height / 122)) },
+            (_, i) => viewBox.y + 122 * (i + 1),
+          ).filter((y) => y < viewBox.y + viewBox.height).map((y) => (
+            <line key={y} x1={viewBox.x} y1={y} x2={viewBox.x + viewBox.width} y2={y}
+              stroke={rs.text} strokeOpacity="0.16" strokeWidth="1.2" />
+          ))}
+          <line x1={viewBox.x + Math.min(175, viewBox.width * 0.16)} y1={viewBox.y}
+            x2={viewBox.x + Math.min(175, viewBox.width * 0.16)} y2={viewBox.y + viewBox.height}
+            stroke="#d66a5e" strokeOpacity="0.78" strokeWidth="2" />
         </>
       )}
       <g
@@ -825,7 +832,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             vertically in mixed case while lowercase keeps the
             tall Didone x-height. Condense transitions with the
             recentring glide, never a scale jump. */}
-        {scene.anchors.map((anchor) => {
+        {rs.mode !== 'thread' && scene.anchors.map((anchor) => {
           const isCap = /[A-Z0-9]/.test(anchor.char);
           const glyphY = isCap ? fit.capSquash : 1;
           const glyph = anchor.char === ' ' ? '\u00A0' : anchor.char;
@@ -839,7 +846,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px) scale(${fit.condense}, ${glyphY})`;
           if (rs.mode === 'crayon') {
             return (
-              <g key={`${anchor.index}-${anchor.char}`} style={{ transform, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
+              <g key={`${anchor.index}-${anchor.char}`} aria-hidden="true" style={{ transform, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
                 <text {...common} x={-2.2} y={1.4} fill="none" stroke={rs.text}
                   strokeWidth={rs.crayonW * 1.25} opacity="0.55" filter={`url(#${uid}-rough)`}>{glyph}</text>
                 <text {...common} x={1.6} y={-1.2} fill="none" stroke={rs.text}
@@ -847,16 +854,26 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
               </g>
             );
           }
+          if (rs.mode === 'ink') {
+            return (
+              <g key={`${anchor.index}-${anchor.char}`} aria-hidden="true" style={{ transform, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
+                {[-2.4, 0, 2.2].map((offset, i) => (
+                  <text key={offset} {...common} x={offset} y={i === 1 ? 0 : offset * 0.45}
+                    fill={i === 1 ? `url(#${uid}-hatch)` : 'none'}
+                    stroke={rs.text} strokeWidth={rs.penW * (i === 1 ? 1 : 0.72)}
+                    opacity={i === 1 ? 1 : 0.62}
+                    filter={`url(#${uid}-rough)`}>{glyph}</text>
+                ))}
+              </g>
+            );
+          }
           const paint = rs.mode === 'cross-stitch'
             ? { fill: `url(#${uid}-stitch-text)`, stroke: 'none', strokeWidth: 0, strokeDasharray: undefined }
-            : rs.mode === 'thread'
-              ? { fill: 'none', stroke: rs.text, strokeWidth: rs.threadW, strokeDasharray: `${rs.threadW * 2.8} ${rs.threadW * 1.8}` }
-              : rs.mode === 'ink'
-                ? { fill: `url(#${uid}-hatch)`, stroke: rs.text, strokeWidth: rs.penW, strokeDasharray: undefined }
-                : { fill: rs.text, stroke: 'none', strokeWidth: 0, strokeDasharray: undefined };
+            : { fill: rs.text, stroke: 'none', strokeWidth: 0, strokeDasharray: undefined };
           return (
             <text
               key={`${anchor.index}-${anchor.char}`}
+              aria-hidden="true"
               {...common}
               {...paint}
               style={{
@@ -879,7 +896,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         {/* Ambient extra roses and falling drops. Both are idle-only
             life and are excluded from exports. */}
         <g aria-hidden="true" data-export-ignore="true">
-          {scene.ambientHeads.map((head) => (
+          {rs.mode !== 'thread' && scene.ambientHeads.map((head) => (
             <Flower
               key={head.id}
               flower={head.flower}
@@ -891,7 +908,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
               ambientExtra
             />
           ))}
-          {(ambientPhase === 'bloom' || ambientPhase === 'wither') && scene.ambient.map((drop) => (
+          {rs.mode !== 'thread' && (ambientPhase === 'bloom' || ambientPhase === 'wither') && scene.ambient.map((drop) => (
             <path
               key={`${ambientCycle}-${ambientPhase}-${drop.id}`}
               className="ambient-drop"
@@ -905,7 +922,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             />
           ))}
         </g>
-        {!hideCaret && <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} />}
+        {!hideCaret && rs.mode !== 'thread' && <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} />}
        </g>
       </g>
       {/* Un-grow ghosts: removed growth at the fit it was cut from,
@@ -961,7 +978,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           empty. Rendered last, above artwork and un-grow ghosts, so
           it is visible in every settled frame outside its blink.
           Hard blink, steady under reduced motion, never exported. */}
-      {fallingRoses.map((rose) => (
+      {rs.mode !== 'thread' && fallingRoses.map((rose) => (
         <g
           key={rose.id}
           aria-hidden="true"
@@ -980,7 +997,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           />
         </g>
       ))}
-      {!hideCaret && (
+      {!hideCaret && (showCaret ?? displayText.length === 0) && (
       <g
         aria-hidden="true"
         data-export-ignore="true"
@@ -994,7 +1011,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           width="3.5"
           height={f(ASCENDER)}
           fill={rs.text}
-          opacity={caretDim ? (displayText.endsWith(' ') ? 0.3 : 0) : displayText.endsWith(' ') ? 0.55 : 1}
+          opacity={caretDim ? 0.85 : 1}
         />
       </g>
       )}

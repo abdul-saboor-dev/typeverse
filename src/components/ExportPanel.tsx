@@ -14,10 +14,14 @@ import {
   PNG_SCALE,
   exportDuration,
   exportMotionFrame,
+  exportSaveButtonLabel,
+  exportSaveLabel,
+  exportSpecLine,
   frameSpec,
   wrapForFrame,
   type ExportFrameId,
   type ExportMotionId,
+  type ExportSaveMode,
 } from '../engine/exportPanel';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
 import type { BackgroundTheme } from '../themes/backgrounds';
@@ -56,7 +60,7 @@ export function ExportPanel({
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
   const [motion, setMotion] = useState<ExportMotionId>('sway');
-  const [saveMode, setSaveMode] = useState<'loop' | 'still' | 'vector'>('loop');
+  const [saveMode, setSaveMode] = useState<ExportSaveMode>('loop');
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
@@ -125,8 +129,8 @@ export function ExportPanel({
     // Fill the frame width like a poster, capped by band height so
     // heads stay inside their line.
     const scale = Math.min(
-      lineWidth > 0 ? (spec.width * 0.86) / lineWidth : fitInfo.scale,
-      bandHeight * 0.0059,
+      lineWidth > 0 ? (spec.width * 0.74) / lineWidth : fitInfo.scale,
+      bandHeight * 0.0051,
     );
     const fit: SceneFit = {
       scale,
@@ -309,7 +313,7 @@ export function ExportPanel({
         className="export-frame"
         style={{
           aspectRatio: `${spec.width} / ${spec.height}`,
-          width: `min(62vw, calc(88dvh * ${spec.width / spec.height}))`,
+          width: `min(44vw, calc(68dvh * ${spec.width / spec.height}))`,
           background: theme.page,
         }}
       >
@@ -369,9 +373,9 @@ export function ExportPanel({
         </div>
         <div className="export-chip-row" role="group" aria-label="Save as">
           {([
-            ['loop', 'Loop'],
-            ['still', 'Still'],
-            ['vector', 'Vector'],
+            ['loop', exportSaveLabel('loop', mp4Supported)],
+            ['still', exportSaveLabel('still')],
+            ['vector', exportSaveLabel('vector')],
           ] as const).map(([id, label]) => (
             <button
               key={id}
@@ -384,7 +388,7 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-        <div className="export-chip-row" role="group" aria-label="Frame">
+        <div className="export-chip-row export-frame-row" role="group" aria-label="Frame">
           {EXPORT_FRAMES.map((item) => (
             <button
               key={item.id}
@@ -413,13 +417,7 @@ export function ExportPanel({
           </div>
         )}
         <p className="export-spec">
-          {!hasWords
-            ? 'Add a word first'
-            : saveMode === 'loop'
-              ? `${spec.label} ${spec.width} by ${spec.height}, ${duration}s, ${EXPORT_FPS} fps${mp4Supported ? '' : ', WebM in this browser'}`
-              : saveMode === 'still'
-                ? `${spec.label} PNG ${spec.width * PNG_SCALE} by ${spec.height * PNG_SCALE}`
-                : `${spec.label} SVG, scales to any size`}
+          {!hasWords ? 'Add a word first' : exportSpecLine(saveMode, frameId, motion, text)}
         </p>
         <button
           type="button"
@@ -431,7 +429,7 @@ export function ExportPanel({
             else saveSvg();
           }}
         >
-          {exporting ? `${exporting} ${exportPercent}%` : 'Save'}
+          {exporting ? `${exporting} ${exportPercent}%` : exportSaveButtonLabel(saveMode, mp4Supported)}
         </button>
         {exporting && (
           <div

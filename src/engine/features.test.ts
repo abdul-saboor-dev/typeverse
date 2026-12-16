@@ -5,12 +5,17 @@ import {
   hintForStyle,
   parseStyleUrl,
   sliderForStyle,
+  sliderInputValue,
+  sliderParamValue,
 } from './styleModes';
 import {
   EXPORT_FRAMES,
   PNG_SCALE,
   exportDuration,
   exportMotionFrame,
+  exportSaveButtonLabel,
+  exportSaveLabel,
+  exportSpecLine,
   frameSpec,
   wrapForFrame,
 } from './exportPanel';
@@ -92,10 +97,26 @@ describe('style modes and URL params', () => {
     expect(sliderForStyle('crayon')?.label).toBe('Crayon');
     expect(sliderForStyle('crayon')?.showValue).toBe(false);
     expect(hintForStyle('original')).toContain('type to grow      space cuts      backspace withers      enter clears');
-    expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
-    expect(hintForStyle('thread')).toContain('backspace unthreads');
+    expect(hintForStyle('cross-stitch')).toContain('backspace unpicks');
+    expect(hintForStyle('thread')).toContain('backspace unstitches');
     expect(hintForStyle('ink')).toContain('backspace erases');
     expect(hintForStyle('crayon')).toContain('backspace rubs out');
+  });
+
+  it('reverses the stitch slider and steps crayon from its left stop', () => {
+    const stitch = sliderForStyle('cross-stitch')!;
+    expect(stitch.step).toBe(0.1);
+    expect(stitch.reversed).toBe(true);
+    // Thumb rests left at spx 20. Five ArrowRight presses move it
+    // right and lower spx to 19.5, chunkier crosses.
+    let input = sliderInputValue(stitch, 20);
+    expect(input).toBe(stitch.min);
+    for (let i = 0; i < 5; i += 1) input += stitch.step;
+    expect(sliderParamValue(stitch, input)).toBeCloseTo(19.5);
+    expect(sliderInputValue(stitch, 4)).toBe(stitch.max);
+    const crayon = sliderForStyle('crayon')!;
+    expect(crayon.step).toBe(0.001);
+    expect(sliderParamValue(crayon, crayon.min + crayon.step)).toBeCloseTo(0.019);
   });
 });
 
@@ -126,6 +147,16 @@ describe('export panel specs', () => {
     expect(wrapForFrame('ABDUL SABOOR', '4:5')).toEqual(['ABDUL', 'SABOOR']);
     expect(wrapForFrame('ABDUL SABOOR', '9:16')).toEqual(['ABDUL', 'SABOOR']);
     expect(wrapForFrame('blooming gardens everywhere', '9:16').length).toBeGreaterThan(2);
+  });
+
+  it('labels save modes and specs exactly', () => {
+    expect(exportSaveLabel('loop')).toBe('Loop MP4');
+    expect(exportSaveLabel('still')).toBe('Still PNG');
+    expect(exportSaveLabel('vector')).toBe('Vector SVG');
+    expect(exportSaveButtonLabel('loop')).toBe('Save MP4');
+    expect(exportSaveButtonLabel('still')).toBe('Save PNG');
+    expect(exportSaveButtonLabel('vector')).toBe('Save SVG');
+    expect(exportSpecLine('loop', '4:5', 'sway', 'ABDUL SABOOR')).toBe('1080 \u00d7 1350 \u00b7 3.4s \u00b7 30fps');
   });
 
   it('motion frames loop and typed reveals', () => {
