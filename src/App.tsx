@@ -181,6 +181,17 @@ export default function App() {
   const suppressGhostRef = useRef(false);
   const ghostKeyRef = useRef(0);
   const preloaderLettersRef = useRef(0);
+  // Synchronous mirror of "intro still running" for event
+  // handlers. The key handler is a passive effect, so for a
+  // beat after the intro ends its closure still sees the
+  // preloader as active and eats the first typed letter.
+  // The interval and cancelPreloader clear this ref in the
+  // same tick they end the intro, before any key can land.
+  const preloaderActiveRef = useRef(Boolean(initialPreloader()));
+  // The settle beat after TYPEVERSE has backspaced away: the
+  // stage is already empty, so typing then must land as
+  // typing, not be consumed as an intro skip.
+  const preloaderSettlingRef = useRef(false);
 
   const theme = BACKGROUNDS[state.background];
   // During the preloader the stage shows TYPEVERSE growing and backspacing
@@ -455,6 +466,8 @@ export default function App() {
   }, []);
 
   const cancelPreloader = useCallback(() => {
+    preloaderActiveRef.current = false;
+    preloaderSettlingRef.current = false;
     setPreloader((current) => {
       if (current) {
         preloaderLettersRef.current = 0;
@@ -485,12 +498,18 @@ export default function App() {
       preloaderLettersRef.current = frame.letters;
       if (elapsed >= preloaderDuration(timing)) {
         window.clearInterval(timer);
+        preloaderActiveRef.current = false;
+        preloaderSettlingRef.current = false;
         setPreloader(null);
         preloaderLettersRef.current = 0;
         if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
           inputRef.current?.focus({ preventScroll: true });
         }
       } else {
+        if (frame.phase === 'done') {
+          preloaderActiveRef.current = false;
+          preloaderSettlingRef.current = true;
+        }
         setPreloader((current) => {
           if (current && !current.chromeVisible && frame.chromeVisible) setChromePop(true);
           return current
@@ -686,8 +705,14 @@ export default function App() {
         undo();
         return;
       }
+      if (preloaderSettlingRef.current
+        && (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Enter')) {
+        // Settle beat: end the intro and let the keystroke
+        // type normally instead of swallowing it as a skip.
+        cancelPreloader();
+      }
       // Any keypress skips the preloader and restores the stage as it was.
-      if (preloader && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (preloaderActiveRef.current && !event.metaKey && !event.ctrlKey && !event.altKey) {
         if (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Enter' || event.key === 'Escape') {
           event.preventDefault();
           cancelPreloader();
@@ -737,7 +762,7 @@ export default function App() {
       const pasted = event.clipboardData?.getData('text');
       if (!pasted) return;
       event.preventDefault();
-      if (preloader) {
+      if (preloaderActiveRef.current) {
         // Pasting skips the intro and plants the pasted words,
         // instead of silently discarding them.
         cancelPreloader();
@@ -777,7 +802,8 @@ export default function App() {
   };
 
   const handleTextChange = (value: string) => {
-    if (preloader) {
+    if (preloaderSettlingRef.current) cancelPreloader();
+    if (preloaderActiveRef.current) {
       cancelPreloader();
       return;
     }
@@ -856,13 +882,13 @@ export default function App() {
       // Native deletion works in UTF-16 units and can leave a
       // lone surrogate behind for astral letters.
       event.preventDefault();
-      if (preloader) { cancelPreloader(); return; }
+      if (preloaderActiveRef.current) { cancelPreloader(); return; }
       handleTextChange(removeLastCodePoint(state.text));
       return;
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (preloader) {
+      if (preloaderActiveRef.current) {
         cancelPreloader();
         return;
       }
