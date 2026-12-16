@@ -54,8 +54,10 @@ const TAU = Math.PI * 2;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const easeInOut = (value: number) => value * value * (3 - 2 * value);
 
-/** Frame transform at loop progress 0 to 1. Loops cleanly: the
- * frame at 0 matches the frame at 1 for every preset. */
+/** Frame transform at loop progress 0 to 1. Sway-like presets
+ * meet at the seam. Reveal deliberately resets to blank, and
+ * Visitor perch steps restart, so those loops are authored
+ * restarts rather than seamless motion. */
 export function posterFrame(
   preset: PosterPresetId,
   progress: number,
@@ -229,7 +231,9 @@ export function zipStore(entries: ZipEntry[]): Blob {
   ]);
   for (const entry of entries) {
     const name = encoder.encode(entry.name);
-    const crc = entry.crc ?? crc32(entry.data);
+    // Compute from the bytes being written. Trusting a caller
+    // supplied CRC could archive a checksum for other data.
+    const crc = crc32(entry.data);
     const local = [
       u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21),
       u32(crc), u32(entry.data.length), u32(entry.data.length),

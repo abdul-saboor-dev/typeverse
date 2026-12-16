@@ -4,7 +4,7 @@
  * cache-first because their URLs or contents are stable. The
  * cache name is versioned; old Typeverse caches are removed on
  * activation. Nothing cross-origin is cached. */
-const CACHE = 'typeverse-v43';
+const CACHE = 'typeverse-v61';
 const CORE = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const CORE = [
   './favicon.svg',
   './icons/icon-192.png',
   './fonts/playfair-500.woff2',
+  './fonts/playfair-500-ext.woff2',
 ];
 
 self.addEventListener('install', (event) => {

@@ -24,8 +24,11 @@ export function loopBitrate(width: number, height: number, fps = 30): number {
   return Math.round(Math.min(8_000_000, Math.max(2_500_000, width * height * fps * 0.14)));
 }
 
-export function loopExtension(mime: string): 'mp4' | 'webm' {
-  return mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+export function loopExtension(mime: string): 'mp4' | 'webm' | null {
+  if (mime.startsWith('video/mp4')) return 'mp4';
+  if (mime.startsWith('video/webm')) return 'webm';
+  // Never rename an unknown container to .webm and call it saved.
+  return null;
 }
 
 /** True when any MP4 candidate claims support. The label is a
@@ -40,6 +43,19 @@ export function mp4Claimed(): boolean {
       });
 }
 
+/** True only when recording can actually start: recorder,
+ * canvas capture and at least one candidate mime. Checking
+ * MediaRecorder alone promised MP4 in browsers with no
+ * captureStream or no supported mime at all. */
+export function loopRecordingSupported(): boolean {
+  if (typeof MediaRecorder === 'undefined') return false;
+  if (typeof HTMLCanvasElement === 'undefined'
+    || typeof HTMLCanvasElement.prototype.captureStream !== 'function') return false;
+  return LOOP_MIME_CANDIDATES.some((mime) => {
+    try { return MediaRecorder.isTypeSupported(mime); } catch { return false; }
+  });
+}
+
 export interface RecordLoopOptions {
   canvas: HTMLCanvasElement;
   durationMs: number;
@@ -49,6 +65,9 @@ export interface RecordLoopOptions {
   isMounted: () => boolean;
   signal?: AbortSignal;
   onProgress: (percent: number) => void;
+  /** A candidate failed and the next family is being tried, so
+   * the panel can say retrying instead of silently resetting. */
+  onRetry?: (family: 'mp4' | 'webm') => void;
 }
 
 export interface RecordedLoop {
@@ -113,9 +132,29 @@ async function recordWithMime(
       requestFrame?: () => void;
     };
     recorder.start(200);
-    await new Promise<void>((resolve, reject) => {
+    let ticking = true;
+    let completedTake = false;
+    const onVisibility = () => {
+      if (document.hidden) {
+        try { recorder?.stop(); } catch { /* already stopping */ }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const aborted = new Promise<never>((_resolve, reject) => {
+      if (!signal) return;
+      const onAbort = () => {
+        try { recorder?.stop(); } catch { /* already stopping */ }
+        reject(new RecordError('Recording cancelled', 'never'));
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    });
+    aborted.catch(() => {});
+    const tickingDone = new Promise<void>((resolve, reject) => {
       let lastPercent = -1;
+      let nextTickAt = startedAt;
       const tick = () => {
+        if (!ticking) return;
         try {
           if (!isMounted() || signal?.aborted) { resolve(); return; }
           if (document.hidden) {
@@ -125,6 +164,15 @@ async function recordWithMime(
             return;
           }
           const elapsed = performance.now() - startedAt;
+          if (elapsed > durationMs + Math.max(750, durationMs * 0.25)) {
+            // Frozen or throttled timers can return long after the
+            // authored duration. That file would carry a long
+            // static tail, so fail honestly instead of saving it.
+            reject(new RecordError(
+              'Recording paused while the tab was hidden', 'never',
+            ));
+            return;
+          }
           // Never draw progress exactly 1: motion engines wrap
           // it to 0, so Reveal/Grow videos ended on a blank
           // frame and sway loops duplicated their first frame.
@@ -136,16 +184,63 @@ async function recordWithMime(
             lastPercent = percent;
             onProgress(percent);
           }
-          if (elapsed < durationMs) window.setTimeout(tick, 1000 / fps);
-          else resolve();
+          if (elapsed < durationMs) {
+            // Pace from the start clock, not from after each draw,
+            // so draw time does not drag capture below target fps.
+            nextTickAt += 1000 / fps;
+            const now = performance.now();
+            if (nextTickAt < now - 1000 / fps) nextTickAt = now + 1000 / fps;
+            window.setTimeout(tick, Math.max(0, nextTickAt - now));
+          } else {
+            completedTake = true;
+            resolve();
+          }
         } catch (error) {
           reject(error instanceof Error ? error : new Error('Recording failed'));
         }
       };
       tick();
     });
+    try {
+      // An encoder that dies at 100ms must not cost a full take
+      // before its error surfaces, and Cancel must not wait for
+      // an onstop that may never fire.
+      const outcome = await Promise.race([
+        tickingDone.then(() => 'ticked' as const),
+        stopped.then(() => 'stopped' as const),
+        aborted,
+      ]);
+      if (outcome === 'stopped' && !completedTake
+        && performance.now() - startedAt < durationMs - 250) {
+        throw new RecordError(
+          document.hidden
+            ? 'Recording paused while the tab was hidden'
+            : 'Recorder stopped before the loop finished',
+          document.hidden ? 'never' : 'family',
+        );
+      }
+      if (outcome === 'ticked') {
+        // Give timed capture one frame interval to sample the
+        // final near-loop frame before the track stops.
+        draw(0.999);
+        track.requestFrame?.();
+        await new Promise((resolve) => {
+          window.setTimeout(resolve, Math.min(50, 1000 / fps));
+        });
+      }
+    } finally {
+      ticking = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
     if (recorder.state !== 'inactive') recorder.stop();
-    await stopped;
+    await Promise.race([
+      stopped,
+      new Promise<never>((_resolve, reject) => {
+        window.setTimeout(
+          () => reject(new RecordError('Recorder did not stop', 'family')), 3000,
+        );
+      }),
+    ]);
     if (!isMounted() || signal?.aborted) {
       throw new RecordError('Recording cancelled', 'never');
     }
@@ -154,10 +249,14 @@ async function recordWithMime(
     // An empty or near-empty file is a failed recording, never a
     // successful save. It cost a full take, so the whole family
     // is skipped instead of re-recording per candidate.
-    if (blob.size < 1024) {
+    if (blob.size < 4096) {
       throw new RecordError('Recording produced no video', 'family');
     }
-    return { blob, mime: realMime, isMp4: loopExtension(realMime) === 'mp4' };
+    const extension = loopExtension(realMime);
+    if (!extension) {
+      throw new RecordError('Recorder produced an unknown video format', 'family');
+    }
+    return { blob, mime: realMime, isMp4: extension === 'mp4' };
   } finally {
     if (recorder && recorder.state !== 'inactive') {
       try { recorder.stop(); } catch { /* already stopping */ }
@@ -192,6 +291,8 @@ export async function recordLoop(options: RecordLoopOptions): Promise<RecordedLo
         if (error.retry === 'family') skippedFamilies.add(family);
       }
       options.onProgress(0);
+      const nextFamily = family === 'mp4' ? 'webm' : 'mp4';
+      if (!skippedFamilies.has(nextFamily)) options.onRetry?.(nextFamily);
     }
   }
   throw lastError instanceof Error ? lastError : new Error('Recording failed');

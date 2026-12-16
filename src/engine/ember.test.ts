@@ -261,8 +261,8 @@ describe('Ember rendering', () => {
     expect(app).not.toContain('OceanScene');
     expect(poster).not.toContain('ocean');
     expect(poster).toContain("onWorldChange?.('ember')");
-    expect(poster).toContain('typeverse-ember');
-    expect(exporter).toContain('typeverse-ember');
+    expect(poster).toContain('exportFileStem(world, text)');
+    expect(exporter).toContain('exportFileStem(world, text, frameId)');
     expect(exporter).toContain('<EmberScene');
     expect(app).not.toContain('ThemePanel');
   });

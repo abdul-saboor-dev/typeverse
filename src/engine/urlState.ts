@@ -9,6 +9,9 @@ import { stripLegacyMotionParams } from './authoredMotion';
 export interface SharedState {
   text: string;
   background: BackgroundId;
+  /** False keeps an untouched world signature implicit in the
+   * link, so the recipient still gets signature switching. */
+  backgroundChosen?: boolean;
   backgroundMode?: BackgroundMode;
   seed: number;
   style?: StyleMode;
@@ -43,11 +46,22 @@ const PRUNED_ID_PATTERN = /^(plant|runner|link|tail)-\d+-.+$/;
 
 export function encodeSharedState(state: SharedState, baseUrl: string): string {
   const url = new URL(baseUrl);
+  // A share link carries the exact setup and nothing else:
+  // tracking and unknown parameters do not ride along.
+  const known = new Set(['p', 'bm', 't', 'seed', 'cut', 'w', 'style', 'spx', 'crw']);
+  for (const key of [...url.searchParams.keys()]) {
+    if (!known.has(key)) url.searchParams.delete(key);
+  }
   // p is the one palette parameter. An older bg beside it went
   // stale after palette changes and won on reload, restoring the
   // wrong palette, so it is always removed here.
   url.searchParams.delete('bg');
-  url.searchParams.set('p', state.background);
+  // Legacy style aliases never ride along in a fresh share link:
+  // a stale s= or tw= beside the current style only confuses
+  // anyone reading or editing the link by hand.
+  for (const legacy of ['s', 'tw', 'pw', 'pen']) url.searchParams.delete(legacy);
+  if (state.backgroundChosen === false) url.searchParams.delete('p');
+  else url.searchParams.set('p', state.background);
   // Themed is the unmarked default, so older links keep their
   // signature backdrop. Only Minimal needs a parameter.
   if (state.backgroundMode === 'minimal') url.searchParams.set('bm', 'minimal');
@@ -56,7 +70,13 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
     url.searchParams.set('t', state.text);
     url.searchParams.set('seed', String(state.seed >>> 0));
     const pruned = (state.prunedIds ?? []).filter((id) => PRUNED_ID_PATTERN.test(id));
-    if (pruned.length > 0) url.searchParams.set('cut', pruned.map(encodeURIComponent).join('.'));
+    if (pruned.length > 0) {
+      // encodeURIComponent leaves '.' alone, and '.' is the
+      // separator: a cut on a full-stop character used to split
+      // into two invalid ids on decode and silently restore.
+      url.searchParams.set('cut', pruned.slice(0, 128)
+        .map((id) => encodeURIComponent(id).replace(/\./g, '%2E')).join('.'));
+    }
     else url.searchParams.delete('cut');
   } else {
     url.searchParams.delete('t');
@@ -72,7 +92,12 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   // authored timing, and rewriting a link strips them for good.
   const withControls = stripLegacyMotionParams(url.toString());
   if (state.style && state.styleParams) {
-    return applyStyleUrl(withControls, state.background, state.style, state.styleParams);
+    return applyStyleUrl(
+      withControls,
+      state.backgroundChosen === false ? null : state.background,
+      state.style,
+      state.styleParams,
+    );
   }
   return withControls;
 }
@@ -81,7 +106,10 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   const params = new URLSearchParams(search);
   const result: Partial<SharedState> = {};
   const text = params.get('t');
-  if (text !== null) result.text = sanitiseText(text);
+  // Leading spaces are stripped everywhere typing enters, so a
+  // hand-edited share link lands centred too. Trailing space is
+  // kept: it is part of the shared garden.
+  if (text !== null) result.text = sanitiseText(text).replace(/^ +/, '');
   const styleState = parseStyleUrl(search);
   // p wins over the legacy bg when both are present: p is what
   // the app keeps current as palettes change.
@@ -102,7 +130,7 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   if (cut) {
     result.prunedIds = cut.split('.').map((part) => {
       try { return decodeURIComponent(part); } catch { return ''; }
-    }).filter((id) => PRUNED_ID_PATTERN.test(id)).slice(0, 96);
+    }).filter((id) => PRUNED_ID_PATTERN.test(id)).slice(0, 128);
   }
   return result;
 }

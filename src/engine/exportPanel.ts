@@ -11,7 +11,7 @@ export interface ExportFrameSpec {
 }
 
 export const EXPORT_FRAMES: ExportFrameSpec[] = [
-  { id: 'screen', label: 'Screen', width: 1920, height: 960 },
+  { id: 'screen', label: 'Wide', width: 1920, height: 960 },
   { id: '1:1', label: '1:1', width: 1080, height: 1080 },
   { id: '4:5', label: '4:5', width: 1080, height: 1350 },
   { id: '9:16', label: '9:16', width: 1080, height: 1920 },
@@ -101,7 +101,8 @@ export function exportMotionFrame(
     }
     case 'grow': {
       // Sequential reveal left to right across the first half,
-      // hold full, then settle back for the loop. Six seconds at
+      // then hold full. The loop restart is an authored reveal
+      // reset, not a seamless sway. Six seconds at
       // twelve characters.
       const reveal = t < 0.52 ? easeInOut(t / 0.52) : 1;
       const bloom = easeInOut(clamp01(t / 0.5)) * (1 - easeInOut(clamp01((t - 0.68) / 0.32)));
@@ -135,6 +136,21 @@ export function exportMotionFrame(
  * by words first, then by character chunks, so the garden reflows
  * inside the frame instead of shrinking to a ribbon.
  */
+function graphemes(value: string): string[] {
+  // A combining mark belongs to the letter before it. Slicing by
+  // code point could start an export line with a detached accent.
+  const Segmenter = (Intl as typeof Intl & {
+    Segmenter?: new (locale: undefined, options: { granularity: 'grapheme' }) => {
+      segment: (input: string) => Iterable<{ segment: string }>;
+    };
+  }).Segmenter;
+  if (Segmenter) {
+    return [...new Segmenter(undefined, { granularity: 'grapheme' }).segment(value)]
+      .map((part) => part.segment);
+  }
+  return [...value];
+}
+
 export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [''];
@@ -145,20 +161,30 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   // ribbon across a tall frame left most of it empty.
   const maxChars = frame === '1:1' ? 7
     : aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 9 : 7;
-  if ([...trimmed].length <= maxChars) return [trimmed];
+  if (graphemes(trimmed).length <= maxChars) return [trimmed];
   const lines: string[] = [];
   let current = '';
   for (const word of trimmed.split(/\s+/)) {
-    if ([...word].length > maxChars) {
+    const wordParts = graphemes(word);
+    if (wordParts.length > maxChars) {
       if (current) lines.push(current);
-      const chars = [...word];
-      for (let i = 0; i < chars.length; i += maxChars) {
-        lines.push(chars.slice(i, i + maxChars).join(''));
+      const chunks: string[] = [];
+      for (let i = 0; i < wordParts.length; i += maxChars) {
+        chunks.push(wordParts.slice(i, i + maxChars).join(''));
       }
-      current = '';
+      // Keep a short final chunk open, so the next word can share
+      // its line instead of wasting a line on one letter.
+      const last = chunks[chunks.length - 1];
+      if (graphemes(last).length < maxChars) {
+        lines.push(...chunks.slice(0, -1));
+        current = last;
+      } else {
+        lines.push(...chunks);
+        current = '';
+      }
     } else if (!current) {
       current = word;
-    } else if ([...current].length + 1 + [...word].length <= maxChars) {
+    } else if (graphemes(current).length + 1 + wordParts.length <= maxChars) {
       current = `${current} ${word}`;
     } else {
       lines.push(current);
@@ -171,29 +197,70 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
 
 export type ExportSaveMode = 'loop' | 'still' | 'vector';
 
-export function exportSaveLabel(mode: ExportSaveMode, mp4Supported = true): string {
-  if (mode === 'loop') return mp4Supported ? 'Loop MP4' : 'Loop WebM';
+export function exportSaveLabel(
+  mode: ExportSaveMode,
+  _mp4Supported = true,
+  recorderSupported = true,
+): string {
+  if (mode === 'loop') {
+    if (!recorderSupported) return 'Loop video';
+    // MP4 is claimed, not promised: the recorder may still land
+    // as WebM, and the summary says which names are possible.
+    return 'Loop video';
+  }
   return mode === 'still' ? 'Still PNG' : 'Vector SVG';
 }
 
-export function exportSaveButtonLabel(mode: ExportSaveMode, mp4Supported = true): string {
-  if (mode === 'loop') return mp4Supported ? 'Save MP4' : 'Save WebM';
+export function exportSaveButtonLabel(
+  mode: ExportSaveMode,
+  _mp4Supported = true,
+  recorderSupported = true,
+): string {
+  if (mode === 'loop') {
+    if (!recorderSupported) return 'Save video';
+    return 'Save video';
+  }
   return mode === 'still' ? 'Save PNG' : 'Save SVG';
 }
 
-/** One-line spec, for example 1080 \u00d7 1350 \u00b7 3.4s \u00b7 30fps. */
+/**
+ * Saved files name their world, words and frame, so a downloads
+ * folder full of exports stays readable. The slug is plain
+ * ASCII: accents fold, punctuation becomes hyphens, and the
+ * frame colon becomes x because Windows forbids it in names.
+ */
+export function exportFileStem(
+  world: WorldId,
+  text: string,
+  frame?: ExportFrameId,
+): string {
+  const slug = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24)
+    .replace(/-+$/, '');
+  const frameSlug = frame ? `-${frame.replace(':', 'x')}` : '';
+  return `typeverse-${world}${slug ? `-${slug}` : ''}${frameSlug}`;
+}
+
+/** One-line spec, for example 1080 \u00d7 1350 \u00b7 3.4s \u00b7 30fps target. */
 export function exportSpecLine(
   mode: ExportSaveMode,
   frame: ExportFrameId,
   motion: ExportMotionId,
   text: string,
+  options: { fps?: number; pngScale?: number } = {},
 ): string {
   const spec = frameSpec(frame);
   if (mode === 'loop') {
-    return `${spec.width} \u00d7 ${spec.height} \u00b7 ${exportDuration(motion, text).toFixed(1)}s \u00b7 ${EXPORT_FPS}fps`;
+    return `${spec.width} \u00d7 ${spec.height} \u00b7 ${exportDuration(motion, text).toFixed(1)}s \u00b7 ${options.fps ?? EXPORT_FPS}fps target`;
   }
   if (mode === 'still') {
-    return `${spec.width * PNG_SCALE} \u00d7 ${spec.height * PNG_SCALE} \u00b7 PNG`;
+    const scale = options.pngScale ?? PNG_SCALE;
+    return `${Math.round(spec.width * scale)} \u00d7 ${Math.round(spec.height * scale)} \u00b7 PNG`;
   }
   return `${spec.width} \u00d7 ${spec.height} \u00b7 SVG`;
 }
@@ -216,31 +283,44 @@ export function mapPrunedIdsForLine(
   let cursor = 0;
   let offset = 0;
   for (let i = 0; i <= lineIndex; i += 1) {
-    const found = originalText.indexOf(lines[i], cursor);
+    // Wrap collapses runs of spaces, so a line may not occur
+    // literally in the original. Match with flexible spacing
+    // and map by character offset, not by literal search.
+    const pattern = lines[i]
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/ +/g, '\\s+');
+    const match = new RegExp(pattern).exec(originalText.slice(cursor));
+    const found = match ? cursor + match.index : -1;
     offset = found >= 0 ? [...originalText.slice(0, found)].length : cursor;
-    cursor = found >= 0 ? found + lines[i].length : cursor + lines[i].length;
+    cursor = found >= 0 ? found + (match?.[0].length ?? lines[i].length)
+      : cursor + lines[i].length;
   }
   const lineChars = [...line];
   const mapped = new Set<string>();
   for (const id of prunedIds) {
-    const plant = id.match(/^plant-\d+-(\d+)-([\s\S]+)$/);
+    const plant = id.match(/^plant-(\d+)-(\d+)-([\s\S]+)$/);
     if (plant) {
-      const local = Number(plant[1]) - offset;
-      if (local >= 0 && local < lineChars.length && lineChars[local] === plant[2]) {
-        mapped.add(`plant-${lineSeed}-${local}-${plant[2]}`);
+      // A stale cut from another seed must not prune this export
+      // when the stage scene itself does not carry that id.
+      if (Number(plant[1]) !== seed) continue;
+      const local = Number(plant[2]) - offset;
+      if (local >= 0 && local < lineChars.length && lineChars[local] === plant[3]) {
+        mapped.add(`plant-${lineSeed}-${local}-${plant[3]}`);
       }
       continue;
     }
-    const runner = id.match(/^runner-\d+-(\d+)$/);
+    const runner = id.match(/^runner-(\d+)-(\d+)$/);
     if (runner) {
-      const local = Number(runner[1]) - offset;
+      if (Number(runner[1]) !== seed) continue;
+      const local = Number(runner[2]) - offset;
       if (local >= 0 && local < lineChars.length - 1) mapped.add(`runner-${lineSeed}-${local}`);
       continue;
     }
-    const tail = id.match(/^tail-\d+-(\d+)-(-?1)$/);
+    const tail = id.match(/^tail-(\d+)-(\d+)-(-?1)$/);
     if (tail) {
-      const global = Number(tail[1]);
-      const side = tail[2];
+      if (Number(tail[1]) !== seed) continue;
+      const global = Number(tail[2]);
+      const side = tail[3];
       if (side === '-1' && lineIndex === 0 && global === offset) {
         mapped.add(`tail-${lineSeed}-0--1`);
       }
