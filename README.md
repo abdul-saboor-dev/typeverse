@@ -5,7 +5,7 @@
 
 **Type. Watch worlds grow.**
 
-Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: flowers, roses, tulips, leaves, ferns, vines and occasional butterflies arranged deterministically around your text.
+Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: one scalloped rose-like flower species, lanceolate leaves, thin stems, spiral tendrils and a weaving runner vine, grown deterministically around your text.
 
 ## Try it
 
@@ -50,18 +50,17 @@ That separation will allow future combinations such as Cosmic on Paper or Neon R
 
 ### Seeded scene generation
 
-The engine first creates a structured scene model from the text and seed. Character anchors are laid out on a normalised 1600 × 900 stage, then deterministic pseudo-random generation places entities around each glyph. The same text and seed produce the same Bloom composition; Regrow changes the seed.
+The engine creates a structured scene model from the text and seed. Each character owns one stable plant system seeded by its index, character and the garden seed, generated at a fixed type size in local coordinates. Appending or deleting characters never reshuffles existing plants; the whole garden — letters and plants together — is fitted to the viewport with a single smoothly transitioning transform. The same text and seed produce the same Bloom composition; Regrow changes the seed.
 
-### Hybrid SVG + Canvas rendering
+### SVG rendering and growth choreography
 
-- **SVG** renders typography and structured artwork: flowers, roses, tulips, leaves, ferns, vines and butterflies. This keeps the main artwork crisp and exportable as vector graphics.
-- **Canvas** renders atmosphere and transient effects: drifting pollen and falling petals after pruning.
+Typography and artwork are structured SVG, keeping the scene crisp and exportable as vector graphics. Each new character grows in sequence: the stem draws first, the tendril curls, leaves unfold from their stem attachments, and the flower opens last. Idle sway is a barely-there rotation around each stem base. Backspace withers the removed plant, and pruning cuts individual stems or runner segments, which fall and fade.
 
-Animation respects `prefers-reduced-motion`, particle work is capped, and the particle loop avoids unnecessary work when the tab is hidden.
+Animation respects `prefers-reduced-motion`.
 
 ### Sharing and export
 
-Share links encode text, background and seed in the URL. PNG export composites the SVG scene with the live particle canvas at a higher resolution. SVG export serialises the structured scene with its gradient definitions and font-family styling.
+Share links encode text, background and seed in the URL. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene — animation classes and transient falling/withering growth stripped — with its gradient definitions and font-family styling.
 
 ## Roadmap
 

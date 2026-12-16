@@ -67,13 +67,12 @@ input:focus-visible {
   inset: 0;
   overflow: hidden;
   touch-action: none;
-  cursor: crosshair;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='none' stroke='%23111' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='7' cy='20' r='3.4'/%3E%3Ccircle cx='7' cy='8' r='3.4'/%3E%3Cpath d='M9.5 17.5 L24 5'/%3E%3Cpath d='M9.5 10.5 L24 23'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.1' stroke-linecap='round'%3E%3Ccircle cx='7' cy='20' r='3.4'/%3E%3Ccircle cx='7' cy='8' r='3.4'/%3E%3Cpath d='M9.5 17.5 L24 5'/%3E%3Cpath d='M9.5 10.5 L24 23'/%3E%3C/g%3E%3C/svg%3E") 14 14, crosshair;
   user-select: none;
   -webkit-user-select: none;
 }
 
-.bloom-svg,
-.particle-canvas {
+.bloom-svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -81,49 +80,98 @@ input:focus-visible {
   display: block;
 }
 
-.particle-canvas {
-  pointer-events: none;
-}
-
-.scene-entity {
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+/* The whole garden glides as one unit when it recentres or refits. */
+.scene-fit {
+  transform-origin: 0 0;
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
-.entity-grow {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: entity-grow 760ms cubic-bezier(0.2, 1.35, 0.36, 1) both;
+/* Growth choreography: stem draws, tendril curls, leaves unfold, flower opens. */
+.stem-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-path 260ms ease-out forwards;
 }
 
-.entity-sway {
-  transform-box: fill-box;
-  transform-origin: 50% 82%;
-  animation: entity-sway 5.8s ease-in-out infinite alternate;
+.stem-front-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-path 260ms ease-out 90ms forwards;
 }
 
-.butterfly-wings {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: butterfly 1.15s ease-in-out infinite alternate;
+.tendril-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-path 380ms ease-out 130ms forwards;
 }
 
-@keyframes entity-grow {
-  from { transform: scale(0) rotate(-16deg); opacity: 0; }
-  62% { opacity: 1; }
+.runner-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-path 320ms ease-out 60ms forwards;
+}
+
+@keyframes draw-path {
+  to { stroke-dashoffset: 0; }
+}
+
+.leaf-grow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: leaf-unfold 460ms cubic-bezier(0.2, 1.4, 0.36, 1) both;
+}
+
+@keyframes leaf-unfold {
+  from { transform: scale(0.12) rotate(-9deg); opacity: 0; }
+  55% { opacity: 1; }
+  78% { transform: scale(1.06) rotate(1.5deg); }
   to { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 
-@keyframes entity-sway {
-  from { transform: rotate(-2.4deg) translateY(0); }
-  to { transform: rotate(2.6deg) translateY(-3px); }
+.flower-grow {
+  transform-box: fill-box;
+  animation: flower-open 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes butterfly {
-  from { transform: scaleX(0.88) translateY(2px); }
-  to { transform: scaleX(1.04) translateY(-5px); }
+@keyframes flower-open {
+  from { transform: scale(0.2); opacity: 0; }
+  45% { opacity: 1; }
+  78% { transform: scale(1.05); }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* Idle sway: barely-there rotation around the stem base. */
+.plant-sway {
+  transform-origin: 0 0;
+  animation: plant-sway 4.4s ease-in-out infinite alternate;
+}
+
+@keyframes plant-sway {
+  from { transform: rotate(-1.4deg); }
+  to { transform: rotate(1.6deg); }
+}
+
+.plant-falling,
+.runner-falling {
+  transform-origin: 0 0;
+  animation: plant-fall 540ms ease-in both;
+}
+
+@keyframes plant-fall {
+  from { transform: translateY(0) rotate(0deg); opacity: 1; }
+  to { transform: translateY(46px) rotate(7deg); opacity: 0; }
+}
+
+.plant-withering {
+  transform-origin: 0 0;
+  animation: plant-wither 860ms ease-in both;
+}
+
+@keyframes plant-wither {
+  from { transform: rotate(0deg) scale(1); opacity: 1; }
+  55% { opacity: 0.55; }
+  to { transform: rotate(9deg) translateY(14px) scale(0.82); opacity: 0; }
 }
 
 .brand {
@@ -132,7 +180,6 @@ input:focus-visible {
   left: max(24px, env(safe-area-inset-left));
   z-index: 3;
   pointer-events: none;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.18);
 }
 
 .brand .eyebrow {
@@ -338,10 +385,10 @@ input:focus-visible {
 .toast {
   position: absolute;
   left: 50%;
-  bottom: 122px;
+  top: 88px;
   z-index: 8;
   max-width: calc(100vw - 32px);
-  padding: 10px 16px;
+  padding: 7px 13px;
   border: 1px solid var(--ui-border);
   border-radius: 999px;
   background: var(--ui-surface);
@@ -352,7 +399,7 @@ input:focus-visible {
   text-align: center;
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 8px);
+  transform: translate(-50%, -6px);
   transition: opacity 180ms ease, transform 180ms ease;
 }
 
@@ -361,7 +408,7 @@ input:focus-visible {
   transform: translate(-50%, 0);
 }
 
-@media (max-width: 860px) {
+@media (max-width: 980px) {
   .brand {
     top: max(16px, env(safe-area-inset-top));
     left: 18px;
@@ -437,7 +484,7 @@ input:focus-visible {
   }
 
   .toast {
-    bottom: 252px;
+    top: 112px;
   }
 }
 
