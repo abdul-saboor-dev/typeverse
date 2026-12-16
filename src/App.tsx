@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { GhostLayer, SceneFit, StageViewBox } from './components/BloomScene';
 import type { CosmicGhostLayer } from './components/CosmicScene';
 import type { EmberGhostLayer } from './components/EmberScene';
@@ -62,6 +62,8 @@ declare global {
     /** Exact current setup, refreshed by App so a chunk-recovery
      * reload can carry unshared words into the new build. */
     __typeverseRecoveryUrl?: string;
+    __typeverseFlushRecovery?: () => string;
+    __typeverseChunkCancelledAt?: number;
   }
 }
 
@@ -72,7 +74,10 @@ declare global {
 // request. One reload lands on the new build; a second failure
 // is real and reaches the error boundary.
 function loadChunk<T>(load: () => Promise<T>, quiet = false): Promise<T> {
+  const startedAt = Date.now();
+  const cancelled = () => (window.__typeverseChunkCancelledAt ?? 0) > startedAt;
   return load().then((loaded) => {
+    if (cancelled()) return loaded;
     // A quiet prefetch success must not clear the recovery guard:
     // another chunk may still be the retired one.
     if (!quiet) {
@@ -83,7 +88,7 @@ function loadChunk<T>(load: () => Promise<T>, quiet = false): Promise<T> {
     // Prefetch and hover loads are optional. Their failure must
     // never reload the page or discard unshared words; only a
     // chunk the user actually opened may recover by reloading.
-    if (quiet || !navigator.onLine) throw error;
+    if (quiet || cancelled() || !navigator.onLine) throw error;
     const key = 'typeverse-chunk-reload';
     try {
       if (!window.sessionStorage.getItem(key)) {
@@ -92,10 +97,12 @@ function loadChunk<T>(load: () => Promise<T>, quiet = false): Promise<T> {
         // into the reload. The address bar alone may lag behind
         // unshared typing, and losing a word to a deploy is the
         // one recovery failure the typer would actually feel.
-        if (window.__typeverseRecoveryUrl) {
+        const recoveryUrl = window.__typeverseFlushRecovery?.()
+          ?? window.__typeverseRecoveryUrl;
+        if (recoveryUrl) {
           try {
             window.history.replaceState(
-              window.history.state, '', window.__typeverseRecoveryUrl,
+              window.history.state, '', recoveryUrl,
             );
           } catch { /* reload still lands on the new build */ }
         }
@@ -117,6 +124,24 @@ const EmberScene = lazy(() => loadEmberScene().then((m) => ({ default: m.EmberSc
 const Poster = lazy(() => loadPoster().then((m) => ({ default: m.Poster })));
 const ExportPanel = lazy(() => loadExportPanel().then((m) => ({ default: m.ExportPanel })));
 
+/** Local chunk boundary: a failed Poster or Export load must
+ * not replace the whole stage. Retry recreates the lazy
+ * component, because a rejected lazy promise stays cached. */
+class ChunkBoundary extends Component<{
+  children: ReactNode;
+  fallback: ReactNode;
+  resetKey: number;
+}, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidUpdate(previous: { resetKey: number }) {
+    if (previous.resetKey !== this.props.resetKey && this.state.failed) {
+      this.setState({ failed: false });
+    }
+  }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
 // Start the active world chunk beside the App chunk instead of
 // after first render, so splitting never delays the preloader.
 if (typeof window !== 'undefined') {
@@ -127,8 +152,8 @@ if (typeof window !== 'undefined') {
   const draft = shared.text?.trim() || shared.mode === 'poster'
     ? null : sessionDraft();
   const world = shared.world ?? draft?.world ?? 'bloom';
-  void (world === 'cosmic' ? loadCosmicScene() : world === 'ember' ? loadEmberScene() : loadBloomScene());
-  if (shared.mode === 'poster') void loadPoster();
+  void (world === 'cosmic' ? loadCosmicScene(true) : world === 'ember' ? loadEmberScene(true) : loadBloomScene(true)).catch(() => {});
+  if (shared.mode === 'poster') void loadPoster(true).catch(() => {});
 }
 
 interface Snapshot {
@@ -470,6 +495,12 @@ export default function App() {
   const [hasTyped, setHasTyped] = useState(() => Boolean(state.text.trim()));
   const [posterExporting, setPosterExporting] = useState(false);
   const [exportExporting, setExportExporting] = useState(false);
+  const [posterAttempt, setPosterAttempt] = useState(0);
+  const [exportAttempt, setExportAttempt] = useState(0);
+  const PosterLazy = useMemo(() => posterAttempt === 0 ? Poster
+    : lazy(() => loadPoster().then((m) => ({ default: m.Poster }))), [posterAttempt]);
+  const ExportLazy = useMemo(() => exportAttempt === 0 ? ExportPanel
+    : lazy(() => loadExportPanel().then((m) => ({ default: m.ExportPanel }))), [exportAttempt]);
   // One full-quality choice for Export and Poster this session.
   const [fullQualityExport, setFullQualityExport] = useState(false);
   const [helpOpen, setHelpOpen] = useState(restoredOverlay.helpOpen);
@@ -795,7 +826,7 @@ export default function App() {
   // bar: plain typing still gains no t parameter until a share,
   // a Poster visit, or a deploy forces the recovery reload.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const flush = () => {
     window.__typeverseRecoveryUrl = encodeSharedState(
       {
         text: state.text, background: state.background,
@@ -808,7 +839,10 @@ export default function App() {
       },
       window.location.href,
     );
-    }, 250);
+    return window.__typeverseRecoveryUrl;
+    };
+    window.__typeverseFlushRecovery = flush;
+    const timer = window.setTimeout(flush, 250);
     return () => window.clearTimeout(timer);
   }, [state, styleMode, styleParams, sliderDraft, mode, posterPreset, exportOpen, exportOrigin]);
 
@@ -1799,9 +1833,23 @@ export default function App() {
         }
         return;
       }
+      if (event.key === 'Escape' && exportOpen && !exportExporting) {
+        event.preventDefault();
+        window.__typeverseChunkCancelledAt = Date.now();
+        setExportOpen(false);
+        window.setTimeout(() => focusStage(), 0);
+        return;
+      }
+      if (event.key === 'Escape' && mode === 'poster' && !posterExporting) {
+        event.preventDefault();
+        window.__typeverseChunkCancelledAt = Date.now();
+        switchMode('type');
+        return;
+      }
       // Alt shortcuts never steal plain typing: every letter
       // still grows the garden unless Alt is held deliberately.
-      if (event.altKey && !event.ctrlKey && !event.metaKey && !exportOpen) {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !exportOpen
+        && (event.target as HTMLElement | null)?.id !== 'poster-words') {
         // Printed keycap wins on AZERTY; physical code only
         // when macOS Option turned the key into a glyph, and
         // a dead key starts composition, never a shortcut.
@@ -1988,7 +2036,7 @@ export default function App() {
     const onDrop = (event: DragEvent) => {
       const hasFiles = Boolean(event.dataTransfer?.types.includes('Files'));
       const target = event.target as HTMLElement | null;
-      const editable = target?.closest('textarea, input, [contenteditable="true"]');
+      const editable = target?.closest('textarea, input:not([type="range"]), [contenteditable="true"]');
       // Text dropped into a real field (Poster words) inserts
       // at the cursor natively. Preventing it here silently
       // swallowed the drop.
@@ -1999,6 +2047,10 @@ export default function App() {
         return;
       }
       const text = event.dataTransfer?.getData('text/plain') ?? '';
+      if (text && target?.closest('input[type="range"]')) {
+        announce('Drop text on the stage to plant it');
+        return;
+      }
       if (text) dropRef.current(text);
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -3301,8 +3353,20 @@ export default function App() {
       {mode === 'poster' ? (
         <>
           <div className="poster-toggle-wrap" inert={helpOpen || undefined}>{modeToggle}</div>
-          <Suspense fallback={<div className="panel-loading" role="status">Loading poster studio</div>}>
-          <Poster
+          <ChunkBoundary resetKey={posterAttempt} fallback={(
+            <div className="panel-loading" role="alert">
+              <span>Poster studio did not load.</span>
+              <button type="button" onClick={() => setPosterAttempt((n) => n + 1)}>Retry</button>
+              <button type="button" onClick={() => switchMode('type')}>Back to Type</button>
+            </div>
+          )}>
+          <Suspense fallback={(
+            <div className="panel-loading" role="status">
+              <span>Loading poster studio</span>
+              <button type="button" onClick={() => { window.__typeverseChunkCancelledAt = Date.now(); switchMode('type'); }}>Cancel</button>
+            </div>
+          )}>
+          <PosterLazy
             text={state.text}
             seed={state.seed}
             background={state.background}
@@ -3349,7 +3413,7 @@ export default function App() {
             onFullQualityChange={setFullQualityExport}
             inert={helpOpen}
           />
-          </Suspense>
+          </Suspense></ChunkBoundary>
         </>
       ) : (
       <section
@@ -3759,8 +3823,20 @@ export default function App() {
       )}
 
       {exportOpen && mode === 'type' && (
-        <Suspense fallback={<div className="panel-loading" role="status">Loading export</div>}>
-        <ExportPanel
+        <ChunkBoundary resetKey={exportAttempt} fallback={(
+          <div className="panel-loading" role="alert">
+            <span>Export did not load.</span>
+            <button type="button" onClick={() => setExportAttempt((n) => n + 1)}>Retry</button>
+            <button type="button" onClick={() => setExportOpen(false)}>Close Export</button>
+          </div>
+        )}>
+        <Suspense fallback={(
+          <div className="panel-loading" role="status">
+            <span>Loading export</span>
+            <button type="button" onClick={() => { window.__typeverseChunkCancelledAt = Date.now(); setExportOpen(false); }}>Cancel</button>
+          </div>
+        )}>
+        <ExportLazy
           text={state.text}
           seed={state.seed}
           theme={theme}
@@ -3797,7 +3873,7 @@ export default function App() {
             }, 0);
           }}
         />
-        </Suspense>
+        </Suspense></ChunkBoundary>
       )}
 
       {helpOpen && (

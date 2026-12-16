@@ -26,7 +26,7 @@ function bloomMarkup(tier: 'high' | 'low'): string {
 describe('v69 more', () => {
   it('keeps optional chunk loads from reloading away unshared words', () => {
     const app = read('../App.tsx');
-    expect(app).toContain('if (quiet || !navigator.onLine) throw error;');
+    expect(app).toContain('if (quiet || cancelled() || !navigator.onLine) throw error;');
     expect(app).toContain('loadBloomScene(true).catch');
     expect(app).toContain('loadPoster(true).catch');
     expect(app).not.toContain('onMouseEnter={() => { void loadPoster(); }}');
@@ -75,6 +75,6 @@ describe('v69 more', () => {
     const worker = read('../../public/sw.js');
     expect(app).toContain('const suppressGhostOnce = useCallback');
     expect(app).toContain('window.setTimeout(() => { suppressGhostRef.current = false; }, 0);');
-    expect(worker).toContain("const CACHE = 'typeverse-v78'");
+    expect(worker).toContain("const CACHE = 'typeverse-v79'");
   });
 });

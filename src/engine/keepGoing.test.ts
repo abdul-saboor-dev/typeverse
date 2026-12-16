@@ -28,7 +28,7 @@ describe('keep going v67', () => {
       total += scene.systems.length;
     }
     expect(front / total).toBeGreaterThan(0.1);
-    expect(front / total).toBeLessThan(0.35);
+    expect(front / total).toBeLessThan(0.45);
   });
 
   it('wrapped lines keep their cosmic field and ember sparks', () => {
@@ -141,7 +141,7 @@ describe('keep going v67', () => {
     expect(indexHtml).toContain('hasOwnProperty.call(palettes, key)');
     expect(indexHtml).toContain("noir: '#170a0e'");
     expect(indexHtml).toContain("forest: '#133a2a'");
-    expect(worker).toContain("const CACHE = 'typeverse-v78'");
+    expect(worker).toContain("const CACHE = 'typeverse-v79'");
     expect(worker).toContain('matchCurrentFirst');
     expect(worker).toContain('connection.saveData');
     expect(emberScene).toContain('coal: lightStage ? theme.text : hearth.ash');

@@ -292,7 +292,7 @@ export function ExportPanel({
           : world === 'ember'
             ? emberGrowthIds(scene as ReturnType<typeof generateEmberScene>)
             : growthIds(scene as ReturnType<typeof generateBloomScene>)),
-        prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed),
+        prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed, new Set((scene as { tails?: { id: string }[] }).tails?.map((tail) => tail.id) ?? [])),
       };
     });
     // glyphVersion re-measures once the display font arrives.

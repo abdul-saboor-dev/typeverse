@@ -418,6 +418,7 @@ export function Poster({
         : growthIds(item.scene as ReturnType<typeof generateBloomScene>)),
     prunedLineIds: mapPrunedIdsForLine(
       prunedIds, text, lines.map((line) => line.line), index, seed,
+      new Set((item.scene as { tails?: { id: string }[] }).tails?.map((tail) => tail.id) ?? []),
     ),
   }));
   const previewLines = useMemo(
