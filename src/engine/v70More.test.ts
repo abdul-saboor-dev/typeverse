@@ -19,7 +19,7 @@ describe('v70 more', () => {
     }
     const source = read('../components/EmberScene.tsx');
     expect(source).not.toContain('ribbon.echoPath');
-    expect(source).toContain('opacity="0.58"');
+    expect(source).toContain('paint.lightStage ? 0.24 : 0.58');
   });
 
   it('caps Cosmic bodies clear of the type', () => {
@@ -56,7 +56,7 @@ describe('v70 more', () => {
 
   it('serves the offline shell without hanging on a flaky network', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v70'");
+    expect(worker).toContain("const CACHE = 'typeverse-v71'");
     expect(worker).toContain('setTimeout(() => resolve(null), 2800)');
     expect(worker).not.toContain('cache.addAll(CORE)');
   });

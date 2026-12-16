@@ -154,9 +154,14 @@ function wrapWeight(unit: string): number {
   return 1;
 }
 
+const wrapCache = new Map<string, string[]>();
+
 export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   const trimmed = text.trim().replace(/\s+/g, ' ');
   if (!trimmed) return [''];
+  const cacheKey = `${frame}\0${trimmed}`;
+  const cached = wrapCache.get(cacheKey);
+  if (cached) return [...cached];
   const spec = frameSpec(frame);
   const aspect = spec.width / spec.height;
   // Short phrases keep their authored one-line or two-line
@@ -164,7 +169,13 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   const maxChars = frame === '1:1' ? 7
     : aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 9 : 7;
   const units = graphemes(trimmed);
-  const totalWeight = units.reduce((sum, unit) => sum + wrapWeight(unit), 0);
+  // Weights and prefix sums once. The partition search used to
+  // slice, join, trim and re-segment every candidate line, which
+  // cost over 100ms per Poster keystroke at the 48-char cap.
+  const weights = units.map(wrapWeight);
+  const prefix = [0];
+  for (const weight of weights) prefix.push(prefix[prefix.length - 1] + weight);
+  const totalWeight = prefix[units.length];
   const maxWeight = frame === '1:1' ? 8
     : aspect >= 1.6 ? 22 : aspect >= 0.75 ? 10 : 8;
   if (units.length <= maxChars && totalWeight <= maxWeight) return [trimmed];
@@ -172,37 +183,45 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   const minLineChars = aspect >= 1.6 ? 12 : frame === '9:16' ? 6 : 7;
   const maxLines = Math.max(2, Math.ceil(units.length / minLineChars));
 
-  const partition = (lineCount: number): { lines: string[]; cost: number } | null => {
+  // Segment weight and count with spaces trimmed, arithmetically.
+  const segment = (pos: number, end: number) => {
+    const start = pos + (units[pos] === ' ' ? 1 : 0);
+    const finish = end - (units[end - 1] === ' ' ? 1 : 0);
+    if (finish <= start) return null;
+    return {
+      start,
+      finish,
+      count: finish - start,
+      weight: prefix[finish] - prefix[start],
+    };
+  };
+
+  const partition = (lineCount: number): { breaks: number[]; cost: number } | null => {
     const target = totalWeight / lineCount;
-    const memo = new Map<string, { lines: string[]; cost: number } | null>();
-    const solve = (pos: number, linesLeft: number): { lines: string[]; cost: number } | null => {
+    const memo = new Map<string, { breaks: number[]; cost: number } | null>();
+    const solve = (pos: number, linesLeft: number): { breaks: number[]; cost: number } | null => {
       const key = `${pos}:${linesLeft}`;
       if (memo.has(key)) return memo.get(key) ?? null;
-      let best: { lines: string[]; cost: number } | null = null;
+      let best: { breaks: number[]; cost: number } | null = null;
       if (linesLeft === 1) {
-        const line = units.slice(pos).join('').trim();
-        if (line) {
-          const weight = graphemes(line).reduce((sum, unit) => sum + wrapWeight(unit), 0);
-          best = { lines: [line], cost: (weight - target) ** 2 };
-        }
+        const seg = segment(pos, units.length);
+        if (seg) best = { breaks: [], cost: (seg.weight - target) ** 2 };
       } else {
         // Leave at least one grapheme for every remaining line.
         for (let end = pos + 1; end <= units.length - linesLeft + 1; end += 1) {
-          const line = units.slice(pos, end).join('').trim();
-          if (!line) continue;
+          const seg = segment(pos, end);
+          if (!seg) continue;
           const rest = solve(end, linesLeft - 1);
           if (!rest) continue;
-          const lineUnits = graphemes(line);
-          const weight = lineUnits.reduce((sum, unit) => sum + wrapWeight(unit), 0);
           const breaksWord = end < units.length
             && units[end - 1] !== ' ' && units[end] !== ' ';
-          const cost = (weight - target) ** 2
+          const cost = (seg.weight - target) ** 2
             + (breaksWord ? 18 : 0)
-            + (lineUnits.length < 3 ? 30 : 0)
-            + (weight > target * 1.45 ? (weight - target * 1.45) ** 2 * 2 : 0)
+            + (seg.count < 3 ? 30 : 0)
+            + (seg.weight > target * 1.45 ? (seg.weight - target * 1.45) ** 2 * 2 : 0)
             + rest.cost;
           if (!best || cost < best.cost) {
-            best = { lines: [line, ...rest.lines], cost };
+            best = { breaks: [end, ...rest.breaks], cost };
           }
         }
       }
@@ -217,12 +236,15 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
   for (let lineCount = 1; lineCount <= maxLines; lineCount += 1) {
     const candidate = partition(lineCount);
     if (!candidate) continue;
-    const maxWeight = Math.max(...candidate.lines.map((line) => (
-      graphemes(line).reduce((sum, unit) => sum + wrapWeight(unit), 0)
-    )));
+    const bounds = [0, ...candidate.breaks, units.length];
+    let widest = 0;
+    for (let i = 0; i < bounds.length - 1; i += 1) {
+      const seg = segment(bounds[i], bounds[i + 1]);
+      if (seg) widest = Math.max(widest, seg.weight);
+    }
     // Mirror Poster/Export geometry: width scale against the
     // widest line, band scale against the stacked line height.
-    const widthScale = (spec.width * 0.82) / (maxWeight * 96 + 44);
+    const widthScale = (spec.width * 0.82) / (widest * 96 + 44);
     const bandHeight = spec.height
       * (lineCount === 1 ? 0.46 : lineCount === 2 ? 0.34 : Math.min(1 / lineCount, 0.3));
     const bandScale = bandHeight * (lineCount <= 2 ? 0.0051 : 0.0036);
@@ -232,10 +254,16 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
       - (lineCount - 1) * 0.002;
     if (score > bestScore) {
       bestScore = score;
-      bestLines = candidate.lines;
+      bestLines = bounds.slice(0, -1).map((pos, i) => {
+        const seg = segment(pos, bounds[i + 1]);
+        return seg ? units.slice(seg.start, seg.finish).join('') : '';
+      }).filter(Boolean);
     }
   }
-  return bestLines ?? [trimmed];
+  const result = bestLines ?? [trimmed];
+  if (wrapCache.size >= 64) wrapCache.clear();
+  wrapCache.set(cacheKey, result);
+  return [...result];
 }
 
 export type ExportSaveMode = 'loop' | 'still' | 'vector';

@@ -1,4 +1,4 @@
-import { forwardRef, memo, useId } from 'react';
+import { forwardRef, memo, useId, useMemo } from 'react';
 import { ASCENDER, X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
 import {
   windPull,
@@ -49,6 +49,8 @@ interface Props {
   backdrop?: 'full' | 'band' | 'frame' | 'none';
   /** False renders the still backdrop layer alone for Reveal. */
   artwork?: boolean;
+  /** Preview lines: the container names the whole artwork once. */
+  decorative?: boolean;
   /** Frame geometry when this line carries the one continuous
    * backdrop for a stacked Export or Poster frame. */
   backdropFrame?: { top: number; height: number };
@@ -144,7 +146,7 @@ function wispColours(form: EmberWisp, paint: Paint) {
  * rose/planet scale with a deep underlay and a hot edge,
  * never as a pasted icon.
  */
-function WispForm({ form, paint, mode, wind }: {
+const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
   form: EmberWisp;
   paint: Paint;
   mode: 'grow' | 'still' | 'ungrow';
@@ -286,9 +288,9 @@ function WispForm({ form, paint, mode, wind }: {
       </g>
     </g>
   );
-}
+});
 
-function LetterLayer({ letter, paint, fit, mode, wind, birthStartIndex, tapNonce = 0 }: {
+const LetterLayer = memo(function LetterLayer({ letter, paint, fit, mode, wind, birthStartIndex, tapNonce = 0 }: {
   letter: EmberLetter;
   paint: Paint;
   fit: SceneFit;
@@ -371,14 +373,14 @@ function LetterLayer({ letter, paint, fit, mode, wind, birthStartIndex, tapNonce
       </g>
     </g>
   );
-}
+});
 
 /**
  * Connected smoke. Back layer carries the full ribbon and the
  * ember bed; front layer redraws alternating segments over
  * glyph edges, so smoke visibly weaves through the word.
  */
-function SmokeLayer({ ribbon, paint, mode, layer }: {
+const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   ribbon: EmberRibbon;
   paint: Paint;
   mode: 'grow' | 'still' | 'ungrow';
@@ -394,7 +396,8 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
         {ribbon.segments.filter((segment) => segment.layer === 'front').map((segment, i) => (
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
-              strokeWidth={mainWidth * 0.72} strokeLinecap="round" opacity="0.58" />
+              strokeWidth={mainWidth * (paint.lightStage ? 0.45 : 0.72)} strokeLinecap="round"
+              opacity={paint.lightStage ? 0.24 : 0.58} />
             {paint.mode === 'original' && (
               <path d={segment.path} fill="none" stroke={paint.ivory}
                 strokeWidth="1.2" strokeLinecap="round" opacity={paint.lightStage ? 0.28 : 0.4} />
@@ -422,10 +425,10 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
         // A soft body around the bright core, so the ribbon
         // reads as smoke rather than a single orange line.
         <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth="30"
-          strokeLinecap="round" opacity={paint.lightStage ? 0.16 : 0.26} />
+          strokeLinecap="round" opacity={paint.lightStage ? 0.1 : 0.26} />
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity="0.9"
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.55 : 0.9}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {
@@ -447,9 +450,9 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
       )}
     </g>
   );
-}
+});
 
-function EmberBackdrop({ paint, viewBox, band }: {
+const EmberBackdrop = memo(function EmberBackdrop({ paint, viewBox, band }: {
   paint: Paint;
   viewBox: StageViewBox;
   band: boolean;
@@ -498,9 +501,9 @@ function EmberBackdrop({ paint, viewBox, band }: {
       )}
     </g>
   );
-}
+});
 
-function EmberClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Paint }) {
+const EmberClickBursts = memo(function EmberClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Paint }) {
   return (
     <>
       {bursts.map((burst) => (
@@ -523,7 +526,7 @@ function EmberClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Pain
       ))}
     </>
   );
-}
+});
 
 function FireflyBody({ paint, companion = false }: { paint: Paint; companion?: boolean }) {
   const glow = companion ? paint.flame : paint.amber;
@@ -554,7 +557,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, caretDim, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], windTrail = [],
-    fireflies = false, birthStartIndex = 0, backdrop = 'full', artwork = true, backdropFrame,
+    fireflies = false, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropFrame,
     backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     clickBursts = [], tappedLetter = null, fireflyKey = 0, fireflySummoned = false,
   },
@@ -562,7 +565,16 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
 ) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const controls = EMBER_MOTION;
-  const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls);
+  const paint = useMemo(
+    () => resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls),
+    [theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls],
+  );
+  const backdropViewBox = useMemo(
+    () => (backdrop === 'frame' && backdropFrame
+      ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height }
+      : viewBox),
+    [backdrop, backdropFrame?.top, backdropFrame?.height, viewBox],
+  );
   const caretAnchor = scene.anchors[scene.anchors.length - 1];
   const caretX = caretAnchor ? caretAnchor.x + (caretAnchor.direction === 'rtl' ? -caretAnchor.width / 2 - 12 : caretAnchor.width / 2 + 12) : 0;
   const caretY = caretAnchor?.y ?? 0;
@@ -572,7 +584,28 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
       stroke={color} strokeWidth={Math.max(0.9, paint.stitchCell * 0.34)} strokeLinecap="round" fill="none" />
   );
   const modeFor = (id: string) => (stillIds.has(id) ? 'still' as const : 'grow' as const);
-  const sparks = thinParticles(scene.sparks, quality.particleScale);
+  const sparks = useMemo(
+    () => thinParticles(scene.sparks, quality.particleScale),
+    [scene.sparks, quality.particleScale],
+  );
+  // RTL runs reshape into one display letter. Building that
+  // object inline defeated LetterLayer memo on every frame.
+  const displayLetters = useMemo(() => glyphRuns(scene.anchors).flatMap((run) => {
+    const letter = scene.letters.find(
+      (item) => item.characterIndex === run.startIndex,
+    );
+    if (!letter) return [];
+    const displayLetter = run.direction === 'rtl' && run.endIndex > run.startIndex
+      ? {
+          ...letter,
+          char: run.text,
+          anchor: { x: run.x, y: run.y },
+          width: run.width,
+          centre: { x: run.x, y: run.y - 70 },
+        }
+      : letter;
+    return [{ letter, displayLetter }];
+  }), [scene.anchors, scene.letters]);
   const pairFireflies = fireflySummoned || (scene.seed + fireflyKey) % 2 === 0;
 
   const sparkLayer = (front: boolean) => (
@@ -599,8 +632,8 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
       className="bloom-svg ember-svg"
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
-      role={artwork ? "img" : "presentation"}
-      aria-label={artwork ? (displayText ? `Ember smoke spelling ${displayText}` : 'Cold hearth, type a word') : undefined}
+      role={artwork && !decorative ? "img" : "presentation"}
+      aria-label={artwork && !decorative ? (displayText ? `Ember smoke spelling ${displayText}` : 'Cold hearth, type a word') : undefined}
       xmlns="http://www.w3.org/2000/svg"
       style={paint.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : undefined}
     >
@@ -662,7 +695,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
         )}
       </defs>
       {backdrop !== 'none' && (
-        <EmberBackdrop paint={paint} viewBox={backdrop === 'frame' && backdropFrame ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height } : viewBox} band={backdrop === 'band'} />
+        <EmberBackdrop paint={paint} viewBox={backdropViewBox} band={backdrop === 'band'} />
       )}
       {paint.mode === 'cross-stitch' && backdrop !== 'none' && (
         <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} data-layer="backdrop" />
@@ -697,26 +730,11 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
           <SmokeLayer key={ribbon.id} ribbon={ribbon} paint={paint}
             mode={modeFor(ribbon.id)} layer="back" />
         ))}
-        {glyphRuns(scene.anchors).flatMap((run) => {
-          const letter = scene.letters.find(
-            (item) => item.characterIndex === run.startIndex,
-          );
-          if (!letter) return [];
-          const displayLetter = run.direction === 'rtl' && run.endIndex > run.startIndex
-            ? {
-                ...letter,
-                char: run.text,
-                anchor: { x: run.x, y: run.y },
-                width: run.width,
-                centre: { x: run.x, y: run.y - 70 },
-              }
-            : letter;
-          return [(
-            <LetterLayer key={letter.id} letter={displayLetter} paint={paint} fit={fit}
-              mode={modeFor(letter.id)} wind={wind} birthStartIndex={birthStartIndex}
-              tapNonce={tappedLetter?.id === letter.id ? tappedLetter.nonce : 0} />
-          )];
-        })}
+        {displayLetters.map(({ letter, displayLetter }) => (
+          <LetterLayer key={letter.id} letter={displayLetter} paint={paint} fit={fit}
+            mode={modeFor(letter.id)} wind={wind} birthStartIndex={birthStartIndex}
+            tapNonce={tappedLetter?.id === letter.id ? tappedLetter.nonce : 0} />
+        ))}
         {scene.ribbons.map((ribbon) => (
           <SmokeLayer key={`front-${ribbon.id}`} ribbon={ribbon} paint={paint}
             mode={modeFor(ribbon.id)} layer="front" />

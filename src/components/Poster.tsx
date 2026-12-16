@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
 import { EmberScene } from './EmberScene';
@@ -16,7 +16,8 @@ import {
   type PosterPresetId,
 } from '../engine/poster';
 import { exportFileStem, mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
-import { MAX_TEXT_LENGTH } from '../engine/urlState';
+import { MAX_TEXT_LENGTH, normaliseTextInput } from '../engine/urlState';
+import { isComposingEvent, mapNormalisedSelection, shouldHoldCompositionDraft } from '../engine/typing';
 import { graphemeLength, graphemeUnits, isRtlRun, revealInset } from '../engine/textUnits';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
@@ -198,6 +199,42 @@ export function Poster({
   const lastPosterSummonRef = useRef(0);
   const shareButtonRef = useRef<HTMLButtonElement | null>(null);
   const [sliderDraft, setSliderDraft] = useState<number | null>(null);
+  // Words draft: IME composition stays local until it commits,
+  // and normalisation keeps the cursor beside the edit instead
+  // of teleporting it to the end of the field.
+  const [wordsDraft, setWordsDraft] = useState<string | null>(null);
+  const wordsComposingRef = useRef(false);
+  const wordsCommitRef = useRef<string | null>(null);
+  const wordsInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingSelectionRef = useRef<{
+    expected: string; start: number; end: number; direction: string | null;
+  } | null>(null);
+  const commitWords = (value: string, input: HTMLInputElement) => {
+    const expected = normaliseTextInput(value);
+    const selection = mapNormalisedSelection(
+      value, input.selectionStart, input.selectionEnd, normaliseTextInput,
+    );
+    pendingSelectionRef.current = {
+      expected, ...selection, direction: input.selectionDirection,
+    };
+    setWordsDraft(expected);
+    onTextChange(value);
+  };
+  useLayoutEffect(() => {
+    const pending = pendingSelectionRef.current;
+    if (!pending || wordsDraft !== pending.expected || text !== pending.expected) return;
+    pendingSelectionRef.current = null;
+    const input = wordsInputRef.current;
+    if (input && document.activeElement === input) {
+      try {
+        input.setSelectionRange(
+          pending.start, pending.end,
+          (pending.direction as 'forward' | 'backward' | 'none' | null) ?? undefined,
+        );
+      } catch { /* selection unsupported mid-edit: value is right */ }
+    }
+    setWordsDraft(null);
+  }, [text, wordsDraft]);
   const pendingStyleRef = useRef<StyleParams | null>(null);
   const styleCommitTimerRef = useRef(0);
   useEffect(() => {
@@ -464,12 +501,9 @@ export function Poster({
     signal?: AbortSignal,
   ): Promise<HTMLImageElement> => {
     await ensureExportSource();
-    // Lines are computed fresh here: the render closure still
-    // holds the pre-intent empty list.
-    const raw = serialiseExportSvg(
-      decorateLines(posterLines(text, seed, POSTER_SIZE, world), POSTER_SIZE),
-      layer,
-    );
+    // Preview lines already carry the full-word layout. Recomputing
+    // them per layer repeated the wrap and scene generation.
+    const raw = serialiseExportSvg(previewLines, layer);
     const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal);
     if (layer !== 'backdrop') fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
     const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
@@ -526,7 +560,8 @@ export function Poster({
 
   const exportPng = async () => {
     if (!hasWords || exportingRef.current) return;
-    await flushPendingStyle();
+    // Claim busy before any await: a double-tap during the slider
+    // flush used to start two exports sharing one Cancel.
     exportingRef.current = 'busy';
     setExporting('Settled PNG');
     setExportPercent(40);
@@ -534,6 +569,8 @@ export function Poster({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
+      await flushPendingStyle();
+      if (controller.signal.aborted) throw new Error('Export cancelled');
       const image = await loadExportImage('composite', controller.signal);
       if (controller.signal.aborted) throw new Error('Export cancelled');
       const canvas = document.createElement('canvas');
@@ -565,8 +602,18 @@ export function Poster({
 
   const exportVideo = async () => {
     if (!hasWords || exportingRef.current) return;
-    await flushPendingStyle();
     exportingRef.current = 'busy';
+    setExporting('Preparing loop');
+    const controller = new AbortController();
+    abortRef.current = controller;
+    await flushPendingStyle();
+    if (controller.signal.aborted) {
+      exportingRef.current = '';
+      abortRef.current = null;
+      setExporting('');
+      announce('Poster video cancelled. No partial file was saved');
+      return;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = exportSize;
     canvas.height = exportSize;
@@ -576,13 +623,12 @@ export function Poster({
       setExportError(message);
       announce(message);
       exportingRef.current = '';
+      abortRef.current = null;
+      setExporting('');
       return;
     }
-    setExporting('Preparing loop');
     setExportPercent(5);
     setExportError('');
-    const controller = new AbortController();
-    abortRef.current = controller;
     try {
       const [backdropImage, image] = twoLayer
         ? await Promise.all([
@@ -625,7 +671,6 @@ export function Poster({
 
   const exportFrames = async () => {
     if (!hasWords || exportingRef.current) return;
-    await flushPendingStyle();
     exportingRef.current = 'busy';
     setExporting('PNG frames');
     setExportPercent(0);
@@ -634,6 +679,8 @@ export function Poster({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
+      await flushPendingStyle();
+      if (controller.signal.aborted || cancelFramesRef.current) throw new Error('Frames cancelled');
       const [backdropImage, image] = twoLayer
         ? await Promise.all([
           loadExportImage('backdrop', controller.signal),
@@ -722,7 +769,7 @@ export function Poster({
       backdrop: layer === 'artwork' ? 'none' as const
         : index === 0 ? 'frame' as const : 'none' as const,
       backdropFrame, backdropIndex: index, backgroundMode, quality,
-      artwork: layer !== 'backdrop',
+      artwork: layer !== 'backdrop', decorative: true,
     };
     const ref = options.exportSource
       ? (node: SVGSVGElement | null) => { exportLineRefs.current[index] = node; }
@@ -777,12 +824,44 @@ export function Poster({
           <h2 id="poster-words-heading">Words</h2>
           <label className="sr-only" htmlFor="poster-words">Poster words</label>
           <input
+            ref={wordsInputRef}
             id="poster-words"
             className="poster-words"
-            value={text}
-            onChange={(event) => onTextChange(event.target.value)}
+            value={wordsDraft ?? text}
+            onCompositionStart={(event) => {
+              wordsComposingRef.current = true;
+              wordsCommitRef.current = null;
+              pendingSelectionRef.current = null;
+              setWordsDraft(event.currentTarget.value);
+            }}
+            onCompositionEnd={(event) => {
+              wordsComposingRef.current = false;
+              wordsCommitRef.current = event.currentTarget.value;
+              commitWords(event.currentTarget.value, event.currentTarget);
+            }}
+            onBlur={() => {
+              if (wordsDraft !== null && !wordsComposingRef.current
+                && !pendingSelectionRef.current) {
+                setWordsDraft(null);
+              }
+            }}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (wordsComposingRef.current
+                || shouldHoldCompositionDraft(event.nativeEvent as InputEvent)) {
+                wordsComposingRef.current = true;
+                setWordsDraft(value);
+                return;
+              }
+              if (wordsCommitRef.current === value) {
+                wordsCommitRef.current = null;
+                return;
+              }
+              wordsCommitRef.current = null;
+              commitWords(value, event.currentTarget);
+            }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              if (event.key === 'Enter' && !isComposingEvent(event.nativeEvent)) {
                 event.preventDefault();
                 // Done dismisses the phone keyboard. Desktop
                 // keeps focus so typing never goes dead.
@@ -1057,6 +1136,8 @@ export function Poster({
           data-preview-paused={previewPaused || undefined}
           data-settled={effectiveSettled || undefined}
           className="poster-square"
+          role="img"
+          aria-label={hasWords ? `Poster preview spelling ${text.trim()}` : 'Empty poster preview'}
           style={{ background: theme.page }}
         >
           {twoLayer && previewLines[0] && (

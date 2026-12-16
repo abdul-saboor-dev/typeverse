@@ -57,7 +57,7 @@ describe('style modes and URL params', () => {
     const url = applyStyleUrl('https://example.com/?style=ink&tw=0.0220&pw=0.014&pen=0.009',
       'rose-noir', parsed.style, parsed.params);
     const rewritten = new URL(url);
-    expect(rewritten.searchParams.get('style')).toBe('original');
+    expect(rewritten.searchParams.get('style')).toBeNull();
     expect(rewritten.searchParams.has('tw')).toBe(false);
     expect(rewritten.searchParams.has('pw')).toBe(false);
     expect(rewritten.searchParams.has('pen')).toBe(false);
@@ -99,7 +99,7 @@ describe('style modes and URL params', () => {
     const url = applyStyleUrl('https://example.com/?style=ink&pw=0.009&pen=0.014',
       'midnight', parsed.style, parsed.params);
     const rewritten = new URL(url);
-    expect(rewritten.searchParams.get('style')).toBe('original');
+    expect(rewritten.searchParams.get('style')).toBeNull();
     expect(rewritten.searchParams.has('pw')).toBe(false);
     expect(rewritten.searchParams.has('pen')).toBe(false);
   });

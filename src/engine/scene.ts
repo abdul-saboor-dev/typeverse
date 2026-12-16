@@ -632,17 +632,6 @@ export function typeFit(
   // letter in a caps word moves the fit by roughly one letter's
   // share, so existing type and plants keep their size and only
   // recentre. All-caps and all-lowercase keep their targets.
-  if (text.length > 2 && text.endsWith('X')) {
-    // A trailing X joins at the existing scale, but never pushes
-    // the line under the chrome: condense only the overflow.
-    const base = typeFit(text.slice(0, -1).trimEnd(), Math.max(1, naturalWidth - 186), viewportWidth, viewportHeight);
-    const maxWidth = viewportWidth * (viewportWidth < 700 ? 0.86 : 0.797);
-    const rendered = naturalWidth * base.scale * base.condense;
-    if (rendered <= maxWidth) return base;
-    const condense = Math.max(0.62, Math.floor(base.condense * maxWidth / rendered * 100) / 100);
-    const scale = Math.min(base.scale, maxWidth / (naturalWidth * condense));
-    return { ...base, condense, scale };
-  }
   const letterCount = upperCount + lowerCount;
   const effectiveHeight = letterCount > 0
     ? (upperCount * CAP_HEIGHT + lowerCount * X_HEIGHT) / letterCount

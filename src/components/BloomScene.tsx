@@ -1,4 +1,4 @@
-import { forwardRef, memo, useId, useRef } from 'react';
+import { forwardRef, memo, useId, useMemo, useRef } from 'react';
 import {
   ASCENDER,
   BIRTH_TIMING,
@@ -93,6 +93,8 @@ interface Props {
   backdrop?: 'full' | 'band' | 'frame' | 'none';
   /** False renders the still backdrop layer alone for Reveal. */
   artwork?: boolean;
+  /** Preview lines: the container names the whole artwork once. */
+  decorative?: boolean;
   /** Frame geometry when this line carries the one continuous
    * backdrop for a stacked Export or Poster frame. */
   backdropFrame?: { top: number; height: number };
@@ -317,7 +319,7 @@ function innerArc(
   return path.trim();
 }
 
-function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', ambientExtra = false, delayOverride, compact = false, tapPulseNonce = 0 }: {
+const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', ambientExtra = false, delayOverride, compact = false, tapPulseNonce = 0 }: {
   flower: FlowerSpec;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -446,7 +448,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
       </g>
     </g>
   );
-}
+});
 
 function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: number; theme: BackgroundTheme; rs: RenderStyle; compact?: boolean; phase?: number }) {
   const l = length;
@@ -482,7 +484,7 @@ function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: 
   );
 }
 
-function Leaf({ leaf, theme, rs, mode = 'still', delayOverride, compact = false }: {
+const Leaf = memo(function Leaf({ leaf, theme, rs, mode = 'still', delayOverride, compact = false }: {
   leaf: LeafSpec;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -510,9 +512,9 @@ function Leaf({ leaf, theme, rs, mode = 'still', delayOverride, compact = false 
       </g>
     </g>
   );
-}
+});
 
-function Bud({ bud, theme, rs, direction, mode, delayOverride, tapPulseNonce = 0 }: {
+const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride, tapPulseNonce = 0 }: {
   bud: BudSpec;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -544,9 +546,9 @@ function Bud({ bud, theme, rs, direction, mode, delayOverride, tapPulseNonce = 0
       </g>
     </g>
   );
-}
+});
 
-function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true, compact = false, tapPulseNonce = 0 }: {
+const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true, compact = false, tapPulseNonce = 0 }: {
   plant: PlantSystem;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -661,9 +663,9 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
       </g>
     </g>
   );
-}
+});
 
-function RunnerNodeMark({ node, theme, rs, mode, compact = false }: { node: RunnerNode; theme: BackgroundTheme; rs: RenderStyle; mode: GrowthMode; compact?: boolean }) {
+const RunnerNodeMark = memo(function RunnerNodeMark({ node, theme, rs, mode, compact = false }: { node: RunnerNode; theme: BackgroundTheme; rs: RenderStyle; mode: GrowthMode; compact?: boolean }) {
   if (node.kind === 'bud') {
     return (
       <Bud
@@ -702,9 +704,9 @@ function RunnerNodeMark({ node, theme, rs, mode, compact = false }: { node: Runn
       }}
     />
   );
-}
+});
 
-function Runner({ runner, theme, rs, part, mode, compact = false }: {
+const Runner = memo(function Runner({ runner, theme, rs, part, mode, compact = false }: {
   runner: RunnerSegment;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -746,7 +748,7 @@ function Runner({ runner, theme, rs, part, mode, compact = false }: {
       )}
     </g>
   );
-}
+});
 
 /** Original butterfly, top-down: two wings either side of a slim
  * body, wing openness driven by the flight simulation so flap
@@ -833,7 +835,7 @@ function Butterfly({ scene, theme, rs, perchIndex, pose, compact = false, pruned
  * soil horizon and edge pollen are tinted by the selected palette.
  * No dome, arch or trellis lines: Pink asked for those out.
  * Minimal mode is one flat palette rect and no extra nodes. */
-function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMode }: {
+const BloomBackdrop = memo(function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMode }: {
   theme: BackgroundTheme;
   rs: RenderStyle;
   viewBox: StageViewBox;
@@ -884,9 +886,9 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMod
         fill={`url(#${rs.uid}-garden-vignette)`} opacity={band ? 0.55 : 1} />
     </g>
   );
-}
+});
 
-function BloomClickBursts({ bursts, rs }: { bursts: ClickBurst[]; rs: RenderStyle }) {
+const BloomClickBursts = memo(function BloomClickBursts({ bursts, rs }: { bursts: ClickBurst[]; rs: RenderStyle }) {
   return (
     <>
       {bursts.map((burst) => (
@@ -920,10 +922,10 @@ function BloomClickBursts({ bursts, rs }: { bursts: ClickBurst[]; rs: RenderStyl
       ))}
     </>
   );
-}
+});
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -937,7 +939,16 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
   const caretY = caretYFor(scene);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const controls = BLOOM_MOTION;
-  const rs = resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale, quality, controls);
+  const rs = useMemo(
+    () => resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale, quality, controls),
+    [theme, styleMode, styleParams, uid, fit.scale, quality, controls],
+  );
+  const backdropViewBox = useMemo(
+    () => (backdrop === 'frame' && backdropFrame
+      ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height }
+      : viewBox),
+    [backdrop, backdropFrame?.top, backdropFrame?.height, viewBox],
+  );
   const garden = backgroundMode === 'themed' ? themedGarden(theme) : null;
   // Phone stage only. Poster and export frames are 1080 wide, so
   // their artwork keeps the desktop proportions untouched.
@@ -965,8 +976,8 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
       data-compact={compact || undefined}
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
-      role={artwork ? "img" : "presentation"}
-      aria-label={artwork ? (displayText ? `Garden spelling ${displayText}` : 'Empty garden, type a word') : undefined}
+      role={artwork && !decorative ? "img" : "presentation"}
+      aria-label={artwork && !decorative ? (displayText ? `Garden spelling ${displayText}` : 'Empty garden, type a word') : undefined}
       xmlns="http://www.w3.org/2000/svg"
       style={{
         ...(rs.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
@@ -1023,7 +1034,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
         )}
       </defs>
       {backdrop !== 'none' && (
-        <BloomBackdrop theme={theme} rs={rs} viewBox={backdrop === 'frame' && backdropFrame ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height } : viewBox} band={backdrop === 'band'} index={backdropIndex} quality={quality} backgroundMode={backgroundMode} />
+        <BloomBackdrop theme={theme} rs={rs} viewBox={backdropViewBox} band={backdrop === 'band'} index={backdropIndex} quality={quality} backgroundMode={backgroundMode} />
       )}
       {rs.mode === 'cross-stitch' && backdrop !== 'none' && (
         <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} data-layer="backdrop" />
