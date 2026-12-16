@@ -1,10 +1,14 @@
-import { resolveBackgroundId, type BackgroundId } from '../themes/backgrounds';
+import {
+  resolveBackgroundId, resolveBackgroundMode,
+  type BackgroundId, type BackgroundMode,
+} from '../themes/backgrounds';
 import { applyStyleUrl, parseStyleUrl, type StyleMode, type StyleParams } from './styleModes';
 import { isWorldId, type WorldId } from './world';
 
 export interface SharedState {
   text: string;
   background: BackgroundId;
+  backgroundMode?: BackgroundMode;
   seed: number;
   style?: StyleMode;
   styleParams?: StyleParams;
@@ -43,6 +47,10 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   // wrong palette, so it is always removed here.
   url.searchParams.delete('bg');
   url.searchParams.set('p', state.background);
+  // Themed is the unmarked default, so older links keep their
+  // signature backdrop. Only Minimal needs a parameter.
+  if (state.backgroundMode === 'minimal') url.searchParams.set('bm', 'minimal');
+  else url.searchParams.delete('bm');
   if (state.text.trim()) {
     url.searchParams.set('t', state.text);
     url.searchParams.set('seed', String(state.seed >>> 0));
@@ -75,6 +83,8 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   // the app keeps current as palettes change.
   const resolved = styleState.background ?? resolveBackgroundId(params.get('bg'));
   if (resolved) result.background = resolved;
+  const backgroundMode = resolveBackgroundMode(params.get('bm'));
+  if (backgroundMode) result.backgroundMode = backgroundMode;
   result.style = styleState.style;
   result.styleParams = styleState.params;
   const seed = params.get('seed');

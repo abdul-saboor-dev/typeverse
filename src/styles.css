@@ -686,6 +686,26 @@ button:focus-visible {
   color: rgba(242, 242, 242, 0.78);
 }
 
+.poster-background-mode {
+  width: 100%;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.poster-background-mode button {
+  flex: 1 1 0;
+  min-height: 44px;
+  color: #f2f2f2;
+}
+.poster-background-mode button + button {
+  border-left-color: rgba(255, 255, 255, 0.35);
+}
+.poster-background-mode .selected {
+  background: #ffffff;
+  color: #111111;
+}
+.poster-background-mode + .poster-note {
+  margin-bottom: 12px;
+}
+
 .poster-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1748,6 +1768,42 @@ button:focus-visible {
   .theme-dot { min-width: 19px; }
   .dot-face { width: 17px; height: 17px; }
   .export-pill { min-width: 60px; padding: 0 7px; }
+}
+
+/* Palette colour and background mode are separate choices in
+   one bottom group: Minimal/Themed beside the palette dots on
+   desktop, stacked above them in the phone thumb dock. */
+.background-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.background-mode-toggle button {
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+}
+@media (min-width: 761px) {
+  .hint { max-width: calc(100vw - 740px); }
+}
+@media (max-width: 760px) {
+  .chrome-bottom-right { align-items: flex-end; }
+  .background-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+  }
+  .background-mode-toggle { align-self: flex-end; }
+  .hint {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 104px);
+  }
+}
+@media (max-width: 380px) {
+  .background-mode-toggle button {
+    padding: 0 7px;
+    font-size: 0.66rem;
+  }
 }
 
 /* Adaptive quality. Low-end devices keep the same artwork and

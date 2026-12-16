@@ -14,7 +14,10 @@ import {
 } from '../engine/poster';
 import { mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
-import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from '../themes/backgrounds';
+import {
+  BACKGROUND_MODES, BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
+  type BackgroundId, type BackgroundMode,
+} from '../themes/backgrounds';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
 import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
 import { recordLoop } from '../engine/recordLoop';
@@ -27,6 +30,8 @@ interface Props {
   text: string;
   seed: number;
   background: BackgroundId;
+  backgroundMode?: BackgroundMode;
+  onBackgroundModeChange?: (mode: BackgroundMode) => void;
   reducedMotion: boolean;
   glyphVersion: number;
   styleMode?: StyleMode;
@@ -102,7 +107,7 @@ function posterLines(value: string, seed: number, size: number, world: WorldId =
  * at 1080 square: still PNG, looping video, PNG frame zip.
  */
 export function Poster({
-  text, seed, background, reducedMotion, glyphVersion, styleMode, styleParams,
+  text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
   onTextChange, onRegrow, onBackgroundChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
@@ -432,6 +437,29 @@ export function Poster({
 
         <section className="poster-section" aria-labelledby="poster-palette-heading">
           <h2 id="poster-palette-heading">Palette</h2>
+          <div className="segmented poster-background-mode" role="group" aria-label="Background mode">
+            {BACKGROUND_MODES.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={backgroundMode === id}
+                aria-label={`${BACKGROUND_MODE_LABELS[id]} background`}
+                title={id === 'minimal'
+                  ? `Minimal: flat ${theme.label} palette colour`
+                  : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : 'Bloom garden'} tinted by ${theme.label}`}
+                className={backgroundMode === id ? 'selected' : undefined}
+                disabled={Boolean(exporting) || !onBackgroundModeChange}
+                onClick={() => onBackgroundModeChange?.(id)}
+              >
+                {id}
+              </button>
+            ))}
+          </div>
+          <p className="poster-note">
+            {backgroundMode === 'minimal'
+              ? `Minimal keeps the flat ${theme.label} colour.`
+              : `Themed adds the ${world === 'cosmic' ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}.`}
+          </p>
           <div className="poster-cards">
             {BACKGROUND_ORDER.map((id) => {
               const option = BACKGROUNDS[id];
@@ -530,6 +558,7 @@ export function Poster({
                     hideCaret
                     backdrop="band"
                     backdropIndex={index}
+                    backgroundMode={backgroundMode}
                     quality={quality}
                   />
                 ) : (
@@ -553,6 +582,7 @@ export function Poster({
                     hideCaret
                     backdrop="band"
                     backdropIndex={index}
+                    backgroundMode={backgroundMode}
                     quality={quality}
                   />
                 )}
@@ -582,6 +612,7 @@ export function Poster({
                 hideCaret
                 backdrop="band"
                 backdropIndex={index}
+                backgroundMode={backgroundMode}
                 quality={quality}
               />
             ) : (
@@ -607,6 +638,7 @@ export function Poster({
                 hideCaret
                 backdrop="band"
                 backdropIndex={index}
+                backgroundMode={backgroundMode}
                 quality={quality}
               />
             )

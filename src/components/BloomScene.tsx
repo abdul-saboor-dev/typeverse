@@ -13,7 +13,7 @@ import {
   type RunnerNode,
   type RunnerSegment,
 } from '../engine/scene';
-import type { BackgroundTheme } from '../themes/backgrounds';
+import { themedGarden, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   fallingOpacity, fallingPopScale, popDropOpacity, popDropScale,
@@ -87,6 +87,9 @@ interface Props {
   /** Full stage garden, or one band of a stacked export frame. */
   backdrop?: 'full' | 'band';
   backdropIndex?: number;
+  /** Minimal keeps the flat palette colour. Themed adds the
+   * garden arch, trellis, horizon and pollen in palette roles. */
+  backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
 }
 
@@ -743,27 +746,32 @@ function Butterfly({ scene, theme, rs, perchIndex, pose, compact = false }: {
 }
 
 
-/** Minimal signature garden for Rose noir, rendered inside the
- * SVG so stage, Poster and exports match. One rose glow, one
- * leaf glow, sparse pollen at the edges and a quiet vignette.
- * Nothing sits behind glyph centres, and every other Bloom
- * palette stays flat. */
-function BloomBackdrop({ theme, rs, viewBox, band, index, quality }: {
+/** Signature garden for Themed mode, rendered inside the SVG
+ * so stage, Poster and exports match. The arch, trellis, soil
+ * horizon and edge pollen are tinted by the selected palette.
+ * Minimal mode is one flat palette rect and no extra nodes. */
+function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMode }: {
   theme: BackgroundTheme;
   rs: RenderStyle;
   viewBox: StageViewBox;
   band: boolean;
   index: number;
   quality: QualityProfile;
+  backgroundMode: BackgroundMode;
 }) {
   const { x, y, width: w, height: h } = viewBox;
-  if (!theme.garden) {
-    return <rect x={x} y={y} width={w} height={h} fill={rs.page} />;
+  if (backgroundMode === 'minimal') {
+    return (
+      <rect x={x} y={y} width={w} height={h} fill={rs.page}
+        data-background-mode="minimal" />
+    );
   }
-  const garden = theme.garden;
+  const garden = themedGarden(theme);
   const styleFactor = rs.mode === 'cross-stitch' ? 0.42
     : rs.mode === 'crayon' ? 0.78 : 1;
-  const strength = (band ? 0.58 : 1) * styleFactor;
+  const pageValue = Number.parseInt(rs.page.slice(1), 16);
+  const lightStage = (((pageValue >> 16) & 255) + ((pageValue >> 8) & 255) + (pageValue & 255)) / 3 > 150;
+  const strength = (band ? 0.58 : 1) * styleFactor * (lightStage ? 0.68 : 1);
   const shift = (index % 3 - 1) * w * 0.045;
   const pollen = thinParticles(Array.from({ length: 18 }, (_, i) => {
     const edge = i % 2 === 0;
@@ -776,7 +784,7 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality }: {
     };
   }), quality.particleScale);
   return (
-    <g aria-hidden="true" data-bloom-garden="rose-noir">
+    <g aria-hidden="true" data-background-mode="themed" data-bloom-garden={theme.id}>
       <rect x={x} y={y} width={w} height={h} fill={`url(#${rs.uid}-garden-base)`} />
       <ellipse cx={x + w * 0.12 + shift} cy={y + h * 1.02} rx={w * 0.46} ry={h * 0.34}
         fill={`url(#${rs.uid}-garden-rose)`} opacity={0.62 * strength} />
@@ -804,7 +812,7 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality }: {
 }
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, quality = QUALITY_PROFILES.high },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -818,6 +826,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
   const caretY = caretYFor(scene);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const rs = resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale, quality);
+  const garden = backgroundMode === 'themed' ? themedGarden(theme) : null;
   // Phone stage only. Poster and export frames are 1080 wide, so
   // their artwork keeps the desktop proportions untouched.
   const compact = viewBox.width < 700;
@@ -867,26 +876,26 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
           <circle cx={rs.stitchCell / 2} cy={rs.stitchCell / 2} r={Math.max(0.55, rs.stitchCell * 0.07)} fill={rs.text} opacity="0.3" />
         </pattern>
         </>)}
-        {theme.garden && (
+        {garden && (
           <>
             <linearGradient id={`${uid}-garden-base`} x1="0" y1="0" x2="0.3" y2="1">
-              <stop offset="0%" stopColor={theme.garden.deep} />
+              <stop offset="0%" stopColor={garden.deep} />
               <stop offset="52%" stopColor={rs.page} />
-              <stop offset="100%" stopColor={theme.garden.horizon} />
+              <stop offset="100%" stopColor={garden.horizon} />
             </linearGradient>
             <radialGradient id={`${uid}-garden-rose`}>
-              <stop offset="0%" stopColor={theme.garden.roseGlow} stopOpacity="0.5" />
-              <stop offset="58%" stopColor={theme.garden.roseGlow} stopOpacity="0.18" />
-              <stop offset="100%" stopColor={theme.garden.roseGlow} stopOpacity="0" />
+              <stop offset="0%" stopColor={garden.roseGlow} stopOpacity="0.5" />
+              <stop offset="58%" stopColor={garden.roseGlow} stopOpacity="0.18" />
+              <stop offset="100%" stopColor={garden.roseGlow} stopOpacity="0" />
             </radialGradient>
             <radialGradient id={`${uid}-garden-leaf`}>
-              <stop offset="0%" stopColor={theme.garden.leafGlow} stopOpacity="0.46" />
-              <stop offset="58%" stopColor={theme.garden.leafGlow} stopOpacity="0.16" />
-              <stop offset="100%" stopColor={theme.garden.leafGlow} stopOpacity="0" />
+              <stop offset="0%" stopColor={garden.leafGlow} stopOpacity="0.46" />
+              <stop offset="58%" stopColor={garden.leafGlow} stopOpacity="0.16" />
+              <stop offset="100%" stopColor={garden.leafGlow} stopOpacity="0" />
             </radialGradient>
             <radialGradient id={`${uid}-garden-vignette`} cx="50%" cy="46%" r="78%">
-              <stop offset="58%" stopColor={theme.garden.deep} stopOpacity="0" />
-              <stop offset="100%" stopColor={theme.garden.deep} stopOpacity="0.42" />
+              <stop offset="58%" stopColor={garden.deep} stopOpacity="0" />
+              <stop offset="100%" stopColor={garden.deep} stopOpacity="0.42" />
             </radialGradient>
           </>
         )}
@@ -897,7 +906,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
         </filter>
         )}
       </defs>
-      <BloomBackdrop theme={theme} rs={rs} viewBox={viewBox} band={backdrop === 'band'} index={backdropIndex} quality={quality} />
+      <BloomBackdrop theme={theme} rs={rs} viewBox={viewBox} band={backdrop === 'band'} index={backdropIndex} quality={quality} backgroundMode={backgroundMode} />
       {rs.mode === 'cross-stitch' && (
         <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={`url(#${uid}-aida)`} />
       )}

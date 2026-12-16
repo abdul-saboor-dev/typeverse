@@ -28,7 +28,7 @@ import {
 import type { StyleMode, StyleParams } from '../engine/styleModes';
 import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
 import { mp4Claimed, recordLoop } from '../engine/recordLoop';
-import type { BackgroundTheme } from '../themes/backgrounds';
+import type { BackgroundMode, BackgroundTheme } from '../themes/backgrounds';
 import {
   QUALITY_PROFILES, loopCanvasSize, stillPngScale, type QualityProfile,
 } from '../engine/quality';
@@ -40,6 +40,7 @@ interface Props {
   text: string;
   seed: number;
   theme: BackgroundTheme;
+  backgroundMode?: BackgroundMode;
   styleMode: StyleMode;
   styleParams: StyleParams;
   reducedMotion: boolean;
@@ -68,7 +69,7 @@ function downloadBlob(blob: Blob, filename: string) {
  * twice the frame spec, or a scalable vector SVG.
  */
 export function ExportPanel({
-  text, seed, theme, styleMode, styleParams, reducedMotion,
+  text, seed, theme, backgroundMode = 'themed', styleMode, styleParams, reducedMotion,
   glyphVersion, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high, onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
@@ -412,6 +413,7 @@ export function ExportPanel({
                 hideCaret
                 backdrop="band"
                 backdropIndex={index}
+                backgroundMode={backgroundMode}
                 quality={quality}
               />
               ) : (
@@ -436,6 +438,7 @@ export function ExportPanel({
                 hideCaret
                 backdrop="band"
                 backdropIndex={index}
+                backgroundMode={backgroundMode}
                 quality={quality}
               />
               )}
