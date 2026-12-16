@@ -751,5 +751,8 @@ describe('Cosmic signature background', () => {
     expect(backgroundForWorldSwitch('paper', 'cosmic', true)).toBe('paper');
     expect(backgroundForWorldSwitch('void-nebula', 'bloom', true)).toBe('void-nebula');
     expect(BACKGROUNDS['void-nebula'].sky?.deep).toBe('#01020a');
+    expect(BACKGROUNDS['rose-noir'].garden?.roseGlow).toBe('#8f130d');
+    expect(BACKGROUNDS.paper.garden).toBeUndefined();
+    expect(BACKGROUNDS.paper.sky).toBeUndefined();
   });
 });

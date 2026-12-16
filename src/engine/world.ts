@@ -26,7 +26,6 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
     const verb = {
       original: 'withers',
       'cross-stitch': 'unstitches',
-      ink: 'erases',
       crayon: 'rubs out',
     }[style];
     return `type to grow      space cuts      backspace ${verb}      enter clears`;
@@ -34,7 +33,6 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
   const verb = {
     original: 'collapses',
     'cross-stitch': 'unstitches',
-    ink: 'erases',
     crayon: 'rubs out',
   }[style];
   // Phones get the short form so the hint stays one line above
