@@ -11,6 +11,7 @@ import {
   POSTER_PRESETS,
   posterFrame,
   SETTLED_POSTER_FRAME,
+  crc32,
   zipStore,
   type PosterPresetId,
 } from '../engine/poster';
@@ -28,11 +29,11 @@ import {
 } from '../engine/styleModes';
 import { posterExportSummary } from '../engine/panel';
 import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
+import { resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata } from '../engine/svgExport';
 import { loopRecordingSupported, recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
 
 const EMPTY_GHOSTS: never[] = [];
-let savedFullQuality = false;
 const EMPTY_POSES: never[] = [];
 
 interface Props {
@@ -66,6 +67,8 @@ interface Props {
   prunedIds?: string[];
   world?: WorldId;
   quality?: QualityProfile;
+  fullQuality?: boolean;
+  onFullQualityChange?: (fullQuality: boolean) => void;
   inert?: boolean;
 }
 
@@ -170,11 +173,16 @@ function posterLines(
  */
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onStyleParamsReset, onStyleGestureEnd, presetId = 'breathe', onPresetChange, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high, inert = false,
+  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onStyleParamsReset, onStyleGestureEnd, presetId = 'breathe', onPresetChange, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high, fullQuality: controlledFullQuality, onFullQualityChange, inert = false,
 }: Props) {
   const [settledPreview, setSettledPreview] = useState(false);
-  const [fullQuality, setFullQuality] = useState(savedFullQuality);
-  useEffect(() => { savedFullQuality = fullQuality; }, [fullQuality]);
+  const [localFullQuality, setLocalFullQuality] = useState(false);
+  const fullQuality = controlledFullQuality ?? localFullQuality;
+  const setFullQuality = (next: boolean | ((full: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(fullQuality) : next;
+    setLocalFullQuality(value);
+    onFullQualityChange?.(value);
+  };
   const quality = fullQuality ? QUALITY_PROFILES.high : deviceQuality;
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
@@ -209,7 +217,8 @@ export function Poster({
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const lastExportButtonRef = useRef<HTMLButtonElement | null>(null);
   const exportingRef = useRef('');
-  exportingRef.current = exporting;
+  // Synchronous export guard: state alone lets a double tap
+  // start two exports before React re-renders the buttons.
   // Export start disables the clicked button and focus would
   // drop to the body; park it on Cancel, then hand it back.
   useEffect(() => {
@@ -414,13 +423,18 @@ export function Poster({
       clone.querySelectorAll('text').forEach((node) => node.setAttribute('font-family', "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif"));
       clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
       clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
+      stripDeadSvgStyles(clone);
       parts.push(new XMLSerializer().serializeToString(clone));
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${POSTER_SIZE} ${POSTER_SIZE}" width="${POSTER_SIZE}" height="${POSTER_SIZE}">`
+    return withSvgMetadata(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${POSTER_SIZE} ${POSTER_SIZE}" width="${POSTER_SIZE}" height="${POSTER_SIZE}">`
       + `<defs><clipPath id="frame-clip"><rect width="${POSTER_SIZE}" height="${POSTER_SIZE}"/></clipPath></defs>`
       + `<rect width="${POSTER_SIZE}" height="${POSTER_SIZE}" fill="${theme.page}"/>`
       + `<g clip-path="url(#frame-clip)">` + parts.join('') + '</g>'
-      + '</svg>';
+      + '</svg>',
+      `${text.trim() || 'Typeverse'} poster in Typeverse ${world}`,
+      `Typeverse ${world} poster artwork spelling ${text.trim() || 'an empty stage'}.`,
+    );
   };
 
   const fontFallbackRef = useRef(false);
@@ -433,7 +447,8 @@ export function Poster({
     );
     const fontCss = await loadFontEmbedCss(text, signal);
     fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
-    const markup = raw ? embedFontInSvg(raw, fontCss) : null;
+    const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
+    const markup = embedded ? resizeSvgMarkup(embedded, exportSize, exportSize) : null;
     if (!markup) throw new Error('Poster not ready');
     if (signal?.aborted) throw new Error('Export cancelled');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
@@ -483,7 +498,8 @@ export function Poster({
   };
 
   const exportPng = async () => {
-    if (!hasWords || exporting) return;
+    if (!hasWords || exportingRef.current) return;
+    exportingRef.current = 'busy';
     setExporting('Settled PNG');
     setExportPercent(40);
     setExportError('');
@@ -512,6 +528,7 @@ export function Poster({
       if (!controller.signal.aborted) setExportError(message);
       announce(message);
     } finally {
+      exportingRef.current = '';
       abortRef.current = null;
       setExporting('');
       setExportPercent(0);
@@ -519,7 +536,8 @@ export function Poster({
   };
 
   const exportVideo = async () => {
-    if (!hasWords || exporting) return;
+    if (!hasWords || exportingRef.current) return;
+    exportingRef.current = 'busy';
     const canvas = document.createElement('canvas');
     canvas.width = exportSize;
     canvas.height = exportSize;
@@ -528,6 +546,7 @@ export function Poster({
       const message = 'Video export is not supported in this browser. PNG frames still work';
       setExportError(message);
       announce(message);
+      exportingRef.current = '';
       return;
     }
     setExporting('Preparing loop');
@@ -564,13 +583,15 @@ export function Poster({
         announce(message);
       }
     } finally {
+      exportingRef.current = '';
       abortRef.current = null;
       if (mountedRef.current) { setExporting(''); setExportPercent(0); }
     }
   };
 
   const exportFrames = async () => {
-    if (!hasWords || exporting) return;
+    if (!hasWords || exportingRef.current) return;
+    exportingRef.current = 'busy';
     setExporting('PNG frames');
     setExportPercent(0);
     setExportError('');
@@ -605,6 +626,9 @@ export function Poster({
         entries.push({
           name: `frame-${String(i + 1).padStart(3, '0')}.png`,
           data,
+          // CRC during capture, while the loop still yields.
+          // Packing a large set must not freeze on one CRC pass.
+          crc: crc32(data),
         });
         setExportPercent(Math.round(((i + 1) / frameCount) * 95));
         // Yield every few frames so Cancel and paint stay live.
@@ -621,7 +645,7 @@ export function Poster({
         `Typeverse poster frames\nPreset: ${presetId}\nFrames: ${frameCount}\nFrame rate: ${fps} fps\nDuration: ${durationSeconds} seconds\nSize: ${exportSize} by ${exportSize}\nImport frame-001.png onwards at ${fps} fps.\n`,
       );
       downloadBlob(
-        zipStore([{ name: 'README.txt', data: readme }, ...entries]),
+        zipStore([{ name: 'README.txt', data: readme, crc: crc32(readme) }, ...entries]),
         `${fileStem}-${presetId}-${fps}fps-frames.zip`,
       );
       announce(`Poster frames download started, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
@@ -636,6 +660,7 @@ export function Poster({
       if (!message.includes('cancelled')) setExportError(message);
       announce(message);
     } finally {
+      exportingRef.current = '';
       abortRef.current = null;
       setExporting('');
       setExportPercent(0);
@@ -645,7 +670,7 @@ export function Poster({
   return (
     <div className="poster-layout" inert={inert || undefined}>
       <aside className="poster-panel" aria-label="Poster controls">
-        <h1 className="poster-title">Poster</h1>
+        <p className="poster-title">Poster</p>
         <p className="poster-meta">
           1:1 · {durationSeconds}s loop
         </p>
@@ -658,6 +683,12 @@ export function Poster({
             className="poster-words"
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
             disabled={Boolean(exporting)}
             autoComplete="off" dir="auto"
             autoCapitalize="off"
@@ -704,7 +735,7 @@ export function Poster({
             const inputValue = sliderInputValue(slider, value);
             const fill = ((inputValue - slider.min) / (slider.max - slider.min)) * 100;
             return (
-              <label className="style-slider poster-style-slider">
+              <div className="style-slider poster-style-slider">
                 <span>{slider.label}</span>
                 <input
                   type="range"
@@ -769,7 +800,7 @@ export function Poster({
                 >
                   <span aria-hidden="true">↺</span>
                 </button>
-              </label>
+              </div>
             );
           })()}
         </section>

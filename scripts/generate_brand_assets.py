@@ -448,13 +448,12 @@ def save_png(image: Image.Image, path: Path) -> None:
 
 
 def main() -> None:
+    # Icons only. public/og-image.png is the current three-world
+    # artwork; make_og above is the retired two-world design and
+    # must never overwrite it.
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
         playfair = font_path(PUBLIC / "fonts" / "playfair-500.woff2", directory)
-        plex = font_path(PUBLIC / "fonts" / "plex-mono-500.woff2", directory)
-
-        og = make_og(playfair, plex)
-        save_png(og, PUBLIC / "og-image.png")
 
         icon = make_icon(playfair)
         maskable = make_icon(playfair, maskable=True)
@@ -471,18 +470,6 @@ def main() -> None:
             PUBLIC / "favicon.ico",
             sizes=[(16, 16), (32, 32), (48, 48)],
         )
-
-        preview = Path.home() / "workspace" / "your_files" / "typeverse-v44"
-        preview.mkdir(parents=True, exist_ok=True)
-        save_png(og, preview / "og-redesign.png")
-        sheet = Image.new("RGB", (1200, 760), (18, 20, 30))
-        sheet.paste(og, (0, 0))
-        sheet.paste(icon.resize((112, 112), Image.Resampling.LANCZOS), (24, 638))
-        sheet.paste(icon.resize((64, 64), Image.Resampling.LANCZOS), (164, 662))
-        sheet.paste(icon.resize((32, 32), Image.Resampling.LANCZOS), (256, 678))
-        sheet.paste(icon.resize((16, 16), Image.Resampling.LANCZOS), (316, 686))
-        sheet.paste(maskable.resize((112, 112), Image.Resampling.LANCZOS), (380, 638))
-        sheet.save(preview / "brand-contact-sheet.png", optimize=True)
 
 
 if __name__ == "__main__":

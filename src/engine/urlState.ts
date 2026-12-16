@@ -2,7 +2,10 @@ import {
   resolveBackgroundId, resolveBackgroundMode,
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
-import { applyStyleUrl, parseStyleUrl, type StyleMode, type StyleParams } from './styleModes';
+import {
+  applyStyleUrl, clampStyleParams, DEFAULT_STYLE_PARAMS, parseStyleUrl,
+  type StyleMode, type StyleParams,
+} from './styleModes';
 import { resolveWorldId, type WorldId } from './world';
 import { stripLegacyMotionParams } from './authoredMotion';
 import { graphemeUnits, removeLastGrapheme } from './textUnits';
@@ -119,12 +122,28 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   // authored timing, and rewriting a link strips them for good.
   const withControls = stripLegacyMotionParams(url.toString());
   if (state.style && state.styleParams) {
-    return applyStyleUrl(
+    const styled = new URL(applyStyleUrl(
       withControls,
       state.backgroundChosen === false ? null : state.background,
       state.style,
       state.styleParams,
-    );
+    ));
+    // Share links carry only style information that changes
+    // the artwork. Default Original and the inactive slider
+    // parameter are parser defaults, not link payload.
+    const params = clampStyleParams(state.styleParams);
+    if (state.style === 'original') {
+      styled.searchParams.delete('style');
+      styled.searchParams.delete('spx');
+      styled.searchParams.delete('crw');
+    } else if (state.style === 'cross-stitch') {
+      styled.searchParams.delete('crw');
+      if (params.spx === DEFAULT_STYLE_PARAMS.spx) styled.searchParams.delete('spx');
+    } else {
+      styled.searchParams.delete('spx');
+      if (params.crw === DEFAULT_STYLE_PARAMS.crw) styled.searchParams.delete('crw');
+    }
+    return styled.toString();
   }
   return withControls;
 }

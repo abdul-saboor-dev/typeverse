@@ -5,7 +5,7 @@
  * cache name is versioned; the previous version is kept so an
  * already-open tab can still load its lazy world/panel chunks
  * after a deploy. Nothing cross-origin is cached. */
-const CACHE = 'typeverse-v66';
+const CACHE = 'typeverse-v67';
 const CORE = [
   './',
   './index.html',
@@ -32,6 +32,13 @@ async function precacheBuildAssets(cache) {
   await Promise.all(assets.map((asset) => cache.add(asset).catch(() => {})));
   const entry = assets.find((asset) => asset.endsWith('.js'));
   if (!entry) return;
+  // Save-Data and 2G visitors keep the shell and entry bundle,
+  // but lazy world/panel chunks cache on use instead of being
+  // precached against the connection they asked to spare.
+  const connection = self.navigator && self.navigator.connection;
+  if (connection && (connection.saveData
+    || connection.effectiveType === '2g'
+    || connection.effectiveType === 'slow-2g')) return;
   const script = await fetch(entry).then((res) => (res.ok ? res.text() : ''));
   const chunks = [...script.matchAll(/["'`](?:\.\/)?(?:assets\/)?([A-Za-z][\w-]*-[\w-]{6,}\.js)["'`]/g)]
     .map((match) => `./assets/${match[1]}`);
@@ -70,6 +77,17 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+/* The previous cache is retained for open tabs, but it must
+ * never shadow current unhashed assets. Match the current
+ * cache first; only hashed build assets may fall back to an
+ * older cache, because their names are content-specific. */
+async function matchCurrentFirst(request, allowOldCache) {
+  const cache = await caches.open(CACHE);
+  const current = await cache.match(request, { ignoreSearch: true });
+  if (current || !allowOldCache) return current;
+  return caches.match(request, { ignoreSearch: true });
+}
+
 function isCacheFirst(url) {
   return url.pathname.includes('/assets/')
     || url.pathname.includes('/fonts/')
@@ -96,14 +114,14 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('./index.html', { ignoreSearch: true })),
+        .catch(() => matchCurrentFirst('./index.html', true)),
     );
     return;
   }
 
   if (!isCacheFirst(url)) return;
   event.respondWith(
-    caches.match(request).then((cached) => {
+    matchCurrentFirst(request, url.pathname.includes('/assets/')).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
         if (response.ok) {

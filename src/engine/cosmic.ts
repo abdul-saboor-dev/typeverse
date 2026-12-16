@@ -254,7 +254,12 @@ function generateSystem(
     sparks,
     nebulaPath: nebulaPath(body, radius * range(rng, 1.45, 1.95), rng),
     nebulaTone: rng() < 0.5 ? 0 : 1,
-    layer: depth > 0.72 && !below ? 'front' : 'back',
+    // Front bodies weave over glyph tops like Bloom roses.
+    // Depth cannot decide this: its three-step cycle aligned
+    // exactly with the below-baseline shelf, so no body ever
+    // rendered in front. A seeded share of above-line bodies
+    // crosses the type; below-line bodies stay behind.
+    layer: !below && rng() < 0.28 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 90,
   };
@@ -316,7 +321,6 @@ function generateField(
   lineCount: number,
 ): FieldStar[] {
   if (contentWidth <= 0) return [];
-  void lineCount;
   // Each star is seeded by index and placed in a fixed tile
   // band, then filtered to the current width. Appending a
   // letter reveals more sky instead of reshuffling every
@@ -341,6 +345,28 @@ function generateField(
       phase: range(rng, 0, Math.PI * 2),
       shape: (roll < 0.1 ? 1 : roll < 0.2 ? 2 : 0) as FieldStar['shape'],
     });
+  }
+  // Wrapped lines get their own quieter field. Line one stays
+  // byte-identical, so adding a line never reshuffles the sky
+  // already on stage; lines two and three no longer sit in
+  // bare space below the first line's stars.
+  for (let line = 1; line < lineCount; line += 1) {
+    for (let i = 0; i < PER_TILE * 8; i += 1) {
+      if (i % 5 >= 3) continue;
+      const rng = rngFor(['cosmic-field-line', seed, line, i]);
+      const x = Math.floor(i / PER_TILE) * TILE + range(rng, -90, TILE - 90);
+      if (x > contentWidth + X_HEIGHT * 1.15) continue;
+      const roll = rng();
+      stars.push({
+        x,
+        y: line * MOBILE_LINE_HEIGHT
+          + range(rng, -X_HEIGHT * 2.2, X_HEIGHT * 2),
+        size: roll < 0.12 ? range(rng, 6, 11) : range(rng, 1.8, 5.6),
+        depth: range(rng, 0.15, 1),
+        phase: range(rng, 0, Math.PI * 2),
+        shape: (roll < 0.08 ? 1 : roll < 0.16 ? 2 : 0) as FieldStar['shape'],
+      });
+    }
   }
   return stars;
 }

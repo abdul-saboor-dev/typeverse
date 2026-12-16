@@ -370,7 +370,6 @@ function generateRibbons(
  * Capped so low-end phones stay smooth. */
 function generateSparks(seed: number, contentWidth: number, lineCount: number): EmberSpark[] {
   if (contentWidth <= 0) return [];
-  void lineCount;
   // Index-seeded tile band, filtered to width: appending a
   // letter reveals more sparks instead of moving every one.
   const TILE = 680;
@@ -389,6 +388,25 @@ function generateSparks(seed: number, contentWidth: number, lineCount: number): 
       depth,
     });
   }
+  // Wrapped lines carry their own rising sparks. Line one is
+  // unchanged, so wrapping never moves sparks already rising;
+  // lower lines no longer sit in cold, sparkless air.
+  for (let line = 1; line < lineCount; line += 1) {
+    for (let i = 0; i < PER_TILE * 8; i += 1) {
+      if (i % 5 >= 3) continue;
+      const rng = rngFor(['ember-sparks-line', seed, line, i]);
+      const x = Math.floor(i / PER_TILE) * TILE + range(rng, -120, TILE - 120);
+      if (x > contentWidth + X_HEIGHT * 1.7) continue;
+      const depth = range(rng, 0.08, 1);
+      sparks.push({
+        x,
+        y: line * MOBILE_LINE_HEIGHT + range(rng, -X_HEIGHT * 2.5, X_HEIGHT * 2.3),
+        radius: 1.6 + depth * depth * 7,
+        phase: range(rng, 0, 1),
+        depth,
+      });
+    }
+  }
   return sparks.sort((a, b) => a.depth - b.depth);
 }
 
@@ -399,21 +417,28 @@ function generateGlowPools(
 ): EmberGlowPool[] {
   if (contentWidth <= 0) return [];
   // Index-seeded pools at fixed stations, filtered to width,
-  // so existing glows never slide while typing.
+  // so existing glows never slide while typing. Every wrapped
+  // line keeps its own pools; they used to jump to the last
+  // line the moment a phrase wrapped.
   const pools: EmberGlowPool[] = [];
-  for (let i = 0; i < 7; i += 1) {
-    const rng = rngFor(['ember-glow', seed, i]);
-    const x = i * 620 + range(rng, -40, 420);
-    if (x > contentWidth + 40) continue;
-    const y = (lineCount - 1) * MOBILE_LINE_HEIGHT + X_HEIGHT * range(rng, 0.92, 1.72);
-    const rx = range(rng, 76, 168);
-    const paths = Array.from({ length: 2 }, (_, i) => {
-      const yy = y + (i - 0.5) * rx * 0.13;
-      const bend = range(rng, -0.12, 0.12) * rx;
-      return `M ${f(x - rx)} ${f(yy)} C ${f(x - rx * 0.45)} ${f(yy - rx * 0.16 + bend)},`
-        + ` ${f(x + rx * 0.18)} ${f(yy + rx * 0.15 - bend)}, ${f(x + rx)} ${f(yy - rx * 0.05)}`;
-    });
-    pools.push({ x, y, rx, phase: range(rng, 0, Math.PI * 2), paths });
+  for (let line = 0; line < lineCount; line += 1) {
+    for (let i = 0; i < 7; i += 1) {
+      if (line > 0 && i % 2 === 1) continue;
+      const rng = line === 0
+        ? rngFor(['ember-glow', seed, i])
+        : rngFor(['ember-glow-line', seed, line, i]);
+      const x = i * 620 + range(rng, -40, 420);
+      if (x > contentWidth + 40) continue;
+      const y = line * MOBILE_LINE_HEIGHT + X_HEIGHT * range(rng, 0.92, 1.72);
+      const rx = range(rng, 76, 168) * (line > 0 ? 0.82 : 1);
+      const paths = Array.from({ length: 2 }, (_, pathIndex) => {
+        const yy = y + (pathIndex - 0.5) * rx * 0.13;
+        const bend = range(rng, -0.12, 0.12) * rx;
+        return `M ${f(x - rx)} ${f(yy)} C ${f(x - rx * 0.45)} ${f(yy - rx * 0.16 + bend)},`
+          + ` ${f(x + rx * 0.18)} ${f(yy + rx * 0.15 - bend)}, ${f(x + rx)} ${f(yy - rx * 0.05)}`;
+      });
+      pools.push({ x, y, rx, phase: range(rng, 0, Math.PI * 2), paths });
+    }
   }
   return pools;
 }

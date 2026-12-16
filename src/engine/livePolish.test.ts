@@ -115,9 +115,10 @@ describe('live polish v65', () => {
       expect(source).toContain('stage stays adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v66'");
-    expect(poster).toContain('savedFullQuality');
-    expect(exporter).toContain('savedFullQuality');
+    expect(worker).toContain("const CACHE = 'typeverse-v67'");
+    expect(poster).toContain('controlledFullQuality');
+    expect(exporter).toContain('controlledFullQuality');
+    expect(app).toContain('fullQualityExport');
   });
 
   it('reveal follows reading direction and geometry stays exact', () => {

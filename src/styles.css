@@ -68,7 +68,7 @@ button:focus-visible {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  touch-action: none;
+  touch-action: pinch-zoom;
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='none' stroke='%23111' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='7' cy='20' r='3.4'/%3E%3Ccircle cx='7' cy='8' r='3.4'/%3E%3Cpath d='M9.5 17.5 L24 5'/%3E%3Cpath d='M9.5 10.5 L24 23'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.1' stroke-linecap='round'%3E%3Ccircle cx='7' cy='20' r='3.4'/%3E%3Ccircle cx='7' cy='8' r='3.4'/%3E%3Cpath d='M9.5 17.5 L24 5'/%3E%3Cpath d='M9.5 10.5 L24 23'/%3E%3C/g%3E%3C/svg%3E") 14 14, crosshair;
   user-select: none;
   -webkit-user-select: none;
@@ -2986,4 +2986,24 @@ button:active:not(:disabled),
     z-index: 2;
   }
   .export-spec { white-space: normal; overflow: visible; text-overflow: clip; }
+}
+
+
+/* Poster toggles share Export's selected-chip language, and a
+   phone keyboard shrinks the sticky preview instead of hiding
+   the words field behind it. */
+.poster-panel .selected-chip {
+  background: var(--selected-bg);
+  border-color: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: 600;
+}
+.poster-section { scroll-margin-top: 16px; }
+@media (max-width: 760px) {
+  .app[data-keyboard-open="true"] .poster-square {
+    width: min(100%, 30dvh, calc(100dvw - 24px));
+  }
+  .app[data-keyboard-open="true"] .poster-preview {
+    padding-top: 56px;
+  }
 }

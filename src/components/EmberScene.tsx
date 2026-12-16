@@ -94,6 +94,7 @@ function resolvePaint(
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
   const lightStage = isLightColour(theme.page);
+  const hearth = themedHearth(theme);
   const deep = (role: string) => (relativeLuminance(role) > 0.45 ? theme.text : role);
   return {
     mode, uid,
@@ -105,8 +106,11 @@ function resolvePaint(
     flameDeep: deep(theme.flowerDeep),
     amber: lightStage ? deep(theme.flowerDeep) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.flower),
     amberDeep: lightStage ? deep(theme.flower) : theme.flowerDeep,
-    coal: lightStage ? deep(theme.leaf) : theme.leaf,
-    coalDeep: lightStage ? theme.text : deep(theme.leaf),
+    // Coals are dark rocks with hot cracks in every palette.
+    // Mapping them to the leaf role made brown mounds on Ember
+    // Night and green mounds on Butter.
+    coal: lightStage ? theme.text : hearth.ash,
+    coalDeep: lightStage ? deep(theme.flowerDeep) : hearth.deep,
     ivory: lightStage ? theme.page : (relativeLuminance(theme.contour) > 0.3 ? theme.contour : '#ffffff'),
     crayonW: params.crw * unit * 1.1,
     // Smooth factor: a step at fitScale 0.6 re-gridded every
@@ -118,7 +122,7 @@ function resolvePaint(
     backgroundMode,
     quality,
     controls,
-    hearth: themedHearth(theme),
+    hearth,
   };
 }
 
@@ -380,7 +384,7 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : 7;
+    : paint.mode === 'crayon' ? paint.crayonW : 8.5;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
@@ -412,11 +416,13 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
       <path d={ribbon.bedPath} fill={paint.flame}
         opacity={paint.lightStage ? 0.06 : 0.09} />
       <path d={ribbon.echoPath} fill="none" stroke={stroke}
-        strokeWidth={stitch ? paint.stitchCell * 0.4 : 2.8}
-        strokeLinecap="round" opacity="0.36" />
+        strokeWidth={stitch ? paint.stitchCell * 0.4 : 4}
+        strokeLinecap="round" opacity="0.42" />
       {paint.mode === 'original' && (
-        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth="22"
-          strokeLinecap="round" opacity={paint.lightStage ? 0.13 : 0.22} />
+        // A soft body around the bright core, so the ribbon
+        // reads as smoke rather than a single orange line.
+        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth="30"
+          strokeLinecap="round" opacity={paint.lightStage ? 0.16 : 0.26} />
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
         strokeWidth={mainWidth} strokeLinecap="round" opacity="0.96"
@@ -580,8 +586,8 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
           } : undefined}>
           <circle cx={f(spark.x)} cy={f(spark.y)} r={f(spark.radius)}
             fill={paint.amber} opacity={0.35 + spark.depth * 0.55} />
-          <circle cx={f(spark.x)} cy={f(spark.y)} r={f(Math.max(0.9, spark.radius * 0.45))}
-            fill={paint.ivory} opacity={0.55 + spark.depth * 0.45} />
+          <circle cx={f(spark.x)} cy={f(spark.y)} r={f(Math.max(0.9, spark.radius * (paint.lightStage ? 0.3 : 0.45)))}
+            fill={paint.ivory} opacity={paint.lightStage ? 0.35 : 0.55 + spark.depth * 0.45} />
         </g>
       ))}
     </g>

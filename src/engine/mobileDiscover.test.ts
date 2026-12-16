@@ -25,6 +25,19 @@ describe('mobile viewport fit', () => {
     }).keyboardOpen).toBe(false);
   });
 
+  it('detects Android resizes-content keyboards from the baseline', () => {
+    expect(viewportFit({
+      innerWidth: 390, innerHeight: 520,
+      visualWidth: 390, visualHeight: 520, visualScale: 1,
+      baselineWidth: 390, baselineHeight: 844,
+    }).keyboardOpen).toBe(true);
+    expect(viewportFit({
+      innerWidth: 844, innerHeight: 390,
+      visualWidth: 844, visualHeight: 390, visualScale: 1,
+      baselineWidth: 390, baselineHeight: 844,
+    }).keyboardOpen).toBe(false);
+  });
+
   it('keeps the visual offset so iOS keyboard scroll cannot hide the dock', () => {
     expect(viewportFit({
       innerWidth: 844, innerHeight: 390,
@@ -37,7 +50,7 @@ describe('touch targets', () => {
   it('gives fingers more tap slop and prune tolerance than a mouse', () => {
     expect(tapSlopPx('touch')).toBeGreaterThan(tapSlopPx('mouse'));
     expect(pruneTolerancePx('touch')).toBeGreaterThan(pruneTolerancePx('mouse'));
-    expect(app).toContain('!event.isPrimary || dragRef.current');
+    expect(app).toContain('!event.isPrimary || event.button !== 0 || dragRef.current');
     expect(app).toContain('onPointerCancel');
   });
 });
@@ -67,5 +80,8 @@ describe('discoverability without hover', () => {
   it('poster words ask for a text keyboard with a done key', () => {
     expect(poster).toContain('inputMode="text"');
     expect(poster).toContain('enterKeyHint="done"');
+    expect(poster).toContain('event.currentTarget.blur()');
+    expect(css).toContain('.poster-panel .selected-chip');
+    expect(css).toContain('touch-action: pinch-zoom');
   });
 });
