@@ -209,7 +209,7 @@ export function Poster({
   // of teleporting it to the end of the field.
   const [wordsDraft, setWordsDraft] = useState<string | null>(null);
   const wordsComposingRef = useRef(false);
-  const wordsCommitRef = useRef<string | null>(null);
+  const wordsCommitRef = useRef<{ value: string; at: number } | null>(null);
   const wordsInputRef = useRef<HTMLInputElement | null>(null);
   const pendingSelectionRef = useRef<{
     expected: string; start: number; end: number; direction: string | null;
@@ -240,6 +240,18 @@ export function Poster({
     }
     setWordsDraft(null);
   }, [text, wordsDraft]);
+  // Leaving Poster by Back or Alt+P unmounts this panel.
+  // Commit a held IME draft on the way out instead of losing it.
+  const wordsDraftRef = useRef<string | null>(null);
+  wordsDraftRef.current = wordsDraft;
+  const onTextChangeRef = useRef(onTextChange);
+  onTextChangeRef.current = onTextChange;
+  useEffect(() => () => {
+    if (wordsComposingRef.current && wordsDraftRef.current !== null) {
+      wordsComposingRef.current = false;
+      onTextChangeRef.current(wordsDraftRef.current);
+    }
+  }, []);
   const localPendingStyleRef = useRef<StyleParams | null>(null);
   const pendingStyleRef = sharedPendingStyleRef ?? localPendingStyleRef;
   const styleCommitTimerRef = useRef(0);
@@ -853,7 +865,7 @@ export function Poster({
             }}
             onCompositionEnd={(event) => {
               wordsComposingRef.current = false;
-              wordsCommitRef.current = event.currentTarget.value;
+              wordsCommitRef.current = { value: event.currentTarget.value, at: Date.now() };
               commitWords(event.currentTarget.value, event.currentTarget);
             }}
             onBlur={(event) => {
@@ -877,7 +889,8 @@ export function Poster({
                 setWordsDraft(value);
                 return;
               }
-              if (wordsCommitRef.current === value) {
+              if (wordsCommitRef.current?.value === value
+                && Date.now() - wordsCommitRef.current.at < 120) {
                 wordsCommitRef.current = null;
                 return;
               }
@@ -885,7 +898,8 @@ export function Poster({
               commitWords(value, event.currentTarget);
             }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !isComposingEvent(event.nativeEvent)) {
+              if (event.key === 'Enter' && !isComposingEvent(event.nativeEvent)
+                && !wordsComposingRef.current && wordsDraft === null) {
                 event.preventDefault();
                 // Done dismisses the phone keyboard. Desktop
                 // keeps focus so typing never goes dead.

@@ -384,7 +384,12 @@ export function mapPrunedIdsForLine(
     if (runner) {
       if (Number(runner[1]) !== seed) continue;
       const local = Number(runner[2]) - offset;
-      if (local >= 0 && local < lineChars.length - 1) mapped.add(`runner-${lineSeed}-${local}`);
+      // Runner needs a same-line endpoint letter after it,
+      // skipping spaces, exactly like the stage scene.
+      let endpoint = local + 1;
+      while (endpoint < lineChars.length && lineChars[endpoint] === ' ') endpoint += 1;
+      if (local >= 0 && lineChars[local] !== ' '
+        && endpoint < lineChars.length) mapped.add(`runner-${lineSeed}-${local}`);
       continue;
     }
     const tail = id.match(/^tail-(\d+)-(\d+)-(-?1)$/);
@@ -392,11 +397,13 @@ export function mapPrunedIdsForLine(
       if (Number(tail[1]) !== seed) continue;
       const global = Number(tail[2]);
       const side = tail[3];
-      if (side === '-1' && lineIndex === 0 && global === offset) {
+      // Every wrapped line carries its own edge tails on stage,
+      // so inner line edges map too, not only the outer pair.
+      const local = global - offset;
+      if (side === '-1' && local === 0) {
         mapped.add(`tail-${lineSeed}-0--1`);
       }
-      if (side === '1' && lineIndex === lines.length - 1
-        && global === offset + lineChars.length - 1) {
+      if (side === '1' && local === lineChars.length - 1) {
         mapped.add(`tail-${lineSeed}-${lineChars.length - 1}-1`);
       }
     }

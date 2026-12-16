@@ -443,7 +443,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
               strokeWidth={mainWidth * 0.55} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.14 : 0.2} />
+              opacity={paint.lightStage ? 0.1 : 0.15} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
@@ -468,14 +468,14 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         // wide stroke read as a brown pipe zigzagging through
         // the letters; two faint widths read as smoke.
         <g fill="none" stroke={paint.smoke} strokeLinecap="round">
-          <path d={ribbon.path} strokeWidth={paint.compact ? 44 : 56}
-            opacity={paint.lightStage ? 0.07 : 0.1} />
-          <path d={ribbon.path} strokeWidth={paint.compact ? 20 : 26}
-            opacity={paint.lightStage ? 0.09 : 0.12} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 36 : 46}
+            opacity={paint.lightStage ? 0.045 : 0.065} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 16 : 21}
+            opacity={paint.lightStage ? 0.06 : 0.08} />
         </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.3 : 0.34}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.24 : 0.27}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {

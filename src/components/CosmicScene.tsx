@@ -381,7 +381,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
     ? { stroke: `url(#${paint.uid}-stitch-orbit)`, strokeWidth: Math.max(2.4, paint.stitchCell * 0.55) }
     : paint.mode === 'crayon'
         ? { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.6 }
-        : { stroke: paint.orbit, strokeWidth: 2.6 * (0.35 + 100 / 154) };
+        : { stroke: paint.orbit, strokeWidth: 3.25 * (0.35 + 100 / 154) };
   const showBody = (part === 'front') === (system.layer === 'front');
   return (
     <g
@@ -412,7 +412,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={0.34}
+            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.52 : 0.44}
             key={tapPulseNonce || undefined}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
             pathLength={1}
@@ -429,7 +429,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
       {part === 'front' && system.orbitStyle !== 'none' && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={0.38 + system.depth * 0.3} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={(paint.lightStage ? 0.52 : 0.44) + system.depth * 0.3} strokeLinecap="round"
           key={tapPulseNonce || undefined}
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
           pathLength={1}

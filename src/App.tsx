@@ -49,7 +49,7 @@ import {
 import { graphemeLength, graphemeUnits } from './engine/textUnits';
 import type { PosterPresetId } from './engine/poster';
 import {
-  overlayLayers, reconcileOverlayStack,
+  initialOverlay, overlayLayers, reconcileOverlayStack,
   type OverlayEntry, type OverlayLayer,
 } from './engine/navigation';
 import {
@@ -159,18 +159,32 @@ const DEFAULT_SEED = 20261216;
  * still without generating the inactive world's scene. */
 function allGrowthIds(text: string, seed: number): string[] {
   const ids: string[] = [];
-  graphemeUnits(text).forEach((char, index) => {
-    if (char === ' ') return;
+  const units = graphemeUnits(text);
+  const letters = units
+    .map((char, index) => ({ char, index }))
+    .filter(({ char }) => char !== ' ');
+  letters.forEach(({ char, index }, ordinal) => {
     ids.push(`plant-${seed}-${index}-${char}`);
-    ids.push(`runner-${seed}-${index}`);
     ids.push(`cosmic-${seed}-${index}-${char}`);
-    ids.push(`constellation-${seed}-${index}`);
-    ids.push(`tail-${seed}-${index}-1`, `tail-${seed}-${index}--1`);
-    ids.push(`comet-tail-${seed}-${index}-1`, `comet-tail-${seed}-${index}--1`);
     ids.push(`ember-${seed}-${index}-${char}`);
-    ids.push(`ember-ribbon-${seed}-${index}`);
-    ids.push(`ember-wisp-${seed}-${index}`);
+    // Connectors exist only between letters. Phantom ids for
+    // the last letter pre-marked the next append's connector
+    // still, so it appeared instantly beside a growing plant.
+    if (ordinal < letters.length - 1) {
+      ids.push(`runner-${seed}-${index}`);
+      ids.push(`constellation-${seed}-${index}`);
+    }
+    if (ordinal === 0 || units[index - 1] === ' ') {
+      ids.push(`ember-ribbon-${seed}-${index}`);
+    }
+    if (ordinal % 2 === 0) ids.push(`ember-wisp-${seed}-${index}`);
   });
+  if (letters.length > 0) {
+    const first = letters[0].index;
+    const last = letters[letters.length - 1].index;
+    ids.push(`tail-${seed}-${first}--1`, `tail-${seed}-${last}-1`);
+    ids.push(`comet-tail-${seed}-${first}--1`, `comet-tail-${seed}-${last}-1`);
+  }
   return ids;
 }
 
@@ -400,7 +414,16 @@ export default function App() {
   const [perchIndex] = useState(0);
   const [interactionNonce, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
-  const [mode, setMode] = useState<'type' | 'poster'>(initialMode);
+  // Reload on a sentinel entry restores its overlay, so Back
+  // closes a visible layer instead of landing on a dead press.
+  const [restoredOverlay] = useState(() => initialOverlay(
+    initialMode(),
+    typeof window === 'undefined' ? null
+      : window.history.state as {
+        typeverseLayer?: string; typeverseIndex?: number; typeverseStack?: unknown;
+      } | null,
+  ));
+  const [mode, setMode] = useState<'type' | 'poster'>(restoredOverlay.mode);
   const [posterPreset, setPosterPreset] = useState<PosterPresetId>(initialPosterPreset);
   const styleMode = state.styleMode;
   const styleParams = state.styleParams;
@@ -412,8 +435,8 @@ export default function App() {
       styleParams: typeof next === 'function' ? next(current.styleParams) : next,
     }));
   }, []);
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exportOrigin, setExportOrigin] = useState<'type' | 'poster'>('type');
+  const [exportOpen, setExportOpen] = useState(restoredOverlay.exportOpen);
+  const [exportOrigin, setExportOrigin] = useState<'type' | 'poster'>(restoredOverlay.exportOrigin);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareDone, setShareDone] = useState<'' | 'copied' | 'shared'>('');
   const shareDoneTimerRef = useRef(0);
@@ -425,8 +448,8 @@ export default function App() {
   const [exportExporting, setExportExporting] = useState(false);
   // One full-quality choice for Export and Poster this session.
   const [fullQualityExport, setFullQualityExport] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(restoredOverlay.helpOpen);
+  const [moreOpen, setMoreOpen] = useState(restoredOverlay.moreOpen);
   const [sliderDraft, setSliderDraft] = useState<number | null>(null);
   const pendingStyleRef = useRef<StyleParams | null>(null);
   const styleCommitTimerRef = useRef(0);
@@ -462,7 +485,7 @@ export default function App() {
   // can cancel the candidate window.
   const [compositionDraft, setCompositionDraft] = useState<string | null>(null);
   const composingRef = useRef(false);
-  const compositionCommitRef = useRef<string | null>(null);
+  const compositionCommitRef = useRef<{ value: string; at: number } | null>(null);
   const [birthStartIndex, setBirthStartIndex] = useState(0);
   const duoRef = useRef<ButterflyDuoState | null>(null);
   const perchesRef = useRef<Point[]>([]);
@@ -519,21 +542,8 @@ export default function App() {
   // Back-button sentinels for Poster, Export and Help. A direct
   // Poster link owns no sentinel, so Back leaves as the tapper
   // expects; layers opened here push one same-URL entry each.
-  const initialMarker = (() => {
-    if (typeof window === 'undefined') return null;
-    const marker = window.history.state as { typeverseLayer?: string; typeverseIndex?: number } | null;
-    return marker && typeof marker.typeverseIndex === 'number' ? marker : null;
-  })();
-  const overlayStackRef = useRef<OverlayEntry[]>(
-    mode === 'poster'
-      ? [{
-        layer: 'poster',
-        sentinel: initialMarker?.typeverseLayer === 'poster',
-        index: initialMarker?.typeverseIndex ?? 0,
-      }]
-      : [],
-  );
-  const historyIndexRef = useRef(initialMarker?.typeverseIndex ?? 0);
+  const overlayStackRef = useRef<OverlayEntry[]>(restoredOverlay.stack);
+  const historyIndexRef = useRef(restoredOverlay.index);
   const expectedPopRef = useRef(0);
   const popstateSyncRef = useRef(false);
   const suppressGhostRef = useRef(false);
@@ -1694,6 +1704,10 @@ export default function App() {
         }
         return;
       }
+      // A held Gboard draft may carry no isComposing flag.
+      // Shortcuts, Enter and Backspace must not act on planted
+      // text while the draft is still uncommitted.
+      if (composingRef.current || compositionDraft !== null) return;
       if ((event.ctrlKey || event.metaKey) && event.key === '/') {
         event.preventDefault();
         if (exportOpen || posterExporting) {
@@ -1951,6 +1965,17 @@ export default function App() {
     // from an empty stage rerolls the seed, so clearing and
     // retyping grows a fresh garden instead of a canned repeat.
     const seed = seedForNewWord(state.text, nextText, state.seed);
+    // Fast backspace-retype: live growth must not clone over
+    // its own collapsing ghost at a slightly different fit.
+    if (nextText.length > state.text.length && seed === state.seed) {
+      const live = new Set(allGrowthIds(nextText, seed));
+      const dropLive = <T extends { ids: ReadonlySet<string> }>(layers: T[]) => (
+        layers.filter((layer) => ![...layer.ids].some((id) => live.has(id)))
+      );
+      setGhosts(dropLive);
+      setCosmicGhosts(dropLive);
+      setEmberGhosts(dropLive);
+    }
     pruneStillIds(nextText, seed);
     if (nextText.length < state.text.length && state.text.startsWith(nextText)) {
       const exposed = exposedTailIds(nextText, seed);
@@ -2117,14 +2142,21 @@ export default function App() {
     overlayStackRef.current = result.stack;
     for (const entry of result.push) {
       window.history.pushState(
-        { typeverseLayer: entry.layer, typeverseIndex: entry.index },
+        {
+          typeverseLayer: entry.layer, typeverseIndex: entry.index,
+          typeverseStack: result.stack,
+        },
         '', layerUrl(entry.layer),
       );
       historyIndexRef.current = entry.index;
     }
     if (result.replace) {
       window.history.replaceState(
-        { typeverseLayer: result.replace.layer, typeverseIndex: result.replace.index },
+        {
+          typeverseLayer: result.replace.layer,
+          typeverseIndex: result.replace.index,
+          typeverseStack: result.stack,
+        },
         '', layerUrl(result.replace.layer),
       );
     }
@@ -2188,7 +2220,10 @@ export default function App() {
           { ...top, index },
         ];
         window.history.pushState(
-          { typeverseLayer: top.layer, typeverseIndex: index },
+          {
+            typeverseLayer: top.layer, typeverseIndex: index,
+            typeverseStack: overlayStackRef.current,
+          },
           '', layerUrl(top.layer),
         );
         historyIndexRef.current = index;
@@ -2270,8 +2305,10 @@ export default function App() {
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    // IME composition owns Enter and Backspace until it commits.
-    if (isComposingEvent(event.nativeEvent)) return;
+    // IME composition owns Enter and Backspace until it commits,
+    // including held drafts with no isComposing flag.
+    if (isComposingEvent(event.nativeEvent)
+      || composingRef.current || compositionDraft !== null) return;
     if (event.key === 'Backspace' || event.key === 'Delete') {
       // Native deletion works in UTF-16 units and can leave a
       // lone surrogate behind for astral letters.
@@ -2495,8 +2532,11 @@ export default function App() {
     setShareBusy(true);
     setSharedSync(true);
     const effectiveStyleParams = overrideStyleParams ?? flushPendingStyle();
+    // Committing a first composed word can reroll the seed.
+    // Share the seed that lands on stage, not the pre-commit one.
+    const shareSeed = seedForNewWord(state.text, shareText, state.seed);
     const url = encodeSharedState(
-      { text: shareText, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
+      { text: shareText, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: shareSeed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: shareSeed === state.seed ? state.prunedIds : [], world: state.world, mode, posterPreset },
       window.location.href,
     );
     window.history.replaceState(window.history.state, '', url);
@@ -2762,7 +2802,11 @@ export default function App() {
   }
 
   const pruneAt = (point: Point, pointerType = 'mouse') => {
-    if (preloader || !scene) return;
+    if (preloader || !scene || mode !== 'type' || exportOpen || helpOpen) return;
+    // Pointer capture extrapolates beyond the stage. Samples
+    // outside the viewBox, under chrome or off-screen, never snip.
+    if (point.x < viewBox.x - 40 || point.x > viewBox.x + viewBox.width + 40
+      || point.y < viewBox.y - 40 || point.y > viewBox.y + viewBox.height + 40) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
     // Scissors snip only the plant whose stem is actually crossed:
@@ -2903,7 +2947,9 @@ export default function App() {
     // Only the primary button plays. A right- or middle-button
     // drag must not prune, bend gravity or stir wind.
     if (!event.isPrimary || event.button !== 0 || dragRef.current) return;
-    if ((event.target as HTMLElement).closest('button, input, a')) return;
+    if ((event.target as HTMLElement).closest(
+      'button, input, a, .chrome-top, .background-controls, .hint-full, .hint-compact, .more-menu',
+    )) return;
     noteInteraction();
     dragRef.current = {
       pointerId: event.pointerId,
@@ -2923,6 +2969,21 @@ export default function App() {
   const onStagePointerMove = (event: React.PointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    // A missed pointer-up must not turn hover into pruning.
+    if (event.buttons === 0) {
+      dragRef.current = null;
+      clearGravityWell();
+      setWindTrail([]);
+      windTrailRef.current = [];
+      return;
+    }
+    if (exportOpen || helpOpen) {
+      dragRef.current = null;
+      clearGravityWell();
+      setWindTrail([]);
+      windTrailRef.current = [];
+      return;
+    }
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (distance > tapSlopPx(drag.pointerType)) drag.pruning = true;
     if (!drag.pruning) return;
@@ -2956,7 +3017,7 @@ export default function App() {
     }
     // Sample along the drag segment so fast strokes cannot skip stems.
     const segment = Math.hypot(event.clientX - drag.lastX, event.clientY - drag.lastY);
-    const steps = Math.max(1, Math.ceil(segment / 10));
+    const steps = Math.min(48, Math.max(1, Math.ceil(segment / 10)));
     for (let i = 1; i <= steps; i += 1) {
       const point = toScenePoint(
         drag.lastX + ((event.clientX - drag.lastX) * i) / steps,
@@ -3314,7 +3375,7 @@ export default function App() {
           onCompositionEnd={(event) => {
             composingRef.current = false;
             const value = event.currentTarget.value;
-            compositionCommitRef.current = value;
+            compositionCommitRef.current = { value, at: Date.now() };
             setCompositionDraft(null);
             handleTextChange(value);
           }}
@@ -3326,7 +3387,11 @@ export default function App() {
               setCompositionDraft(value);
               return;
             }
-            if (compositionCommitRef.current === value) {
+            // Only the immediate trailing change is a duplicate.
+            // A stale guard used to swallow retyping the same
+            // value after a Backspace with no change event.
+            if (compositionCommitRef.current?.value === value
+              && Date.now() - compositionCommitRef.current.at < 120) {
               compositionCommitRef.current = null;
               return;
             }
