@@ -38,7 +38,7 @@ describe('v43 polish shell', () => {
     expect(manifest.icons.map((icon: { purpose: string }) => icon.purpose))
       .toEqual(['any', 'any', 'maskable']);
     expect(manifest.shortcuts.map((shortcut: { url: string }) => shortcut.url))
-      .toEqual(['./?w=bloom', './?w=cosmic']);
+      .toEqual(['./?w=bloom', './?w=cosmic', './?w=neon-rain']);
   });
 
   it('carries canonical, social, security and fallback metadata', () => {

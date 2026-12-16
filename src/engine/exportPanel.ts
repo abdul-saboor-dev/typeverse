@@ -56,6 +56,9 @@ const easeInOut = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
 export function exportMotionLabel(motion: ExportMotionId, world: WorldId): string {
+  if (world === 'neon-rain') {
+    return { sway: 'Rain sway', grow: 'Light up', typed: 'Reveal' }[motion];
+  }
   if (world === 'cosmic') {
     return { sway: 'Orbit drift', grow: 'Open and settle', typed: 'Reveal' }[motion];
   }
@@ -71,8 +74,16 @@ export function exportMotionFrame(
   const t = ((progress % 1) + 1) % 1;
   const wave = Math.sin(t * Math.PI * 2);
   switch (motion) {
-    case 'sway':
-      return world === 'cosmic' ? {
+    case 'sway': {
+      const step = Math.sin(t * Math.PI * 6) > 0.86 ? 1 : 0;
+      return world === 'neon-rain' ? {
+        scale: 1 + 0.009 * wave * amplitude,
+        rotateDeg: 0.3 * amplitude * Math.sin(t * Math.PI * 2 + 0.5),
+        translateX: (6 * wave + 7 * step) * amplitude,
+        translateY: 5 * amplitude * Math.sin(t * Math.PI * 2 + 1.2),
+        opacity: 1,
+        reveal: 1,
+      } : world === 'cosmic' ? {
         scale: 1 + 0.01 * wave * amplitude,
         rotateDeg: 0.34 * amplitude * Math.sin(t * Math.PI * 2),
         translateX: 12 * amplitude * Math.cos(t * Math.PI * 2),
@@ -87,6 +98,7 @@ export function exportMotionFrame(
         opacity: 1,
         reveal: 1,
       };
+    }
     case 'grow': {
       // Sequential reveal left to right across the first half,
       // hold full, then settle back for the loop. Six seconds at
@@ -95,8 +107,8 @@ export function exportMotionFrame(
       const bloom = easeInOut(clamp01(t / 0.5)) * (1 - easeInOut(clamp01((t - 0.68) / 0.32)));
       return {
         scale: 1 + (-0.04 + 0.05 * bloom) * amplitude,
-        rotateDeg: world === 'cosmic' ? (-1.1 + 1.7 * bloom) * amplitude : 0.35 * bloom * amplitude,
-        translateX: world === 'cosmic' ? 8 * bloom * amplitude : 2 * bloom * amplitude,
+        rotateDeg: world === 'cosmic' ? (-1.1 + 1.7 * bloom) * amplitude : world === 'neon-rain' ? 0.2 * bloom * amplitude : 0.35 * bloom * amplitude,
+        translateX: world === 'cosmic' ? 8 * bloom * amplitude : world === 'neon-rain' ? 6 * bloom * amplitude : 2 * bloom * amplitude,
         translateY: -4 * bloom * amplitude,
         opacity: 1,
         reveal,

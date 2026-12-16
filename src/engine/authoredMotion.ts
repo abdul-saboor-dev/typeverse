@@ -1,8 +1,8 @@
 /**
- * Authored motion pace for both worlds.
+ * Authored motion pace for every world.
  *
  * Animation timing is part of each world's design, not a user
- * setting. Bloom and Cosmic keep their signature movement at
+ * setting. Bloom, Cosmic and Neon Rain keep their signature movement at
  * these fixed values on stage, in Poster and in exports, so a
  * saved file always carries the timing its label promises.
  * Values are percentages of the authored base durations in the
@@ -43,6 +43,30 @@ export const BLOOM_MOTION: BloomMotion = {
   pruneMotion: 100,
   ambient: 50,
   tapBloom: 100,
+  visitorCall: 100,
+};
+
+export interface NeonMotion {
+  rainSpeed: number;
+  flicker: number;
+  glitch: number;
+  birthSpeed: number;
+  shortSpeed: number;
+  slashSpring: number;
+  visitorSpeed: number;
+  tapSpark: number;
+  visitorCall: number;
+}
+
+export const NEON_MOTION: NeonMotion = {
+  rainSpeed: 100,
+  flicker: 100,
+  glitch: 100,
+  birthSpeed: 100,
+  shortSpeed: 100,
+  slashSpring: 100,
+  visitorSpeed: 100,
+  tapSpark: 100,
   visitorCall: 100,
 };
 

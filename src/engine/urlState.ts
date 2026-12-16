@@ -63,9 +63,9 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
     url.searchParams.delete('seed');
     url.searchParams.delete('cut');
   }
-  // World rides beside the palette: w=cosmic only, Bloom stays
-  // the unmarked default so every older link keeps its meaning.
-  if (state.world === 'cosmic') url.searchParams.set('w', 'cosmic');
+  // World rides beside the palette: Bloom stays the unmarked
+  // default so every older link keeps its meaning.
+  if (state.world && state.world !== 'bloom') url.searchParams.set('w', state.world);
   else url.searchParams.delete('w');
   url.hash = '';
   // Older links may carry Tune parameters. They never change

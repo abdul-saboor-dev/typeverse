@@ -1,4 +1,5 @@
 export type BackgroundId =
+  | 'neon-alley'
   | 'void-nebula'
   | 'rose-noir'
   | 'paper'
@@ -70,6 +71,17 @@ export interface BackgroundTheme {
     aurora: string;
     star: string;
   };
+  /** Authored signature alley values where a palette has them.
+   * Themed mode derives the same wet wall from palette roles for
+   * every other palette; Minimal mode renders none of it. */
+  alley?: {
+    deep: string;
+    wall: string;
+    glowA: string;
+    glowB: string;
+    puddle: string;
+    rain: string;
+  };
 }
 
 function rgba(hex: string, alpha: number): string {
@@ -114,13 +126,25 @@ function palette(
  * Background themes are independent from world themes. A world decides
  * what grows and how it behaves; a background remaps colour roles for
  * readable contrast. Ten palettes keep their sampled reference values.
- * Void Nebula is the eleventh, Cosmic's minimal signature stage:
+ * Void Nebula is Cosmic's minimal signature stage:
  * blue-black void, warm starlight, coral planets and blue orbits.
  * Rose noir is Bloom's minimal signature garden. Each is only the
  * untouched default for its world. Once a background is explicitly
  * chosen, switching world preserves that choice.
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
+  'neon-alley': {
+    ...palette('neon-alley', 'Neon Alley', 'Wet blue-black alley, pink signs, cyan tubes',
+      '#05070f', '#f4f7ff', '#22d3ee', '#0e7490', '#ff2e88', '#c2185b', '#ffe3f1'),
+    alley: {
+      deep: '#02030a',
+      wall: '#0a1024',
+      glowA: '#ff2e88',
+      glowB: '#22d3ee',
+      puddle: '#16264d',
+      rain: '#bfe9ff',
+    },
+  },
   'void-nebula': {
     ...palette('void-nebula', 'Void Nebula', 'Minimal deep space, coral planets, blue orbits',
       '#030612', '#f7f3ff', '#8fb7ff', '#4968d8', '#ff6b57', '#c93b5f', '#ffe8d6'),
@@ -135,7 +159,7 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     },
   },
   'rose-noir': {
-    ...palette('rose-noir', 'Rose noir', 'Warm plum garden arch, red roses, blue vines',
+    ...palette('rose-noir', 'Rose noir', 'Warm plum glow, red roses, blue vines',
       '#170a0e', '#ffffff', '#5b7bff', '#3350d6', '#ff2a1a', '#c40f04', '#ffc2b4'),
     garden: {
       deep: '#0d0508',
@@ -166,6 +190,7 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
 };
 
 export const BACKGROUND_ORDER: BackgroundId[] = [
+  'neon-alley',
   'void-nebula',
   'rose-noir',
   'paper',
@@ -198,8 +223,9 @@ function luminance(hex: string): number {
 
 export type ThemedGarden = NonNullable<BackgroundTheme['garden']>;
 export type ThemedSky = NonNullable<BackgroundTheme['sky']>;
+export type ThemedAlley = NonNullable<BackgroundTheme['alley']>;
 
-/** Bloom's arch, trellis, horizon and pollen in any palette.
+/** Bloom's glow, soil horizon and pollen in any palette.
  * Rose noir keeps its authored values; light palettes stay close
  * to their paper colour so type contrast is never traded away. */
 export function themedGarden(theme: BackgroundTheme): ThemedGarden {
@@ -233,6 +259,22 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
   };
 }
 
+/** Neon Rain's wet wall, awning line and puddle glow in any
+ * palette. Neon Alley keeps its authored values; light palettes
+ * stay close to their paper colour so type contrast holds. */
+export function themedAlley(theme: BackgroundTheme): ThemedAlley {
+  if (theme.alley) return theme.alley;
+  const light = luminance(theme.page) > 150;
+  return {
+    deep: light ? mixHex(theme.page, theme.text, 0.08) : mixHex(theme.page, '#000000', 0.55),
+    wall: light ? mixHex(theme.page, theme.vine, 0.08) : mixHex(theme.page, theme.leaf, 0.2),
+    glowA: theme.flower,
+    glowB: theme.vine,
+    puddle: light ? mixHex(theme.page, theme.vine, 0.16) : mixHex(theme.page, theme.vine, 0.3),
+    rain: light ? mixHex(theme.text, theme.vine, 0.4) : (luminance(theme.contour) > 90 ? theme.contour : theme.text),
+  };
+}
+
 export function isBackgroundId(value: string | null): value is BackgroundId {
   return value !== null && value in BACKGROUNDS;
 }
@@ -253,14 +295,17 @@ export function resolveBackgroundId(value: string | null): BackgroundId | null {
 
 export const BLOOM_DEFAULT_BACKGROUND: BackgroundId = 'rose-noir';
 export const COSMIC_DEFAULT_BACKGROUND: BackgroundId = 'void-nebula';
+export const NEON_DEFAULT_BACKGROUND: BackgroundId = 'neon-alley';
 
 /** Signature defaults apply only before an explicit background
  * choice. After that, world and background stay independent. */
 export function backgroundForWorldSwitch(
   current: BackgroundId,
-  world: 'bloom' | 'cosmic',
+  world: 'bloom' | 'cosmic' | 'neon-rain',
   explicitlyChosen: boolean,
 ): BackgroundId {
   if (explicitlyChosen) return current;
-  return world === 'cosmic' ? COSMIC_DEFAULT_BACKGROUND : BLOOM_DEFAULT_BACKGROUND;
+  if (world === 'cosmic') return COSMIC_DEFAULT_BACKGROUND;
+  if (world === 'neon-rain') return NEON_DEFAULT_BACKGROUND;
+  return BLOOM_DEFAULT_BACKGROUND;
 }

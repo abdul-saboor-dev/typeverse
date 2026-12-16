@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
+import { NeonScene } from './NeonScene';
 import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
+import { generateNeonScene, neonGrowthIds } from '../engine/neon';
 import type { WorldId } from '../engine/world';
 import {
   condenseWidths,
@@ -91,6 +93,7 @@ export function ExportPanel({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const spec = frameSpec(frameId);
+  const fileStem = world === 'cosmic' ? 'typeverse-cosmic' : world === 'neon-rain' ? 'typeverse-neon-rain' : 'typeverse-garden';
   const duration = exportDuration(motion, text);
   const hasWords = text.trim().length > 0;
   const lines = useMemo(() => wrapForFrame(text, frameId), [text, frameId]);
@@ -170,7 +173,9 @@ export function ExportPanel({
     const fitInfo = typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42));
     const scene = world === 'cosmic'
       ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
-      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
+      : world === 'neon-rain'
+        ? generateNeonScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
+        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     // Fill the frame width like a poster, capped by band height so
     // heads stay inside their line.
@@ -190,7 +195,9 @@ export function ExportPanel({
       viewBox: { x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) },
       stillIds: new Set(world === 'cosmic'
         ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
-        : growthIds(scene as ReturnType<typeof generateBloomScene>)),
+        : world === 'neon-rain'
+          ? neonGrowthIds(scene as ReturnType<typeof generateNeonScene>)
+          : growthIds(scene as ReturnType<typeof generateBloomScene>)),
       prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed),
     };
     // glyphVersion re-measures once the display font arrives.
@@ -282,7 +289,7 @@ export function ExportPanel({
       if (!raw) throw new Error('Frame not ready');
       const markup = embedFontInSvg(raw, await loadFontEmbedCss(text));
       setExportPercent(90);
-      downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg');
+      downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), `${fileStem}.svg`);
       announce(`Vector SVG saved, ${spec.width} by ${spec.height} viewBox`);
     } catch {
       const message = 'Vector SVG failed. Try Still PNG, or reopen Export and retry';
@@ -312,7 +319,7 @@ export function ExportPanel({
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG export failed');
-      downloadBlob(blob, world === 'cosmic' ? 'typeverse-cosmic.png' : 'typeverse-garden.png');
+      downloadBlob(blob, `${fileStem}.png`);
       announce(`Still PNG saved, ${canvas.width} by ${canvas.height}`);
     } catch {
       const message = 'PNG export failed. Try Vector SVG instead';
@@ -367,7 +374,7 @@ export function ExportPanel({
           context.restore();
         },
       });
-      downloadBlob(recorded.blob, recorded.isMp4 ? (world === 'cosmic' ? 'typeverse-cosmic.mp4' : 'typeverse-garden.mp4') : (world === 'cosmic' ? 'typeverse-cosmic.webm' : 'typeverse-garden.webm'));
+      downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}.mp4` : `${fileStem}.webm`);
       announce(recorded.isMp4
         ? `Loop MP4 saved, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps`
         : `Loop WebM saved, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps. MP4 recording is not supported here`);
@@ -393,7 +400,7 @@ export function ExportPanel({
       className="export-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={world === 'cosmic' ? 'Export system' : 'Export garden'}
+      aria-label={world === 'cosmic' ? 'Export system' : world === 'neon-rain' ? 'Export signs' : 'Export garden'}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !exporting) onClose();
       }}
@@ -425,7 +432,27 @@ export function ExportPanel({
                 top: `${(bandTop / spec.height) * 100}%`,
               }}
             >
-              {world === 'cosmic' ? (
+              {world === 'neon-rain' ? (
+              <NeonScene
+                ref={(node) => { lineRefs.current[index] = node; }}
+                scene={scene as ReturnType<typeof generateNeonScene>}
+                theme={theme}
+                styleMode={styleMode}
+                styleParams={styleParams}
+                stillIds={stillIds}
+                ghosts={EMPTY_GHOSTS}
+                displayText={line}
+                viewBox={viewBox}
+                fit={fit}
+                exportFit={fit}
+                caretStill
+                hideCaret
+                backdrop="band"
+                backdropIndex={index}
+                backgroundMode={backgroundMode}
+                quality={quality}
+              />
+              ) : world === 'cosmic' ? (
               <CosmicScene
                 ref={(node) => { lineRefs.current[index] = node; }}
                 scene={scene as ReturnType<typeof generateCosmicScene>}
@@ -540,7 +567,7 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
+                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : world === 'neon-rain' ? { sway: 'Whole artwork sways with glitch steps, best for a calm loop', grow: 'Whole artwork reveals and lights up, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
                 onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
                 {exportMotionLabel(item.id, world)}
@@ -560,10 +587,10 @@ export function ExportPanel({
             percent: exportPercent,
             error: exportError,
             summary: saveMode === 'loop'
-              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps · ${world === 'cosmic' ? 'typeverse-cosmic' : 'typeverse-garden'}.${mp4Supported ? 'mp4' : 'webm'}`
+              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps · ${fileStem}.${mp4Supported ? 'mp4' : 'webm'}`
               : saveMode === 'still'
-                ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${world === 'cosmic' ? 'typeverse-cosmic.png' : 'typeverse-garden.png'}`
-                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg'}`,
+                ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${`${fileStem}.png`}`
+                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${`${fileStem}.svg`}`,
           })}
         </p>
         <button
