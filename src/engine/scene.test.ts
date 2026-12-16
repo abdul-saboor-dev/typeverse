@@ -14,6 +14,7 @@ import {
 } from './scene';
 import { hashString, mulberry32 } from './rng';
 import { decodeSharedState, encodeSharedState, sanitiseText } from './urlState';
+import { BACKGROUND_ORDER, BACKGROUNDS } from '../themes/backgrounds';
 
 describe('deterministic generation', () => {
   it('produces the same RNG sequence for the same seed', () => {
@@ -251,7 +252,7 @@ describe('shared URL state', () => {
     expect(sanitiseText('TYPEVERSE')).toBe('TYPEVERSE');
     expect(decodeSharedState('?t=Hello%20Bloom').text).toBe('Hello Bloom');
     const url = encodeSharedState(
-      { text: 'Abdul Saboor', background: 'noir', seed: 5 },
+      { text: 'Abdul Saboor', background: 'rose-noir', seed: 5 },
       'https://example.com/typeverse',
     );
     expect(decodeSharedState(new URL(url).search).text).toBe('Abdul Saboor');
@@ -259,6 +260,22 @@ describe('shared URL state', () => {
 
   it('ignores invalid background values', () => {
     expect(decodeSharedState('?bg=unknown&seed=nope')).toEqual({});
+  });
+
+  it('maps legacy background values onto current palettes', () => {
+    expect(decodeSharedState('?bg=noir').background).toBe('rose-noir');
+    expect(decodeSharedState('?bg=forest').background).toBe('moss');
+    expect(decodeSharedState('?bg=paper').background).toBe('paper');
+  });
+
+  it('round-trips every palette through share links', () => {
+    for (const background of BACKGROUND_ORDER) {
+      const url = encodeSharedState(
+        { text: 'bloom', background, seed: 9 },
+        'https://example.com/typeverse',
+      );
+      expect(decodeSharedState(new URL(url).search).background).toBe(background);
+    }
   });
 });
 
@@ -298,24 +315,58 @@ describe('ambient idle life', () => {
   });
 });
 
+describe('background palettes', () => {
+  const luminance = (hex: string) => {
+    const channels = [1, 3, 5].map((index) => {
+      const value = Number.parseInt(hex.slice(index, index + 2), 16) / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  it('ships ten palettes in reference order with readable type', () => {
+    expect(BACKGROUND_ORDER).toEqual([
+      'rose-noir', 'paper', 'midnight', 'citrus', 'orchid',
+      'moss', 'tomato', 'butter', 'blush', 'mono',
+    ]);
+    for (const id of BACKGROUND_ORDER) {
+      const theme = BACKGROUNDS[id];
+      expect(theme.id).toBe(id);
+      // Letters and chrome text clear AA on every stage.
+      expect(contrast(theme.text, theme.page)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme.uiText, theme.page)).toBeGreaterThanOrEqual(4.5);
+      // Artwork hues stay visible against the stage.
+      expect(contrast(theme.flower, theme.page)).toBeGreaterThanOrEqual(2.4);
+      expect(contrast(theme.vine, theme.page)).toBeGreaterThanOrEqual(2.4);
+      // Contour lines read on the flower they sit inside.
+      expect(contrast(theme.contour, theme.flower)).toBeGreaterThanOrEqual(1.6);
+    }
+  });
+});
+
 describe('type cap', () => {
-  it('caps short words by viewport height and lets long words reach about 80 percent width', () => {
+  it('caps words by viewport height at 15 percent x-height', () => {
     const height = 959;
     const width = 1920;
     const cap = (height * TYPE_HEIGHT_FRACTION) / GLYPH_X_HEIGHT;
-    // Short word: height cap binds, rendered x-height near 16.7 percent.
+    // Short word: height cap binds, rendered x-height near 15 percent.
     const bloom = generateBloomScene('bloom', 20261216);
     const bloomScale = fitScale(bloom.contentWidth, width, height);
     expect(bloomScale).toBeCloseTo(cap, 5);
-    expect(GLYPH_X_HEIGHT * bloomScale).toBeCloseTo(height * 0.17, 0);
+    expect(GLYPH_X_HEIGHT * bloomScale).toBeCloseTo(height * 0.15, 0);
     expect(bloom.contentWidth * bloomScale).toBeLessThan(width * 0.45);
-    // Long word: shrinks just enough to sit near 80 percent width.
+    // Long word: at the 15 percent cap the height bound binds
+    // first, so an 11-letter word sits near 70 percent width.
     const long = generateBloomScene('abdulsaboor', 20261216);
     const longScale = fitScale(long.contentWidth, width, height);
     expect(longScale).toBeLessThanOrEqual(cap);
     const longWidth = long.contentWidth * longScale;
-    expect(longWidth / width).toBeGreaterThan(0.76);
-    expect(longWidth / width).toBeLessThan(0.84);
+    expect(longWidth / width).toBeGreaterThan(0.66);
+    expect(longWidth / width).toBeLessThan(0.74);
     // Empty stage still gets the capped scale for the caret.
     expect(fitScale(0, width, height)).toBeCloseTo(cap, 5);
     // A fallback serif measuring a smaller x-height can never
@@ -428,7 +479,7 @@ describe('reference presentation', () => {
 
   it('round-trips a trailing space in share links', () => {
     const url = encodeSharedState(
-      { text: 'bloom ', background: 'noir', seed: 5 },
+      { text: 'bloom ', background: 'rose-noir', seed: 5 },
       'https://example.com/typeverse',
     );
     expect(decodeSharedState(new URL(url).search).text).toBe('bloom ');
