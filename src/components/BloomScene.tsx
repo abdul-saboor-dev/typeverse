@@ -92,7 +92,7 @@ interface Props {
   backdrop?: 'full' | 'band';
   backdropIndex?: number;
   /** Minimal keeps the flat palette colour. Themed adds the
-   * garden arch, trellis, horizon and pollen in palette roles. */
+   * glow, soil horizon and pollen in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
   /** Transient tap ripples. Stage only, never exported. */
@@ -816,8 +816,9 @@ function Butterfly({ scene, theme, rs, perchIndex, pose, compact = false }: {
 
 
 /** Signature garden for Themed mode, rendered inside the SVG
- * so stage, Poster and exports match. The arch, trellis, soil
- * horizon and edge pollen are tinted by the selected palette.
+ * so stage, Poster and exports match. Rose and leaf glow, the
+ * soil horizon and edge pollen are tinted by the selected palette.
+ * No dome, arch or trellis lines: Pink asked for those out.
  * Minimal mode is one flat palette rect and no extra nodes. */
 function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMode }: {
   theme: BackgroundTheme;
@@ -859,15 +860,8 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMod
         fill={`url(#${rs.uid}-garden-rose)`} opacity={0.62 * strength} />
       <ellipse cx={x + w * 0.92 - shift} cy={y - h * 0.04} rx={w * 0.34} ry={h * 0.3}
         fill={`url(#${rs.uid}-garden-leaf)`} opacity={0.5 * strength} />
-      {/* Warm garden architecture, deliberately unlike Cosmic's
-          diagonal sky: one centred arch, two trellis uprights and
-          a low soil horizon. Flat strokes only, no blur filters. */}
-      <path d={`M ${f(x + w * 0.16)} ${f(y + h)} L ${f(x + w * 0.16)} ${f(y + h * 0.42)} C ${f(x + w * 0.16)} ${f(y + h * 0.16)}, ${f(x + w * 0.84)} ${f(y + h * 0.16)}, ${f(x + w * 0.84)} ${f(y + h * 0.42)} L ${f(x + w * 0.84)} ${f(y + h)}`}
-        fill="none" stroke={garden.leafGlow} strokeWidth={Math.max(1, w * 0.0016)}
-        opacity={0.52 * strength} />
-      <path d={`M ${f(x + w * 0.23)} ${f(y + h)} L ${f(x + w * 0.23)} ${f(y + h * 0.34)} M ${f(x + w * 0.77)} ${f(y + h)} L ${f(x + w * 0.77)} ${f(y + h * 0.34)}`}
-        fill="none" stroke={garden.roseGlow} strokeWidth={Math.max(1, w * 0.0012)}
-        opacity={0.38 * strength} />
+      {/* Low soil horizon only. The dome and trellis lines
+          were removed at Pink's direction; glow stays. */}
       <path d={`M ${f(x)} ${f(y + h * 0.88)} C ${f(x + w * 0.28)} ${f(y + h * 0.82)}, ${f(x + w * 0.72)} ${f(y + h * 0.94)}, ${f(x + w)} ${f(y + h * 0.86)} L ${f(x + w)} ${f(y + h)} L ${f(x)} ${f(y + h)} Z`}
         fill={garden.horizon} opacity={0.9 * strength} />
       {pollen.map((dot, i) => (

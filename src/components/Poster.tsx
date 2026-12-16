@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
+import { NeonScene } from './NeonScene';
 import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
+import { generateNeonScene, neonGrowthIds } from '../engine/neon';
 import type { WorldId } from '../engine/world';
 import { condenseWidths, generateBloomScene, growthIds, typeFit, type TypeFit } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
@@ -69,7 +71,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 interface PosterLine {
   line: string;
-  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene>;
+  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene> | ReturnType<typeof generateNeonScene>;
   fit: SceneFit;
   bandHeight: number;
   bandTop: number;
@@ -92,7 +94,9 @@ function posterLines(
     const fitInfo: TypeFit = typeFit(line, natural, size, Math.max(bandHeight, size * 0.42));
     const scene = world === 'cosmic'
       ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
-      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
+      : world === 'neon-rain'
+        ? generateNeonScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
+        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
       lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,
@@ -140,6 +144,17 @@ export function Poster({
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   useEffect(() => { onExportingChange?.(Boolean(exporting)); }, [exporting, onExportingChange]);
   const theme = BACKGROUNDS[background];
+  const fileStem = world === 'cosmic' ? 'typeverse-cosmic' : world === 'neon-rain' ? 'typeverse-neon-rain' : 'typeverse';
+  const motionLabels = world === 'cosmic'
+    ? { breathe: 'Orbit drift', 'grow-wither': 'Open and settle', typed: 'Reveal', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Drift and fade', visitor: 'Visitor sway' }
+    : world === 'neon-rain'
+      ? { breathe: 'Rain sway', 'grow-wither': 'Light up', typed: 'Reveal', gust: 'Storm gust', reach: 'Sign stretch', scatter: 'Spark drift', visitor: 'Visitor sway' }
+      : null;
+  const motionDescriptions = world === 'cosmic'
+    ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Whole artwork opens, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }
+    : world === 'neon-rain'
+      ? { breathe: 'Whole artwork sways with glitch steps', 'grow-wither': 'Whole artwork lights up, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like a storm gust', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Storm in preview, gentle sway in saved loop' }
+      : null;
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
   const durationSeconds = preset.durationSeconds;
   const hasWords = text.trim().length > 0;
@@ -180,7 +195,9 @@ export function Poster({
     setPreviewNonce((n) => n + 1);
     announce(world === 'cosmic'
       ? 'Comet visitor called into the poster preview'
-      : 'Butterfly visitor called into the poster preview');
+      : world === 'neon-rain'
+        ? 'Storm visitor called into the poster preview'
+        : 'Butterfly visitor called into the poster preview');
   };
   const frame = posterFrame(presetId, progress, 1, world);
   const displayText = presetId === 'typed' && !reducedMotion
@@ -192,7 +209,9 @@ export function Poster({
     viewBox: { x: 0, y: 0, width: size, height: Math.round(item.bandHeight) },
     stillIds: new Set(world === 'cosmic'
       ? cosmicGrowthIds(item.scene as ReturnType<typeof generateCosmicScene>)
-      : growthIds(item.scene as ReturnType<typeof generateBloomScene>)),
+      : world === 'neon-rain'
+        ? neonGrowthIds(item.scene as ReturnType<typeof generateNeonScene>)
+        : growthIds(item.scene as ReturnType<typeof generateBloomScene>)),
     prunedLineIds: mapPrunedIdsForLine(
       prunedIds, text, lines.map((line) => line.line), index, seed,
     ),
@@ -332,7 +351,7 @@ export function Poster({
       context.drawImage(image, 0, 0, exportSize, exportSize);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG export failed');
-      downloadBlob(blob, world === 'cosmic' ? 'typeverse-cosmic-poster.png' : 'typeverse-poster.png');
+      downloadBlob(blob, `${fileStem}-poster.png`);
       announce(`Poster PNG saved, ${exportSize} by ${exportSize}`);
     } catch {
       const message = 'Poster PNG export failed. Try PNG frames zip instead';
@@ -370,7 +389,7 @@ export function Poster({
         onProgress: setExportPercent,
         draw: (at) => drawFrame(context, image, exportSize, at),
       });
-      downloadBlob(recorded.blob, recorded.isMp4 ? (world === 'cosmic' ? 'typeverse-cosmic-poster.mp4' : 'typeverse-poster.mp4') : (world === 'cosmic' ? 'typeverse-cosmic-poster.webm' : 'typeverse-poster.webm'));
+      downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}-poster.mp4` : `${fileStem}-poster.webm`);
       announce(recorded.isMp4
         ? 'Poster MP4 saved'
         : 'Poster WebM saved, MP4 recording is not supported here');
@@ -419,7 +438,7 @@ export function Poster({
         setExportPercent(Math.round(((i + 1) / frameCount) * 100));
         if (quality.tier === 'low') await new Promise((resolve) => window.setTimeout(resolve, 0));
       }
-      downloadBlob(zipStore(entries), world === 'cosmic' ? 'typeverse-cosmic-poster-frames.zip' : 'typeverse-poster-frames.zip');
+      downloadBlob(zipStore(entries), `${fileStem}-poster-frames.zip`);
       announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
     } catch (error) {
       const message = error instanceof Error && error.message === 'Frames cancelled' ? 'Poster frames cancelled. No partial zip was saved' : 'Frame export failed. Try Settled PNG instead';
@@ -474,6 +493,7 @@ export function Poster({
           <div className="segmented poster-choice-row" role="group" aria-label="World">
             <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
             <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
+            <button type="button" aria-pressed={world === 'neon-rain'} className={world === 'neon-rain' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Neon Rain: signs, rain and reflections" onClick={() => onWorldChange?.('neon-rain')}>Neon</button>
           </div>
           <div className="segmented poster-choice-row" role="group" aria-label="Style">
             {STYLE_ORDER.map((id) => (
@@ -490,13 +510,15 @@ export function Poster({
               className="pill poster-visitor-button"
               disabled={Boolean(exporting)}
               aria-disabled={Boolean(summonBlocker)}
-              aria-label={world === 'cosmic' ? 'Call comet visitor' : 'Call butterfly visitor'}
+              aria-label={world === 'cosmic' ? 'Call comet visitor' : world === 'neon-rain' ? 'Call storm visitor' : 'Call butterfly visitor'}
               title={summonBlocker ?? (world === 'cosmic'
                 ? 'Call the comet into the Visitor sway preview. Saved loop carries gentle sway only'
-                : 'Call the butterfly into the Visitor sway preview. Saved loop carries gentle sway only')}
+                : world === 'neon-rain'
+                  ? 'Call the storm into the Visitor sway preview. Saved loop carries gentle sway only'
+                  : 'Call the butterfly into the Visitor sway preview. Saved loop carries gentle sway only')}
               onClick={summonVisitor}
             >
-              <span aria-hidden="true">{world === 'cosmic' ? '☄' : '✿'}</span> visitor
+              <span aria-hidden="true">{world === 'cosmic' ? '☄' : world === 'neon-rain' ? 'ϟ' : '✿'}</span> visitor
             </button>
           </div>
           <div className="poster-cards">
@@ -508,13 +530,11 @@ export function Poster({
                 className={item.id === presetId ? 'poster-card selected' : 'poster-card'}
                 aria-pressed={item.id === presetId}
                 disabled={Boolean(exporting)}
-                title={`${world === 'cosmic' ? { breathe: 'Orbit drift', 'grow-wither': 'Open and settle', typed: 'Reveal', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Drift and fade', visitor: 'Visitor sway' }[item.id] : item.label}: ${item.durationSeconds} second loop`}
+                title={`${motionLabels ? motionLabels[item.id] : item.label}: ${item.durationSeconds} second loop`}
                 onClick={() => { setPresetId(item.id); setExportError(''); setPreviewPaused(false); setProgress(0); setPreviewNonce((n) => n + 1); }}
               >
-                <span className="poster-card-label">{world === 'cosmic' ? { breathe: 'Orbit drift', 'grow-wither': 'Open and settle', typed: 'Reveal', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Drift and fade', visitor: 'Visitor sway' }[item.id] : item.label}</span>
-                <span className="poster-card-meta">{item.durationSeconds}s · {world === 'cosmic'
-                      ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Whole artwork opens, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }[item.id]
-                      : item.description}</span>
+                <span className="poster-card-label">{motionLabels ? motionLabels[item.id] : item.label}</span>
+                <span className="poster-card-meta">{item.durationSeconds}s · {motionDescriptions ? motionDescriptions[item.id] : item.description}</span>
               </button>
               );
             })}
@@ -537,7 +557,7 @@ export function Poster({
             aria-label={`Background mode: ${BACKGROUND_MODE_LABELS[backgroundMode]}. Switch to ${backgroundMode === 'minimal' ? 'Themed' : 'Minimal'}`}
             title={backgroundMode === 'minimal'
               ? `Minimal: flat ${theme.label}. Switch to Themed`
-              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
+              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : world === 'neon-rain' ? 'Neon alley' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
             disabled={Boolean(exporting) || !onBackgroundModeChange}
             onClick={() => onBackgroundModeChange?.(backgroundMode === 'minimal' ? 'themed' : 'minimal')}
           >
@@ -626,7 +646,27 @@ export function Poster({
                   top: `${(bandTop / POSTER_SIZE) * 100}%`,
                 }}
               >
-                {world === 'cosmic' ? (
+                {world === 'neon-rain' ? (
+                  <NeonScene
+                    scene={scene as ReturnType<typeof generateNeonScene>}
+                    theme={theme}
+                    stillIds={stillIds}
+                    ghosts={EMPTY_GHOSTS}
+                    displayText={line}
+                    viewBox={viewBox}
+                    fit={fit}
+                    exportFit={fit}
+                    caretStill
+                    styleMode={styleMode}
+                    styleParams={styleParams}
+                    hideCaret
+                    backdrop="band"
+                    backdropIndex={index}
+                    backgroundMode={backgroundMode}
+                    quality={quality}
+                    storm={presetId === 'visitor' && !reducedMotion}
+                  />
+                ) : world === 'cosmic' ? (
                   <CosmicScene
                     scene={scene as ReturnType<typeof generateCosmicScene>}
                     theme={theme}
@@ -679,7 +719,28 @@ export function Poster({
         {exportSourceReady && (
         <div className="poster-export-source" aria-hidden="true">
           {exportLines.map(({ line, scene, fit, viewBox, stillIds, prunedLineIds }, index) => (
-            world === 'cosmic' ? (
+            world === 'neon-rain' ? (
+              <NeonScene
+                key={`${index}-${line}`}
+                ref={(node) => { exportLineRefs.current[index] = node; }}
+                scene={scene as ReturnType<typeof generateNeonScene>}
+                theme={theme}
+                stillIds={stillIds}
+                ghosts={EMPTY_GHOSTS}
+                displayText={line}
+                viewBox={viewBox}
+                fit={fit}
+                exportFit={fit}
+                caretStill
+                styleMode={styleMode}
+                styleParams={styleParams}
+                hideCaret
+                backdrop="band"
+                backdropIndex={index}
+                backgroundMode={backgroundMode}
+                quality={quality}
+              />
+            ) : world === 'cosmic' ? (
               <CosmicScene
                 key={`${index}-${line}`}
                 ref={(node) => { exportLineRefs.current[index] = node; }}

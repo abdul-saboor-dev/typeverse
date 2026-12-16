@@ -9,7 +9,7 @@ import { generateBloomScene } from './scene';
 import { decodeSharedState, encodeSharedState } from './urlState';
 import {
   BACKGROUND_ORDER, BACKGROUNDS, resolveBackgroundMode,
-  themedGarden, themedSky,
+  themedAlley, themedGarden, themedSky,
 } from '../themes/backgrounds';
 
 const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
@@ -62,9 +62,13 @@ describe('palette background modes', () => {
       expect(sky.nebulaA).toBe(theme.sky?.nebulaA ?? theme.vine);
       expect(sky.nebulaB).toBe(theme.sky?.nebulaB ?? theme.leaf);
       expect(sky.dust).toBe(theme.sky?.dust ?? theme.flower);
+      const alley = themedAlley(theme);
+      expect(alley.glowA).toBe(theme.alley?.glowA ?? theme.flower);
+      expect(alley.glowB).toBe(theme.alley?.glowB ?? theme.vine);
     }
     expect(themedGarden(BACKGROUNDS['rose-noir'])).toBe(BACKGROUNDS['rose-noir'].garden);
     expect(themedSky(BACKGROUNDS['void-nebula'])).toBe(BACKGROUNDS['void-nebula'].sky);
+    expect(themedAlley(BACKGROUNDS['neon-alley'])).toBe(BACKGROUNDS['neon-alley'].alley);
     expect(resolveBackgroundMode('minimal')).toBe('minimal');
     expect(resolveBackgroundMode('themed')).toBe('themed');
     expect(resolveBackgroundMode('busy')).toBeNull();
@@ -103,12 +107,21 @@ describe('palette background modes', () => {
     expect(cosmic).not.toContain('sky-grain');
   });
 
-  it('renders palette-tinted Themed backdrops for both worlds', () => {
+  it('renders palette-tinted Themed backdrops, Bloom without dome or trellis', () => {
     const bloom = bloomMarkup('themed');
     expect(bloom).toContain('data-background-mode="themed"');
     expect(bloom).toContain('data-bloom-garden="paper"');
     expect(bloom).toContain(BACKGROUNDS.paper.flower);
     expect(bloom).toContain(BACKGROUNDS.paper.vine);
+    // Pink removed the dome/arch and the two trellis uprights.
+    // Glow and the soil horizon stay in every mode and export,
+    // because Poster and Export render this same backdrop.
+    const bloomSource = readFileSync('src/components/BloomScene.tsx', 'utf8');
+    expect(bloomSource).not.toContain('w * 0.16');
+    expect(bloomSource).not.toContain('w * 0.23');
+    expect(bloomSource).not.toContain('w * 0.77');
+    expect(bloom).toContain('garden-rose');
+    expect(bloom).toContain('garden-leaf');
 
     const cosmic = cosmicMarkup('themed');
     expect(cosmic).toContain('data-background-mode="themed"');
@@ -124,9 +137,9 @@ describe('palette background modes', () => {
     const exporter = readFileSync('src/components/ExportPanel.tsx', 'utf8');
     expect(app).toContain('aria-label={`Background mode:');
     expect(app).toContain('aria-label="Background palette"');
-    expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(4);
+    expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(5);
     expect(poster).toContain('aria-label={`Background mode:');
-    expect(poster.match(/backgroundMode=\{backgroundMode\}/g)).toHaveLength(4);
-    expect(exporter.match(/backgroundMode=\{backgroundMode\}/g)).toHaveLength(2);
+    expect(poster.match(/backgroundMode=\{backgroundMode\}/g)).toHaveLength(6);
+    expect(exporter.match(/backgroundMode=\{backgroundMode\}/g)).toHaveLength(3);
   });
 });

@@ -2491,3 +2491,168 @@ button:active:not(:disabled),
 @media (prefers-reduced-motion: reduce) {
   .more-menu { animation: none !important; }
 }
+
+/* Neon Rain world: signs flicker on like real tubes, rain falls,
+   glitch split jumps occasionally, the storm visitor crosses
+   edge to edge. Glow belongs to the signs themselves. */
+.stage[data-world="neon-rain"] { cursor: crosshair; }
+.neon-sign-on {
+  animation: neon-sign-on 900ms steps(1, end) both;
+}
+@keyframes neon-sign-on {
+  0% { opacity: 0; }
+  12% { opacity: 0.85; }
+  20% { opacity: 0.15; }
+  34% { opacity: 1; }
+  46% { opacity: 0.35; }
+  58% { opacity: 1; }
+  72% { opacity: 0.72; }
+  100% { opacity: 1; }
+}
+.neon-short {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: neon-short 560ms steps(1, end) both;
+}
+@keyframes neon-short {
+  0% { opacity: 1; transform: scale(1); }
+  18% { opacity: 0.2; transform: translateX(4px); }
+  36% { opacity: 1; transform: translateX(-3px) scale(0.97); }
+  55% { opacity: 0.1; }
+  72% { opacity: 0.8; transform: scale(0.94); }
+  100% { opacity: 0; transform: scale(0.9); }
+}
+.neon-buzz { animation: neon-buzz 2.6s steps(1, end) infinite; }
+@keyframes neon-buzz {
+  0%, 100% { opacity: 1; }
+  41% { opacity: 1; }
+  43% { opacity: 0.55; }
+  45% { opacity: 1; }
+  78% { opacity: 0.82; }
+  80% { opacity: 1; }
+}
+.neon-blink { animation: neon-blink 4.4s steps(1, end) infinite; }
+@keyframes neon-blink {
+  0%, 100% { opacity: 1; }
+  62% { opacity: 1; }
+  64% { opacity: 0.12; }
+  67% { opacity: 1; }
+  70% { opacity: 0.3; }
+  73% { opacity: 1; }
+}
+.neon-wire-draw {
+  stroke-dasharray: 1;
+  animation: neon-wire-draw 700ms ease-out both;
+}
+@keyframes neon-wire-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.neon-rain-fall { animation: neon-rain-fall 1.1s linear infinite; }
+@keyframes neon-rain-fall {
+  0% { transform: translate(14px, -90px); opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translate(-26px, 170px); opacity: 0; }
+}
+.neon-drip { animation: neon-drip 2.2s ease-in infinite; }
+@keyframes neon-drip {
+  0% { transform: translateY(-6px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(46px); opacity: 0; }
+}
+.neon-ripple {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: neon-ripple 3.2s ease-out infinite;
+}
+@keyframes neon-ripple {
+  0% { transform: scale(0.55); opacity: 0.7; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+.neon-puddle-shimmer { animation: neon-puddle-shimmer 3.6s ease-in-out infinite alternate; }
+@keyframes neon-puddle-shimmer {
+  from { transform: translateX(-5px); }
+  to { transform: translateX(5px); }
+}
+.neon-spark-pulse {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: neon-spark-pulse 1.7s ease-in-out infinite alternate;
+}
+@keyframes neon-spark-pulse {
+  from { opacity: 0.45; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1.18); }
+}
+.neon-glitch-a { animation: neon-glitch-a 4.6s steps(1, end) infinite; }
+@keyframes neon-glitch-a {
+  0%, 100% { transform: translateX(0); }
+  71% { transform: translateX(0); }
+  73% { transform: translateX(-5px); }
+  76% { transform: translateX(2px); }
+  79% { transform: translateX(0); }
+}
+.neon-glitch-b { animation: neon-glitch-b 4.6s steps(1, end) infinite; }
+@keyframes neon-glitch-b {
+  0%, 100% { transform: translateX(0); }
+  71% { transform: translateX(0); }
+  73% { transform: translateX(5px); }
+  76% { transform: translateX(-2px); }
+  79% { transform: translateX(0); }
+}
+.neon-tap-spark {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: neon-tap-spark 760ms steps(1, end) both;
+}
+@keyframes neon-tap-spark {
+  0% { opacity: 1; transform: scale(1); }
+  20% { opacity: 0.3; transform: scale(1.12); }
+  40% { opacity: 1; transform: scale(1.06); }
+  65% { opacity: 0.55; }
+  100% { opacity: 1; transform: scale(1); }
+}
+.neon-slash-flow { animation: neon-slash-flow 420ms linear infinite; }
+@keyframes neon-slash-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -46; }
+}
+.neon-storm {
+  opacity: 0;
+  animation: neon-storm-cross 21s linear 3s infinite both;
+}
+@keyframes neon-storm-cross {
+  0% { opacity: 0; transform: translate(-240px, 170px); }
+  3% { opacity: 1; }
+  18% { opacity: 1; transform: translate(118vw, 330px); }
+  19%, 100% { opacity: 0; transform: translate(124vw, 342px); }
+}
+.app[data-quality="low"] .neon-rain-fall,
+.app[data-quality="low"] .neon-drip,
+.app[data-quality="low"] .neon-ripple,
+.app[data-quality="low"] .neon-puddle-shimmer,
+.app[data-quality="low"] .neon-spark-pulse,
+.app[data-quality="low"] .neon-glitch-a,
+.app[data-quality="low"] .neon-glitch-b,
+.app[data-quality="low"] .neon-buzz,
+.app[data-quality="low"] .neon-blink {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .neon-sign-on, .neon-short, .neon-buzz, .neon-blink, .neon-rain-fall,
+  .neon-drip, .neon-ripple, .neon-glitch-a, .neon-glitch-b, .neon-storm {
+    animation: none !important;
+  }
+  .neon-storm { opacity: 0 !important; }
+}
+
+/* Twelve palette dots and three world buttons still fit 320px. */
+@media (max-width: 380px) {
+  .background-mode-toggle { min-width: 48px; padding: 0 4px; font-size: 0.55rem; }
+  .export-pill { min-width: 50px; padding: 0 6px; }
+  .theme-dots { padding: 0 2px; gap: 0; }
+  .theme-dot { min-width: 15px; }
+  .dot-face { width: 14px; height: 14px; }
+  .mode-toggle { width: 96px; }
+  .world-toggle button { padding: 0 5px; font-size: 0.56rem; }
+}

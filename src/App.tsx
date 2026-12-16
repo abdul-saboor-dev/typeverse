@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GhostLayer, SceneFit, StageViewBox } from './components/BloomScene';
 import type { CosmicGhostLayer } from './components/CosmicScene';
+import type { NeonGhostLayer } from './components/NeonScene';
 import {
   STYLE_GLYPHS, STYLE_LABELS, STYLE_ORDER, applyStyleUrl, clampStyleParams,
   parseStyleUrl, sliderForStyle, sliderInputValue, sliderParamValue,
@@ -23,6 +24,7 @@ import {
 } from './engine/preloader';
 import { decodeSharedState, encodeSharedState, removeLastCodePoint, sanitiseText } from './engine/urlState';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
+import { generateNeonScene, neonGrowthIds, type NeonScene as NeonSceneModel } from './engine/neon';
 import { hintForWorldStyle, type WorldId } from './engine/world';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
@@ -35,10 +37,10 @@ import {
   qualityAfterFrames, type QualityTier,
 } from './engine/quality';
 import {
-  BLOOM_MOTION, COSMIC_MOTION, motionDuration, stripLegacyMotionParams,
+  BLOOM_MOTION, COSMIC_MOTION, NEON_MOTION, motionDuration, stripLegacyMotionParams,
 } from './engine/authoredMotion';
 import {
-  clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap,
+  clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap, nearestNeonTap,
   visitorSummonReady, type ClickBurst,
 } from './engine/clickMotion';
 
@@ -47,10 +49,12 @@ import {
 // idle when the device and connection can afford prefetching.
 const loadBloomScene = () => import('./components/BloomScene');
 const loadCosmicScene = () => import('./components/CosmicScene');
+const loadNeonScene = () => import('./components/NeonScene');
 const loadPoster = () => import('./components/Poster');
 const loadExportPanel = () => import('./components/ExportPanel');
 const BloomScene = lazy(() => loadBloomScene().then((m) => ({ default: m.BloomScene })));
 const CosmicScene = lazy(() => loadCosmicScene().then((m) => ({ default: m.CosmicScene })));
+const NeonScene = lazy(() => loadNeonScene().then((m) => ({ default: m.NeonScene })));
 const Poster = lazy(() => loadPoster().then((m) => ({ default: m.Poster })));
 const ExportPanel = lazy(() => loadExportPanel().then((m) => ({ default: m.ExportPanel })));
 
@@ -58,7 +62,7 @@ const ExportPanel = lazy(() => loadExportPanel().then((m) => ({ default: m.Expor
 // after first render, so splitting never delays the preloader.
 if (typeof window !== 'undefined') {
   const world = new URLSearchParams(window.location.search).get('w');
-  void (world === 'cosmic' ? loadCosmicScene() : loadBloomScene());
+  void (world === 'cosmic' ? loadCosmicScene() : world === 'neon-rain' ? loadNeonScene() : loadBloomScene());
 }
 
 interface Snapshot {
@@ -98,6 +102,9 @@ function allGrowthIds(text: string, seed: number): string[] {
     ids.push(`constellation-${seed}-${index}`);
     ids.push(`tail-${seed}-${index}-1`, `tail-${seed}-${index}--1`);
     ids.push(`comet-tail-${seed}-${index}-1`, `comet-tail-${seed}-${index}--1`);
+    ids.push(`neon-${seed}-${index}-${char}`);
+    ids.push(`neon-wire-${seed}-${index}`);
+    ids.push(`neon-stub-${seed}-${index}-1`, `neon-stub-${seed}-${index}--1`);
   });
   return ids;
 }
@@ -198,7 +205,9 @@ export default function App() {
   // Removed growth lingering for the fast un-grow, about 150ms.
   const [ghosts, setGhosts] = useState<GhostLayer[]>([]);
   const [cosmicGhosts, setCosmicGhosts] = useState<CosmicGhostLayer[]>([]);
+  const [neonGhosts, setNeonGhosts] = useState<NeonGhostLayer[]>([]);
   const [gravityWell, setGravityWell] = useState<Point | null>(null);
+  const [slashTrail, setSlashTrail] = useState<Point[]>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [qualityTier, setQualityTier] = useState<QualityTier>(() => initialQualityTier(
     browserQualitySignals(
@@ -247,8 +256,11 @@ export default function App() {
   const [clickBursts, setClickBursts] = useState<ClickBurst[]>([]);
   const [tappedPlant, setTappedPlant] = useState<{ id: string; nonce: number } | null>(null);
   const [tappedSystem, setTappedSystem] = useState<{ id: string; nonce: number } | null>(null);
+  const [tappedSign, setTappedSign] = useState<{ id: string; nonce: number } | null>(null);
   const [cometSummoned, setCometSummoned] = useState(false);
   const [cometKey, setCometKey] = useState(0);
+  const [stormSummoned, setStormSummoned] = useState(false);
+  const [stormKey, setStormKey] = useState(0);
   const [caretDim, setCaretDim] = useState(false);
   const [birthStartIndex, setBirthStartIndex] = useState(0);
   const duoRef = useRef<ButterflyDuoState | null>(null);
@@ -275,6 +287,8 @@ export default function App() {
   const tapNonceRef = useRef(0);
   const lastVisitorSummonRef = useRef(0);
   const cometSummonTimerRef = useRef(0);
+  const stormSummonTimerRef = useRef(0);
+  const slashTrailRef = useRef<Point[]>([]);
   const lastSnipAtRef = useRef(0);
   const pendingGravityRef = useRef<Point | null>(null);
   const gravityRafRef = useRef(0);
@@ -324,17 +338,18 @@ export default function App() {
     [displayText, naturalWidth, viewport],
   );
   const isCosmic = state.world === 'cosmic';
+  const isNeon = state.world === 'neon-rain';
   // Only the active world generates on each keystroke. The other
   // world's scene is built when it is actually shown, exported
   // or posterised, never speculatively on a low-end phone.
   const scene = useMemo(
-    () => (isCosmic ? null : generateBloomScene(
+    () => (isCosmic || isNeon ? null : generateBloomScene(
       displayText,
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
       mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
     )),
-    [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+    [isCosmic, isNeon, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
   );
   const cosmicScene = useMemo(
     () => (isCosmic ? generateCosmicScene(
@@ -345,12 +360,21 @@ export default function App() {
     ) : null),
     [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
   );
-  const activeScene = isCosmic ? cosmicScene : scene;
+  const neonScene = useMemo(
+    () => (isNeon ? generateNeonScene(
+      displayText,
+      state.seed,
+      condenseWidths(glyphs.widths, fitInfo.condense),
+      mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
+    ) : null),
+    [isNeon, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+  );
+  const activeScene = isCosmic ? cosmicScene : isNeon ? neonScene : scene;
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
   const fit = useMemo(
-    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, Boolean(sliderForStyle(styleMode)), isCosmic),
-    [activeScene, viewBox, fitInfo, styleMode, isCosmic],
+    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, Boolean(sliderForStyle(styleMode)), isCosmic || isNeon),
+    [activeScene, viewBox, fitInfo, styleMode, isCosmic, isNeon],
   );
   const exportFit = useMemo(() => {
     const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT);
@@ -375,7 +399,7 @@ export default function App() {
     if (preloader) return;
     let url = applyStyleUrl(window.location.href, state.background, styleMode, styleParams);
     const worldUrl = new URL(url);
-    if (state.world === 'cosmic') worldUrl.searchParams.set('w', 'cosmic');
+    if (state.world !== 'bloom') worldUrl.searchParams.set('w', state.world);
     else worldUrl.searchParams.delete('w');
     if (state.backgroundMode === 'minimal') worldUrl.searchParams.set('bm', 'minimal');
     else worldUrl.searchParams.delete('bm');
@@ -501,6 +525,37 @@ export default function App() {
     )));
   }, [spawnDrops]);
 
+  const addNeonGhost = useCallback((ghostScene: NeonSceneModel, ids: string[], ghostFit: SceneFit) => {
+    if (ids.length === 0) return;
+    ghostKeyRef.current += 1;
+    const key = ghostKeyRef.current;
+    setNeonGhosts((current) => [
+      ...current.slice(-3),
+      { key, scene: ghostScene, ids: new Set(ids), fit: ghostFit },
+    ]);
+    window.setTimeout(() => {
+      setNeonGhosts((current) => current.filter((ghost) => ghost.key !== key));
+    }, motionDuration(560, NEON_MOTION.shortSpeed) + 60);
+  }, []);
+
+  /** A Neon sign short-circuits: sparks burst off the frame
+   * while the tube flickers out in the ghost layer. No fade. */
+  const burstSparks = useCallback((
+    fromScene: NeonSceneModel,
+    ids: string[],
+    fromFit: SceneFit,
+    perSign = 7,
+  ) => {
+    const idSet = new Set(ids);
+    const fitArg = { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty };
+    const signs = fromScene.signs.filter((sign) => idSet.has(sign.id)).slice(0, qualityRef.current.maxFalling);
+    const pace = NEON_MOTION.shortSpeed;
+    spawnDrops(signs.flatMap((sign) => makePopDrops(
+      sign.centre.x, sign.centre.y, perSign, Math.random, fitArg,
+      1.05 * pace / 100, pace / 100,
+    )));
+  }, [spawnDrops]);
+
   // Un-grow on backspace, enter and preloader backspacing: when
   // the new text is a shorter prefix of the old, the removed plant
   // reverses its birth over about 150ms while the letter and
@@ -552,17 +607,53 @@ export default function App() {
     burstStardust(previous.scene, removed, previous.fit);
   }, [cosmicScene, fit, state.seed, reducedMotion, isCosmic, addCosmicGhost, burstStardust]);
 
+  // Neon short-circuit on backspace and preloader backspacing.
+  const previousNeonRef = useRef<{ scene: NeonSceneModel; fit: SceneFit; seed: number } | null>(null);
+  useEffect(() => {
+    if (!neonScene) return;
+    const previous = previousNeonRef.current;
+    previousNeonRef.current = { scene: neonScene, fit, seed: state.seed };
+    if (!previous || reducedMotion || !isNeon) return;
+    if (suppressGhostRef.current) {
+      suppressGhostRef.current = false;
+      return;
+    }
+    if (previous.seed !== state.seed) return;
+    const before = previous.scene.text;
+    const after = neonScene.text;
+    if (after.length >= before.length || !before.startsWith(after)) return;
+    const present = new Set(neonGrowthIds(neonScene));
+    const removed = neonGrowthIds(previous.scene).filter((id) => !present.has(id));
+    if (removed.length === 0) return;
+    addNeonGhost(previous.scene, removed, previous.fit);
+    burstSparks(previous.scene, removed, previous.fit);
+  }, [neonScene, fit, state.seed, reducedMotion, isNeon, addNeonGhost, burstSparks]);
+
   // Birth pops too: a few drops jump off each new rose as it
   // blooms open, timed to the rose delay rather than the key.
   const previousBirthRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
   useEffect(() => {
-    if (!scene && !cosmicScene) return;
+    if (!scene && !cosmicScene && !neonScene) return;
     const previous = previousBirthRef.current;
     if (scene) previousBirthRef.current = { scene, fit, seed: state.seed };
     if (!previous || reducedMotion || previous.seed !== state.seed) return;
     const before = previous.scene.text;
     const after = displayText;
     if (after.length <= before.length || !after.startsWith(before)) return;
+    if (isNeon) {
+      const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
+      const freshSigns = (neonScene?.signs ?? [])
+        .filter((sign) => sign.characterIndex >= [...before].length)
+        .slice(0, 5);
+      if (freshSigns.length === 0) return;
+      const timer = window.setTimeout(() => {
+        spawnDrops(freshSigns.flatMap((sign) => makePopDrops(
+          sign.centre.x, sign.centre.y, 3, Math.random, fitArg,
+          0.6 * NEON_MOTION.birthSpeed / 100, NEON_MOTION.birthSpeed / 100,
+        )));
+      }, motionDuration(620, NEON_MOTION.birthSpeed));
+      return () => window.clearTimeout(timer);
+    }
     if (isCosmic) {
       const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
       const freshSystems = (cosmicScene?.systems ?? [])
@@ -597,7 +688,7 @@ export default function App() {
       )));
     }, motionDuration(980, BLOOM_MOTION.growthSpeed));
     return () => window.clearTimeout(timer);
-  }, [scene, cosmicScene, displayText, fit, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic]);
+  }, [scene, cosmicScene, neonScene, displayText, fit, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic, isNeon]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -679,6 +770,7 @@ export default function App() {
     if (!quality.prefetch || preloader || mode !== 'type') return;
     const load = () => {
       void (isCosmic ? loadBloomScene() : loadCosmicScene());
+      void loadNeonScene();
       void loadExportPanel();
     };
     const idle = window.requestIdleCallback?.(load, { timeout: 2500 });
@@ -832,7 +924,7 @@ export default function App() {
   // joins so the two play around the roses before the visitor
   // flies out and the lonely one settles again. Reduced motion
   // keeps one static perched butterfly and no visitor.
-  const hasButterflyGarden = !isCosmic && Boolean(scene?.butterfly);
+  const hasButterflyGarden = !isCosmic && !isNeon && Boolean(scene?.butterfly);
   useEffect(() => {
     if (preloader || mode !== 'type') return;
     if (reducedMotion) {
@@ -908,7 +1000,7 @@ export default function App() {
   // Ambient shedding: every so often one rose pops a copy of
   // itself off with drops while the garden stays intact.
   useEffect(() => {
-    if (reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic) return;
+    if (reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic || isNeon) return;
     if (!scene?.plants.some((plant) => plant.flower)) return;
     let timer = 0;
     const schedule = () => {
@@ -925,7 +1017,7 @@ export default function App() {
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, [reducedMotion, preloader, mode, exportOpen, scene, prunedSet, fit, detachHead, isCosmic]);
+  }, [reducedMotion, preloader, mode, exportOpen, scene, prunedSet, fit, detachHead, isCosmic, isNeon]);
 
   // Ambient bloom: after a quiet wait the garden swells a little,
   // holds, then settles at the authored pace. Interaction
@@ -933,7 +1025,7 @@ export default function App() {
   useEffect(() => {
     const ambient = BLOOM_MOTION.ambient;
     if (
-      reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic
+      reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic || isNeon
       || documentPaused || qualityTier === 'low' || ambient <= 0
       || !scene?.plants.some((plant) => plant.flower)
     ) {
@@ -971,7 +1063,7 @@ export default function App() {
       timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, [
-    reducedMotion, preloader, mode, exportOpen, isCosmic, documentPaused,
+    reducedMotion, preloader, mode, exportOpen, isCosmic, isNeon, documentPaused,
     qualityTier, interactionNonce, scene,
   ]);
 
@@ -1019,6 +1111,11 @@ export default function App() {
     // Undo restores instantly: anything coming back is marked still,
     // so its rose does not replay the pop.
     const visibleIds = (snapshot: Snapshot) => {
+      if (snapshot.world === 'neon-rain') {
+        return new Set(neonGrowthIds(generateNeonScene(
+          snapshot.text, snapshot.seed, undefined, Number.POSITIVE_INFINITY,
+        )));
+      }
       if (snapshot.world === 'cosmic') {
         return new Set(cosmicGrowthIds(generateCosmicScene(
           snapshot.text, snapshot.seed, undefined, Number.POSITIVE_INFINITY,
@@ -1042,6 +1139,9 @@ export default function App() {
     suppressGhostRef.current = true;
     setGhosts([]);
     setCosmicGhosts([]);
+    setNeonGhosts([]);
+    setSlashTrail([]);
+    slashTrailRef.current = [];
     setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
@@ -1081,6 +1181,7 @@ export default function App() {
         const actions: Record<string, () => void> = {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
+          n: () => changeWorld('neon-rain'),
           e: () => { cancelPreloader(); clearClickMotion(); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
           m: () => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal'),
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
@@ -1244,6 +1345,9 @@ export default function App() {
     clearClickMotion();
     setGhosts([]);
     setCosmicGhosts([]);
+    setNeonGhosts([]);
+    setSlashTrail([]);
+    slashTrailRef.current = [];
     setGravityWell(null);
     // Butterflies leave with the stage and fly back in from an
     // edge on return, instead of reappearing mid-screen.
@@ -1268,10 +1372,16 @@ export default function App() {
     suppressGhostRef.current = true;
     setGhosts([]);
     setCosmicGhosts([]);
+    setNeonGhosts([]);
+    setSlashTrail([]);
+    slashTrailRef.current = [];
     if (!reducedMotion && isCosmic && cosmicScene) {
       burstStardust(cosmicScene, cosmicScene.systems.map((system) => system.id), fit, 6);
     }
-    if (!reducedMotion && !isCosmic && scene) {
+    if (!reducedMotion && isNeon && neonScene) {
+      burstSparks(neonScene, neonScene.signs.map((sign) => sign.id), fit, 6);
+    }
+    if (!reducedMotion && !isCosmic && !isNeon && scene) {
       detachRoses(
         scene,
         scene.plants.filter((plant) => !prunedSet.has(plant.id)).map((plant) => plant.id),
@@ -1314,6 +1424,9 @@ export default function App() {
     suppressGhostRef.current = true;
     setGhosts([]);
     setCosmicGhosts([]);
+    setNeonGhosts([]);
+    setSlashTrail([]);
+    slashTrailRef.current = [];
     setFallingRoses([]);
     setPopDrops([]);
     clearClickMotion();
@@ -1321,7 +1434,7 @@ export default function App() {
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
-    announce(isCosmic ? 'New Cosmic arrangement grown' : 'New Bloom arrangement grown');
+    announce(isCosmic ? 'New Cosmic arrangement grown' : isNeon ? 'New Neon Rain arrangement lit' : 'New Bloom arrangement grown');
     if (mode === 'type') inputRef.current?.focus({ preventScroll: true });
   };
 
@@ -1343,7 +1456,7 @@ export default function App() {
     updateWithHistory({ ...state, backgroundMode });
     announce(backgroundMode === 'minimal'
       ? `Minimal background, flat ${theme.label}`
-      : `Themed background, ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}`);
+      : `Themed background, ${isCosmic ? 'Cosmic sky' : isNeon ? 'Neon alley' : 'Bloom garden'} in ${theme.label}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -1357,6 +1470,9 @@ export default function App() {
     setPopDrops([]);
     setGhosts([]);
     setCosmicGhosts([]);
+    setNeonGhosts([]);
+    setSlashTrail([]);
+    slashTrailRef.current = [];
     setSliderDraft(null);
     pendingStyleRef.current = null;
     setStyleMode(next);
@@ -1368,11 +1484,15 @@ export default function App() {
     if (world === state.world) return;
     // World and background are separate choices. An explicit
     // palette is preserved exactly. Before any palette choice,
-    // Cosmic lands on Void Nebula and Bloom returns to Rose noir.
+    // Cosmic lands on Void Nebula, Neon Rain on Neon Alley and
+    // Bloom returns to Rose noir.
     noteInteraction();
     setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     setGhosts([]);
     setCosmicGhosts([]);
+    setNeonGhosts([]);
+    setSlashTrail([]);
+    slashTrailRef.current = [];
     setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
@@ -1386,7 +1506,7 @@ export default function App() {
         state.background, world, state.backgroundChosen,
       ),
     });
-    announce(world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : 'Bloom world selected. Drag across stems to prune');
+    announce(world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : world === 'neon-rain' ? 'Neon Rain world selected. Drag for an electric slash' : 'Bloom world selected. Drag across stems to prune');
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -1394,7 +1514,7 @@ export default function App() {
     if (shareBusy) return;
     cancelPreloader();
     if (!state.text.trim()) {
-      announce(isCosmic ? 'Add a word first, then share the system' : 'Add a word first, then share the garden');
+      announce(isCosmic ? 'Add a word first, then share the system' : isNeon ? 'Add a word first, then share the signs' : 'Add a word first, then share the garden');
       focusStage();
       return;
     }
@@ -1414,7 +1534,9 @@ export default function App() {
           title: 'Typeverse',
           text: isCosmic
             ? `Orbiting “${state.text}” in Typeverse Cosmic`
-            : `Growing “${state.text}” in Typeverse Bloom`,
+            : isNeon
+              ? `Lighting “${state.text}” in Typeverse Neon Rain`
+              : `Growing “${state.text}” in Typeverse Bloom`,
           url,
         });
         announce('Shared from the share sheet');
@@ -1455,17 +1577,25 @@ export default function App() {
     setClickBursts([]);
     setTappedPlant(null);
     setTappedSystem(null);
+    setTappedSign(null);
     setCometSummoned(false);
     window.clearTimeout(cometSummonTimerRef.current);
     cometSummonTimerRef.current = 0;
+    setStormSummoned(false);
+    window.clearTimeout(stormSummonTimerRef.current);
+    stormSummonTimerRef.current = 0;
+    setSlashTrail([]);
+    slashTrailRef.current = [];
   }
 
   function visitorSummonBlocker(): string | null {
     if (reducedMotion) return 'Reduced motion is on, so visitors stay still';
     if (!state.text.trim()) return isCosmic
       ? 'Add a word first, then call the comet visitor'
-      : 'Add a word first, then call the butterfly visitor';
-    if (!isCosmic && !scene?.butterfly) return 'Grow a rose first, then call the visitor';
+      : isNeon
+        ? 'Add a word first, then call the storm visitor'
+        : 'Add a word first, then call the butterfly visitor';
+    if (!isCosmic && !isNeon && !scene?.butterfly) return 'Grow a rose first, then call the visitor';
     return null;
   }
 
@@ -1479,6 +1609,17 @@ export default function App() {
     }
     noteInteraction();
     lastVisitorSummonRef.current = Date.now();
+    if (isNeon) {
+      window.clearTimeout(stormSummonTimerRef.current);
+      setStormSummoned(true);
+      setStormKey((current) => current + 1);
+      stormSummonTimerRef.current = window.setTimeout(() => {
+        setStormSummoned(false);
+        setStormKey((current) => current + 1);
+      }, motionDuration(4300, NEON_MOTION.visitorSpeed));
+      if (source !== 'tap') announce('Storm visitor called. Watch it cross the alley');
+      return true;
+    }
     if (isCosmic) {
       window.clearTimeout(cometSummonTimerRef.current);
       setCometSummoned(true);
@@ -1526,6 +1667,33 @@ export default function App() {
     const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
     tapNonceRef.current += 1;
     const nonce = tapNonceRef.current;
+    if (isNeon) {
+      const target = neonScene ? nearestNeonTap(neonScene, point) : null;
+      addClickBurst({
+        world: 'neon-rain',
+        x: target?.x ?? point.x,
+        y: target?.y ?? point.y,
+        radius: target?.radius ?? 54,
+        energy: NEON_MOTION.tapSpark / 100,
+        fit: fitArg,
+      });
+      if (target) {
+        setTappedSign({ id: target.signId, nonce });
+        window.setTimeout(() => {
+          setTappedSign((current) => (current?.nonce === nonce ? null : current));
+        }, 780);
+        spawnDrops(makePopDrops(
+          target.x, target.y, clickDropCount(qualityTier), Math.random, fitArg,
+          0.85, 1,
+        ));
+      }
+      if (target && visitorSummonReady(
+        lastVisitorSummonRef.current, Date.now(), stormSummoned,
+      )) {
+        summonVisitor('tap');
+      }
+      return;
+    }
     if (isCosmic) {
       const controls = COSMIC_MOTION;
       const target = cosmicScene ? nearestCosmicTap(cosmicScene, point) : null;
@@ -1700,6 +1868,19 @@ export default function App() {
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (distance > 9) drag.pruning = true;
     if (!drag.pruning) return;
+    if (isNeon) {
+      // Drag is an electric slash: a jagged glowing trail that
+      // pulls nearby signs and sparks, gone on release.
+      const point = toScenePoint(event.clientX, event.clientY);
+      if (point) {
+        const trail = [...slashTrailRef.current, point].slice(-18);
+        slashTrailRef.current = trail;
+        setSlashTrail(trail);
+      }
+      drag.lastX = event.clientX;
+      drag.lastY = event.clientY;
+      return;
+    }
     if (isCosmic) {
       // Drag is a gravity well, not scissors: systems lean toward
       // the pointer and spring back on release.
@@ -1727,6 +1908,15 @@ export default function App() {
     const drag = dragRef.current;
     dragRef.current = null;
     clearGravityWell();
+    if (drag?.pruning && isNeon && slashTrailRef.current.length > 1 && !reducedMotion) {
+      const end = slashTrailRef.current[slashTrailRef.current.length - 1];
+      spawnDrops(makePopDrops(
+        end.x, end.y, clickDropCount(qualityTier), Math.random,
+        { scale: fit.scale, tx: fit.tx, ty: fit.ty }, 0.8, 1,
+      ));
+    }
+    setSlashTrail([]);
+    slashTrailRef.current = [];
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (drag.pruning) lastPruneAtRef.current = Date.now();
     if (preloader) {
@@ -1844,7 +2034,7 @@ export default function App() {
 
   return (
     <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars} data-quality={qualityTier} data-paused={documentPaused || undefined}>
-      <h1 className="sr-only">Typeverse: type a word and watch {isCosmic ? 'Cosmic' : 'Bloom'} grow around it</h1>
+      <h1 className="sr-only">Typeverse: type a word and watch {isCosmic ? 'Cosmic' : isNeon ? 'Neon Rain' : 'Bloom'} grow around it</h1>
       {mode === 'poster' ? (
         <>
           <Suspense fallback={<div className="panel-loading" role="status">Loading poster studio</div>}>
@@ -1887,15 +2077,43 @@ export default function App() {
         data-preloader={preloader ? preloader.phase : 'done'}
         aria-label={isCosmic
           ? 'Typeverse Cosmic stage. Type to orbit planets, tap a planet to pulse it, drag to bend gravity.'
-          : 'Typeverse Bloom stage. Type to grow flowers, tap a rose to pop it, drag to prune.'}
+          : isNeon
+            ? 'Typeverse Neon Rain stage. Type to light signs, tap a sign to spark it, drag for an electric slash.'
+            : 'Typeverse Bloom stage. Type to grow flowers, tap a rose to pop it, drag to prune.'}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onClick={onStageClick}
-        onPointerCancel={() => { dragRef.current = null; clearGravityWell(); }}
+        onPointerCancel={() => { dragRef.current = null; clearGravityWell(); setSlashTrail([]); slashTrailRef.current = []; }}
       >
         <Suspense fallback={<div className="stage-loading" aria-hidden="true" />}>
-        {isCosmic && cosmicScene ? (
+        {isNeon && neonScene ? (
+        <NeonScene
+          ref={svgRef}
+          scene={neonScene}
+          theme={theme}
+          backgroundMode={state.backgroundMode}
+          stillIds={stillIds}
+          ghosts={neonGhosts}
+          displayText={displayText}
+          viewBox={viewBox}
+          fit={fit}
+          exportFit={exportFit}
+          caretStill={reducedMotion}
+          showCaret={Boolean(preloader) || state.text.length === 0}
+          styleMode={styleMode}
+          styleParams={styleParams}
+          popDrops={popDrops}
+          slashTrail={slashTrail}
+          storm={!preloader && !reducedMotion && state.text.trim().length > 0 && (stormSummoned || (qualityTier !== 'low' && state.text.trim().length >= 3))}
+          stormKey={stormKey}
+          stormSummoned={stormSummoned}
+          clickBursts={clickBursts}
+          tappedSign={tappedSign}
+          quality={quality}
+          birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
+        />
+        ) : isCosmic && cosmicScene ? (
         <CosmicScene
           scene={cosmicScene}
           theme={theme}
@@ -1972,7 +2190,9 @@ export default function App() {
         <span id="typeverse-help" className="sr-only">
           {isCosmic
             ? 'Typing orbits planets around your words. Drag to bend gravity. Press Enter to clear. Use Undo to restore.'
-            : 'Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.'}
+            : isNeon
+              ? 'Typing lights Neon Rain signs around your words. Drag for an electric slash. Press Enter to clear. Use Undo to restore.'
+              : 'Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.'}
         </span>
 
         {/* Minimal corner chrome. Hidden entirely while the preloader
@@ -1982,9 +2202,9 @@ export default function App() {
         <>
         <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
-          <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
-            <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : 'share'}</button>
-            <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
+          <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : isNeon ? 'Sign actions' : 'Garden actions'}>
+            <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-label={isCosmic ? 'Share system' : isNeon ? 'Share signs' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isNeon ? 'Share these exact signs (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : 'share'}</button>
+            <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : isNeon ? 'Regrow signs' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
             <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
             <button
               ref={moreButtonRef}
@@ -2072,23 +2292,26 @@ export default function App() {
             </div>
             <div className="chrome-group chrome-group-right">
               <div className="segmented world-toggle" role="group" aria-label="World">
-                <button type="button" aria-pressed={!isCosmic} className={!isCosmic ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
+                <button type="button" aria-pressed={state.world === 'bloom'} className={state.world === 'bloom' ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
                 <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(); }} onFocus={() => { void loadCosmicScene(); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
+                <button type="button" aria-pressed={isNeon} className={isNeon ? 'selected' : undefined} aria-label="Neon Rain world" title="Neon Rain world: signs, rain and reflections (Alt+N)" aria-keyshortcuts="Alt+N" onMouseEnter={() => { void loadNeonScene(); }} onFocus={() => { void loadNeonScene(); }} onClick={() => changeWorld('neon-rain')}>neon</button>
               </div>
             </div>
             <div className="chrome-group chrome-group-right visitor-trigger-group">
               <button
                 type="button"
                 className="pill visitor-trigger"
-                aria-label={isCosmic ? 'Call comet visitor' : 'Call butterfly visitor'}
+                aria-label={isCosmic ? 'Call comet visitor' : isNeon ? 'Call storm visitor' : 'Call butterfly visitor'}
                 aria-disabled={Boolean(visitorSummonBlocker())}
                 aria-keyshortcuts="Alt+V"
                 title={visitorSummonBlocker() ?? (isCosmic
                   ? 'Call the comet visitor now (Alt+V)'
-                  : 'Call the butterfly visitor now (Alt+V)')}
+                  : isNeon
+                    ? 'Call the storm visitor now (Alt+V)'
+                    : 'Call the butterfly visitor now (Alt+V)')}
                 onClick={() => { summonVisitor('button'); }}
               >
-                <span aria-hidden="true">{isCosmic ? '☄' : '✿'}</span>
+                <span aria-hidden="true">{isCosmic ? '☄' : isNeon ? 'ϟ' : '✿'}</span>
               </button>
             </div>
           </div>
@@ -2113,7 +2336,7 @@ export default function App() {
             aria-keyshortcuts="Alt+M"
             title={state.backgroundMode === 'minimal'
               ? `Minimal: flat ${theme.label}. Switch to Themed (Alt+M)`
-              : `Themed: ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}. Switch to Minimal (Alt+M)`}
+              : `Themed: ${isCosmic ? 'Cosmic sky' : isNeon ? 'Neon alley' : 'Bloom garden'} in ${theme.label}. Switch to Minimal (Alt+M)`}
             onClick={() => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal')}
           >
             {state.backgroundMode}
@@ -2149,7 +2372,7 @@ export default function App() {
           <button
             type="button"
             className="pill pill-primary export-pill"
-            aria-label={isCosmic ? 'Export system' : 'Export garden'}
+            aria-label={isCosmic ? 'Export system' : isNeon ? 'Export signs' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(); }}
             onFocus={() => { void loadExportPanel(); }}
             onClick={() => { cancelPreloader(); clearClickMotion(); setExportOpen(true); }}
@@ -2237,19 +2460,19 @@ export default function App() {
             </div>
             <p id="typeverse-help-summary">
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
-              and Enter clears. Tap {isCosmic ? 'a planet to pulse its orbit and call the comet' : 'a rose to pop drops and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
+              and Enter clears. Tap {isCosmic ? 'a planet to pulse its orbit and call the comet' : isNeon ? 'a sign to spark it and call the storm' : 'a rose to pop drops and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : isNeon ? 'slash electric sparks' : 'prune stems'}.
             </p>
             <h3>Shortcuts</h3>
             <dl className="shortcut-list">
               <div><dt><kbd>Ctrl</kbd> + <kbd>/</kbd></dt><dd>Open or close this help</dd></div>
               <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div>
-              <div><dt><kbd>Alt</kbd> + <kbd>B</kbd> / <kbd>C</kbd></dt><dd>Bloom / Cosmic world</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>B</kbd> / <kbd>C</kbd> / <kbd>N</kbd></dt><dd>Bloom / Cosmic / Neon Rain world</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>S</kbd></dt><dd>Share</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>R</kbd></dt><dd>Regrow</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>E</kbd></dt><dd>Export</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>M</kbd></dt><dd>Minimal / Themed background</dd></div>
-              <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly or comet visitor</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly, comet or storm visitor</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels</dd></div>
             </dl>
             <p className="help-note">
