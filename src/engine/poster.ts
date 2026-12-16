@@ -29,12 +29,18 @@ export interface PosterPreset {
 export const POSTER_PRESETS: PosterPreset[] = [
   { id: 'breathe', label: 'Breathe', durationSeconds: 3, description: 'Whole artwork sways and swells gently' },
   { id: 'grow-wither', label: 'Open and settle', durationSeconds: 6, description: 'Whole artwork opens, then settles back' },
-  { id: 'typed', label: 'Reveal', durationSeconds: 5, description: 'Artwork reveals left to right' },
+  { id: 'typed', label: 'Reveal', durationSeconds: 5, description: 'Artwork reveals in reading direction' },
   { id: 'gust', label: 'Gust', durationSeconds: 4, description: 'Whole artwork leans like a gust' },
   { id: 'reach', label: 'Reach', durationSeconds: 6, description: 'Whole artwork stretches upward' },
   { id: 'scatter', label: 'Drift and fade', durationSeconds: 6, description: 'Whole artwork drifts and fades' },
   { id: 'visitor', label: 'Visitor sway', durationSeconds: 7, description: 'Visitor in preview, gentle sway in saved loop' },
 ];
+
+export function resolvePosterPresetId(value: string | null): PosterPresetId | undefined {
+  return POSTER_PRESETS.some((preset) => preset.id === value)
+    ? value as PosterPresetId
+    : undefined;
+}
 
 export interface PosterFrame {
   /** Uniform scale around the poster centre. */
@@ -50,6 +56,11 @@ export interface PosterFrame {
   /** Butterfly perch step for Visitor, 0 otherwise. */
   perchStep: number;
 }
+
+export const SETTLED_POSTER_FRAME: PosterFrame = {
+  scale: 1, scaleY: 1, rotateDeg: 0, skewXDeg: 0,
+  translateX: 0, translateY: 0, opacity: 1, reveal: 1, perchStep: 0,
+};
 
 const TAU = Math.PI * 2;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));

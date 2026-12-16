@@ -45,6 +45,7 @@ import {
   BLOOM_MOTION, COSMIC_MOTION, EMBER_MOTION, motionDuration, stripLegacyMotionParams,
 } from './engine/authoredMotion';
 import { graphemeLength, graphemeUnits } from './engine/textUnits';
+import type { PosterPresetId } from './engine/poster';
 import {
   clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap, nearestEmberTap,
   isVisitorWord, visitorSummonReady, type ClickBurst,
@@ -83,8 +84,10 @@ const ExportPanel = lazy(() => loadExportPanel().then((m) => ({ default: m.Expor
 // Start the active world chunk beside the App chunk instead of
 // after first render, so splitting never delays the preloader.
 if (typeof window !== 'undefined') {
-  const world = new URLSearchParams(window.location.search).get('w');
+  const params = new URLSearchParams(window.location.search);
+  const world = params.get('w');
   void (world === 'cosmic' ? loadCosmicScene() : world === 'ember' ? loadEmberScene() : loadBloomScene());
+  if (params.get('mode') === 'poster') void loadPoster();
 }
 
 interface Snapshot {
@@ -238,6 +241,16 @@ function initialState(): Snapshot {
   };
 }
 
+function initialMode(): 'type' | 'poster' {
+  if (typeof window === 'undefined') return 'type';
+  return decodeSharedState(window.location.search).mode ?? 'type';
+}
+
+function initialPosterPreset(): PosterPresetId {
+  if (typeof window === 'undefined') return 'breathe';
+  return decodeSharedState(window.location.search).posterPreset ?? 'breathe';
+}
+
 function initialPreloader(): PreloaderState | null {
   if (typeof window === 'undefined') return null;
   // Shared links go straight to the shared garden and reduced
@@ -300,7 +313,8 @@ export default function App() {
   const [perchIndex] = useState(0);
   const [interactionNonce, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
-  const [mode, setMode] = useState<'type' | 'poster'>('type');
+  const [mode, setMode] = useState<'type' | 'poster'>(initialMode);
+  const [posterPreset, setPosterPreset] = useState<PosterPresetId>(initialPosterPreset);
   const styleMode = state.styleMode;
   const styleParams = state.styleParams;
   const setStyleParams = useCallback((
@@ -508,11 +522,19 @@ export default function App() {
     else worldUrl.searchParams.delete('w');
     if (state.backgroundMode === 'minimal') worldUrl.searchParams.set('bm', 'minimal');
     else worldUrl.searchParams.delete('bm');
+    if (mode === 'poster') {
+      worldUrl.searchParams.set('mode', 'poster');
+      if (posterPreset !== 'breathe') worldUrl.searchParams.set('motion', posterPreset);
+      else worldUrl.searchParams.delete('motion');
+    } else {
+      worldUrl.searchParams.delete('mode');
+      worldUrl.searchParams.delete('motion');
+    }
     for (const legacy of ['s', 'tw', 'pw', 'pen']) worldUrl.searchParams.delete(legacy);
     url = stripLegacyMotionParams(worldUrl.toString());
     if (sharedSync) {
       url = encodeSharedState(
-        { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
+        { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
         url,
       );
     } else {
@@ -528,7 +550,7 @@ export default function App() {
     window.history.replaceState(null, '', url);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [state.background, state.backgroundChosen, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync]);
+  }, [state.background, state.backgroundChosen, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync, mode, posterPreset]);
 
   // Caret hides once a word settles, full strength while typing
   // and on the empty stage. A trailing space keeps a subtle caret.
@@ -861,10 +883,12 @@ export default function App() {
   // and step quality down if the device cannot hold them. It
   // never steps back up mid-session, so the look never oscillates.
   useEffect(() => {
-    // Never downgrade mid-export: the file was serialised at the
-    // tier the spec line promised. Poster samples too.
+    // Never downgrade mid-export or inside Poster: the spec
+    // line promised a size, and shrinking it in the studio
+    // after it was read breaks trust. Initial tier still
+    // protects Poster preview comfort.
     if (qualityTier === 'low' || preloader || documentPaused
-      || exportOpen || posterExporting) return;
+      || exportOpen || posterExporting || mode === 'poster') return;
     let raf = 0;
     let timer = 0;
     let cancelled = false;
@@ -894,7 +918,7 @@ export default function App() {
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
     };
-  }, [qualityTier, preloader, documentPaused, exportOpen, posterExporting]);
+  }, [qualityTier, preloader, documentPaused, exportOpen, posterExporting, mode]);
 
   // Idle prefetch only where it is free: never on low quality,
   // which already covers data saver and tiny-memory devices.
@@ -1992,7 +2016,7 @@ export default function App() {
     setSharedSync(true);
     const effectiveStyleParams = overrideStyleParams ?? flushPendingStyle();
     const url = encodeSharedState(
-      { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: state.prunedIds, world: state.world },
+      { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -2003,11 +2027,13 @@ export default function App() {
       try {
         await navigator.share({
           title: 'Typeverse',
-          text: isCosmic
-            ? `Orbiting “${state.text}” in Typeverse Cosmic`
-            : isEmber
-              ? `Kindling “${state.text}” in Typeverse Ember`
-              : `Growing “${state.text}” in Typeverse Bloom`,
+          text: mode === 'poster'
+            ? `Poster for “${state.text}” in Typeverse`
+            : isCosmic
+              ? `Orbiting “${state.text}” in Typeverse Cosmic`
+              : isEmber
+                ? `Kindling “${state.text}” in Typeverse Ember`
+                : `Growing “${state.text}” in Typeverse Bloom`,
           url,
         });
         announce('Shared from the share sheet');
@@ -2030,7 +2056,7 @@ export default function App() {
     }
     try {
       await navigator.clipboard.writeText(url);
-      announce(isCosmic ? 'System link copied' : isEmber ? 'Hearth link copied' : 'Garden link copied');
+      announce(mode === 'poster' ? 'Poster link copied' : isCosmic ? 'System link copied' : isEmber ? 'Hearth link copied' : 'Garden link copied');
       setShareDone('copied');
       window.clearTimeout(shareDoneTimerRef.current);
       shareDoneTimerRef.current = window.setTimeout(() => setShareDone(''), 1800);
@@ -2609,6 +2635,8 @@ export default function App() {
             onStyleParamsChange={(next) => handleStyleParamsChange(next)}
             onStyleParamsReset={(next) => handleStyleParamsChange(next, true)}
             onStyleGestureEnd={endStyleGesture}
+            presetId={posterPreset}
+            onPresetChange={setPosterPreset}
             onShare={share}
             shareBusy={shareBusy}
             shareDone={shareDone}

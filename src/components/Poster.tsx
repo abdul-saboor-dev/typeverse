@@ -10,12 +10,13 @@ import { measureGlyphs } from '../engine/glyphs';
 import {
   POSTER_PRESETS,
   posterFrame,
+  SETTLED_POSTER_FRAME,
   zipStore,
   type PosterPresetId,
 } from '../engine/poster';
 import { exportFileStem, mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
-import { graphemeLength, graphemeUnits } from '../engine/textUnits';
+import { graphemeLength, graphemeUnits, isRtlRun, revealInset } from '../engine/textUnits';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
   type BackgroundId, type BackgroundMode,
@@ -31,10 +32,8 @@ import { loopRecordingSupported, recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
 
 const EMPTY_GHOSTS: never[] = [];
+let savedFullQuality = false;
 const EMPTY_POSES: never[] = [];
-// Motion preset survives a trip back to Type mode. Session
-// only: a reload starts at Breathe.
-let savedPresetId: PosterPresetId = 'breathe';
 
 interface Props {
   text: string;
@@ -54,6 +53,8 @@ interface Props {
   onStyleParamsChange?: (params: StyleParams) => void;
   onStyleParamsReset?: (params: StyleParams) => void;
   onStyleGestureEnd?: () => void;
+  presetId?: PosterPresetId;
+  onPresetChange?: (preset: PosterPresetId) => void;
   onShare?: (params?: StyleParams) => Promise<void> | void;
   shareBusy?: boolean;
   shareDone?: '' | 'copied' | 'shared';
@@ -167,9 +168,12 @@ function posterLines(
  */
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onStyleParamsReset, onStyleGestureEnd, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high, inert = false,
+  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onStyleParamsReset, onStyleGestureEnd, presetId = 'breathe', onPresetChange, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high, inert = false,
 }: Props) {
-  const [presetId, setPresetId] = useState<PosterPresetId>(savedPresetId);
+  const [settledPreview, setSettledPreview] = useState(false);
+  const [fullQuality, setFullQuality] = useState(savedFullQuality);
+  useEffect(() => { savedFullQuality = fullQuality; }, [fullQuality]);
+  const quality = fullQuality ? QUALITY_PROFILES.high : deviceQuality;
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
@@ -193,7 +197,6 @@ export function Poster({
   const focusPosterWords = () => {
     document.getElementById('poster-words')?.focus({ preventScroll: true });
   };
-  useEffect(() => { savedPresetId = presetId; }, [presetId]);
   const abortRef = useRef<AbortController | null>(null);
   const cancelFramesRef = useRef(false);
   const exportSize = quality.posterExportEdge;
@@ -235,9 +238,9 @@ export function Poster({
       ? { breathe: 'Ember sway', 'grow-wither': 'Kindle', typed: 'Reveal', gust: 'Wind gust', reach: 'Flame stretch', scatter: 'Ash drift', visitor: 'Visitor sway' }
       : null;
   const motionDescriptions = world === 'cosmic'
-    ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Whole artwork opens, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }
+    ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Whole artwork opens, then settles back', typed: 'Artwork reveals in reading direction', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }
     : world === 'ember'
-      ? { breathe: 'Whole artwork sways like smoke', 'grow-wither': 'Whole artwork kindles, then settles back', typed: 'Artwork reveals left to right', gust: 'Whole artwork leans like a wind gust', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Fireflies in preview, gentle sway in saved loop' }
+      ? { breathe: 'Whole artwork sways like smoke', 'grow-wither': 'Whole artwork kindles, then settles back', typed: 'Artwork reveals in reading direction', gust: 'Whole artwork leans like a wind gust', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Fireflies in preview, gentle sway in saved loop' }
       : null;
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
   const durationSeconds = preset.durationSeconds;
@@ -250,10 +253,10 @@ export function Poster({
   const previewElapsedRef = useRef(0);
   useEffect(() => {
     previewElapsedRef.current = 0;
-    setProgress(reducedMotion ? 0.72 : 0);
+    setProgress(0);
   }, [presetId, previewNonce, reducedMotion]);
   useEffect(() => {
-    if (reducedMotion || previewPaused) return;
+    if (reducedMotion || previewPaused || settledPreview) return;
     let raf = 0;
     let lastPaint = 0;
     let lastNow = performance.now();
@@ -268,13 +271,15 @@ export function Poster({
         setProgress((previewElapsedRef.current / 1000 / durationSeconds) % 1);
         // One visitor crossing per preview loop, restarted by
         // key so it never sits in its invisible phase.
-        setVisitorLoop(Math.floor(previewElapsedRef.current / 1000 / durationSeconds));
+        if (presetId === 'visitor') {
+          setVisitorLoop(Math.floor(previewElapsedRef.current / 1000 / durationSeconds));
+        }
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [durationSeconds, reducedMotion, quality.previewFps, previewPaused]);
+  }, [durationSeconds, presetId, reducedMotion, quality.previewFps, previewPaused, settledPreview]);
 
   const summonBlocker = reducedMotion
     ? 'Reduced motion is on, so visitors stay still'
@@ -289,7 +294,8 @@ export function Poster({
       return;
     }
     lastPosterSummonRef.current = Date.now();
-    setPresetId('visitor');
+    setSettledPreview(false);
+    onPresetChange?.('visitor');
     setExportError('');
     setPreviewPaused(false);
     setProgress(0);
@@ -301,7 +307,10 @@ export function Poster({
         ? 'Fireflies called into the poster preview'
         : 'Butterfly visitor called into the poster preview');
   };
-  const frame = posterFrame(presetId, progress, 1, world);
+  const effectiveSettled = settledPreview || reducedMotion;
+  const frame = effectiveSettled
+    ? SETTLED_POSTER_FRAME
+    : posterFrame(presetId, progress, 1, world);
   // Reveal previews the full-word layout under a clip, exactly
   // like the saved file. Feeding partial text into the layout
   // used to reflow wrapping and seeds as letters appeared.
@@ -309,7 +318,7 @@ export function Poster({
 
   const decorateLines = (lines: PosterLine[], size: number) => lines.map((item, index) => ({
     ...item,
-    viewBox: { x: 0, y: 0, width: size, height: Math.round(item.bandHeight) },
+    viewBox: { x: 0, y: 0, width: size, height: item.bandHeight },
     stillIds: new Set(world === 'cosmic'
       ? cosmicGrowthIds(item.scene as ReturnType<typeof generateCosmicScene>)
       : world === 'ember'
@@ -375,12 +384,13 @@ export function Poster({
       clone.setAttribute('y', '0');
       clone.setAttribute('width', String(POSTER_SIZE));
       clone.setAttribute('height', String(POSTER_SIZE));
-      clone.setAttribute('viewBox', `0 ${Math.round(-bandTop)} ${POSTER_SIZE} ${POSTER_SIZE}`);
+      clone.setAttribute('viewBox', `0 ${-bandTop} ${POSTER_SIZE} ${POSTER_SIZE}`);
       clone.setAttribute('overflow', 'visible');
       clone.removeAttribute('class');
-      // The outer frame rect is the ground. A per-line ground
-      // rect would paint over the line above it, so it goes.
-      // Aida stays band-height, exactly as previewed.
+      // The outer frame rect is the ground. One continuous
+      // backdrop and aida field ride the first line across the
+      // whole square; later lines carry artwork only, so the
+      // stacked lines have no repeated band seam.
       clone.querySelectorAll(':scope > rect').forEach((rect) => {
         if (!(rect.getAttribute('fill') ?? '').startsWith('url(')) {
           rect.remove();
@@ -463,7 +473,7 @@ export function Poster({
     context.scale(motion.scale, motion.scale * motion.scaleY);
     if (presetId === 'typed') {
       context.beginPath();
-      context.rect(-size / 2, -size / 2, size * motion.reveal, size);
+      context.rect(isRtlRun(text) ? size / 2 - size * motion.reveal : -size / 2, -size / 2, size * motion.reveal, size);
       context.clip();
     }
     context.drawImage(image, -size / 2, -size / 2, size, size);
@@ -663,7 +673,7 @@ export function Poster({
             </button>
             <button type="button" className="pill" onClick={() => { onClear?.(); window.requestAnimationFrame(focusPosterWords); }} disabled={Boolean(exporting) || !text} title={text ? 'Clear poster words. Undo restores them' : 'Nothing to clear yet'}>Clear</button>
             <button type="button" className="pill" onClick={(event) => { const button = event.currentTarget; onUndo?.(); window.requestAnimationFrame(() => { if (button.disabled || document.activeElement === document.body) focusPosterWords(); }); }} disabled={Boolean(exporting) || !canUndo} title={canUndo ? 'Undo the last change' : 'Nothing to undo yet'}>Undo</button>
-            <button ref={shareButtonRef} type="button" className="pill" onClick={() => { const pending = pendingStyleRef.current; window.clearTimeout(styleCommitTimerRef.current); styleCommitTimerRef.current = 0; pendingStyleRef.current = null; setSliderDraft(null); if (pending) { onStyleParamsChange?.(pending); onStyleGestureEnd?.(); } void Promise.resolve(onShare?.(pending ?? undefined)).finally(() => { if (document.activeElement === document.body) shareButtonRef.current?.focus({ preventScroll: true }); }); }} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} aria-disabled={!hasWords} title={hasWords ? 'Share these words and look' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : shareDone === 'copied' ? 'Copied' : shareDone === 'shared' ? 'Shared' : 'Share link'}</button>
+            <button ref={shareButtonRef} type="button" className="pill" onClick={() => { const pending = pendingStyleRef.current; window.clearTimeout(styleCommitTimerRef.current); styleCommitTimerRef.current = 0; pendingStyleRef.current = null; setSliderDraft(null); if (pending) { onStyleParamsChange?.(pending); onStyleGestureEnd?.(); } void Promise.resolve(onShare?.(pending ?? undefined)).finally(() => { if (document.activeElement === document.body) shareButtonRef.current?.focus({ preventScroll: true }); }); }} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} aria-disabled={!hasWords} title={hasWords ? 'Share this exact poster and motion' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : shareDone === 'copied' ? 'Copied' : shareDone === 'shared' ? 'Shared' : 'Share link'}</button>
           </div>
           {!hasWords && (
             <p className="poster-note">Add a word to export.</p>
@@ -791,7 +801,7 @@ export function Poster({
                 aria-pressed={item.id === presetId}
                 disabled={Boolean(exporting)}
                 title={`${motionLabels ? motionLabels[item.id] : item.label}: ${item.durationSeconds} second loop`}
-                onClick={() => { setPresetId(item.id); setExportError(''); setPreviewPaused(false); setProgress(0); setPreviewNonce((n) => n + 1); }}
+                onClick={() => { onPresetChange?.(item.id); setSettledPreview(false); setExportError(''); setPreviewPaused(false); setProgress(0); setPreviewNonce((n) => n + 1); }}
               >
                 <span className="poster-card-label">{motionLabels ? motionLabels[item.id] : item.label}</span>
                 <span className="poster-card-meta">{item.durationSeconds}s · {motionDescriptions ? motionDescriptions[item.id] : item.description}</span>
@@ -800,9 +810,11 @@ export function Poster({
             })}
           </div>
           <div className="poster-action-row">
-            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} aria-label={previewPaused ? 'Play preview' : 'Pause preview'} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play' : 'Pause'}</button>
-            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : 'Restart motion preview from the beginning'} onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
+            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion || settledPreview} aria-label={previewPaused ? 'Play preview' : 'Pause preview'} title={settledPreview ? 'Settled preview is already still' : reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play' : 'Pause'}</button>
+            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : 'Restart motion preview from the beginning'} onClick={() => { setSettledPreview(false); setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
+            <button type="button" className={effectiveSettled ? 'pill selected-chip' : 'pill'} aria-pressed={effectiveSettled} disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion already holds the settled artwork' : 'Preview the exact Settled PNG artwork, with no motion or visitor'} onClick={() => { setSettledPreview((settled) => !settled); announce(settledPreview ? 'Motion preview restored' : 'Settled preview. This is the PNG artwork'); }}>Settled</button>
           </div>
+          <p className="poster-note">Preview artwork lives inside. Saved loops move the whole artwork.</p>
           {reducedMotion && (
             <p className="poster-note">Reduced motion holds the preview still.</p>
           )}
@@ -870,7 +882,10 @@ export function Poster({
 
         <section className="poster-section" aria-labelledby="poster-export-heading">
           <h2 id="poster-export-heading">Export</h2>
-          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps, quality.posterZipFps)} PNG saves the settled artwork, with no motion. Video saves as {fileStem}-{presetId}.mp4 or .webm.{quality.tier !== 'high' ? ` ${quality.tier[0].toUpperCase()}${quality.tier.slice(1)} quality on this device.` : ''}</p>
+          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps, quality.posterZipFps)} PNG saves the settled artwork, with no motion. Video saves as {fileStem}-{presetId}.mp4 or .webm.{quality.tier !== 'high' ? ` ${quality.tier[0].toUpperCase()}${quality.tier.slice(1)} quality on this device.` : fullQuality ? ' Full quality export on. The stage stays adaptive.' : ''}</p>
+          {deviceQuality.tier !== 'high' && (
+            <button type="button" className={fullQuality ? 'pill selected-chip' : 'pill'} aria-pressed={fullQuality} disabled={Boolean(exporting)} title="Use full-size, full-detail Poster preview and exports. Larger and slower on this device; the stage stays adaptive" onClick={() => { setFullQuality((full) => !full); announce(fullQuality ? 'Adaptive Poster quality restored' : 'Full quality Poster export on'); }}>Full quality export</button>
+          )}
           <div className="poster-export-row">
             <button type="button" className="pill pill-primary" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportPng(); }} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the settled artwork as one ${exportSize} by ${exportSize} PNG, with no motion`}>
               Settled PNG
@@ -905,6 +920,7 @@ export function Poster({
       <section className="poster-preview" aria-label="Poster preview">
         <div
           data-preview-paused={previewPaused || undefined}
+          data-settled={effectiveSettled || undefined}
           className="poster-square"
           style={{ background: theme.page }}
         >
@@ -913,8 +929,8 @@ export function Poster({
             style={{
               transform: `translate(${frame.translateX / 10}%, ${frame.translateY / 10}%) rotate(${frame.rotateDeg}deg) skewX(${frame.skewXDeg}deg) scale(${frame.scale}, ${frame.scale * frame.scaleY})`,
               opacity: frame.opacity,
-              clipPath: presetId === 'typed' && !reducedMotion
-                ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)`
+              clipPath: presetId === 'typed' && !effectiveSettled
+                ? revealInset(text, frame.reveal)
                 : undefined,
             }}
           >
@@ -941,11 +957,12 @@ export function Poster({
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
-                    backdrop="band"
+                    backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
-                    fireflies={presetId === 'visitor' && !reducedMotion && hasWords}
+                    fireflies={presetId === 'visitor' && !effectiveSettled && hasWords}
                     fireflyKey={previewNonce * 1000 + visitorLoop}
                     fireflySummoned={presetId === 'visitor'}
                   />
@@ -963,11 +980,12 @@ export function Poster({
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
-                    backdrop="band"
+                    backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
-                    comet={presetId === 'visitor' && !reducedMotion && hasWords}
+                    comet={presetId === 'visitor' && !effectiveSettled && hasWords}
                     cometKey={previewNonce * 1000 + visitorLoop}
                     cometSummoned={presetId === 'visitor'}
                   />
@@ -986,11 +1004,12 @@ export function Poster({
                     ambientPhase="idle"
                     ambientCycle={0}
                     perchIndex={frame.perchStep}
-                    butterflyPoses={presetId === 'visitor' && hasWords ? undefined : EMPTY_POSES}
+                    butterflyPoses={presetId === 'visitor' && !effectiveSettled && hasWords ? undefined : EMPTY_POSES}
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
-                    backdrop="band"
+                    backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
@@ -1008,7 +1027,7 @@ export function Poster({
         {/* Full-word artwork kept offscreen for export serialisation. */}
         {exportSourceReady && (
         <div className="poster-export-source" aria-hidden="true">
-          {exportLines.map(({ line, scene, fit, viewBox, stillIds, prunedLineIds }, index) => (
+          {exportLines.map(({ line, scene, fit, bandTop, viewBox, stillIds, prunedLineIds }, index) => (
             world === 'ember' ? (
               <EmberScene
                 key={`${index}-${line}`}
@@ -1025,7 +1044,8 @@ export function Poster({
                 styleMode={styleMode}
                 styleParams={styleParams}
                 hideCaret
-                backdrop="band"
+                backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -1046,7 +1066,8 @@ export function Poster({
                 styleMode={styleMode}
                 styleParams={styleParams}
                 hideCaret
-                backdrop="band"
+                backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
@@ -1072,7 +1093,8 @@ export function Poster({
                 styleMode={styleMode}
                 styleParams={styleParams}
                 hideCaret
-                backdrop="band"
+                backdrop={index === 0 ? 'frame' : 'none'}
+                    backdropFrame={{ top: bandTop, height: POSTER_SIZE }}
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}

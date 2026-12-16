@@ -6,6 +6,7 @@ import { applyStyleUrl, parseStyleUrl, type StyleMode, type StyleParams } from '
 import { resolveWorldId, type WorldId } from './world';
 import { stripLegacyMotionParams } from './authoredMotion';
 import { graphemeUnits, removeLastGrapheme } from './textUnits';
+import type { PosterPresetId } from './poster';
 
 export interface SharedState {
   text: string;
@@ -19,6 +20,8 @@ export interface SharedState {
   styleParams?: StyleParams;
   prunedIds?: string[];
   world?: WorldId;
+  mode?: 'type' | 'poster';
+  posterPreset?: PosterPresetId;
 }
 
 export const MAX_TEXT_LENGTH = 48;
@@ -61,7 +64,7 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   const url = new URL(baseUrl);
   // A share link carries the exact setup and nothing else:
   // tracking and unknown parameters do not ride along.
-  const known = new Set(['p', 'bm', 't', 'seed', 'cut', 'w', 'style', 'spx', 'crw']);
+  const known = new Set(['p', 'bm', 't', 'seed', 'cut', 'w', 'style', 'spx', 'crw', 'mode', 'motion']);
   for (const key of [...url.searchParams.keys()]) {
     if (!known.has(key)) url.searchParams.delete(key);
   }
@@ -100,6 +103,17 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   // default so every older link keeps its meaning.
   if (state.world && state.world !== 'bloom') url.searchParams.set('w', state.world);
   else url.searchParams.delete('w');
+  // Poster share links open the studio with the same motion.
+  // Type stays unmarked, and Breathe is the Poster default.
+  if (state.mode === 'poster') {
+    url.searchParams.set('mode', 'poster');
+    if (state.posterPreset && state.posterPreset !== 'breathe') {
+      url.searchParams.set('motion', state.posterPreset);
+    } else url.searchParams.delete('motion');
+  } else {
+    url.searchParams.delete('mode');
+    url.searchParams.delete('motion');
+  }
   url.hash = '';
   // Older links may carry Tune parameters. They never change
   // authored timing, and rewriting a link strips them for good.
@@ -139,6 +153,15 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   }
   const world = resolveWorldId(params.get('w'));
   if (world) result.world = world;
+  if (params.get('mode') === 'poster') result.mode = 'poster';
+  if (result.mode === 'poster') {
+    // Local list, not an import: Poster stays a lazy chunk and
+    // its preset labels must not ride in the main bundle.
+    const motion = params.get('motion');
+    if (motion && ['breathe', 'grow-wither', 'typed', 'gust', 'reach', 'scatter', 'visitor'].includes(motion)) {
+      result.posterPreset = motion as PosterPresetId;
+    }
+  }
   const cut = params.get('cut');
   if (cut) {
     result.prunedIds = cut.split('.').map((part) => {

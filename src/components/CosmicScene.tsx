@@ -48,7 +48,10 @@ interface Props {
   comet?: boolean;
   birthStartIndex?: number;
   /** Full stage sky, or one band of a stacked export/poster frame. */
-  backdrop?: 'full' | 'band';
+  backdrop?: 'full' | 'band' | 'frame' | 'none';
+  /** Frame geometry when this line carries the one continuous
+   * backdrop for a stacked Export or Poster frame. */
+  backdropFrame?: { top: number; height: number };
   backdropIndex?: number;
   /** Minimal keeps the flat palette colour. Themed adds the
    * Milky Way, nebula, aurora and stars in palette roles. */
@@ -672,7 +675,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
-    comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
+    comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     clickBursts = [], tappedSystem = null,
     cometKey = 0, cometSummoned = false,
   },
@@ -806,10 +809,12 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         </filter>
         )}
       </defs>
-      <CosmicBackdrop paint={paint} viewBox={viewBox} seed={scene.seed}
-        band={backdrop === 'band'} index={backdropIndex} />
-      {paint.mode === 'cross-stitch' && (
-        <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={`url(#${uid}-aida)`} />
+      {backdrop !== 'none' && (
+        <CosmicBackdrop paint={paint} viewBox={backdrop === 'frame' && backdropFrame ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height } : viewBox} seed={scene.seed}
+          band={backdrop === 'band'} index={backdropIndex} />
+      )}
+      {paint.mode === 'cross-stitch' && backdrop !== 'none' && (
+        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} />
       )}
       <g
         className="scene-fit"
