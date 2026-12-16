@@ -11,20 +11,12 @@ export interface PreloaderTiming {
   settleMs: number;
 }
 
-/** First load: deliberate, roughly five seconds end to end. */
+/** First load only: deliberate, roughly five seconds end to end. */
 export const INTRO_TIMING: PreloaderTiming = {
   typeMs: 240,
   holdMs: 950,
   backspaceMs: 175,
   settleMs: 420,
-};
-
-/** Theme change replay: same ritual, snappier so it never annoys. */
-export const REPLAY_TIMING: PreloaderTiming = {
-  typeMs: 125,
-  holdMs: 430,
-  backspaceMs: 95,
-  settleMs: 220,
 };
 
 export type PreloaderPhase = 'typing' | 'hold' | 'backspacing' | 'done';
@@ -33,6 +25,12 @@ export interface PreloaderFrame {
   /** How many letters of TYPEVERSE are on stage. */
   letters: number;
   phase: PreloaderPhase;
+  /**
+   * Whether the corner chrome is on screen. While TYPEVERSE types the
+   * stage is completely blank. The moment the word is fully typed the
+   * whole screen UI pops up, and it stays through the backspacing.
+   */
+  chromeVisible: boolean;
 }
 
 export function preloaderDuration(timing: PreloaderTiming): number {
@@ -42,8 +40,9 @@ export function preloaderDuration(timing: PreloaderTiming): number {
 
 /**
  * Pure sequence logic: given elapsed time, which letters are showing.
- * Typing adds one letter per interval, the full word holds, then
- * backspacing removes one letter per interval down to the empty stage.
+ * The stage starts blank, one letter lands per interval, the full word
+ * holds with the chrome popped in, then backspacing removes one letter
+ * per interval down to the empty stage.
  */
 export function preloaderFrame(elapsedMs: number, timing: PreloaderTiming): PreloaderFrame {
   const letters = PRELOADER_WORD.length;
@@ -52,14 +51,18 @@ export function preloaderFrame(elapsedMs: number, timing: PreloaderTiming): Prel
   const backspaceEnd = holdEnd + timing.backspaceMs * letters;
 
   if (elapsedMs < typeEnd) {
-    return { letters: Math.min(letters, Math.floor(elapsedMs / timing.typeMs) + 1), phase: 'typing' };
+    return {
+      letters: Math.min(letters - 1, Math.floor(elapsedMs / timing.typeMs)),
+      phase: 'typing',
+      chromeVisible: false,
+    };
   }
   if (elapsedMs < holdEnd) {
-    return { letters, phase: 'hold' };
+    return { letters, phase: 'hold', chromeVisible: true };
   }
   if (elapsedMs < backspaceEnd) {
     const removed = Math.floor((elapsedMs - holdEnd) / timing.backspaceMs) + 1;
-    return { letters: Math.max(0, letters - removed), phase: 'backspacing' };
+    return { letters: Math.max(0, letters - removed), phase: 'backspacing', chromeVisible: true };
   }
-  return { letters: 0, phase: 'done' };
+  return { letters: 0, phase: 'done', chromeVisible: true };
 }

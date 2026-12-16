@@ -8,7 +8,18 @@ import {
   type PlantSystem,
   type RunnerNode,
   type RunnerSegment,
+  type RunnerTail,
 } from '../engine/scene';
+
+/** Growth that is leaving the stage: withering after backspace or
+ * enter, with an optional stagger so a whole garden goes gradually. */
+export interface GhostGrowth {
+  key: string;
+  delay: number;
+  plant?: PlantSystem;
+  runner?: RunnerSegment;
+  tail?: RunnerTail;
+}
 import type { BackgroundTheme } from '../themes/backgrounds';
 
 export interface StageViewBox { x: number; y: number; width: number; height: number; }
@@ -24,13 +35,15 @@ interface Props {
   theme: BackgroundTheme;
   prunedIds: ReadonlySet<string>;
   fallingIds: ReadonlySet<string>;
-  withering: PlantSystem[];
+  withering: GhostGrowth[];
   displayText: string;
   viewBox: StageViewBox;
   fit: SceneFit;
   exportFit: SceneFit;
   /** Reduced motion: caret stays steady instead of blinking. */
   caretStill: boolean;
+  /** Hide the caret while cleared growth is still withering. */
+  caretHidden?: boolean;
 }
 
 const f = (n: number) => n.toFixed(1);
@@ -43,7 +56,7 @@ function flowerPath(flower: FlowerSpec): string {
     const valleyAngle = peakAngle + Math.PI / flower.lobes.length;
     return [
       { x: Math.cos(peakAngle) * radius * lobe, y: Math.sin(peakAngle) * radius * lobe },
-      { x: Math.cos(valleyAngle) * radius * lobe * 0.86, y: Math.sin(valleyAngle) * radius * lobe * 0.86 },
+      { x: Math.cos(valleyAngle) * radius * lobe * 0.965, y: Math.sin(valleyAngle) * radius * lobe * 0.965 },
     ];
   });
   let path = `M ${f(points[0].x)} ${f(points[0].y)}`;
@@ -77,13 +90,15 @@ function Flower({ flower, theme, direction, animate }: {
   animate: boolean;
 }) {
   const radius = flower.diameter / 2;
+  // Three clear pale spiral arcs winding into the centre.
   const arcs = [
-    { r: 0.62, start: -52, sweep: 196, cx: -0.08, cy: 0.06 },
-    { r: 0.4, start: 116, sweep: 184, cx: 0.06, cy: -0.05 },
-    { r: 0.2, start: -140, sweep: 212, cx: -0.03, cy: 0.02 },
-  ].slice(0, flower.contours);
+    { r: 0.7, start: -58, sweep: 228, cx: -0.07, cy: 0.05 },
+    { r: 0.48, start: 128, sweep: 222, cx: 0.05, cy: -0.04 },
+    { r: 0.27, start: -128, sweep: 246, cx: -0.02, cy: 0.02 },
+    { r: 0.11, start: 40, sweep: 260, cx: 0, cy: 0 },
+  ].slice(0, flower.contours + 1);
   return (
-    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 0.83)`}>
+    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 0.87)`}>
       <g
         className={animate ? 'flower-grow' : undefined}
         style={animate ? {
@@ -98,9 +113,9 @@ function Flower({ flower, theme, direction, animate }: {
             <path
               key={i}
               className={animate ? 'contour-in' : undefined}
-              style={animate ? { animationDelay: `${flower.delay + 260 + i * 90}ms` } : undefined}
+              style={animate ? { animationDelay: `${flower.delay + 300 + i * 110}ms` } : undefined}
               d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy)}
-              strokeWidth={Math.max(1.6, radius * 0.045)}
+              strokeWidth={Math.max(2.1, radius * 0.052)}
             />
           ))}
         </g>
@@ -111,7 +126,7 @@ function Flower({ flower, theme, direction, animate }: {
 
 function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }) {
   const l = length;
-  const w = l * 0.17;
+  const w = l * 0.21;
   return (
     <>
       {/* Pointed lanceolate blade, flat vine colour, one dark centre vein. */}
@@ -168,11 +183,12 @@ function Bud({ bud, theme, direction, animate }: {
 
 type PlantMode = 'normal' | 'falling' | 'withering';
 
-function PlantLayer({ plant, theme, layer, mode }: {
+function PlantLayer({ plant, theme, layer, mode, delay = 0 }: {
   plant: PlantSystem;
   theme: BackgroundTheme;
   layer: 'back' | 'front' | 'all';
   mode: PlantMode;
+  delay?: number;
 }) {
   const animate = mode === 'normal';
   const showBack = layer === 'back' || layer === 'all';
@@ -184,7 +200,7 @@ function PlantLayer({ plant, theme, layer, mode }: {
         style={mode === 'normal' ? {
           animationDuration: `${plant.swayDuration}s`,
           animationDelay: `${-plant.phase}s`,
-        } : undefined}
+        } : delay ? { animationDelay: `${delay}ms` } : undefined}
       >
         {showBack && (
           <>
@@ -219,7 +235,7 @@ function PlantLayer({ plant, theme, layer, mode }: {
             {plant.flower?.layer === 'back' && (
               <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} />
             )}
-            {plant.bud && <Bud bud={plant.bud} theme={theme} direction={plant.direction} animate={animate} />}
+            {plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} direction={plant.direction} animate={animate} />}
           </>
         )}
         {showFront && (
@@ -240,6 +256,9 @@ function PlantLayer({ plant, theme, layer, mode }: {
             ))}
             {plant.flower?.layer === 'front' && (
               <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} />
+            )}
+            {plant.bud?.layer === 'front' && (
+              <Bud bud={plant.bud} theme={theme} direction={plant.direction} animate={animate} />
             )}
           </>
         )}
@@ -308,7 +327,7 @@ function Runner({ runner, theme, animate, part }: {
       {showMain && runner.nodes.map((node) => (
         <RunnerNodeMark key={node.id} node={node} theme={theme} animate={animate} />
       ))}
-      {showFront && (
+      {showFront && runner.frontPath && (
         <path
           d={runner.frontPath}
           pathLength={1}
@@ -350,7 +369,7 @@ function Butterfly({ scene, theme }: { scene: Scene; theme: BackgroundTheme }) {
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, fallingIds, withering, displayText, viewBox, fit, exportFit, caretStill },
+  { scene, theme, prunedIds, fallingIds, withering, displayText, viewBox, fit, exportFit, caretStill, caretHidden },
   ref,
 ) {
   const livePlants = scene.plants.filter((plant) => !prunedIds.has(plant.id));
@@ -422,6 +441,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         </g>
         {/* Tall white caret after the last letter, dead centre when empty.
             Hard blink, steady under reduced motion, never exported. */}
+        {!caretHidden && (
         <rect
           aria-hidden="true"
           data-export-ignore="true"
@@ -432,10 +452,26 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           height={f(ASCENDER)}
           fill={theme.text}
         />
+        )}
         <g aria-hidden="true" data-export-ignore="true">
-          {withering.map((plant) => (
-            <PlantLayer key={`withering-${plant.id}`} plant={plant} theme={theme} layer="all" mode="withering" />
-          ))}
+          {withering.map((ghost) => ghost.plant ? (
+            <PlantLayer key={ghost.key} plant={ghost.plant} theme={theme} layer="all" mode="withering" delay={ghost.delay} />
+          ) : ghost.runner ? (
+            <g key={ghost.key} className="runner-withering" style={ghost.delay ? { animationDelay: `${ghost.delay}ms` } : undefined}>
+              <Runner runner={ghost.runner} theme={theme} animate={false} part="all" />
+            </g>
+          ) : ghost.tail ? (
+            <path
+              key={ghost.key}
+              className="runner-withering"
+              style={ghost.delay ? { animationDelay: `${ghost.delay}ms` } : undefined}
+              d={ghost.tail.path}
+              fill="none"
+              stroke={theme.vine}
+              strokeWidth={ghost.tail.stemWidth}
+              strokeLinecap="round"
+            />
+          ) : null)}
           {fallingPlants.map((plant) => (
             <PlantLayer key={`falling-${plant.id}`} plant={plant} theme={theme} layer="all" mode="falling" />
           ))}

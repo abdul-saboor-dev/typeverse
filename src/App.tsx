@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BloomScene, type SceneFit, type StageViewBox } from './components/BloomScene';
-import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, X_HEIGHT, type BloomScene as Scene, type PlantSystem, type Point } from './engine/scene';
+import { BloomScene, type GhostGrowth, type SceneFit, type StageViewBox } from './components/BloomScene';
+import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, X_HEIGHT, type BloomScene as Scene, type Point } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
-  REPLAY_TIMING,
   preloaderDuration,
   preloaderFrame,
-  type PreloaderTiming,
+  type PreloaderPhase,
 } from './engine/preloader';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
@@ -20,11 +19,11 @@ interface Snapshot {
 }
 
 interface PreloaderState {
-  kind: 'intro' | 'replay';
-  timing: PreloaderTiming;
   letters: number;
-  /** Increments per run so a fresh replay restarts the sequence. */
-  run: number;
+  phase: PreloaderPhase;
+  /** False while TYPEVERSE types on the blank stage, true from the
+   * moment the word is complete and the whole screen pops up. */
+  chromeVisible: boolean;
 }
 
 const DEFAULT_SEED = 20261216;
@@ -89,7 +88,7 @@ function initialPreloader(): PreloaderState | null {
   // the typing sequence entirely and lands on the stage.
   if (decodeSharedState(window.location.search).text !== undefined) return null;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
-  return { kind: 'intro', timing: INTRO_TIMING, letters: 0, run: 0 };
+  return { letters: 0, phase: 'typing', chromeVisible: false };
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -108,9 +107,10 @@ export default function App() {
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [toast, setToast] = useState('');
   const [fallingIds, setFallingIds] = useState<string[]>([]);
-  const [withering, setWithering] = useState<Array<{ key: string; plant: PlantSystem }>>([]);
+  const [withering, setWithering] = useState<GhostGrowth[]>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
+  const [chromePop, setChromePop] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
     height: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
@@ -140,6 +140,14 @@ export default function App() {
   );
   const fallingSet = useMemo(() => new Set(fallingIds), [fallingIds]);
   sceneRef.current = scene;
+  // While cleared growth is still withering on an empty stage, keep
+  // the fit it grew at. Otherwise the empty-stage fit would zoom the
+  // ghosts up and shove them sideways as they fade.
+  const lastWordFitRef = useRef<SceneFit | null>(null);
+  if (displayText) lastWordFitRef.current = fit;
+  const effectiveFit = !displayText && withering.length > 0 && lastWordFitRef.current
+    ? lastWordFitRef.current
+    : fit;
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -174,23 +182,26 @@ export default function App() {
 
   const cancelPreloader = useCallback(() => {
     setPreloader((current) => {
-      if (current) preloaderLettersRef.current = 0;
+      if (current) {
+        preloaderLettersRef.current = 0;
+        if (!current.chromeVisible) setChromePop(true);
+      }
       return null;
     });
     setWithering([]);
   }, []);
 
-  // Preloader: TYPEVERSE types itself in the current theme, holds, then
-  // backspaces away letter by letter. First load uses the deliberate
-  // intro timing, theme changes replay it faster. The user's word,
-  // seed and pruned state sit untouched underneath and return as-is.
+  // Preloader, once when the site loads: TYPEVERSE types on a blank
+  // stage with no chrome at all. The moment the word is complete the
+  // whole screen UI pops up, then the word backspaces away with its
+  // plants withering, landing on the empty stage ready to type.
   useEffect(() => {
     if (!preloader) return;
     if (reducedMotion) {
       cancelPreloader();
       return;
     }
-    const { timing } = preloader;
+    const timing = INTRO_TIMING;
     const startedAt = performance.now();
     preloaderLettersRef.current = 0;
     const timer = window.setInterval(() => {
@@ -199,23 +210,31 @@ export default function App() {
       const previous = preloaderLettersRef.current;
       if (frame.letters < previous) {
         // Backspacing: the removed letter's plant withers as it goes.
-        const removed = (sceneRef.current?.plants ?? [])
+        const currentScene = sceneRef.current;
+        const removed = (currentScene?.plants ?? [])
           .filter((plant) => plant.characterIndex >= frame.letters);
-        if (removed.length > 0) {
+        const removedRunners = (currentScene?.runners ?? [])
+          .filter((runner) => runner.toIndex >= frame.letters);
+        const removedTails = frame.letters === 0 ? (currentScene?.tails ?? []) : [];
+        if (removed.length > 0 || removedRunners.length > 0 || removedTails.length > 0) {
           const stamp = Date.now();
-          const entries = removed.map((plant, i) => ({ key: `pre-${plant.id}-${stamp}-${i}`, plant }));
-          setWithering((current) => [...current, ...entries].slice(-24));
+          const entries: GhostGrowth[] = [
+            ...removed.map((plant, i) => ({ key: `pre-${plant.id}-${stamp}-${i}`, delay: 0, plant })),
+            ...removedRunners.map((runner, i) => ({ key: `pre-${runner.id}-${stamp}-${i}`, delay: 0, runner })),
+            ...removedTails.map((tail, i) => ({ key: `pre-${tail.id}-${stamp}-${i}`, delay: 0, tail })),
+          ];
+          setWithering((current) => [...current, ...entries].slice(-40));
           entries.forEach((entry) => {
             const witherTimer = window.setTimeout(() => {
               setWithering((current) => current.filter((item) => item.key !== entry.key));
               witheringTimers.current.delete(entry.key);
-            }, 900);
+            }, 1750);
             witheringTimers.current.set(entry.key, witherTimer);
           });
         }
       }
       preloaderLettersRef.current = frame.letters;
-      if (frame.phase === 'done' || elapsed >= preloaderDuration(timing)) {
+      if (elapsed >= preloaderDuration(timing)) {
         window.clearInterval(timer);
         setPreloader(null);
         preloaderLettersRef.current = 0;
@@ -223,13 +242,25 @@ export default function App() {
           inputRef.current?.focus({ preventScroll: true });
         }
       } else {
-        setPreloader((current) => (current ? { ...current, letters: frame.letters } : current));
+        setPreloader((current) => {
+          if (current && !current.chromeVisible && frame.chromeVisible) setChromePop(true);
+          return current
+            ? { letters: frame.letters, phase: frame.phase, chromeVisible: frame.chromeVisible }
+            : current;
+        });
       }
     }, 40);
     return () => window.clearInterval(timer);
-    // Restart only when a new preloader run begins, not on every letter.
+    // Run once on load; letters update through state inside the interval.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preloader?.run, reducedMotion, cancelPreloader]);
+  }, [reducedMotion, cancelPreloader]);
+
+  // The chrome pop plays once, when the whole screen appears.
+  useEffect(() => {
+    if (!chromePop) return;
+    const timer = window.setTimeout(() => setChromePop(false), 700);
+    return () => window.clearTimeout(timer);
+  }, [chromePop]);
 
   const pushHistory = useCallback((snapshot: Snapshot) => {
     setHistory((current) => [...current.slice(-49), snapshot]);
@@ -308,19 +339,40 @@ export default function App() {
     };
   });
 
-  const captureWithering = (removed: PlantSystem[]) => {
-    if (reducedMotion || removed.length === 0) return;
+  /**
+   * Removed growth lingers as an orphan, then withers, shrinks and
+   * fades over about 1.6 seconds while the rest glides to recentre.
+   * A stagger makes a whole cleared garden leave gradually.
+   */
+  const captureWithering = (ghosts: Array<Omit<GhostGrowth, 'key' | 'delay'>>, staggerMs = 0) => {
+    if (reducedMotion || ghosts.length === 0) return;
     const stamp = Date.now();
-    const entries = removed.map((plant, i) => ({ key: `${plant.id}-${stamp}-${i}`, plant }));
-    setWithering((current) => [...current, ...entries].slice(-24));
+    const entries: GhostGrowth[] = ghosts.map((ghost, i) => ({
+      ...ghost,
+      key: `ghost-${stamp}-${i}-${ghost.plant?.id ?? ghost.runner?.id ?? ghost.tail?.id ?? i}`,
+      delay: Math.min(i * staggerMs, 700),
+    }));
+    setWithering((current) => [...current, ...entries].slice(-64));
     entries.forEach((entry) => {
       const timer = window.setTimeout(() => {
         setWithering((current) => current.filter((item) => item.key !== entry.key));
         witheringTimers.current.delete(entry.key);
-      }, 900);
+      }, 1750 + entry.delay);
       witheringTimers.current.set(entry.key, timer);
     });
   };
+
+  const ghostsFrom = (fromIndex: number) => [
+    ...scene.plants
+      .filter((plant) => plant.characterIndex >= fromIndex && !prunedSet.has(plant.id))
+      .map((plant) => ({ plant })),
+    ...scene.runners
+      .filter((runner) => runner.toIndex >= fromIndex && !prunedSet.has(runner.id))
+      .map((runner) => ({ runner })),
+    ...(fromIndex === 0
+      ? scene.tails.filter((tail) => !prunedSet.has(tail.id)).map((tail) => ({ tail }))
+      : []),
+  ];
 
   const handleTextChange = (value: string) => {
     if (preloader) {
@@ -330,14 +382,16 @@ export default function App() {
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
     if (nextText.length < state.text.length && state.text.startsWith(nextText)) {
-      captureWithering(scene.plants.filter((plant) => plant.characterIndex >= nextText.length));
+      captureWithering(ghostsFrom(nextText.length));
     }
     updateWithHistory({ ...state, text: nextText });
   };
 
   const clearGarden = () => {
     if (!state.text) return;
-    captureWithering(scene.plants.filter((plant) => !prunedSet.has(plant.id)));
+    // Enter: the whole garden withers and falls away gradually,
+    // staggered plant by plant, instead of vanishing instantly.
+    captureWithering(ghostsFrom(0), 55);
     updateWithHistory({ ...state, text: '', prunedIds: [] });
     announce('Garden cleared. Undo can bring it back');
   };
@@ -365,19 +419,10 @@ export default function App() {
 
   const changeBackground = (background: BackgroundId) => {
     if (background === state.background) return;
+    // Palette switches instantly, garden preserved, like the
+    // reference. The preloader only ever runs once, on load.
     updateWithHistory({ ...state, background });
     announce(`${BACKGROUNDS[background].label} background`);
-    // The preloader replays in the new theme, then the user's exact
-    // word and composition return. Reduced motion just switches.
-    if (!reducedMotion) {
-      setWithering([]);
-      setPreloader((current) => ({
-        kind: 'replay',
-        timing: REPLAY_TIMING,
-        letters: 0,
-        run: (current?.run ?? 0) + 1,
-      }));
-    }
   };
 
   const share = async () => {
@@ -461,7 +506,7 @@ export default function App() {
     if (!rect) return null;
     const viewX = viewBox.x + ((clientX - rect.left) / rect.width) * viewBox.width;
     const viewY = viewBox.y + ((clientY - rect.top) / rect.height) * viewBox.height;
-    return { x: (viewX - fit.tx) / fit.scale, y: (viewY - fit.ty) / fit.scale };
+    return { x: (viewX - effectiveFit.tx) / effectiveFit.scale, y: (viewY - effectiveFit.ty) / effectiveFit.scale };
   };
 
   const pruneAt = (point: Point) => {
@@ -469,7 +514,7 @@ export default function App() {
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
     // Stem hit-testing with a small tolerance, like scissors on a stem.
-    const threshold = 14 / (fit.scale * (rect.width / viewBox.width));
+    const threshold = 14 / (effectiveFit.scale * (rect.width / viewBox.width));
     let bestId: string | null = null;
     let bestScore = threshold;
 
@@ -531,7 +576,7 @@ export default function App() {
       const timer = window.setTimeout(() => {
         setFallingIds((current) => current.filter((id) => id !== cutId));
         fallingTimers.current.delete(cutId);
-      }, 560);
+      }, 860);
       fallingTimers.current.set(cutId, timer);
     }
   };
@@ -595,6 +640,9 @@ export default function App() {
     inputRef.current?.focus({ preventScroll: true });
   };
 
+  const chromeVisible = !preloader || preloader.chromeVisible;
+  const chromeClass = chromePop ? ' chrome-pop' : '';
+
   const cssVars = {
     '--page-bg': theme.page,
     '--ui-border': theme.uiBorder,
@@ -622,12 +670,13 @@ export default function App() {
           theme={theme}
           prunedIds={prunedSet}
           fallingIds={fallingSet}
-          withering={withering.map((entry) => entry.plant)}
+          withering={withering}
           displayText={displayText}
           viewBox={viewBox}
-          fit={fit}
+          fit={effectiveFit}
           exportFit={exportFit}
           caretStill={reducedMotion}
+          caretHidden={!displayText && withering.length > 0}
         />
 
         {/* Typing lives on the stage. This real input stays visually
@@ -652,8 +701,12 @@ export default function App() {
           Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.
         </span>
 
-        {/* Minimal corner chrome. The stage itself is the product. */}
-        <div className="chrome-top-left">
+        {/* Minimal corner chrome. Hidden entirely while the preloader
+            types on the blank stage; it pops up whole the moment
+            TYPEVERSE is complete. */}
+        {chromeVisible && (
+        <>
+        <div className={`chrome-top-left${chromeClass}`}>
           <div className="pill-row" aria-label="Garden actions">
             <button type="button" className="pill" onClick={share} title="Copy a link to this exact garden">share</button>
             <button type="button" className="pill" onClick={regrow} title="Grow the same words with a new seed">regrow</button>
@@ -662,7 +715,7 @@ export default function App() {
           <p className="credit">typeverse by devjunex</p>
         </div>
 
-        <div className="chrome-top-right">
+        <div className={`chrome-top-right${chromeClass}`}>
           <div className="segmented" role="group" aria-label="World">
             <button type="button" aria-pressed="true" className="selected">bloom</button>
             <button type="button" disabled title="Cosmic is coming soon">cosmic</button>
@@ -670,11 +723,11 @@ export default function App() {
           </div>
         </div>
 
-        <p className="hint" aria-hidden="true">
-          {preloader ? 'tap or press any key to skip' : 'type to grow, drag to prune, enter clears'}
+        <p className={`hint${chromeClass}`} aria-hidden="true">
+          type to grow, drag to prune, enter clears
         </p>
 
-        <div className="chrome-bottom-right">
+        <div className={`chrome-bottom-right${chromeClass}`}>
           <div className="theme-dots" role="group" aria-label="Background">
             {BACKGROUND_ORDER.map((id) => {
               const option = BACKGROUNDS[id];
@@ -701,6 +754,8 @@ export default function App() {
           <button type="button" className="pill" onClick={downloadPng} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download a high-resolution PNG'}>png</button>
           <button type="button" className="pill" onClick={downloadSvg} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download the vector artwork as SVG'}>svg</button>
         </div>
+        </>
+        )}
       </section>
 
       <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite">
