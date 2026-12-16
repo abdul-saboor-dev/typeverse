@@ -194,9 +194,9 @@ function generateSystem(
     : kind === 'moon'
       ? range(rng, 0.24, 0.36)
       : kind === 'ringed'
-        ? range(rng, 0.28, 0.42)
-        : range(rng, 0.26, 0.44)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * (hero ? 1.08 : 1);
+        ? range(rng, 0.26, 0.37)
+        : range(rng, 0.24, 0.38)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * (hero ? 1.04 : 1);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -259,7 +259,7 @@ function generateSystem(
     // exactly with the below-baseline shelf, so no body ever
     // rendered in front. A seeded share of above-line bodies
     // crosses the type; below-line bodies stay behind.
-    layer: !below && rng() < 0.28 ? 'front' : 'back',
+    layer: !below && radius < X_HEIGHT * 0.36 && rng() < 0.28 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 90,
   };
@@ -271,13 +271,19 @@ function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number): Const
   const nodes = bridgesGap ? 3 : 2;
   const points: Point[] = [from.body];
   const sizes: number[] = [6];
+  // Bow away from the glyph band. Opposite shelves and space
+  // bridges get the deeper arc, so the span reads as a chart
+  // line over or under the type instead of slashing counters.
+  const oppositeShelves = (from.body.y < from.anchor.y) !== (to.body.y < to.anchor.y);
+  const liftRange: [number, number] = oppositeShelves || bridgesGap
+    ? [64, 104] : [36, 64];
   for (let i = 1; i <= nodes; i += 1) {
     const t = i / (nodes + 1);
-    const lift = Math.min(from.body.y, to.body.y) < -X_HEIGHT * 0.7 ? -1 : 1;
+    const lift = from.body.y < from.anchor.y ? -1 : 1;
     points.push({
       x: from.body.x + (to.body.x - from.body.x) * t + range(rng, -10, 10),
       y: from.body.y + (to.body.y - from.body.y) * t
-        + Math.sin(t * Math.PI) * lift * range(rng, 24, 58),
+        + Math.sin(t * Math.PI) * lift * range(rng, liftRange[0], liftRange[1]),
     });
     sizes.push(range(rng, 4, 7.5));
   }
@@ -340,7 +346,7 @@ function generateField(
     stars.push({
       x,
       y,
-      size: roll < 0.16 ? range(rng, 7, 14) : range(rng, 1.8, 6.2),
+      size: roll < 0.16 ? range(rng, 6, 10) : range(rng, 1.8, 6.2),
       depth: range(rng, 0.15, 1),
       phase: range(rng, 0, Math.PI * 2),
       shape: (roll < 0.1 ? 1 : roll < 0.2 ? 2 : 0) as FieldStar['shape'],
@@ -380,6 +386,21 @@ export function generateCosmicScene(
   const anchors = layoutText(text, widths, maxLineWidth);
   const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
   const systems = letterAnchors.map((anchor) => generateSystem(anchor, seed));
+  // Append-safe de-collision: a body only ever shrinks toward
+  // the previous same-line body, never moves an earlier one,
+  // so typing a new letter cannot reshuffle planets on stage.
+  systems.forEach((system, index) => {
+    if (index === 0 || letterAnchors[index].y !== letterAnchors[index - 1].y) return;
+    const previous = systems[index - 1];
+    const distance = Math.hypot(
+      system.body.x - previous.body.x,
+      system.body.y - previous.body.y,
+    );
+    const room = distance - previous.radius - 18;
+    if (room < system.radius) {
+      system.radius = Math.max(X_HEIGHT * 0.2, room);
+    }
+  });
 
   const links: ConstellationLink[] = [];
   for (let i = 0; i < systems.length - 1; i += 1) {

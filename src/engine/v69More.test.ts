@@ -75,6 +75,6 @@ describe('v69 more', () => {
     const worker = read('../../public/sw.js');
     expect(app).toContain('const suppressGhostOnce = useCallback');
     expect(app).toContain('window.setTimeout(() => { suppressGhostRef.current = false; }, 0);');
-    expect(worker).toContain("const CACHE = 'typeverse-v71'");
+    expect(worker).toContain("const CACHE = 'typeverse-v72'");
   });
 });

@@ -233,8 +233,12 @@ async function recordWithMime(
       document.removeEventListener('visibilitychange', onVisibility);
     }
     if (recorder.state !== 'inactive') recorder.stop();
+    // Cancel stays live during the final stop wait. Racing only
+    // the timeout made Cancel look dead for up to three seconds
+    // when onstop never fired.
     await Promise.race([
       stopped,
+      aborted,
       new Promise<never>((_resolve, reject) => {
         window.setTimeout(
           () => reject(new RecordError('Recorder did not stop', 'family')), 3000,

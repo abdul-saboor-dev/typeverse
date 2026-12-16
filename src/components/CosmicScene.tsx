@@ -88,6 +88,7 @@ interface Paint {
   backgroundMode: BackgroundMode;
   quality: QualityProfile;
   controls: CosmicMotion;
+  compact: boolean;
   sky: {
     deep: string;
     horizon: string;
@@ -118,6 +119,7 @@ function resolvePaint(
   quality: QualityProfile,
   backgroundMode: BackgroundMode,
   controls: CosmicMotion,
+  compact = false,
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
   const lightStage = isLightColour(theme.page);
@@ -155,6 +157,7 @@ function resolvePaint(
     backgroundMode,
     quality,
     controls,
+    compact,
     // Void Nebula carries the authored deep-space sky. Themed
     // mode derives the same structure from every other palette's
     // roles; Minimal mode never renders this sky at all.
@@ -229,10 +232,10 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
     return (
       <g className={mode === 'still' && paint.controls.twinkle > 0 ? 'cosmic-star-breathe' : undefined}
         style={mode === 'still' && paint.controls.twinkle > 0 ? { animationDuration: `${3.8 * 100 / paint.controls.twinkle}s`, animationDelay: `${-system.phase * 100 / paint.controls.twinkle}s` } : undefined}>
-        <path d={sparklePath(r * 1.55)} fill={paint.contour}
+        <path d={sparklePath(r * 1.28)} fill={paint.contour}
           stroke={'none'}
           strokeWidth={0} filter={rough} />
-        <path d={sparklePath(r * 0.92)} fill={bodyFill(paint, system)} {...bodyStroke(paint)} filter={rough} />
+        <path d={sparklePath(r * 0.8)} fill={bodyFill(paint, system)} {...bodyStroke(paint)} filter={rough} />
         <circle r={f(r * 0.3)} fill={paint.text} />
       </g>
     );
@@ -284,7 +287,7 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
             d={`M ${f(-r * 1.05)} ${f(band * r)} Q ${f(-r * 0.4)} ${f(band * r - r * 0.14)}, 0 ${f(band * r + r * 0.03)} Q ${f(r * 0.45)} ${f(band * r + r * 0.16)}, ${f(r * 1.05)} ${f(band * r - r * 0.05)}`}
             fill="none"
             stroke={i % 2 === 0 ? paint.deepTones[system.tone] : i % 3 === 1 ? paint.orbit : paint.contour}
-            strokeOpacity={0.55}
+            strokeOpacity={0.38}
             strokeWidth={r * (i % 2 === 0 ? 0.17 : 0.1)}
             strokeLinecap="round" />
         ))}
@@ -292,15 +295,15 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
             only stripes. Position follows the seeded phase. */}
         <ellipse cx={f(Math.cos(system.phase) * r * 0.34)} cy={f(r * 0.24)}
           rx={f(r * 0.3)} ry={f(r * 0.14)}
-          fill={paint.contour} opacity={paint.lightStage ? 0.34 : 0.42} />
+          fill={paint.contour} opacity={paint.lightStage ? 0.22 : 0.26} />
         <ellipse cx={f(-r * 0.08)} cy={f(-r * 0.88)} rx={f(r * 0.42)} ry={f(r * 0.18)}
-          fill={paint.contour} opacity="0.5" />
+          fill={paint.contour} opacity="0.28" />
         {/* Night side and a small lit crescent. */}
         <circle cx={f(r * 0.58)} cy={f(r * 0.22)} r={f(r * 0.96)}
           fill={paint.deepTones[system.tone]} opacity={0.3} />
         <ellipse cx={f(-r * 0.42)} cy={f(-r * 0.48)} rx={f(r * 0.34)} ry={f(r * 0.16)}
           transform={`rotate(-32 ${f(-r * 0.42)} ${f(-r * 0.48)})`}
-          fill={paint.contour} opacity="0.38" />
+          fill={paint.contour} opacity="0.24" />
         {thinParticles(system.craters, paint.quality.particleScale).map((spot, i) => (
           <ellipse key={`spot-${i}`} cx={f(spot.x * r)} cy={f(spot.y * r)}
             rx={f(spot.r * r * 1.35)} ry={f(spot.r * r * 0.62)}
@@ -309,7 +312,7 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
       </g>
       {/* Atmosphere rim catches the light on the lit limb. */}
       <circle r={f(r * 0.985)} fill="none" stroke={paint.orbit}
-        strokeOpacity={0.42}
+        strokeOpacity={0.3}
         strokeWidth={Math.max(1.4, r * 0.045)}
         className={mode === 'grow' ? 'cosmic-ring-settle' : undefined}
         style={mode === 'grow' ? { animationDuration: `${motionDuration(1100, paint.controls.birthSpeed)}ms` } : undefined} />
@@ -396,7 +399,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
           {/* Nebula wash behind the system, two offset gas blobs. */}
           <path d={system.nebulaPath}
             fill={`url(#${paint.uid}-nebula-${system.tone})`}
-            opacity={paint.lightStage ? 0.32 : 0.46}
+            opacity={paint.lightStage ? 0.24 : 0.34}
             className={paint.controls.nebulaDrift > 0 ? 'cosmic-nebula-breathe' : undefined}
             style={paint.controls.nebulaDrift > 0 ? { animationDuration: `${9 * 100 / paint.controls.nebulaDrift}s`, animationDelay: `${-system.phase * 100 / paint.controls.nebulaDrift}s` } : undefined} />
           {paint.quality.tier === 'high' && system.depth > 0.72 && (<path d={system.nebulaPath}
@@ -434,13 +437,13 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
         />
       )}
       {showBody && (
-        <g transform={`translate(${f(system.body.x)} ${f(system.body.y)})`}>
+        <g transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(${paint.compact ? 0.88 : 1})`}>
           <g
             className={mode === 'grow' ? 'cosmic-pop' : mode === 'ungrow' ? 'cosmic-collapse' : undefined}
             style={mode === 'grow'
               ? {
                 animationDelay: `${motionDelay(delay + 240, paint.controls.birthSpeed)}ms`,
-                animationDuration: `${motionDuration(860, paint.controls.birthSpeed)}ms`,
+                animationDuration: `${motionDuration(720, paint.controls.birthSpeed)}ms`,
               }
               : mode === 'ungrow'
                 ? { animationDuration: `${motionDuration(620, paint.controls.collapseSpeed)}ms` }
@@ -707,8 +710,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const controls = COSMIC_MOTION;
   const paint = useMemo(
-    () => resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls),
-    [theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls],
+    () => resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls, viewBox.width < 700),
+    [theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls, viewBox.width],
   );
   const backdropViewBox = useMemo(
     () => (backdrop === 'frame' && backdropFrame
@@ -887,16 +890,16 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
             <g key={link.id} data-growth-id={link.id}>
               <path
                 d={smoothPath(link.points)}
-                fill="none" stroke={paint.orbit} strokeWidth={5 * (0.4 + 100 / 167)}
-                strokeOpacity={paint.lightStage ? 0.07 : 0.12}
+                fill="none" stroke={paint.orbit} strokeWidth={3.6 * (0.4 + 100 / 167)}
+                strokeOpacity={paint.lightStage ? 0.05 : 0.08}
                 strokeLinejoin="round" strokeLinecap="round"
                 className={controls.twinkle > 0 ? 'cosmic-constellation-halo' : undefined}
                 style={controls.twinkle > 0 ? { animationDuration: `${4.8 * 100 / controls.twinkle}s` } : undefined} />
               <path
                 d={smoothPath(link.points)}
                 fill="none" stroke={paint.orbit}
-                strokeWidth={1.9 * (0.4 + 100 / 167)}
-                strokeOpacity={0.68} strokeLinejoin="round" strokeLinecap="round"
+                strokeWidth={(paint.compact ? 2.4 : 1.9) * (0.4 + 100 / 167)}
+                strokeOpacity={0.5} strokeLinejoin="round" strokeLinecap="round"
                 className={modeFor(link.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
                 style={orbitMotionStyle(controls, modeFor(link.id))}
                 pathLength={1}

@@ -619,7 +619,7 @@ export default function App() {
     // Trailing debounce: fast typing used to rewrite the address
     // bar on every keystroke. Share builds its own URL, so a
     // 250ms lag here is invisible and keeps keystrokes cheap.
-    const timer = window.setTimeout(() => {
+    const syncUrl = () => {
     let url = applyStyleUrl(window.location.href, state.backgroundChosen ? state.background : null, styleMode, styleParams);
     const worldUrl = new URL(url);
     if (state.world !== 'bloom') worldUrl.searchParams.set('w', state.world);
@@ -652,8 +652,20 @@ export default function App() {
       url = cleaned.toString();
     }
     window.history.replaceState(window.history.state, '', url);
-    }, 250);
-    return () => window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(syncUrl, 250);
+    // Reload or close inside the debounce used to restore the
+    // previous address-bar state and lose the last edit, which
+    // breaks the Poster promise that reload keeps studio work.
+    const flushUrl = () => syncUrl();
+    const flushHidden = () => { if (document.hidden) syncUrl(); };
+    window.addEventListener('pagehide', flushUrl);
+    document.addEventListener('visibilitychange', flushHidden);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', flushUrl);
+      document.removeEventListener('visibilitychange', flushHidden);
+    };
   }, [state.background, state.backgroundChosen, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync, mode, posterPreset]);
 
   // Keep the chunk-recovery URL exact. This is not the address
@@ -885,7 +897,6 @@ export default function App() {
   useEffect(() => {
     if (!scene && !cosmicScene && !emberScene) return;
     const previous = previousBirthTextRef.current;
-    const previousScene = previousSceneRef.current?.scene;
     previousBirthTextRef.current = { text: displayText, seed: state.seed };
     if (!previous || reducedMotion || previous.seed !== state.seed) return;
     const before = previous.text;
@@ -920,10 +931,14 @@ export default function App() {
       }, motionDuration(760, COSMIC_MOTION.birthSpeed));
       return () => window.clearTimeout(timer);
     }
-    const beforeIds = new Set((previousScene?.plants ?? []).map((plant) => plant.id));
     if (!scene) return;
+    // Fresh by character index, like Cosmic and Ember. Diffing
+    // plant ids against previousSceneRef never worked: the ghost
+    // effect above advances that ref to the current scene first,
+    // so the diff was always empty and birth drops never spawned.
     const fresh = scene.plants.filter(
-      (plant) => !beforeIds.has(plant.id) && !stillIds.has(plant.id) && plant.flower,
+      (plant) => plant.characterIndex >= graphemeLength(before)
+        && !stillIds.has(plant.id) && plant.flower,
     ).slice(0, 5);
     if (fresh.length === 0) return;
     const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
@@ -1503,28 +1518,13 @@ export default function App() {
     setFuture((current) => [...current.slice(-49), state]);
     // Undo restores instantly: anything coming back is marked still,
     // so its rose does not replay the pop.
-    const visibleIds = (snapshot: Snapshot) => {
-      if (snapshot.world === 'ember') {
-        return new Set(emberGrowthIds(generateEmberScene(
-          snapshot.text, snapshot.seed, undefined, Number.POSITIVE_INFINITY,
-        )));
-      }
-      if (snapshot.world === 'cosmic') {
-        return new Set(cosmicGrowthIds(generateCosmicScene(
-          snapshot.text, snapshot.seed, undefined, Number.POSITIVE_INFINITY,
-        )));
-      }
-      const snapshotScene = generateBloomScene(
-        snapshot.text, snapshot.seed, undefined, Number.POSITIVE_INFINITY,
-      );
-      const pruned = new Set(snapshot.prunedIds);
-      return new Set([
-        ...snapshotScene.plants.map((plant) => plant.id),
-        ...snapshotScene.runners.map((runner) => runner.id),
-        ...snapshotScene.links.map((link) => link.id),
-        ...snapshotScene.tails.map((tail) => tail.id),
-      ].filter((id) => !pruned.has(id)));
-    };
+    // Id grammar, not a one-line generated scene: wrapped lines
+    // carry inner tail ids a single-line snapshot never sees, and
+    // those tails replayed their stem draw after undo.
+    const visibleIds = (snapshot: Snapshot) => new Set(
+      allGrowthIds(snapshot.text, snapshot.seed)
+        .filter((id) => !snapshot.prunedIds.includes(id)),
+    );
     const beforeIds = visibleIds(state);
     const restored = [...visibleIds(previous)].filter((id) => !beforeIds.has(id));
     setStillIds((current) => new Set([...current, ...restored]));
@@ -1877,6 +1877,20 @@ export default function App() {
       : null;
   };
 
+  // Blur or a mode switch mid-composition ends the session in
+  // the browser, but compositionend may never fire. Commit the
+  // draft and clear the flag, or ordinary typing afterwards is
+  // held as a draft forever and the garden stops updating.
+  const commitComposition = (): string => {
+    if (compositionDraft === null) return state.text;
+    const value = compositionDraft;
+    composingRef.current = false;
+    compositionCommitRef.current = null;
+    setCompositionDraft(null);
+    handleTextChange(value);
+    return normaliseTextInput(value);
+  };
+
   // Poster words update live without a history entry per keystroke.
   // Starting from empty rerolls the seed, same as typing on stage.
   const handlePosterText = (value: string) => {
@@ -1911,6 +1925,7 @@ export default function App() {
       return;
     }
     cancelPreloader();
+    commitComposition();
     flushPendingStyle();
     noteInteraction();
     dragRef.current = null;
@@ -2334,7 +2349,8 @@ export default function App() {
   const share = async (overrideStyleParams?: StyleParams) => {
     if (shareBusyRef.current) return;
     cancelPreloader();
-    if (!state.text.trim()) {
+    const shareText = commitComposition();
+    if (!shareText.trim()) {
       announce(isCosmic ? 'Add a word first, then share the system' : isEmber ? 'Add a word first, then share the hearth' : 'Add a word first, then share the garden');
       if (mode === 'poster') {
         document.getElementById('poster-words')?.focus({ preventScroll: true });
@@ -2346,7 +2362,7 @@ export default function App() {
     setSharedSync(true);
     const effectiveStyleParams = overrideStyleParams ?? flushPendingStyle();
     const url = encodeSharedState(
-      { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
+      { text: shareText, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
       window.location.href,
     );
     window.history.replaceState(window.history.state, '', url);
@@ -2358,12 +2374,12 @@ export default function App() {
         await navigator.share({
           title: 'Typeverse',
           text: mode === 'poster'
-            ? `Poster for “${state.text}” in Typeverse`
+            ? `Poster for “${shareText}” in Typeverse`
             : isCosmic
-              ? `Orbiting “${state.text}” in Typeverse Cosmic`
+              ? `Orbiting “${shareText}” in Typeverse Cosmic`
               : isEmber
-                ? `Kindling “${state.text}” in Typeverse Ember`
-                : `Growing “${state.text}” in Typeverse Bloom`,
+                ? `Kindling “${shareText}” in Typeverse Ember`
+                : `Growing “${shareText}” in Typeverse Bloom`,
           url,
         });
         announce('Shared from the share sheet');
@@ -2993,6 +3009,17 @@ export default function App() {
             onStyleParamsChange={(next) => handleStyleParamsChange(next)}
             onStyleParamsReset={(next) => handleStyleParamsChange(next, true)}
             onStyleGestureEnd={endStyleGesture}
+            pendingStyleRef={pendingStyleRef}
+            onStyleGestureStart={() => {
+              if (!sliderGestureRef.current) {
+                sliderGestureRef.current = true;
+                pushHistory(currentSnapshot());
+              }
+              window.clearTimeout(sliderGestureTimerRef.current);
+              sliderGestureTimerRef.current = window.setTimeout(() => {
+                sliderGestureRef.current = false;
+              }, 700);
+            }}
             presetId={posterPreset}
             onPresetChange={setPosterPreset}
             onShare={share}
@@ -3157,13 +3184,7 @@ export default function App() {
             setCompositionDraft(null);
             handleTextChange(value);
           }}
-          onBlur={() => {
-            if (compositionDraft !== null && !composingRef.current) {
-              const value = compositionDraft;
-              setCompositionDraft(null);
-              handleTextChange(value);
-            }
-          }}
+          onBlur={() => { commitComposition(); }}
           onChange={(event) => {
             const value = event.target.value;
             if (composingRef.current || shouldHoldCompositionDraft(event.nativeEvent as InputEvent)) {
@@ -3405,7 +3426,7 @@ export default function App() {
             aria-label={isCosmic ? 'Export system' : isEmber ? 'Export hearth' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(true).catch(() => {}); }}
             onFocus={() => { void loadExportPanel(true).catch(() => {}); }}
-            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); flushPendingStyle(); clearClickMotion(); setExportOrigin('type'); setExportOpen(true); }}
+            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); commitComposition(); flushPendingStyle(); clearClickMotion(); setExportOrigin('type'); setExportOpen(true); }}
             title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
           >

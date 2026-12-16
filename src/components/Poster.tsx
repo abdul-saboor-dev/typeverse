@@ -58,6 +58,11 @@ interface Props {
   onStyleParamsChange?: (params: StyleParams) => void;
   onStyleParamsReset?: (params: StyleParams) => void;
   onStyleGestureEnd?: () => void;
+  /** Shared with App so Share, Export, mode switch and Undo see
+   * a slider value that has not committed yet. A Poster-local
+   * pending value was bypassed by every keyboard route. */
+  pendingStyleRef?: { current: StyleParams | null };
+  onStyleGestureStart?: () => void;
   presetId?: PosterPresetId;
   onPresetChange?: (preset: PosterPresetId) => void;
   onShare?: (params?: StyleParams) => Promise<void> | void;
@@ -177,7 +182,7 @@ function posterLines(
  */
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onStyleParamsReset, onStyleGestureEnd, presetId = 'breathe', onPresetChange, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high, fullQuality: controlledFullQuality, onFullQualityChange, inert = false,
+  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onStyleParamsReset, onStyleGestureEnd, pendingStyleRef: sharedPendingStyleRef, onStyleGestureStart, presetId = 'breathe', onPresetChange, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high, fullQuality: controlledFullQuality, onFullQualityChange, inert = false,
 }: Props) {
   const [settledPreview, setSettledPreview] = useState(false);
   const [localFullQuality, setLocalFullQuality] = useState(false);
@@ -235,14 +240,22 @@ export function Poster({
     }
     setWordsDraft(null);
   }, [text, wordsDraft]);
-  const pendingStyleRef = useRef<StyleParams | null>(null);
+  const localPendingStyleRef = useRef<StyleParams | null>(null);
+  const pendingStyleRef = sharedPendingStyleRef ?? localPendingStyleRef;
   const styleCommitTimerRef = useRef(0);
   useEffect(() => {
     setSliderDraft(null);
-    pendingStyleRef.current = null;
-    window.clearTimeout(styleCommitTimerRef.current);
-    styleCommitTimerRef.current = 0;
-  }, [styleMode, styleParams]);
+    // Clear only a pending value that has landed. Clearing on
+    // every styleParams change also dropped a newer pending
+    // value made between commit and effect, snapping the thumb.
+    if (pendingStyleRef.current && styleParams
+      && pendingStyleRef.current.spx === styleParams.spx
+      && pendingStyleRef.current.crw === styleParams.crw) {
+      pendingStyleRef.current = null;
+      window.clearTimeout(styleCommitTimerRef.current);
+      styleCommitTimerRef.current = 0;
+    }
+  }, [styleMode, styleParams, pendingStyleRef]);
   useEffect(() => () => window.clearTimeout(styleCommitTimerRef.current), []);
   const flushPendingStyle = async () => {
     const pending = pendingStyleRef.current;
@@ -585,7 +598,7 @@ export function Poster({
       if (!blob) throw new Error('PNG export failed');
       if (controller.signal.aborted) throw new Error('Export cancelled');
       downloadBlob(blob, `${fileStem}.png`);
-      announce(`Poster PNG download started, ${exportSize} by ${exportSize}${fontFallbackRef.current ? ', with fallback serif because Playfair could not load' : ''}`);
+      announce(`Poster PNG download started, ${exportSize} by ${exportSize}${fontFallbackRef.current ? ', some letters used a fallback serif' : ''}`);
     } catch {
       const message = controller.signal.aborted
         ? 'Poster PNG cancelled. No file was saved'
@@ -839,9 +852,16 @@ export function Poster({
               wordsCommitRef.current = event.currentTarget.value;
               commitWords(event.currentTarget.value, event.currentTarget);
             }}
-            onBlur={() => {
-              if (wordsDraft !== null && !wordsComposingRef.current
-                && !pendingSelectionRef.current) {
+            onBlur={(event) => {
+              // Blur mid-composition may never see compositionend.
+              // Commit the draft instead of leaving a stale flag
+              // that holds later typing as a draft.
+              if (wordsDraft !== null
+                && (wordsComposingRef.current || wordsDraft !== text)) {
+                wordsComposingRef.current = false;
+                wordsCommitRef.current = null;
+                commitWords(wordsDraft, event.currentTarget);
+              } else if (wordsDraft !== null && !pendingSelectionRef.current) {
                 setWordsDraft(null);
               }
             }}
@@ -935,6 +955,7 @@ export function Poster({
                       slider, Number.parseFloat(event.target.value),
                     );
                     setSliderDraft(nextValue);
+                    if (!pendingStyleRef.current) onStyleGestureStart?.();
                     pendingStyleRef.current = clampStyleParams({
                       ...(pendingStyleRef.current ?? params),
                       [slider.key]: nextValue,

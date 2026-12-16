@@ -11,7 +11,7 @@ describe('v70 more', () => {
     const scene = generateEmberScene('ember garden', 7);
     for (const letter of scene.letters) {
       const shelf = (letter.anchor.y - letter.smokeNode.y) / X_HEIGHT;
-      expect(shelf < 0.16 || shelf > 1.0).toBe(true);
+      expect(shelf <= 0.34 || shelf >= 0.86).toBe(true);
       expect(Math.abs(letter.smokeNode.x - letter.anchor.x)).toBeGreaterThan(letter.width * 0.28);
     }
     for (const wisp of scene.wisps.filter((form) => form.kind === 'coal')) {
@@ -19,7 +19,7 @@ describe('v70 more', () => {
     }
     const source = read('../components/EmberScene.tsx');
     expect(source).not.toContain('ribbon.echoPath');
-    expect(source).toContain('paint.lightStage ? 0.24 : 0.58');
+    expect(source).toContain('paint.lightStage ? 0.2 : 0.34');
   });
 
   it('caps Cosmic bodies clear of the type', () => {
@@ -56,7 +56,7 @@ describe('v70 more', () => {
 
   it('serves the offline shell without hanging on a flaky network', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v71'");
+    expect(worker).toContain("const CACHE = 'typeverse-v72'");
     expect(worker).toContain('setTimeout(() => resolve(null), 2800)');
     expect(worker).not.toContain('cache.addAll(CORE)');
   });
