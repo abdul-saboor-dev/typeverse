@@ -1268,3 +1268,108 @@ button:focus-visible {
   .world-toggle { transform: scale(0.86); transform-origin: right center; }
   .hint { max-width: none; }
 }
+
+/* V34 mobile polish: one top chrome container. Desktop keeps the
+   corner layout; phones get exactly two compact rows, actions and
+   styles first, mode and world second. The style slider takes the
+   world slot on row two instead of adding a third row. */
+.chrome-top {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.chrome-top .chrome-top-left,
+.chrome-top .chrome-top-right {
+  position: static;
+}
+.chrome-top button,
+.chrome-top input,
+.chrome-top label {
+  pointer-events: auto;
+}
+
+@media (max-width: 760px) {
+  .chrome-top {
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "actions styles"
+      "second second";
+    column-gap: 8px;
+    row-gap: 6px;
+    align-items: center;
+  }
+  .chrome-top-left { grid-area: actions; }
+  .chrome-top-right { display: contents; }
+  .style-row { grid-area: styles; justify-self: end; }
+  .chrome-second-row {
+    grid-area: second;
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+  .pill-row { flex-wrap: nowrap; gap: 4px; }
+  .pill { min-height: 40px; padding: 0 9px; font-size: 0.7rem; }
+  .segmented button { min-height: 40px; padding: 0 8px; font-size: 0.7rem; }
+  .style-toggle button { min-width: 30px; min-height: 40px; padding: 0 3px; font-size: 0.98rem; }
+  .mode-toggle { width: 108px; height: 40px; flex: 0 0 auto; }
+  .mode-toggle button { min-height: 40px; font-size: 0.74rem; }
+  .world-toggle { transform: scale(0.84); transform-origin: right center; }
+  .world-toggle button { min-height: 40px; font-size: 0.66rem; }
+  .style-slider {
+    position: absolute;
+    top: 46px;
+    right: 0;
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 0.64rem;
+  }
+  .style-slider input[type="range"] { width: 72px; min-height: 40px; }
+  .style-slider output { min-width: 36px; }
+  .stage:has(.style-slider) .world-toggle { visibility: hidden; }
+  .hint {
+    left: 12px;
+    right: 12px;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 54px);
+    font-size: 0.68rem;
+    line-height: 1.45;
+    word-spacing: 0.1em;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .chrome-bottom-right {
+    left: 10px;
+    right: 10px;
+    justify-content: center;
+    gap: 6px;
+  }
+  .theme-dots { padding: 3px 5px; gap: 0; }
+  .theme-dot { width: 23px; height: 32px; }
+  .dot-face { width: 20px; height: 20px; }
+  .chrome-bottom-right .pill,
+  .export-pill { width: auto; min-width: 64px; padding: 0 12px; font-size: 0.72rem; }
+  .toast { top: 104px; }
+}
+
+@media (max-width: 380px) {
+  .chrome-top { left: 8px; right: 8px; column-gap: 6px; }
+  .pill { padding: 0 7px; font-size: 0.66rem; }
+  .style-toggle button { min-width: 28px; font-size: 0.92rem; }
+  .mode-toggle { width: 100px; }
+  .world-toggle { transform: scale(0.78); }
+  .style-slider input[type="range"] { width: 58px; }
+  .theme-dot { width: 21px; }
+  .dot-face { width: 18px; height: 18px; }
+  .chrome-bottom-right .pill,
+  .export-pill { min-width: 56px; padding: 0 9px; font-size: 0.68rem; }
+  .hint { font-size: 0.64rem; }
+}

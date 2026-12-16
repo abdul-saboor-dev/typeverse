@@ -15,6 +15,7 @@ import {
   gardenWidthFor,
   layoutText,
   MOBILE_MAX_LINE_WIDTH,
+  mobileGardenFit,
   typeFit,
   generateBloomScene,
   seedForNewWord,
@@ -388,6 +389,26 @@ describe('type cap', () => {
     }
     const long = generateBloomScene('blooming gardens everywhere', 7, undefined, MOBILE_MAX_LINE_WIDTH);
     expect(long.lineCount).toBeGreaterThanOrEqual(3);
+  });
+
+  it('fits the whole phone garden inside safe margins, centred', () => {
+    for (const [width, height] of [[390, 844], [360, 800], [320, 700]] as const) {
+      const scene = generateBloomScene('ABDUL SABOOR', 7, undefined, MOBILE_MAX_LINE_WIDTH);
+      const base = typeFit('ABDUL SABOOR', scene.contentWidth, width, height);
+      const fit = mobileGardenFit(
+        scene.contentWidth, scene.lineCount, scene.lineHeight, width, height, base.scale,
+      );
+      // Garden extent with tails and edge roses inside 94 percent.
+      expect((scene.contentWidth + 110) * fit.scale).toBeLessThanOrEqual(width * 0.94 + 1);
+      expect(scene.contentWidth * fit.scale).toBeLessThanOrEqual(width * 0.88);
+      expect(CAP_HEIGHT * fit.scale).toBeGreaterThan(44);
+      // Block centres between chrome reserve and hint reserve.
+      const top = fit.baseline - 285 * fit.scale;
+      const bottom = fit.baseline + (scene.lineHeight + 220) * fit.scale;
+      expect(top).toBeGreaterThan(108);
+      expect(bottom).toBeLessThan(height - 114);
+      expect(Math.abs((top - 108) - (height - 114 - bottom))).toBeLessThan(2);
+    }
   });
 
   it('renders Midnight reference scale for caps and lowercase', () => {
