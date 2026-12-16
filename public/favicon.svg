@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Typeverse">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a1223"/>
+      <stop offset=".48" stop-color="#170a0e"/>
+      <stop offset=".52" stop-color="#030612"/>
+      <stop offset="1" stop-color="#0d1b4c"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <g fill="#eaf0ff">
+    <circle cx="62" cy="72" r="3"/><circle cx="146" cy="48" r="2"/><circle cx="420" cy="62" r="3"/>
+    <circle cx="468" cy="176" r="2"/><circle cx="84" cy="438" r="2"/><circle cx="392" cy="452" r="3"/>
+    <path d="m438 92 7 20 20 7-20 7-7 20-7-20-20-7 20-7z"/>
+  </g>
+  <ellipse cx="330" cy="264" rx="205" ry="72" fill="none" stroke="#9fb4ff" stroke-width="9" transform="rotate(-13 330 264)"/>
+  <path d="M28 430c82-58 150-70 238-54" fill="none" stroke="#4669ff" stroke-width="14" stroke-linecap="round"/>
+  <g>
+    <path d="M72 196c-28-44 18-82 54-58 20-42 82-28 84 16 42 8 42 70 2 84-4 44-66 54-90 20-42 18-84-24-50-62z" fill="#ff3020"/>
+    <path d="M104 178a42 34 0 1 1 62 38M122 190a22 17 0 1 1 32 20" fill="none" stroke="#ffd6c4" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="140" cy="198" r="8" fill="#ffd6c4"/>
+  </g>
+  <g>
+    <ellipse cx="386" cy="154" rx="104" ry="30" fill="none" stroke="#9fb4ff" stroke-width="8" transform="rotate(-10 386 154)"/>
+    <circle cx="386" cy="154" r="58" fill="#ff5a4e"/>
+    <path d="M334 132h104M330 160h112M342 188h88" stroke="#d6303e" stroke-width="13" stroke-linecap="round"/>
+    <circle cx="362" cy="132" r="15" fill="#ffdccd" opacity=".75"/>
+    <path d="M282 168a104 30 0 0 0 208 0" fill="none" stroke="#d2deff" stroke-width="8" transform="rotate(-10 386 154)"/>
+  </g>
+  <path d="M92 402c44-42 96-58 154-48-36 42-90 62-154 48z" fill="#375cff"/>
+  <path d="M104 398c42-18 88-32 132-42" fill="none" stroke="#dbe5ff" stroke-width="5" stroke-linecap="round"/>
+  <text x="256" y="382" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-size="360" font-weight="500" fill="#fffaf2">T</text>
+</svg>

@@ -1799,3 +1799,130 @@ button:focus-visible {
   text-transform: lowercase;
   z-index: 40;
 }
+
+/* V43 polish: help, fatal fallback and installable shell.
+   The dialog uses the active palette, a real 44px close target,
+   and no backdrop blur on low quality. */
+.help-button {
+  min-width: 40px;
+  padding: 0 10px !important;
+  font-weight: 600;
+}
+.help-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: color-mix(in srgb, var(--page-bg) 72%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.app[data-quality="low"] .help-overlay {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.help-dialog {
+  width: min(560px, 100%);
+  max-height: min(760px, calc(100dvh - 32px));
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--ui-border);
+  border-radius: 24px;
+  background: var(--page-bg);
+  color: var(--ui-text);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.38);
+  line-height: 1.55;
+}
+.help-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.help-dialog h2 {
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 2rem;
+  font-weight: 500;
+}
+.help-close {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.shortcut-list {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0;
+}
+.shortcut-list div {
+  display: grid;
+  grid-template-columns: minmax(132px, 0.8fr) 1.2fr;
+  align-items: center;
+  gap: 16px;
+}
+.shortcut-list dt,
+.shortcut-list dd {
+  margin: 0;
+}
+.shortcut-list kbd {
+  display: inline-block;
+  min-width: 1.8em;
+  padding: 0.18em 0.42em;
+  border: 1px solid var(--ui-border);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+  text-align: center;
+  font: inherit;
+  font-size: 0.82em;
+}
+.help-note {
+  color: var(--ui-muted);
+}
+.fatal-fallback {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: #170a0e;
+  color: #fffaf2;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+.fatal-fallback span {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 5rem;
+  line-height: 0.9;
+}
+.fatal-fallback h1,
+.fatal-fallback p {
+  margin: 0;
+}
+.fatal-fallback button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #fffaf2;
+  border-radius: 999px;
+  background: #fffaf2;
+  color: #170a0e;
+  font: inherit;
+  font-weight: 600;
+}
+@media (max-width: 480px) {
+  .help-dialog { padding: 18px; border-radius: 20px; }
+  .shortcut-list div { grid-template-columns: 118px 1fr; gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .help-overlay { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

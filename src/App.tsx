@@ -214,6 +214,7 @@ export default function App() {
       ? clampStyleParams({})
       : parseStyleUrl(window.location.search).params);
   const [exportOpen, setExportOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [sliderDraft, setSliderDraft] = useState<number | null>(null);
   const pendingStyleRef = useRef<StyleParams | null>(null);
   const styleCommitTimerRef = useRef(0);
@@ -243,6 +244,8 @@ export default function App() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
+  const helpCloseRef = useRef<HTMLButtonElement | null>(null);
+  const helpReturnFocusRef = useRef<HTMLElement | null>(null);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const lastSnipAtRef = useRef(0);
@@ -563,6 +566,10 @@ export default function App() {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 3200);
   }, []);
+
+  useEffect(() => {
+    if (helpOpen) helpCloseRef.current?.focus({ preventScroll: true });
+  }, [helpOpen]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -939,6 +946,38 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === '/') {
+        event.preventDefault();
+        if (!helpOpen) helpReturnFocusRef.current = document.activeElement as HTMLElement | null;
+        setHelpOpen((open) => !open);
+        return;
+      }
+      if (helpOpen) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setHelpOpen(false);
+          helpReturnFocusRef.current?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      // Alt shortcuts never steal plain typing: every letter
+      // still grows the garden unless Alt is held deliberately.
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !exportOpen) {
+        const key = event.key.toLowerCase();
+        const actions: Record<string, () => void> = {
+          b: () => changeWorld('bloom'),
+          c: () => changeWorld('cosmic'),
+          e: () => { if (mode === 'type') { cancelPreloader(); setExportOpen(true); } },
+          p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
+          r: regrow,
+          s: () => { void share(); },
+        };
+        if (actions[key]) {
+          event.preventDefault();
+          actions[key]();
+          return;
+        }
+      }
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
         const target = event.target as HTMLElement | null;
         // Poster words keep native text undo. The global garden
@@ -1220,6 +1259,30 @@ export default function App() {
       window.location.href,
     );
     window.history.replaceState(null, '', url);
+    // Native share sheet on touch devices, where it is the
+    // expected route. Desktop keeps the faster copy-link flow.
+    const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    if (coarsePointer && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'Typeverse',
+          text: isCosmic
+            ? `Orbiting “${state.text}” in Typeverse Cosmic`
+            : `Growing “${state.text}” in Typeverse Bloom`,
+          url,
+        });
+        announce('Share sheet opened');
+        focusStage();
+        return;
+      } catch (error) {
+        // Cancelling the sheet is a choice, not an error, and
+        // must not fall through to a surprise clipboard copy.
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          focusStage();
+          return;
+        }
+      }
+    }
     try {
       await navigator.clipboard.writeText(url);
       announce('Share link copied');
@@ -1491,6 +1554,7 @@ export default function App() {
 
   return (
     <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars} data-quality={qualityTier} data-paused={documentPaused || undefined}>
+      <h1 className="sr-only">Typeverse: type a word and watch {isCosmic ? 'Cosmic' : 'Bloom'} grow around it</h1>
       {mode === 'poster' ? (
         <>
           <Suspense fallback={<div className="panel-loading" role="status">Loading poster studio</div>}>
@@ -1612,9 +1676,24 @@ export default function App() {
           <div className="chrome-group">
             <span className="group-label" aria-hidden="true">{isCosmic ? 'system' : 'garden'}</span>
             <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
-              <button type="button" className="selected" onClick={share} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={isCosmic ? 'Copy a link to this exact system' : 'Copy a link to this exact garden'}>share</button>
-              <button type="button" onClick={regrow} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title="Grow the same words with a new seed">regrow</button>
-              <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title="Undo the last change (Ctrl+Z)">undo</button>
+              <button type="button" className="selected" onClick={share} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)'} aria-keyshortcuts="Alt+S">share</button>
+              <button type="button" onClick={regrow} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title="Grow the same words with a new seed (Alt+R)" aria-keyshortcuts="Alt+R">regrow</button>
+              <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title="Undo the last change (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z">undo</button>
+              <button
+                type="button"
+                className="help-button"
+                aria-label="Keyboard shortcuts and help"
+                aria-haspopup="dialog"
+                aria-expanded={helpOpen}
+                aria-keyshortcuts="Control+/ Meta+/"
+                title="Keyboard shortcuts and help (Ctrl+/)"
+                onClick={(event) => {
+                  helpReturnFocusRef.current = event.currentTarget;
+                  setHelpOpen(true);
+                }}
+              >
+                ?
+              </button>
             </div>
           </div>
           <p className="credit">typeverse by devjunex</p>
@@ -1650,8 +1729,8 @@ export default function App() {
             <div className="chrome-group chrome-group-right">
               <span className="group-label" aria-hidden="true">world</span>
               <div className="segmented world-toggle" role="group" aria-label="World">
-                <button type="button" aria-pressed={!isCosmic} className={!isCosmic ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
-                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations" onMouseEnter={() => { void loadCosmicScene(); }} onFocus={() => { void loadCosmicScene(); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
+                <button type="button" aria-pressed={!isCosmic} className={!isCosmic ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
+                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(); }} onFocus={() => { void loadCosmicScene(); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
                 <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon rain</button>
               </div>
             </div>
@@ -1702,7 +1781,8 @@ export default function App() {
             onFocus={() => { void loadExportPanel(); }}
             onClick={() => { cancelPreloader(); setExportOpen(true); }}
             disabled={Boolean(preloader)}
-            title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Export loop, still or vector'}
+            title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Export loop, still or vector (Alt+E)'}
+            aria-keyshortcuts="Alt+E"
           >
             Export
           </button>
@@ -1734,7 +1814,77 @@ export default function App() {
         </Suspense>
       )}
 
-      <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite">
+      {helpOpen && (
+        <div
+          className="help-overlay"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setHelpOpen(false);
+              helpReturnFocusRef.current?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <section
+            className="help-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="typeverse-help-title"
+            aria-describedby="typeverse-help-summary"
+            onKeyDown={(event) => {
+              if (event.key !== 'Tab') return;
+              const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), a[href], input:not([disabled])',
+              )];
+              if (focusable.length === 0) return;
+              const first = focusable[0];
+              const last = focusable[focusable.length - 1];
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+              }
+            }}
+          >
+            <div className="help-dialog-head">
+              <h2 id="typeverse-help-title">Typeverse help</h2>
+              <button
+                ref={helpCloseRef}
+                type="button"
+                className="help-close"
+                aria-label="Close help"
+                onClick={() => {
+                  setHelpOpen(false);
+                  helpReturnFocusRef.current?.focus({ preventScroll: true });
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <p id="typeverse-help-summary">
+              Type anywhere on the stage. Space separates words, Backspace removes a letter,
+              and Enter clears. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
+            </p>
+            <dl className="shortcut-list">
+              <div><dt><kbd>Ctrl</kbd> + <kbd>/</kbd></dt><dd>Open or close this help</dd></div>
+              <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>B</kbd> / <kbd>C</kbd></dt><dd>Bloom / Cosmic world</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>S</kbd></dt><dd>Share</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>R</kbd></dt><dd>Regrow</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>E</kbd></dt><dd>Export</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd>Close panels</dd></div>
+            </dl>
+            <p className="help-note">
+              Background and style are independent choices. Changing either keeps your words.
+              Typeverse also installs as an app and keeps working offline after the first visit.
+            </p>
+          </section>
+        </div>
+      )}
+
+      <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite" aria-atomic="true">
         {toast}
       </div>
     </main>
