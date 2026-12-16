@@ -40,6 +40,7 @@ export interface PosterFrame {
   scaleY: number;
   rotateDeg: number;
   skewXDeg: number;
+  translateX: number;
   translateY: number;
   opacity: number;
   /** Fraction of the word revealed, 1 except for Typed. */
@@ -113,16 +114,53 @@ const easeInOut = (value: number) => value * value * (3 - 2 * value);
 
 /** Frame transform at loop progress 0 to 1. Loops cleanly: the
  * frame at 0 matches the frame at 1 for every preset. */
-export function posterFrame(preset: PosterPresetId, progress: number, amplitude = 1): PosterFrame {
+export function posterFrame(
+  preset: PosterPresetId,
+  progress: number,
+  amplitude = 1,
+  world: WorldId = 'bloom',
+): PosterFrame {
   const t = ((progress % 1) + 1) % 1;
   const wave = Math.sin(t * TAU);
   const base: PosterFrame = {
     scale: 1, scaleY: 1, rotateDeg: 0, skewXDeg: 0,
-    translateY: 0, opacity: 1, reveal: 1, perchStep: 0,
+    translateX: 0, translateY: 0, opacity: 1, reveal: 1, perchStep: 0,
   };
+  if (world === 'cosmic') {
+    // Cosmic poster motion travels on an ellipse: horizontal
+    // drift leads, vertical drift follows a quarter cycle later.
+    const orbitX = Math.cos(t * TAU);
+    const orbitY = Math.sin(t * TAU);
+    switch (preset) {
+      case 'breathe':
+        return { ...base, scale: 1 + 0.012 * wave * amplitude, rotateDeg: 0.32 * amplitude * orbitY, translateX: 11 * amplitude * orbitX, translateY: 6 * amplitude * orbitY };
+      case 'grow-wither': {
+        const birth = easeInOut(clamp01(t / 0.45)) * (1 - easeInOut(clamp01((t - 0.62) / 0.38)));
+        return { ...base, scale: 1 + (-0.055 + 0.105 * birth) * amplitude, rotateDeg: (-1.4 + 2.2 * birth) * amplitude, translateX: 7 * birth * amplitude, translateY: -8 * birth * amplitude, opacity: 1 + (-0.16 + 0.16 * birth) * amplitude };
+      }
+      case 'typed': {
+        const reveal = t < 0.7 ? easeInOut(t / 0.7) : 1;
+        return { ...base, reveal, scale: 1 + 0.006 * wave * amplitude, translateX: 5 * amplitude * orbitX, translateY: 3 * amplitude * orbitY };
+      }
+      case 'gust': {
+        const wind = Math.max(0, Math.sin(t * TAU)) ** 2;
+        return { ...base, skewXDeg: -2.2 * wind * amplitude, rotateDeg: 0.8 * wind * amplitude, translateX: 18 * wind * amplitude, translateY: -4 * wind * amplitude };
+      }
+      case 'reach': {
+        const reach = easeInOut(clamp01(t / 0.55)) * (1 - easeInOut(clamp01((t - 0.7) / 0.3)));
+        return { ...base, scale: 1 + 0.045 * reach * amplitude, scaleY: 1 - 0.018 * reach * amplitude, rotateDeg: -0.9 * reach * amplitude, translateX: 12 * reach * amplitude, translateY: -10 * reach * amplitude };
+      }
+      case 'scatter': {
+        const scatter = easeInOut(clamp01((t - 0.35) / 0.4)) * (1 - easeInOut(clamp01((t - 0.85) / 0.15)));
+        return { ...base, scale: 1 + 0.035 * scatter * amplitude, rotateDeg: -2.4 * scatter * amplitude, translateX: 22 * scatter * amplitude, translateY: 12 * scatter * amplitude, opacity: 1 - 0.38 * scatter * amplitude };
+      }
+      case 'visitor':
+        return { ...base, scale: 1 + 0.009 * wave * amplitude, rotateDeg: 0.28 * amplitude * orbitY, translateX: 14 * amplitude * orbitX, translateY: 5 * amplitude * orbitY, perchStep: Math.floor(t * 3) };
+    }
+  }
   switch (preset) {
     case 'breathe':
-      return { ...base, scale: 1 + 0.018 * wave * amplitude, rotateDeg: 0.5 * amplitude * Math.sin(t * TAU + 1.1) };
+      return { ...base, scale: 1 + 0.018 * wave * amplitude, rotateDeg: 0.5 * amplitude * Math.sin(t * TAU + 1.1), translateX: 4 * amplitude * Math.sin(t * TAU + 0.4), translateY: 3 * amplitude * wave };
     case 'grow-wither': {
       const bloom = easeInOut(clamp01(t / 0.45)) * (1 - easeInOut(clamp01((t - 0.62) / 0.38)));
       return { ...base, scale: 1 + (-0.06 + 0.1 * bloom) * amplitude, opacity: 1 + (-0.18 + 0.18 * bloom) * amplitude };
@@ -134,7 +172,7 @@ export function posterFrame(preset: PosterPresetId, progress: number, amplitude 
     }
     case 'gust': {
       const gust = Math.max(0, Math.sin(t * TAU)) ** 2;
-      return { ...base, skewXDeg: -4.5 * gust * amplitude, rotateDeg: 1.4 * gust * amplitude, translateY: -6 * gust * amplitude };
+      return { ...base, skewXDeg: -4.5 * gust * amplitude, rotateDeg: 1.4 * gust * amplitude, translateX: 9 * gust * amplitude, translateY: -6 * gust * amplitude };
     }
     case 'reach': {
       const reach = easeInOut(clamp01(t / 0.55)) * (1 - easeInOut(clamp01((t - 0.7) / 0.3)));

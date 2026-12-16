@@ -419,6 +419,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
             <path
               key={i}
               className={mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined}
+              pathLength={1}
               style={mode === 'grow'
                 ? {
                   animationDelay: `${motionDelay(birthDelay + BIRTH_TIMING.contourDelayMs + i * BIRTH_TIMING.contourStaggerMs, rs.controls.growthSpeed)}ms`,

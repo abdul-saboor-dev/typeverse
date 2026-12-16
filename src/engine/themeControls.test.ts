@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene } from './cosmic';
-import { exportDuration, exportMotionFrame, exportMotionPace } from './exportPanel';
+import { exportDuration, exportMotionFrame, exportMotionLabel, exportMotionPace } from './exportPanel';
 import {
   initialButterflyDuo, makeFallingRose, stepButterflyDuo, stepFallingRoses,
 } from './life';
 import { posterFrame, posterMotionPace } from './poster';
 import { generateBloomScene } from './scene';
 import {
-  BLOOM_CONTROL_SPECS, COSMIC_CONTROL_SPECS, DEFAULT_THEME_CONTROLS,
+  BLOOM_CONTROL_SPECS, BLOOM_MOTION_PRESETS, COSMIC_CONTROL_SPECS,
+  COSMIC_MOTION_PRESETS, DEFAULT_THEME_CONTROLS, activeBloomMotionPreset,
+  activeCosmicMotionPreset, applyBloomMotionPreset, applyCosmicMotionPreset,
   applyThemeControlsUrl, clampThemeControls, controlValueLabel,
   motionDelay, motionDuration, parseThemeControls,
 } from './themeControls';
@@ -186,5 +188,46 @@ describe('motion-only theme controls', () => {
     expect(pace).toEqual({ pacePercent: 50, amplitude: 0.5 });
     expect(exportDuration('sway', 'ABDUL SABOOR', pace.pacePercent)).toBe(6.8);
     expect(exportMotionFrame('sway', 0.25, 0).rotateDeg).toBeCloseTo(0);
+  });
+});
+
+
+describe('v50 theme signature animations', () => {
+  it('presets are motion-only, distinct and preserve the other world', () => {
+    expect(BLOOM_MOTION_PRESETS.map((preset) => preset.label)).toEqual([
+      'Still garden', 'Living garden', 'Playful garden',
+    ]);
+    expect(COSMIC_MOTION_PRESETS.map((preset) => preset.label)).toEqual([
+      'Still system', 'Orbital system', 'Eventful system',
+    ]);
+    const playful = applyBloomMotionPreset(DEFAULT_THEME_CONTROLS, 'playful-garden');
+    expect(activeBloomMotionPreset(playful.bloom)).toBe('playful-garden');
+    expect(playful.cosmic).toEqual(DEFAULT_THEME_CONTROLS.cosmic);
+    expect(activeBloomMotionPreset({ ...playful.bloom, sway: 141 })).toBe('custom');
+
+    const still = applyCosmicMotionPreset(playful, 'still-system');
+    expect(activeCosmicMotionPreset(still.cosmic)).toBe('still-system');
+    expect(still.bloom).toEqual(playful.bloom);
+    expect(still.cosmic.visitorCall).toBe(0);
+    expect(activeCosmicMotionPreset(DEFAULT_THEME_CONTROLS.cosmic)).toBe('orbital-system');
+  });
+
+  it('poster and export frames use different motion language per theme', () => {
+    const bloomPoster = posterFrame('breathe', 0.125, 1, 'bloom');
+    const cosmicPoster = posterFrame('breathe', 0.125, 1, 'cosmic');
+    expect(cosmicPoster.translateX).not.toBeCloseTo(bloomPoster.translateX);
+    expect(posterFrame('reach', 0.4, 1, 'cosmic').scaleY).toBeLessThan(1);
+    expect(posterFrame('reach', 0.4, 1, 'bloom').scaleY).toBeGreaterThan(1);
+    for (const preset of ['breathe', 'grow-wither', 'typed', 'gust', 'reach', 'scatter', 'visitor'] as const) {
+      expect(posterFrame(preset, 0, 1, 'cosmic')).toEqual(posterFrame(preset, 1, 1, 'cosmic'));
+    }
+
+    expect(exportMotionLabel('sway', 'bloom')).toBe('Garden sway');
+    expect(exportMotionLabel('sway', 'cosmic')).toBe('Orbit drift');
+    expect(exportMotionLabel('grow', 'cosmic')).toBe('Birth');
+    expect(exportMotionFrame('sway', 0, 1, 'cosmic').translateX).toBe(12);
+    expect(exportMotionFrame('grow', 0.5, 1, 'cosmic').rotateDeg)
+      .not.toBeCloseTo(exportMotionFrame('grow', 0.5, 1, 'bloom').rotateDeg);
+    expect(exportMotionFrame('typed', 0.4, 1, 'cosmic').translateX).toBe(0);
   });
 });

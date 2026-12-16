@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  BLOOM_CONTROL_SPECS, COSMIC_CONTROL_SPECS, controlValueLabel,
+  BLOOM_CONTROL_SPECS, BLOOM_MOTION_PRESETS, COSMIC_CONTROL_SPECS,
+  COSMIC_MOTION_PRESETS, activeBloomMotionPreset, activeCosmicMotionPreset,
+  applyBloomMotionPreset, applyCosmicMotionPreset, controlValueLabel,
   isDefaultBloomControls, isDefaultCosmicControls,
-  type BloomControls, type CosmicControls, type ThemeControls,
+  type BloomControls, type BloomMotionPresetId, type CosmicControls,
+  type CosmicMotionPresetId, type ThemeControls,
 } from '../engine/themeControls';
 import type { WorldId } from '../engine/world';
 
@@ -100,6 +103,19 @@ export function ThemePanel({
     commitSoon({ ...draft, cosmic: { ...draft.cosmic, [key]: value } });
   };
 
+  const applyPreset = (presetId: BloomMotionPresetId | CosmicMotionPresetId) => {
+    onBeginEdit();
+    const next = isBloom
+      ? applyBloomMotionPreset(draft, presetId as BloomMotionPresetId)
+      : applyCosmicMotionPreset(draft, presetId as CosmicMotionPresetId);
+    setDraft(next);
+    pendingRef.current = next;
+    flush();
+  };
+  const activePreset = isBloom
+    ? activeBloomMotionPreset(draft.bloom)
+    : activeCosmicMotionPreset(draft.cosmic);
+
   const groups = isBloom
     ? [...new Set(BLOOM_CONTROL_SPECS.map((spec) => spec.group))]
     : [...new Set(COSMIC_CONTROL_SPECS.map((spec) => spec.group))];
@@ -178,6 +194,30 @@ export function ThemePanel({
       </div>
 
       <div className="theme-panel-scroll">
+        <fieldset className="theme-control-group theme-presets">
+          <legend>{isBloom ? 'garden signature' : 'system signature'}</legend>
+          <div className="theme-preset-row" role="group" aria-label={`${title} presets`}>
+            {(isBloom ? BLOOM_MOTION_PRESETS : COSMIC_MOTION_PRESETS).map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className={activePreset === preset.id ? 'theme-preset selected' : 'theme-preset'}
+                aria-pressed={activePreset === preset.id}
+                disabled={disabled}
+                title={`${preset.label}: ${preset.help}`}
+                onClick={() => applyPreset(preset.id)}
+              >
+                <span>{preset.label}</span>
+                <small>{preset.help}</small>
+              </button>
+            ))}
+          </div>
+          <p className="theme-preset-status" aria-live="polite">
+            {activePreset === 'custom'
+              ? 'Custom motion. Sliders below shape it.'
+              : 'Preset active. Any slider makes it custom.'}
+          </p>
+        </fieldset>
         {groups.map((group) => (
           <fieldset className="theme-control-group" key={group}>
             <legend>{group}</legend>

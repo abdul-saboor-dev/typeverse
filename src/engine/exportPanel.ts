@@ -67,6 +67,7 @@ export function exportDuration(motion: ExportMotionId, text: string, pacePercent
 export interface ExportMotionFrame {
   scale: number;
   rotateDeg: number;
+  translateX: number;
   translateY: number;
   opacity: number;
   /** Typed reveal fraction, 1 for other motions at settle. */
@@ -76,14 +77,34 @@ export interface ExportMotionFrame {
 const easeInOut = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
-export function exportMotionFrame(motion: ExportMotionId, progress: number, amplitude = 1): ExportMotionFrame {
+export function exportMotionLabel(motion: ExportMotionId, world: WorldId): string {
+  if (world === 'cosmic') {
+    return { sway: 'Orbit drift', grow: 'Birth', typed: 'Orbit typed' }[motion];
+  }
+  return { sway: 'Garden sway', grow: 'Grow', typed: 'Typed' }[motion];
+}
+
+export function exportMotionFrame(
+  motion: ExportMotionId,
+  progress: number,
+  amplitude = 1,
+  world: WorldId = 'bloom',
+): ExportMotionFrame {
   const t = ((progress % 1) + 1) % 1;
   const wave = Math.sin(t * Math.PI * 2);
   switch (motion) {
     case 'sway':
-      return {
+      return world === 'cosmic' ? {
+        scale: 1 + 0.01 * wave * amplitude,
+        rotateDeg: 0.34 * amplitude * Math.sin(t * Math.PI * 2),
+        translateX: 12 * amplitude * Math.cos(t * Math.PI * 2),
+        translateY: 6 * amplitude * Math.sin(t * Math.PI * 2),
+        opacity: 1,
+        reveal: 1,
+      } : {
         scale: 1 + 0.014 * wave * amplitude,
         rotateDeg: 0.55 * amplitude * Math.sin(t * Math.PI * 2 + 0.9),
+        translateX: 4 * amplitude * Math.sin(t * Math.PI * 2 + 0.4),
         translateY: 6 * amplitude * Math.sin(t * Math.PI * 2 + 1.7),
         opacity: 1,
         reveal: 1,
@@ -96,7 +117,8 @@ export function exportMotionFrame(motion: ExportMotionId, progress: number, ampl
       const bloom = easeInOut(clamp01(t / 0.5)) * (1 - easeInOut(clamp01((t - 0.68) / 0.32)));
       return {
         scale: 1 + (-0.04 + 0.05 * bloom) * amplitude,
-        rotateDeg: 0,
+        rotateDeg: world === 'cosmic' ? (-1.1 + 1.7 * bloom) * amplitude : 0.35 * bloom * amplitude,
+        translateX: world === 'cosmic' ? 8 * bloom * amplitude : 2 * bloom * amplitude,
         translateY: -4 * bloom * amplitude,
         opacity: 1,
         reveal,
@@ -106,9 +128,10 @@ export function exportMotionFrame(motion: ExportMotionId, progress: number, ampl
       const reveal = t < 0.72 ? easeInOut(t / 0.72) : 1;
       return {
         // Centred and unscaled, so the reveal clip can never push
-        // the garden past any frame edge.
+        // the artwork past any frame edge.
         scale: 1,
         rotateDeg: 0,
+        translateX: 0,
         translateY: 0,
         opacity: 1,
         reveal,
