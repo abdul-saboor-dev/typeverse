@@ -39,6 +39,10 @@ interface Props {
   lean: { x: number; y: number };
   pulsedPlantId: string | null;
   petalBursts: PetalBurst[];
+  /** The stage caret is the visible face of the hidden typing input. */
+  caretFocused: boolean;
+  /** Reduced motion: caret stays steady instead of blinking. */
+  caretStill: boolean;
 }
 
 const f = (n: number) => n.toFixed(1);
@@ -556,13 +560,17 @@ function Butterfly({ scene, theme }: { scene: Scene; theme: BackgroundTheme }) {
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, fallingIds, withering, displayText, viewBox, fit, exportFit, lean, pulsedPlantId, petalBursts },
+  { scene, theme, prunedIds, fallingIds, withering, displayText, viewBox, fit, exportFit, lean, pulsedPlantId, petalBursts, caretFocused, caretStill },
   ref,
 ) {
   const livePlants = scene.plants.filter((plant) => !prunedIds.has(plant.id));
   const fallingPlants = scene.plants.filter((plant) => fallingIds.has(plant.id));
   const liveRunners = scene.runners.filter((runner) => !prunedIds.has(runner.id));
   const fallingRunners = scene.runners.filter((runner) => fallingIds.has(runner.id));
+  const lastAnchor = scene.anchors[scene.anchors.length - 1];
+  const caretX = lastAnchor
+    ? lastAnchor.x + lastAnchor.width / 2 + 22
+    : (scene.bounds.minX + scene.bounds.maxX) / 2;
 
   return (
     <svg
@@ -676,6 +684,19 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} layer="front" mode="normal" pulsed={plant.id === pulsedPlantId} />
           ))}
         </g>
+        {/* Blinking caret after the word, centred on the empty stage.
+            Accent coloured so it reads as an invitation, not a glyph. */}
+        <rect
+          aria-hidden="true"
+          data-export-ignore="true"
+          className={caretStill ? 'stage-caret still' : caretFocused ? 'stage-caret focused' : 'stage-caret'}
+          x={f(caretX)}
+          y="-128"
+          width="8"
+          height="140"
+          rx="4"
+          fill={theme.accent}
+        />
         <g aria-hidden="true" data-export-ignore="true">
           {withering.map((plant) => (
             <PlantLayer key={`withering-${plant.id}`} plant={plant} theme={theme} layer="all" mode="withering" />
