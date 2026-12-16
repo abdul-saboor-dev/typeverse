@@ -32,8 +32,19 @@ export function exportStatusLine(input: {
   return input.summary;
 }
 
-export function posterExportSummary(size: number, durationSeconds: number, fps: number): string {
-  return `${size} by ${size} square, ${durationSeconds}s motion, video at ${fps} fps where supported.`;
+export function posterExportSummary(
+  size: number,
+  durationSeconds: number,
+  fps: number,
+  zipFps?: number,
+): string {
+  // Video fps is a recording target, not a guarantee: realtime
+  // capture clocks drift on low-end phones. The frames zip count
+  // is exact, so it is stated exactly.
+  const zip = zipFps
+    ? ` and frames zip ${Math.round(durationSeconds * zipFps)} PNGs at ${zipFps} fps`
+    : '';
+  return `${size} by ${size} square, ${durationSeconds}s motion, video at ${fps} fps target${zip} where supported.`;
 }
 
 export const EXPORT_FORMAT_HELP = {

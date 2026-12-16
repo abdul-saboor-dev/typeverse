@@ -42,7 +42,7 @@ describe('functional panel v46', () => {
     for (const copy of ['Cancel export', 'Pause preview', 'Restart', 'Type words', 'exportError']) {
       expect(exportPanel).toContain(copy);
     }
-    for (const copy of ['Look', 'Cancel export', 'Pause preview', 'Caps and spaces are kept exactly', 'onShare', 'onUndo']) {
+    for (const copy of ['Look', 'Cancel export', 'Pause preview', 'Caps are kept. Leading spaces and emoji are removed', 'onShare', 'onUndo']) {
       expect(poster).toContain(copy);
     }
     expect(recorder).toContain('signal?.aborted');

@@ -70,9 +70,13 @@ function readNumber(params: URLSearchParams, key: keyof StyleParams): number | u
  * Cross-stitch and Crayon. Their old parameters are dropped. */
 export function parseStyleUrl(search: string): StyleUrlState {
   const params = new URLSearchParams(search);
-  const styleRaw = params.get('style') ?? params.get('s');
+  const styleRaw = params.get('style');
+  const legacyStyle = params.get('s');
   return {
-    style: isStyleMode(styleRaw) ? styleRaw : 'original',
+    // An invalid current parameter must not hide a valid legacy
+    // one in a hand-edited or partially migrated link.
+    style: isStyleMode(styleRaw) ? styleRaw
+      : isStyleMode(legacyStyle) ? legacyStyle : 'original',
     params: clampStyleParams({
       spx: readNumber(params, 'spx'),
       crw: readNumber(params, 'crw'),
@@ -85,13 +89,17 @@ export function parseStyleUrl(search: string): StyleUrlState {
  * other parameter already there. */
 export function applyStyleUrl(
   baseUrl: string,
-  background: BackgroundId,
+  background: BackgroundId | null,
   style: StyleMode,
   params: StyleParams,
 ): string {
   const url = new URL(baseUrl);
   const clamped = clampStyleParams(params);
-  url.searchParams.set('p', background);
+  // Null means the palette is only a world signature default.
+  // Writing it would turn that default into an explicit choice
+  // after reload, changing later world-switch behaviour.
+  if (background) url.searchParams.set('p', background);
+  else url.searchParams.delete('p');
   url.searchParams.set('style', style);
   url.searchParams.set('spx', clamped.spx.toFixed(1));
   url.searchParams.set('crw', clamped.crw.toFixed(3));

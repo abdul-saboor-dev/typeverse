@@ -171,13 +171,13 @@ describe('export panel specs', () => {
   });
 
   it('labels save modes and specs exactly', () => {
-    expect(exportSaveLabel('loop')).toBe('Loop MP4');
+    expect(exportSaveLabel('loop')).toBe('Loop video');
     expect(exportSaveLabel('still')).toBe('Still PNG');
     expect(exportSaveLabel('vector')).toBe('Vector SVG');
-    expect(exportSaveButtonLabel('loop')).toBe('Save MP4');
+    expect(exportSaveButtonLabel('loop')).toBe('Save video');
     expect(exportSaveButtonLabel('still')).toBe('Save PNG');
     expect(exportSaveButtonLabel('vector')).toBe('Save SVG');
-    expect(exportSpecLine('loop', '4:5', 'sway', 'ABDUL SABOOR')).toBe('1080 \u00d7 1350 \u00b7 3.4s \u00b7 30fps');
+    expect(exportSpecLine('loop', '4:5', 'sway', 'ABDUL SABOOR')).toBe('1080 \u00d7 1350 \u00b7 3.4s \u00b7 30fps target');
   });
 
   it('motion frames loop and typed reveals', () => {

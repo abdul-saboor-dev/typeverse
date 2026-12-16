@@ -2820,3 +2820,30 @@ button:active:not(:disabled),
 @media (max-width: 380px) and (orientation: portrait) {
   .style-selected-name { display: none; }
 }
+
+/* Poster Look carries the same stitch/crayon slider as the
+   stage, restyled for the dark panel instead of the palette. */
+.poster-style-slider {
+  width: 100%;
+  margin-top: 8px;
+  background: transparent;
+  color: #f2f2f2;
+  --ui-text: #f2f2f2;
+  --ui-border: rgba(255, 255, 255, 0.32);
+}
+.poster-style-slider input[type="range"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.poster-style-slider .slider-reset {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Pause means pause: internal sway, twinkle and spark motion
+   freeze with the whole-frame preview clock. */
+.export-frame[data-preview-paused] *,
+.poster-square[data-preview-paused] * {
+  animation-play-state: paused !important;
+}

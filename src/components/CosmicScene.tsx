@@ -546,7 +546,7 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   }));
   return (
     <g aria-hidden="true" data-background-mode="themed" data-cosmic-sky={paint.signatureSky ? 'void-nebula' : 'derived'}>
-      <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-sky-base)`} />
+      <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-sky-base)`} opacity={band ? 0.5 : 1} />
       {/* Horizon glow low in the frame, the one lit direction. */}
       <ellipse cx={centreX} cy={y + h * 1.04} rx={w * 0.72} ry={h * 0.34}
         fill={`url(#${paint.uid}-sky-nebula-a)`} opacity={0.24 * strength} />

@@ -450,7 +450,7 @@ function EmberBackdrop({ paint, viewBox, band }: {
     * (paint.mode === 'cross-stitch' ? 0.45 : paint.mode === 'crayon' ? 0.75 : 1);
   return (
     <g aria-hidden="true" data-background-mode="themed" data-ember-hearth={paint.signatureHearth ? 'ember-night' : 'derived'}>
-      <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-hearth-base)`} />
+      <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-hearth-base)`} opacity={band ? 0.5 : 1} />
       <ellipse cx={x + w * 0.24} cy={y + h * 0.4} rx={w * 0.42} ry={h * 0.4}
         fill={`url(#${paint.uid}-hearth-glow-a)`} opacity={0.42 * strength} />
       <ellipse cx={x + w * 0.8} cy={y + h * 0.46} rx={w * 0.4} ry={h * 0.38}

@@ -61,3 +61,9 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
   if (compact) return 'tap, type to orbit    tap a planet    drag gravity    enter clears';
   return `type to orbit      tap a planet      space gaps      backspace ${verb}      drag bends gravity      enter clears`;
 }
+
+/** True for share links from the retired worlds, so the app
+ * can say where the words landed instead of migrating silently. */
+export function isRetiredWorldParam(value: string | null): boolean {
+  return value === 'neon-rain' || value === 'neon' || value === 'ocean';
+}

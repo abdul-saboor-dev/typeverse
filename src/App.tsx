@@ -29,7 +29,7 @@ import {
 } from './engine/typing';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
 import { generateEmberScene, emberGrowthIds, type EmberScene as EmberSceneModel } from './engine/ember';
-import { hintForWorldStyle, type WorldId } from './engine/world';
+import { hintForWorldStyle, isRetiredWorldParam, type WorldId } from './engine/world';
 import { pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
@@ -207,7 +207,19 @@ export default function App() {
   const [future, setFuture] = useState<Snapshot[]>([]);
   const editBurstRef = useRef<EditBurst | null>(null);
   const capAnnouncedAtRef = useRef(0);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    const worldParam = params.get('w');
+    const styleParam = params.get('style') ?? params.get('s');
+    if (isRetiredWorldParam(worldParam)) {
+      return 'That world retired. Your words opened in Ember';
+    }
+    if (styleParam === 'thread' || styleParam === 'ink') {
+      return 'That style retired. Your words opened in Original';
+    }
+    return '';
+  });
   // Growth restored by undo appears at final size instantly. Ids stay
   // in this set only while that growth is on stage, so deleting and
   // retyping the same letter pops again like a fresh keystroke.
@@ -415,16 +427,17 @@ export default function App() {
     // bar on every keystroke. Share builds its own URL, so a
     // 250ms lag here is invisible and keeps keystrokes cheap.
     const timer = window.setTimeout(() => {
-    let url = applyStyleUrl(window.location.href, state.background, styleMode, styleParams);
+    let url = applyStyleUrl(window.location.href, state.backgroundChosen ? state.background : null, styleMode, styleParams);
     const worldUrl = new URL(url);
     if (state.world !== 'bloom') worldUrl.searchParams.set('w', state.world);
     else worldUrl.searchParams.delete('w');
     if (state.backgroundMode === 'minimal') worldUrl.searchParams.set('bm', 'minimal');
     else worldUrl.searchParams.delete('bm');
+    for (const legacy of ['s', 'tw', 'pw', 'pen']) worldUrl.searchParams.delete(legacy);
     url = stripLegacyMotionParams(worldUrl.toString());
     if (sharedSync) {
       url = encodeSharedState(
-        { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
+        { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
         url,
       );
     } else {
@@ -440,7 +453,7 @@ export default function App() {
     window.history.replaceState(null, '', url);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [state.background, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync]);
+  }, [state.background, state.backgroundChosen, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync]);
 
   // Caret hides once a word settles, full strength while typing
   // and on the empty stage. A trailing space keeps a subtle caret.
@@ -755,7 +768,10 @@ export default function App() {
   // and step quality down if the device cannot hold them. It
   // never steps back up mid-session, so the look never oscillates.
   useEffect(() => {
-    if (qualityTier === 'low' || preloader || mode !== 'type' || documentPaused) return;
+    // Never downgrade mid-export: the file was serialised at the
+    // tier the spec line promised. Poster samples too.
+    if (qualityTier === 'low' || preloader || documentPaused
+      || exportOpen || posterExporting) return;
     let raf = 0;
     let timer = 0;
     let cancelled = false;
@@ -782,7 +798,7 @@ export default function App() {
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
     };
-  }, [qualityTier, preloader, mode, documentPaused]);
+  }, [qualityTier, preloader, documentPaused, exportOpen, posterExporting]);
 
   // Idle prefetch only where it is free: never on low quality,
   // which already covers data saver and tiny-memory devices.
@@ -1232,6 +1248,10 @@ export default function App() {
       if (isComposingEvent(event)) return;
       if ((event.ctrlKey || event.metaKey) && event.key === '/') {
         event.preventDefault();
+        if (exportOpen || posterExporting) {
+          announce('Wait for the export to finish, or cancel it first');
+          return;
+        }
         if (!helpOpen) helpReturnFocusRef.current = document.activeElement as HTMLElement | null;
         setMoreOpen(false);
         setHelpOpen((open) => !open);
@@ -1255,6 +1275,20 @@ export default function App() {
       // still grows the garden unless Alt is held deliberately.
       if (event.altKey && !event.ctrlKey && !event.metaKey && !exportOpen) {
         const key = event.key.toLowerCase();
+        // Panel controls disable during a Poster export, so Alt
+        // shortcuts must not bypass them: changing world or
+        // regrowing mid-export would leave the preview showing
+        // one artwork while the file saves another, and Alt+E
+        // used to arm a hidden Export that popped open later.
+        if (posterExporting) {
+          // Share included: the native sheet can hide the tab
+          // and trip the recorder hidden-tab abort.
+          if (['b', 'c', 'f', 'e', 'm', 'p', 'r', 's', 'v'].includes(key)) {
+            event.preventDefault();
+            announce('Wait for the poster export to finish, or cancel it in the Poster panel');
+          }
+          return;
+        }
         const actions: Record<string, () => void> = {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
@@ -1455,9 +1489,23 @@ export default function App() {
 
   // Poster words update live without a history entry per keystroke.
   // Starting from empty rerolls the seed, same as typing on stage.
+  const posterEditHistoryRef = useRef(false);
   const handlePosterText = (value: string) => {
     const nextText = stripLeadingSpaces(sanitiseText(value));
+    if ([...value].length > MAX_TEXT_LENGTH
+      && [...nextText].length >= MAX_TEXT_LENGTH
+      && Date.now() - capAnnouncedAtRef.current > 4000) {
+      capAnnouncedAtRef.current = Date.now();
+      announce(`${MAX_TEXT_LENGTH} characters is the limit. Backspace makes room`);
+    }
     if (nextText === state.text) return;
+    // One history entry per Poster editing session, so Undo
+    // returns to the words before Poster edits began instead
+    // of reverting past them or claiming nothing to undo.
+    if (!posterEditHistoryRef.current) {
+      posterEditHistoryRef.current = true;
+      setHistory((current) => [...current.slice(-49), state]);
+    }
     editBurstRef.current = null;
     setFuture([]);
     setFallingRoses([]);
@@ -1491,6 +1539,7 @@ export default function App() {
       // Returning from Poster shows the complete garden at once.
       setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     }
+    if (next === 'poster') posterEditHistoryRef.current = false;
     setMode(next);
     announce(next === 'poster' ? 'Poster studio open. Words, world, style, motion, palette and export are in the panel' : 'Type mode open. Type anywhere on the stage');
     if (next === 'type') {
@@ -1639,7 +1688,7 @@ export default function App() {
     setSliderDraft(null);
     pendingStyleRef.current = null;
     setStyleMode(next);
-    announce(`${STYLE_LABELS[next]} style selected${next === 'original' ? '' : '. Adjust its slider beside the style controls'}`);
+    announce(`${STYLE_LABELS[next]} style selected${next === 'original' ? '' : '. Adjust its slider under the style choices'}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -1678,13 +1727,15 @@ export default function App() {
     cancelPreloader();
     if (!state.text.trim()) {
       announce(isCosmic ? 'Add a word first, then share the system' : isEmber ? 'Add a word first, then share the hearth' : 'Add a word first, then share the garden');
-      focusStage();
+      if (mode === 'poster') {
+        document.getElementById('poster-words')?.focus({ preventScroll: true });
+      } else focusStage();
       return;
     }
     setShareBusy(true);
     setSharedSync(true);
     const url = encodeSharedState(
-      { text: state.text, background: state.background, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
+      { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -2222,6 +2273,7 @@ export default function App() {
             onBackgroundChange={changeBackground}
             onWorldChange={changeWorld}
             onStyleChange={changeStyle}
+            onStyleParamsChange={setStyleParams}
             onShare={() => { void share(); }}
             shareBusy={shareBusy}
             onUndo={undo}

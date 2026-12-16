@@ -30,13 +30,24 @@ async function fetchAsDataUri(path: string): Promise<string> {
  * font files are unreachable, so exports still proceed with the
  * serif fallback instead of failing outright. */
 export function needsLatinExt(text: string): boolean {
-  return /[\u0100-\u024F\u1E00-\u1EFF\u2C60-\u2C7F\uA720-\uA7FF]/.test(text);
+  // Dagger and rupee live only in the ext cmap, despite sitting
+  // outside the obvious latin-ext blocks. U+0329 is ext-only too.
+  return /[\u0100-\u024F\u0329\u1E00-\u1EFF\u2020\u20B9\u2C60-\u2C7F\uA720-\uA7FF]/.test(text);
+}
+
+/** True when embedded CSS covers every Playfair subset the
+ * words need. Latin-only CSS after an ext fetch failure is a
+ * partial embed, and the save announcement must say so. */
+export function fontEmbedCovers(text: string, css: string): boolean {
+  if (!css) return false;
+  return !needsLatinExt(text) || css.includes('U+0100-02BA');
 }
 
 export function loadFontEmbedCss(text = '', signal?: AbortSignal): Promise<string> {
   const includeExt = needsLatinExt(text);
   let pending = cached.get(includeExt);
   if (!pending) {
+    let partialExtFailure = false;
     pending = (async () => {
       try {
         // Per-face settling: a latin-ext failure must not
@@ -46,6 +57,8 @@ export function loadFontEmbedCss(text = '', signal?: AbortSignal): Promise<strin
           includeExt ? fetchAsDataUri('fonts/playfair-500-ext.woff2') : Promise.resolve(''),
         ]);
         if (latinResult.status !== 'fulfilled') return '';
+        partialExtFailure = includeExt
+          && (extResult.status !== 'fulfilled' || !extResult.value);
         const face = (uri: string, range: string) =>
           `@font-face{font-family:'Playfair Display';font-style:normal;`
           + `font-weight:500;src:url(${uri}) format('woff2');unicode-range:${range}}`;
@@ -61,7 +74,11 @@ export function loadFontEmbedCss(text = '', signal?: AbortSignal): Promise<strin
     // A transient failure must not poison the session: evict
     // empty results so the next export retries the fetch.
     void pending.then((css) => {
-      if (!css && cached.get(includeExt) === pending) cached.delete(includeExt);
+      // Partial latin-only CSS is usable for this save, but must
+      // not poison later ext exports after one transient failure.
+      if ((!css || partialExtFailure) && cached.get(includeExt) === pending) {
+        cached.delete(includeExt);
+      }
     });
   }
   if (!signal) return pending;

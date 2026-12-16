@@ -857,7 +857,7 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMod
   }), quality.particleScale);
   return (
     <g aria-hidden="true" data-background-mode="themed" data-bloom-garden={theme.id}>
-      <rect x={x} y={y} width={w} height={h} fill={`url(#${rs.uid}-garden-base)`} />
+      <rect x={x} y={y} width={w} height={h} fill={`url(#${rs.uid}-garden-base)`} opacity={band ? 0.5 : 1} />
       <ellipse cx={x + w * 0.12 + shift} cy={y + h * 1.02} rx={w * 0.46} ry={h * 0.34}
         fill={`url(#${rs.uid}-garden-rose)`} opacity={0.62 * strength} />
       <ellipse cx={x + w * 0.92 - shift} cy={y - h * 0.04} rx={w * 0.34} ry={h * 0.3}

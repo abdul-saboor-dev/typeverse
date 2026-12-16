@@ -292,7 +292,7 @@ export function themedHearth(theme: BackgroundTheme): ThemedHearth {
 }
 
 export function isBackgroundId(value: string | null): value is BackgroundId {
-  return value !== null && value in BACKGROUNDS;
+  return value !== null && Object.hasOwn(BACKGROUNDS, value);
 }
 
 /** Old share links used noir, forest and paper. Map them onto the
@@ -309,7 +309,7 @@ const LEGACY_BACKGROUNDS: Record<string, BackgroundId> = {
 
 export function resolveBackgroundId(value: string | null): BackgroundId | null {
   if (isBackgroundId(value)) return value;
-  if (value !== null && value in LEGACY_BACKGROUNDS) return LEGACY_BACKGROUNDS[value];
+  if (value !== null && Object.hasOwn(LEGACY_BACKGROUNDS, value)) return LEGACY_BACKGROUNDS[value];
   return null;
 }
 

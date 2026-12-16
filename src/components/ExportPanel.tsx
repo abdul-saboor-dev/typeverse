@@ -16,6 +16,7 @@ import {
   EXPORT_FRAMES,
   EXPORT_MOTIONS,
   exportDuration,
+  exportFileStem,
   exportMotionFrame,
   exportMotionLabel,
   exportSaveButtonLabel,
@@ -29,8 +30,8 @@ import {
   type ExportSaveMode,
 } from '../engine/exportPanel';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
-import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
-import { mp4Claimed, recordLoop } from '../engine/recordLoop';
+import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
+import { loopRecordingSupported, mp4Claimed, recordLoop } from '../engine/recordLoop';
 import type { BackgroundMode, BackgroundTheme } from '../themes/backgrounds';
 import { EXPORT_FORMAT_HELP, EXPORT_MOTION_HELP, exportStatusLine } from '../engine/panel';
 import {
@@ -39,6 +40,11 @@ import {
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
+// Frame, format and motion survive closing Export to change
+// world or palette. Session only: a reload starts at defaults.
+let savedFrameId: ExportFrameId = '4:5';
+let savedMotion: ExportMotionId = 'sway';
+let savedSaveMode: ExportSaveMode = 'loop';
 
 interface Props {
   text: string;
@@ -54,6 +60,24 @@ interface Props {
   world?: WorldId;
   quality?: QualityProfile;
   onClose: () => void;
+}
+
+/** canvas.toBlob with Cancel honoured during the encode, not
+ * only after it finishes. */
+function canvasPngBlob(
+  canvas: HTMLCanvasElement,
+  signal?: AbortSignal,
+): Promise<Blob | null> {
+  return Promise.race([
+    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png')),
+    new Promise<never>((_resolve, reject) => {
+      if (!signal) return;
+      if (signal.aborted) reject(new Error('Export cancelled'));
+      else signal.addEventListener(
+        'abort', () => reject(new Error('Export cancelled')), { once: true },
+      );
+    }),
+  ]);
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -77,15 +101,18 @@ export function ExportPanel({
   glyphVersion, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
   onClose,
 }: Props) {
-  const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
-  const [motion, setMotion] = useState<ExportMotionId>('sway');
-  const [saveMode, setSaveMode] = useState<ExportSaveMode>('loop');
+  const [frameId, setFrameId] = useState<ExportFrameId>(savedFrameId);
+  const [motion, setMotion] = useState<ExportMotionId>(savedMotion);
+  const [saveMode, setSaveMode] = useState<ExportSaveMode>(savedSaveMode);
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
   const [exportError, setExportError] = useState('');
   const [previewPaused, setPreviewPaused] = useState(false);
   const [previewNonce, setPreviewNonce] = useState(0);
+  useEffect(() => { savedFrameId = frameId; }, [frameId]);
+  useEffect(() => { savedMotion = motion; }, [motion]);
+  useEffect(() => { savedSaveMode = saveMode; }, [saveMode]);
   const abortRef = useRef<AbortController | null>(null);
   const lineRefs = useRef<(SVGSVGElement | null)[]>([]);
   const mountedRef = useRef(true);
@@ -93,12 +120,14 @@ export function ExportPanel({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const spec = frameSpec(frameId);
-  const fileStem = world === 'cosmic' ? 'typeverse-cosmic' : world === 'ember' ? 'typeverse-ember' : 'typeverse-garden';
+  const fileStem = exportFileStem(world, text, frameId);
   const duration = exportDuration(motion, text);
   const hasWords = text.trim().length > 0;
   const lines = useMemo(() => wrapForFrame(text, frameId), [text, frameId]);
 
   const mp4Supported = mp4Claimed();
+  const recorderSupported = loopRecordingSupported();
+  const loopUnsupported = saveMode === 'loop' && !recorderSupported;
   const exportingRef = useRef('');
   exportingRef.current = exporting;
   const onCloseRef = useRef(onClose);
@@ -121,6 +150,9 @@ export function ExportPanel({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // Help owns Esc while it is open; cancelling the export
+        // underneath it as well would be a nasty surprise.
+        if (document.querySelector('.help-overlay')) return;
         event.preventDefault();
         // Escape during any export cancels it. It used to close
         // the panel during Still/Vector while the file still
@@ -241,23 +273,24 @@ export function ExportPanel({
       const clone = svg.cloneNode(true) as SVGSVGElement;
       const { bandHeight, bandTop, fit } = lineScenes[i];
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      // Full frame height, offset by the band top: the preview
+      // shows overflow up to the frame edge, so the file must
+      // too. A 1.6-band window used to clip tall Cosmic and
+      // Ember artwork the preview had shown whole.
       clone.setAttribute('x', '0');
-      clone.setAttribute('y', String(Math.round(bandTop - bandHeight * 0.3)));
+      clone.setAttribute('y', '0');
       clone.setAttribute('width', String(spec.width));
-      clone.setAttribute('height', String(Math.round(bandHeight * 1.6)));
-      clone.setAttribute('viewBox', `0 ${Math.round(-bandHeight * 0.3)} ${spec.width} ${Math.round(bandHeight * 1.6)}`);
+      clone.setAttribute('height', String(spec.height));
+      clone.setAttribute('viewBox', `0 ${Math.round(-bandTop)} ${spec.width} ${spec.height}`);
       clone.setAttribute('overflow', 'visible');
       clone.removeAttribute('class');
-      // Ground, aida and margin cover the whole frame, not just
-      // the line band, so patterned styles have no band seam.
       // The outer frame rect is the ground. A per-line ground
-      // rect would paint over the line above it, so only the
-      // transparent pattern rect expands to cover the frame.
+      // rect would paint over the line above it, so it goes.
+      // The aida pattern stays band-height, exactly as the
+      // preview shows it: expanding it painted dots over the
+      // artwork of every line above.
       clone.querySelectorAll(':scope > rect').forEach((rect) => {
-        if ((rect.getAttribute('fill') ?? '').startsWith('url(')) {
-          rect.setAttribute('y', String(-2000));
-          rect.setAttribute('height', '4000');
-        } else {
+        if (!(rect.getAttribute('fill') ?? '').startsWith('url(')) {
           rect.remove();
         }
       });
@@ -289,9 +322,12 @@ export function ExportPanel({
       + '</svg>';
   };
 
+  const fontFallbackRef = useRef(false);
   const loadFrameImage = async (signal?: AbortSignal): Promise<HTMLImageElement> => {
     const raw = serialiseFrameSvg();
-    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss(text, signal)) : null;
+    const fontCss = await loadFontEmbedCss(text, signal);
+    fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
+    const markup = raw ? embedFontInSvg(raw, fontCss) : null;
     if (!markup) throw new Error('Frame not ready');
     if (signal?.aborted) throw new Error('Export cancelled');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
@@ -327,11 +363,13 @@ export function ExportPanel({
     try {
       const raw = serialiseFrameSvg();
       if (!raw) throw new Error('Frame not ready');
-      const markup = embedFontInSvg(raw, await loadFontEmbedCss(text, controller.signal));
+      const fontCss = await loadFontEmbedCss(text, controller.signal);
+      fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
+      const markup = embedFontInSvg(raw, fontCss);
       if (controller.signal.aborted) throw new Error('Export cancelled');
       setExportPercent(90);
       downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), `${fileStem}.svg`);
-      announce(`Vector SVG saved, ${spec.width} by ${spec.height} viewBox`);
+      announce(`Vector SVG download started, ${spec.width} by ${spec.height} viewBox${fontFallbackRef.current ? ', with fallback serif because Playfair could not load' : ''}`);
     } catch {
       const message = controller.signal.aborted
         ? 'Vector SVG cancelled. No file was saved'
@@ -364,11 +402,11 @@ export function ExportPanel({
       context.fillStyle = theme.page;
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const blob = await canvasPngBlob(canvas, controller.signal);
       if (!blob) throw new Error('PNG export failed');
       if (controller.signal.aborted) throw new Error('Export cancelled');
       downloadBlob(blob, `${fileStem}.png`);
-      announce(`Still PNG saved, ${canvas.width} by ${canvas.height}`);
+      announce(`Still PNG download started, ${canvas.width} by ${canvas.height}${fontFallbackRef.current ? ', with fallback serif because Playfair could not load' : ''}`);
     } catch {
       const message = controller.signal.aborted
         ? 'Still PNG cancelled. No file was saved'
@@ -390,18 +428,22 @@ export function ExportPanel({
     canvas.height = loopSize.height;
     const context = canvas.getContext('2d');
     if (!context) {
-      announce('Loop export is not supported in this browser. Still PNG and Vector SVG still work');
+      const message = 'Loop export is not supported in this browser. Still PNG and Vector SVG still work';
+      setExportError(message);
+      announce(message);
       return;
     }
     // Honest label until the recorder confirms its real mime:
     // a claimed MP4 can still land as WebM on Android.
-    setExporting('Loop video');
-    setExportPercent(0);
+    setExporting('Preparing loop');
+    setExportPercent(5);
     setExportError('');
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       const image = await loadFrameImage(controller.signal);
+      setExporting('Loop video');
+      setExportPercent(0);
       const recorded = await recordLoop({
         canvas,
         durationMs: duration * 1000,
@@ -409,6 +451,7 @@ export function ExportPanel({
         isMounted: () => mountedRef.current,
         signal: controller.signal,
         onProgress: setExportPercent,
+        onRetry: (family) => setExporting(`Loop video, retrying as ${family === 'mp4' ? 'MP4' : 'WebM'}`),
         draw: (at) => {
           const motionFrame = exportMotionFrame(motion, at, 1, world);
           context.save();
@@ -427,10 +470,10 @@ export function ExportPanel({
           context.restore();
         },
       });
-      downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}.mp4` : `${fileStem}.webm`);
+      downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}-${motion}.mp4` : `${fileStem}-${motion}.webm`);
       announce(recorded.isMp4
-        ? `Loop MP4 saved, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps`
-        : `Loop WebM saved, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps. MP4 recording is not supported here`);
+        ? `Loop MP4 download started, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps target`
+        : `Loop WebM download started, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps target. MP4 recording is not supported here`);
     } catch (error) {
       if (mountedRef.current) {
         const message = controller.signal.aborted
@@ -455,10 +498,13 @@ export function ExportPanel({
       aria-modal="true"
       aria-label={world === 'cosmic' ? 'Export system' : world === 'ember' ? 'Export hearth' : 'Export garden'}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !exporting) onClose();
+        if (event.target !== event.currentTarget) return;
+        if (exporting) announce('Cancel the export before closing Export');
+        else onClose();
       }}
     >
       <div
+        data-preview-paused={previewPaused || undefined}
         className="export-frame"
         style={{
           aspectRatio: `${spec.width} / ${spec.height}`,
@@ -577,7 +623,7 @@ export function ExportPanel({
         <p className="export-group-label" aria-hidden="true">format</p>
         <div className="export-chip-row" role="group" aria-label="Save as">
           {([
-            ['loop', exportSaveLabel('loop', mp4Supported)],
+            ['loop', exportSaveLabel('loop', mp4Supported, recorderSupported)],
             ['still', exportSaveLabel('still')],
             ['vector', exportSaveLabel('vector')],
           ] as const).map(([id, label]) => (
@@ -632,7 +678,7 @@ export function ExportPanel({
           </div>
           <div className="export-preview-actions">
             <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} aria-label={previewPaused ? 'Play preview' : 'Pause preview'} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play' : 'Pause'}</button>
-            <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
+            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : 'Restart motion preview from the beginning'} onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
           </div>
           </>
         )}
@@ -642,26 +688,28 @@ export function ExportPanel({
             exporting,
             percent: exportPercent,
             error: exportError,
-            summary: saveMode === 'loop'
-              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps · ${fileStem}.${mp4Supported ? 'mp4 or webm' : 'webm'}`
+            summary: loopUnsupported
+              ? 'Video recording is not supported in this browser. Still PNG and Vector SVG still work'
+              : saveMode === 'loop'
+              ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps target · ${fileStem}-${motion}.${mp4Supported ? 'mp4 or webm' : 'webm'}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : ''}`
               : saveMode === 'still'
-                ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${`${fileStem}.png`}`
-                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${`${fileStem}.svg`}`,
+                ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${`${fileStem}.png`}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : ''}`
+                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${`${fileStem}.svg`}${quality.tier !== 'high' ? ` · ${quality.tier} quality on this device` : ''}`,
           })}
         </p>
         <button
           ref={saveRef}
           type="button"
           className="pill pill-primary export-save"
-          disabled={!hasWords || Boolean(exporting)}
-          title={!hasWords ? 'Add a word first' : exporting ? 'Export already running. Cancel it before starting another' : `Save ${exportSaveLabel(saveMode, mp4Supported)}`}
+          disabled={!hasWords || Boolean(exporting) || loopUnsupported}
+          title={!hasWords ? 'Add a word first' : loopUnsupported ? 'Video recording is not supported in this browser. Still PNG and Vector SVG still work' : exporting ? 'Export already running. Cancel it before starting another' : `Save ${exportSaveLabel(saveMode, mp4Supported, recorderSupported)}`}
           onClick={() => {
             if (saveMode === 'loop') void saveLoop();
             else if (saveMode === 'still') void savePng();
             else void saveSvg();
           }}
         >
-          {exporting ? `${exporting} ${exportPercent}%` : !hasWords ? 'Add a word to save' : exportSaveButtonLabel(saveMode, mp4Supported)}
+          {exporting ? `${exporting} ${exportPercent}%` : !hasWords ? 'Add a word to save' : exportSaveButtonLabel(saveMode, mp4Supported, recorderSupported)}
         </button>
         {exporting && (
           <button ref={cancelRef} type="button" className="pill export-cancel" onClick={() => abortRef.current?.abort()} title="Stop this export and discard the partial file">Cancel export</button>

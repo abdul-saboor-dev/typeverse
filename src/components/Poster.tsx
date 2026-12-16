@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
 import { EmberScene } from './EmberScene';
@@ -9,25 +9,31 @@ import { condenseWidths, generateBloomScene, growthIds, typeFit, type TypeFit } 
 import { measureGlyphs } from '../engine/glyphs';
 import {
   POSTER_PRESETS,
-  crc32,
   posterFrame,
   zipStore,
   type PosterPresetId,
 } from '../engine/poster';
-import { mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
+import { exportFileStem, mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
-import { STYLE_LABELS, STYLE_ORDER, type StyleMode, type StyleParams } from '../engine/styleModes';
+import {
+  DEFAULT_STYLE_PARAMS, STYLE_LABELS, STYLE_ORDER, clampStyleParams,
+  sliderForStyle, sliderInputValue, sliderParamValue,
+  type StyleMode, type StyleParams,
+} from '../engine/styleModes';
 import { posterExportSummary } from '../engine/panel';
-import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
-import { recordLoop } from '../engine/recordLoop';
+import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
+import { loopRecordingSupported, recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
+// Motion preset survives a trip back to Type mode. Session
+// only: a reload starts at Breathe.
+let savedPresetId: PosterPresetId = 'breathe';
 
 interface Props {
   text: string;
@@ -44,6 +50,7 @@ interface Props {
   onBackgroundChange: (background: BackgroundId) => void;
   onWorldChange?: (world: WorldId) => void;
   onStyleChange?: (style: StyleMode) => void;
+  onStyleParamsChange?: (params: StyleParams) => void;
   onShare?: () => void;
   shareBusy?: boolean;
   onUndo?: () => void;
@@ -58,6 +65,24 @@ interface Props {
 
 const POSTER_SIZE = 1000;
 
+/** canvas.toBlob with Cancel honoured during the encode, not
+ * only after it finishes. */
+function canvasPngBlob(
+  canvas: HTMLCanvasElement,
+  signal?: AbortSignal,
+): Promise<Blob | null> {
+  return Promise.race([
+    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png')),
+    new Promise<never>((_resolve, reject) => {
+      if (!signal) return;
+      if (signal.aborted) reject(new Error('Export cancelled'));
+      else signal.addEventListener(
+        'abort', () => reject(new Error('Export cancelled')), { once: true },
+      );
+    }),
+  ]);
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -66,7 +91,7 @@ function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 interface PosterLine {
@@ -126,9 +151,9 @@ function posterLines(
  */
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onShare, shareBusy = false, onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
+  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onShare, shareBusy = false, onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
 }: Props) {
-  const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
+  const [presetId, setPresetId] = useState<PosterPresetId>(savedPresetId);
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
@@ -136,6 +161,7 @@ export function Poster({
   const [exportError, setExportError] = useState('');
   const [previewPaused, setPreviewPaused] = useState(false);
   const [previewNonce, setPreviewNonce] = useState(0);
+  useEffect(() => { savedPresetId = presetId; }, [presetId]);
   const abortRef = useRef<AbortController | null>(null);
   const cancelFramesRef = useRef(false);
   const exportSize = quality.posterExportEdge;
@@ -143,8 +169,34 @@ export function Poster({
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   useEffect(() => { onExportingChange?.(Boolean(exporting)); }, [exporting, onExportingChange]);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const lastExportButtonRef = useRef<HTMLButtonElement | null>(null);
+  const exportingRef = useRef('');
+  exportingRef.current = exporting;
+  // Export start disables the clicked button and focus would
+  // drop to the body; park it on Cancel, then hand it back.
+  useEffect(() => {
+    if (exporting) cancelRef.current?.focus();
+    else if (document.activeElement === document.body) {
+      lastExportButtonRef.current?.focus();
+    }
+  }, [exporting]);
+  // Help promises Esc cancels a running export. That held in
+  // Export but not here, where Esc did nothing mid-export.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && exportingRef.current
+        && !document.querySelector('.help-overlay')) {
+        event.preventDefault();
+        abortRef.current?.abort();
+        cancelFramesRef.current = true;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const theme = BACKGROUNDS[background];
-  const fileStem = world === 'cosmic' ? 'typeverse-cosmic' : world === 'ember' ? 'typeverse-ember' : 'typeverse';
+  const fileStem = `${exportFileStem(world, text)}-poster`;
   const motionLabels = world === 'cosmic'
     ? { breathe: 'Orbit drift', 'grow-wither': 'Open and settle', typed: 'Reveal', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Drift and fade', visitor: 'Visitor sway' }
     : world === 'ember'
@@ -236,12 +288,15 @@ export function Poster({
   // never exports a partial word as the still. The hidden source
   // SVG mounts only on first export intent, halving Poster nodes
   // during preview on low-end devices.
+  // Export source renders at preview size, so backdrop and
+  // stitch composition match the preview exactly at every
+  // quality tier. The raster scales to the export edge.
   const exportLines = useMemo(
     () => (exportSourceReady
-      ? decorateLines(posterLines(text, seed, exportSize, world), exportSize)
+      ? decorateLines(posterLines(text, seed, POSTER_SIZE, world), POSTER_SIZE)
       : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [exportSourceReady, text, seed, glyphVersion, world, prunedIds, exportSize],
+    [exportSourceReady, text, seed, glyphVersion, world, prunedIds],
   );
   // The duplicate export tree unmounts shortly after an export
   // settles instead of re-rendering on every keystroke forever.
@@ -273,28 +328,27 @@ export function Poster({
       const clone = svg.cloneNode(true) as SVGSVGElement;
       const { bandHeight, bandTop, fit } = lines[i];
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      // Full square, offset by the band top, so artwork the
+      // preview shows up to the edge is never clipped in file.
       clone.setAttribute('x', '0');
-      clone.setAttribute('y', String(Math.round(bandTop - bandHeight * 0.3)));
-      clone.setAttribute('width', String(exportSize));
-      clone.setAttribute('height', String(Math.round(bandHeight * 1.6)));
-      clone.setAttribute('viewBox', `0 ${Math.round(-bandHeight * 0.3)} ${exportSize} ${Math.round(bandHeight * 1.6)}`);
+      clone.setAttribute('y', '0');
+      clone.setAttribute('width', String(POSTER_SIZE));
+      clone.setAttribute('height', String(POSTER_SIZE));
+      clone.setAttribute('viewBox', `0 ${Math.round(-bandTop)} ${POSTER_SIZE} ${POSTER_SIZE}`);
       clone.setAttribute('overflow', 'visible');
       clone.removeAttribute('class');
       // The outer frame rect is the ground. A per-line ground
-      // rect would paint over the line above it, so only the
-      // transparent pattern rect expands to cover the frame.
+      // rect would paint over the line above it, so it goes.
+      // Aida stays band-height, exactly as previewed.
       clone.querySelectorAll(':scope > rect').forEach((rect) => {
-        if ((rect.getAttribute('fill') ?? '').startsWith('url(')) {
-          rect.setAttribute('y', String(-2000));
-          rect.setAttribute('height', '4000');
-        } else {
+        if (!(rect.getAttribute('fill') ?? '').startsWith('url(')) {
           rect.remove();
         }
       });
       clone.querySelectorAll(':scope > line').forEach((line) => {
         if (line.getAttribute('x1') === line.getAttribute('x2')) {
-          line.setAttribute('y1', String(-exportSize));
-          line.setAttribute('y2', String(exportSize * 2));
+          line.setAttribute('y1', String(-POSTER_SIZE));
+          line.setAttribute('y2', String(POSTER_SIZE * 2));
         }
       });
       clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
@@ -309,21 +363,24 @@ export function Poster({
       clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
       parts.push(new XMLSerializer().serializeToString(clone));
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${exportSize} ${exportSize}" width="${exportSize}" height="${exportSize}">`
-      + `<defs><clipPath id="frame-clip"><rect width="${exportSize}" height="${exportSize}"/></clipPath></defs>`
-      + `<rect width="${exportSize}" height="${exportSize}" fill="${theme.page}"/>`
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${POSTER_SIZE} ${POSTER_SIZE}" width="${POSTER_SIZE}" height="${POSTER_SIZE}">`
+      + `<defs><clipPath id="frame-clip"><rect width="${POSTER_SIZE}" height="${POSTER_SIZE}"/></clipPath></defs>`
+      + `<rect width="${POSTER_SIZE}" height="${POSTER_SIZE}" fill="${theme.page}"/>`
       + `<g clip-path="url(#frame-clip)">` + parts.join('') + '</g>'
       + '</svg>';
   };
 
+  const fontFallbackRef = useRef(false);
   const loadExportImage = async (signal?: AbortSignal): Promise<HTMLImageElement> => {
     await ensureExportSource();
     // Lines are computed fresh here: the render closure still
     // holds the pre-intent empty list.
     const raw = serialiseExportSvg(
-      decorateLines(posterLines(text, seed, exportSize, world), exportSize),
+      decorateLines(posterLines(text, seed, POSTER_SIZE, world), POSTER_SIZE),
     );
-    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss(text, signal)) : null;
+    const fontCss = await loadFontEmbedCss(text, signal);
+    fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
+    const markup = raw ? embedFontInSvg(raw, fontCss) : null;
     if (!markup) throw new Error('Poster not ready');
     if (signal?.aborted) throw new Error('Export cancelled');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
@@ -343,7 +400,7 @@ export function Poster({
       });
       return image;
     } finally {
-      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
   };
 
@@ -390,11 +447,11 @@ export function Poster({
       context.fillStyle = theme.page;
       context.fillRect(0, 0, exportSize, exportSize);
       context.drawImage(image, 0, 0, exportSize, exportSize);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const blob = await canvasPngBlob(canvas, controller.signal);
       if (!blob) throw new Error('PNG export failed');
       if (controller.signal.aborted) throw new Error('Export cancelled');
-      downloadBlob(blob, `${fileStem}-poster.png`);
-      announce(`Poster PNG saved, ${exportSize} by ${exportSize}`);
+      downloadBlob(blob, `${fileStem}.png`);
+      announce(`Poster PNG download started, ${exportSize} by ${exportSize}${fontFallbackRef.current ? ', with fallback serif because Playfair could not load' : ''}`);
     } catch {
       const message = controller.signal.aborted
         ? 'Poster PNG cancelled. No file was saved'
@@ -415,16 +472,20 @@ export function Poster({
     canvas.height = exportSize;
     const context = canvas.getContext('2d');
     if (!context) {
-      announce('Video export is not supported in this browser. PNG frames still work');
+      const message = 'Video export is not supported in this browser. PNG frames still work';
+      setExportError(message);
+      announce(message);
       return;
     }
-    setExporting('Loop video');
-    setExportPercent(0);
+    setExporting('Preparing loop');
+    setExportPercent(5);
     setExportError('');
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       const image = await loadExportImage(controller.signal);
+      setExporting('Loop video');
+      setExportPercent(0);
       const recorded = await recordLoop({
         canvas,
         durationMs: durationSeconds * 1000,
@@ -432,12 +493,13 @@ export function Poster({
         isMounted: () => mountedRef.current,
         signal: controller.signal,
         onProgress: setExportPercent,
+        onRetry: (family) => setExporting(`Loop video, retrying as ${family === 'mp4' ? 'MP4' : 'WebM'}`),
         draw: (at) => drawFrame(context, image, exportSize, at),
       });
-      downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}-poster.mp4` : `${fileStem}-poster.webm`);
+      downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}-${presetId}.mp4` : `${fileStem}-${presetId}.webm`);
       announce(recorded.isMp4
-        ? 'Poster MP4 saved'
-        : 'Poster WebM saved, MP4 recording is not supported here');
+        ? `Poster MP4 download started, ${exportSize} by ${exportSize}, ${durationSeconds}s at ${quality.loopFps} fps target`
+        : `Poster WebM download started, ${exportSize} by ${exportSize}, ${durationSeconds}s at ${quality.loopFps} fps target. MP4 recording is not supported here`);
     } catch (error) {
       if (mountedRef.current) {
         const message = controller.signal.aborted
@@ -477,7 +539,7 @@ export function Poster({
       for (let i = 0; i < frameCount; i += 1) {
         if (!mountedRef.current || cancelFramesRef.current || controller.signal.aborted) throw new Error('Frames cancelled');
         drawFrame(context, image, size, i / frameCount);
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+        const blob = await canvasPngBlob(canvas, controller.signal);
         if (!blob) throw new Error('Frame export failed');
         const data = new Uint8Array(await blob.arrayBuffer());
         totalBytes += data.length;
@@ -490,7 +552,6 @@ export function Poster({
         entries.push({
           name: `frame-${String(i + 1).padStart(3, '0')}.png`,
           data,
-          crc: crc32(data),
         });
         setExportPercent(Math.round(((i + 1) / frameCount) * 95));
         // Yield every few frames so Cancel and paint stay live.
@@ -500,10 +561,21 @@ export function Poster({
       setExporting('Packing frames');
       setExportPercent(98);
       await new Promise((resolve) => window.setTimeout(resolve, 0));
-      downloadBlob(zipStore(entries), `${fileStem}-poster-frames.zip`);
-      announce(`Poster frames saved, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
+      if (cancelFramesRef.current || controller.signal.aborted) throw new Error('Frames cancelled');
+      // Timing travels inside the archive too. A frames folder
+      // imported at a default 24 or 30 fps would change duration.
+      const readme = new TextEncoder().encode(
+        `Typeverse poster frames\nPreset: ${presetId}\nFrames: ${frameCount}\nFrame rate: ${fps} fps\nDuration: ${durationSeconds} seconds\nSize: ${exportSize} by ${exportSize}\nImport frame-001.png onwards at ${fps} fps.\n`,
+      );
+      downloadBlob(
+        zipStore([{ name: 'README.txt', data: readme }, ...entries]),
+        `${fileStem}-${presetId}-${fps}fps-frames.zip`,
+      );
+      announce(`Poster frames download started, ${frameCount} PNGs at ${fps} fps, ${size} by ${size}`);
     } catch (error) {
-      const message = error instanceof Error && error.message === 'Frames cancelled'
+      const cancelled = cancelFramesRef.current || controller.signal.aborted
+        || (error instanceof Error && error.message.includes('cancelled'));
+      const message = cancelled
         ? 'Poster frames cancelled. No partial zip was saved'
         : error instanceof Error && error.message.startsWith('Frames too large')
           ? error.message
@@ -541,7 +613,7 @@ export function Poster({
             autoCorrect="off"
             spellCheck={false}
             placeholder="Type a word"
-            title="Caps and spaces are kept exactly"
+            title="Caps are kept. Leading spaces and emoji are removed, 48 character limit"
           />
           <p className="poster-count" aria-hidden="true">{[...text].length} / {MAX_TEXT_LENGTH}</p>
           <div className="poster-action-row">
@@ -550,7 +622,7 @@ export function Poster({
             </button>
             <button type="button" className="pill" onClick={onClear} disabled={Boolean(exporting) || !text} title={text ? 'Clear poster words. Undo restores them' : 'Nothing to clear yet'}>Clear</button>
             <button type="button" className="pill" onClick={onUndo} disabled={Boolean(exporting) || !canUndo} title={canUndo ? 'Undo the last change' : 'Nothing to undo yet'}>Undo</button>
-            <button type="button" className="pill" onClick={onShare} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} title={hasWords ? 'Share this exact poster setup' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : 'Share'}</button>
+            <button type="button" className="pill" onClick={onShare} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} title={hasWords ? 'Share these words and look' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : 'Share'}</button>
           </div>
           {!hasWords && (
             <p className="poster-note">Add a word to export.</p>
@@ -569,6 +641,57 @@ export function Poster({
               <button key={id} type="button" aria-pressed={styleMode === id} className={styleMode === id ? 'selected' : undefined} disabled={Boolean(exporting)} title={`${STYLE_LABELS[id]} style`} onClick={() => onStyleChange?.(id)}>{id === 'cross-stitch' ? 'Stitch' : STYLE_LABELS[id]}</button>
             ))}
           </div>
+          {(() => {
+            const slider = sliderForStyle(styleMode ?? 'original');
+            if (!slider) return null;
+            const params = styleParams ?? DEFAULT_STYLE_PARAMS;
+            const value = params[slider.key];
+            const inputValue = sliderInputValue(slider, value);
+            const fill = ((inputValue - slider.min) / (slider.max - slider.min)) * 100;
+            return (
+              <label className="style-slider poster-style-slider">
+                <span>{slider.label}</span>
+                <input
+                  type="range"
+                  data-style-param={slider.key}
+                  aria-label={slider.ariaLabel}
+                  aria-valuetext={slider.format(value)}
+                  title={slider.ariaLabel}
+                  min={slider.min}
+                  max={slider.max}
+                  step={slider.step}
+                  value={inputValue}
+                  disabled={Boolean(exporting) || !onStyleParamsChange}
+                  style={{ '--slider-fill': `${fill}%` } as CSSProperties}
+                  onChange={(event) => {
+                    const nextValue = sliderParamValue(
+                      slider, Number.parseFloat(event.target.value),
+                    );
+                    onStyleParamsChange?.(clampStyleParams({
+                      ...params, [slider.key]: nextValue,
+                    }));
+                  }}
+                />
+                <output aria-label={`${slider.label} value`}>{slider.format(value)}</output>
+                <button
+                  type="button"
+                  className="slider-reset"
+                  disabled={Boolean(exporting) || !onStyleParamsChange}
+                  title={`Reset ${slider.label.toLowerCase()} to its default`}
+                  aria-label={`Reset ${slider.label.toLowerCase()} slider`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onStyleParamsChange?.(clampStyleParams({
+                      ...params, [slider.key]: DEFAULT_STYLE_PARAMS[slider.key],
+                    }));
+                    announce(`${slider.label} reset to ${slider.format(DEFAULT_STYLE_PARAMS[slider.key])}`);
+                  }}
+                >
+                  <span aria-hidden="true">↺</span>
+                </button>
+              </label>
+            );
+          })()}
         </section>
 
         <section className="poster-section" aria-labelledby="poster-motion-heading">
@@ -610,7 +733,7 @@ export function Poster({
           </div>
           <div className="poster-action-row">
             <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} aria-label={previewPaused ? 'Play preview' : 'Pause preview'} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play' : 'Pause'}</button>
-            <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
+            <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : 'Restart motion preview from the beginning'} onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
           </div>
           {reducedMotion && (
             <p className="poster-note">Reduced motion holds the preview still.</p>
@@ -663,15 +786,15 @@ export function Poster({
 
         <section className="poster-section" aria-labelledby="poster-export-heading">
           <h2 id="poster-export-heading">Export</h2>
-          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps)} PNG saves the settled artwork, with no motion.</p>
+          <p className="poster-note">{posterExportSummary(exportSize, durationSeconds, quality.loopFps, quality.posterZipFps)} PNG saves the settled artwork, with no motion. Video saves as {fileStem}-{presetId}.mp4 or .webm.{quality.tier !== 'high' ? ` ${quality.tier[0].toUpperCase()}${quality.tier.slice(1)} quality on this device.` : ''}</p>
           <div className="poster-export-row">
-            <button type="button" className="pill pill-primary" onClick={exportPng} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the settled artwork as one ${exportSize} by ${exportSize} PNG, with no motion`}>
+            <button type="button" className="pill pill-primary" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportPng(); }} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the settled artwork as one ${exportSize} by ${exportSize} PNG, with no motion`}>
               Settled PNG
             </button>
-            <button type="button" className="pill" onClick={exportVideo} disabled={!hasWords || Boolean(exporting) || typeof MediaRecorder === 'undefined'} title={typeof MediaRecorder === 'undefined' ? 'Video recording is not supported in this browser. PNG frames still work' : !hasWords ? 'Add a word first' : `Save the ${preset.label} loop as video`}>
+            <button type="button" className="pill" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportVideo(); }} disabled={!hasWords || Boolean(exporting) || !loopRecordingSupported()} title={!loopRecordingSupported() ? 'Video recording is not supported in this browser. PNG frames still work' : !hasWords ? 'Add a word first' : `Save the ${motionLabels ? motionLabels[presetId] : preset.label} loop as video`}>
               Loop video
             </button>
-            <button type="button" className="pill" onClick={exportFrames} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save ${preset.label} as a zip of PNG frames`}>
+            <button type="button" className="pill" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportFrames(); }} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save ${motionLabels ? motionLabels[presetId] : preset.label} as a zip of ${Math.round(durationSeconds * quality.posterZipFps)} PNG frames`}>
               PNG frames zip
             </button>
           </div>
@@ -689,7 +812,7 @@ export function Poster({
               >
                 <span style={{ width: `${exportPercent}%` }} />
               </div>
-              <button type="button" className="pill poster-cancel" onClick={() => { abortRef.current?.abort(); cancelFramesRef.current = true; }} title="Stop this export and discard the partial file">Cancel export</button>
+              <button ref={cancelRef} type="button" className="pill poster-cancel" onClick={() => { abortRef.current?.abort(); cancelFramesRef.current = true; }} title="Stop this export and discard the partial file">Cancel export</button>
             </div>
           )}
         </section>
@@ -697,6 +820,7 @@ export function Poster({
 
       <section className="poster-preview" aria-label="Poster preview">
         <div
+          data-preview-paused={previewPaused || undefined}
           className="poster-square"
           style={{ background: theme.page }}
         >
