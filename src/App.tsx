@@ -45,7 +45,7 @@ function stageViewBox(width: number, height: number): StageViewBox {
 function fitScene(scene: Scene, viewBox: StageViewBox, glyphXHeight: number): SceneFit {
   const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
   const scale = fitScale(scene.contentWidth, viewBox.width, viewBox.height, glyphXHeight);
-  const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * 0.61;
+  const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * 0.615;
   return {
     scale,
     tx: viewBox.width / 2 - scale * (lineWidth / 2),
@@ -226,18 +226,31 @@ export default function App() {
     // rendering. An empty result means the stylesheet never
     // arrived, and measuring the fallback serif would oversize
     // the garden, so the Playfair table keeps holding proportions.
-    document.fonts?.load('400 220px "Playfair Display"')
-      .then((faces) => {
-        if (faces.length > 0) {
-          setPlayfairReady(true);
-          remeasure();
-        }
-      })
-      .catch(() => {});
-    document.fonts?.addEventListener?.('loadingdone', remeasure);
+    // Retry on every loadingdone: if the stylesheet had not been
+    // applied yet when load() first ran, it resolves empty and
+    // Playfair would never be trusted, leaving fallback metrics
+    // in charge of the fit. Only a resolved load with actual
+    // faces counts as ready.
+    const tryPlayfair = () => {
+      document.fonts?.load('400 220px "Playfair Display"')
+        .then((faces) => {
+          if (faces.length > 0) {
+            setPlayfairReady(true);
+            remeasure();
+          }
+        })
+        .catch(() => {});
+    };
+    tryPlayfair();
+    document.fonts?.ready.then(tryPlayfair).catch(() => {});
+    const onLoadingDone = () => {
+      tryPlayfair();
+      remeasure();
+    };
+    document.fonts?.addEventListener?.('loadingdone', onLoadingDone);
     return () => {
       cancelled = true;
-      document.fonts?.removeEventListener?.('loadingdone', remeasure);
+      document.fonts?.removeEventListener?.('loadingdone', onLoadingDone);
     };
   }, []);
 

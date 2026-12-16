@@ -77,7 +77,9 @@ export function measureGlyphs(text: string): GlyphMetrics {
   }
   if (cachedXHeight === null) {
     const ascent = ctx?.measureText('x').actualBoundingBoxAscent;
-    cachedXHeight = ascent && ascent > 0 ? ascent : GLYPH_X_HEIGHT;
+    // Floor at the design x-height: a fallback serif measuring
+    // smaller must never inflate the fit scale past the cap.
+    cachedXHeight = Math.max(ascent && ascent > 0 ? ascent : 0, GLYPH_X_HEIGHT);
   }
   return { widths, xHeight: cachedXHeight };
 }
