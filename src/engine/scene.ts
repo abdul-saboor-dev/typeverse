@@ -242,8 +242,12 @@ export interface BloomScene {
   ambientHeads: AmbientHead[];
   /** Local-coordinate bounds of the whole garden, used for fitting. */
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
-  /** Width of the typed line itself, caret included by the caller. */
+  /** Width of the widest typed line itself, caret included by caller. */
   contentWidth: number;
+  /** Wrapped line count. Desktop and export frames stay one line;
+   * narrow stages wrap instead of condensing glyphs sideways. */
+  lineCount: number;
+  lineHeight: number;
 }
 
 const DESCENDERS = new Set('gjpqyQ');
@@ -287,14 +291,64 @@ export type GlyphWidths = Readonly<Record<string, number>>;
  * here depends on the total word length, so existing anchors are
  * identical when a character is appended.
  */
-export function layoutText(text: string, widths?: GlyphWidths): CharacterAnchor[] {
+export const MOBILE_LINE_HEIGHT = 330;
+export const MOBILE_MAX_LINE_WIDTH = 980;
+
+export function layoutText(
+  text: string,
+  widths?: GlyphWidths,
+  maxLineWidth = Number.POSITIVE_INFINITY,
+): CharacterAnchor[] {
+  const chars = [...text];
+  const widthOf = (char: string) => widths?.[char] ?? characterWidthFactor(char) * BASE_FONT_SIZE;
   const anchors: CharacterAnchor[] = [];
   let cursor = 0;
-  [...text].forEach((char, index) => {
-    const width = widths?.[char] ?? characterWidthFactor(char) * BASE_FONT_SIZE;
-    anchors.push({ char, index, x: cursor + width / 2, y: 0, width });
+  let line = 0;
+  let index = 0;
+  const place = (char: string) => {
+    const width = widthOf(char);
+    anchors.push({ char, index, x: cursor + width / 2, y: line * MOBILE_LINE_HEIGHT, width });
     cursor += width;
-  });
+    index += 1;
+  };
+  while (index < chars.length) {
+    if (chars[index] === ' ') {
+      place(chars[index]);
+      continue;
+    }
+    let end = index;
+    while (end < chars.length && chars[end] !== ' ') end += 1;
+    const word = chars.slice(index, end);
+    const wordWidth = word.reduce((sum, char) => sum + widthOf(char), 0);
+    if (cursor > 0 && cursor + wordWidth > maxLineWidth) {
+      line += 1;
+      cursor = 0;
+    }
+    if (wordWidth <= maxLineWidth) {
+      word.forEach(place);
+    } else {
+      // One long word wraps by character, never by squeezing it.
+      for (const char of word) {
+        if (cursor > 0 && cursor + widthOf(char) > maxLineWidth) {
+          line += 1;
+          cursor = 0;
+        }
+        place(char);
+      }
+    }
+  }
+  if (Number.isFinite(maxLineWidth) && anchors.length) {
+    // Centre each wrapped line on the widest line, like a poster
+    // block, instead of leaving short lines stuck to the left.
+    const widthsByLine = new Map<number, number>();
+    anchors.forEach((anchor) => {
+      widthsByLine.set(anchor.y, Math.max(widthsByLine.get(anchor.y) ?? 0, anchor.x + anchor.width / 2));
+    });
+    const widest = Math.max(...widthsByLine.values());
+    anchors.forEach((anchor) => {
+      anchor.x += (widest - (widthsByLine.get(anchor.y) ?? widest)) / 2;
+    });
+  }
   return anchors;
 }
 
@@ -414,7 +468,7 @@ export function typeFit(
   // phone otherwise gets desktop-height letters squeezed into a
   // ribbon with roses wider than the word.
   const target = viewportWidth < 700
-    ? Math.min((viewportHeight * 150) / 959, viewportWidth * 0.27)
+    ? Math.min((viewportHeight * 150) / 959, viewportWidth * 0.22)
     : (viewportHeight * 150) / 959;
   // Case mix is continuous, never a binary flip: one lowercase
   // letter in a caps word moves the fit by roughly one letter's
@@ -430,16 +484,16 @@ export function typeFit(
   if (naturalWidth > 0) {
     // Narrow stages budget for runner tails too, so curls
     // stay on screen instead of cropping at the edges.
-    const maxWidth = viewportWidth * (viewportWidth < 700 ? 0.84 : 0.797);
+    const maxWidth = viewportWidth * (viewportWidth < 700 ? 0.86 : 0.797);
     if (naturalWidth * scale < maxWidth) {
       // Short words grow toward filling the stage instead of
       // sitting small at the phrase cap. The cap keeps a single
       // character from becoming a poster on its own.
-      scale = Math.min((viewportWidth * (viewportWidth < 700 ? 0.84 : 0.797)) / naturalWidth, baseScale);
+      scale = Math.min((viewportWidth * (viewportWidth < 700 ? 0.86 : 0.797)) / naturalWidth, baseScale);
     } else {
       const raw = TEXT_CONDENSE * (maxWidth / (naturalWidth * scale));
       if (raw < TEXT_CONDENSE) {
-        const floor = viewportWidth < 700 ? 0.45 : 0.62;
+        const floor = viewportWidth < 700 ? 1 : 0.62;
         condense = Math.max(floor, raw);
         if (raw < floor) scale *= raw / floor;
       }
@@ -639,9 +693,9 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   const headCentre: Point = {
     // Edges and tops take the overlap. Centres stay readable.
     x: anchor.x + side * anchor.width * range(rng, 0.18, 0.68),
-    y: direction === -1
+    y: anchor.y + (direction === -1
       ? -X_HEIGHT * range(rng, 0.82, 1.18)
-      : X_HEIGHT * range(rng, 0.28, 0.58),
+      : X_HEIGHT * range(rng, 0.28, 0.58)),
   };
   // The stem ends at the head's attachment edge, not its centre.
   const headSize = hasFlower ? flowerDiameter : range(rng, 0.26, 0.42) * X_HEIGHT;
@@ -691,7 +745,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
     const dropStart = cubicPoint(p0, p1, p2, p3, range(rng, 0.08, 0.3));
     const dropEnd: Point = {
       x: dropStart.x + side * range(rng, 0.24, 0.48) * X_HEIGHT,
-      y: -base.y + range(rng, 0.34, 0.72) * X_HEIGHT,
+      y: anchor.y - base.y + range(rng, 0.34, 0.72) * X_HEIGHT,
     };
     const dropC1 = { x: dropStart.x + side * 0.1 * X_HEIGHT, y: dropStart.y + 0.22 * X_HEIGHT };
     const dropC2 = { x: dropEnd.x - side * 0.16 * X_HEIGHT, y: dropEnd.y - 0.18 * X_HEIGHT };
@@ -859,7 +913,7 @@ function runnerPoint(anchor: CharacterAnchor, seed: number): Point {
   const wave = Math.sin(anchor.index * 1.35 + (seed % 11) * 0.7) * 0.3;
   return {
     x: anchor.x + range(rng, -0.18, 0.18) * anchor.width,
-    y: (-0.52 + wave + range(rng, -0.1, 0.1)) * X_HEIGHT,
+    y: anchor.y + (-0.52 + wave + range(rng, -0.1, 0.1)) * X_HEIGHT,
   };
 }
 
@@ -1008,6 +1062,10 @@ export function caretXFor(scene: Pick<BloomScene, 'anchors' | 'plants'>): number
   return last.x + last.width / 2 + 10;
 }
 
+export function caretYFor(scene: Pick<BloomScene, 'anchors'>): number {
+  return scene.anchors[scene.anchors.length - 1]?.y ?? 0;
+}
+
 /** Every growth id in a scene: plants, runner segments, tails. */
 export function growthIds(scene: BloomScene): string[] {
   return [
@@ -1042,8 +1100,8 @@ export function seedForNewWord(
   return Math.floor(random() * 0xffffffff) >>> 0;
 }
 
-export function generateBloomScene(text: string, seed: number, widths?: GlyphWidths): BloomScene {
-  const anchors = layoutText(text, widths);
+export function generateBloomScene(text: string, seed: number, widths?: GlyphWidths, maxLineWidth = Number.POSITIVE_INFINITY): BloomScene {
+  const anchors = layoutText(text, widths, maxLineWidth);
   // Every character grows a plant except spaces. A space grows
   // nothing: it advances the caret and pauses the runner. Only
   // the next typed character grows, and its runner segment
@@ -1055,7 +1113,11 @@ export function generateBloomScene(text: string, seed: number, widths?: GlyphWid
   // No flower to flower links. The runner is the only connection.
   const links: StemLink[] = [];
   for (let i = 0; i < letterAnchors.length - 1; i += 1) {
-    runners.push(generateRunner(letterAnchors[i], letterAnchors[i + 1], seed));
+    // Each wrapped line carries its own continuous vine. No runner
+    // slashes diagonally from the end of one line to the next.
+    if (letterAnchors[i].y === letterAnchors[i + 1].y) {
+      runners.push(generateRunner(letterAnchors[i], letterAnchors[i + 1], seed));
+    }
   }
 
   // One tail past each outer edge, running well beyond the word
@@ -1064,18 +1126,26 @@ export function generateBloomScene(text: string, seed: number, widths?: GlyphWid
   // with the bridging runner segment.
   const tails: RunnerTail[] = [];
   if (letterAnchors.length > 0) {
-    tails.push(generateTail(letterAnchors[0], seed, -1));
-    const lastLetter = letterAnchors[letterAnchors.length - 1];
-    const trailingSpace = anchors.length > 0 && !anchors[anchors.length - 1].char.trim();
-    tails.push(generateTail(lastLetter, seed, 1, trailingSpace));
+    const lines = [...new Set(letterAnchors.map((anchor) => anchor.y))];
+    lines.forEach((y, lineIndex) => {
+      const lineLetters = letterAnchors.filter((anchor) => anchor.y === y);
+      tails.push(generateTail(lineLetters[0], seed, -1));
+      const trailingSpace = lineIndex === lines.length - 1
+        && anchors.length > 0 && !anchors[anchors.length - 1].char.trim();
+      tails.push(generateTail(lineLetters[lineLetters.length - 1], seed, 1, trailingSpace));
+    });
   }
 
   const lastAnchor = anchors[anchors.length - 1];
+  const lineCount = anchors.length
+    ? Math.max(...anchors.map((anchor) => anchor.y)) / MOBILE_LINE_HEIGHT + 1
+    : 1;
+  const widestLine = anchors.reduce((widest, anchor) => Math.max(widest, anchor.x + anchor.width / 2), 0);
   const contentWidth = !lastAnchor
     ? 0
     : lastAnchor.char === ' '
-      ? caretXFor({ anchors, plants }) + 8
-      : lastAnchor.x + lastAnchor.width / 2;
+      ? Math.max(widestLine, caretXFor({ anchors, plants }) + 8)
+      : widestLine;
 
   // Ambient idle life is only the existing roses scaling gently.
   // Extra heads and falling drops appeared and vanished out of
@@ -1115,8 +1185,10 @@ export function generateBloomScene(text: string, seed: number, widths?: GlyphWid
       minX: -X_HEIGHT * 0.5,
       minY: -X_HEIGHT * 2.6,
       maxX: contentWidth + X_HEIGHT * 0.55,
-      maxY: X_HEIGHT * 1.5,
+      maxY: (lineCount - 1) * MOBILE_LINE_HEIGHT + X_HEIGHT * 1.5,
     },
     contentWidth,
+    lineCount,
+    lineHeight: MOBILE_LINE_HEIGHT,
   };
 }

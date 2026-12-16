@@ -3,6 +3,7 @@ import {
   ASCENDER,
   BIRTH_TIMING,
   caretXFor,
+  caretYFor,
   type AmbientPhase,
   type BloomScene as Scene,
   type BudSpec,
@@ -731,6 +732,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
   const liveLinks = scene.links.filter((link) => !prunedIds.has(link.id));
   const liveTails = scene.tails.filter((tail) => !prunedIds.has(tail.id));
   const caretX = caretXFor(scene);
+  const caretY = caretYFor(scene);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const rs = resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale);
   const svgNodeRef = useRef<SVGSVGElement | null>(null);
@@ -1059,7 +1061,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         <rect
           className={caretDim ? 'stage-caret caret-dim' : caretStill ? 'stage-caret still' : 'stage-caret'}
           x={f(caretX)}
-          y={f(-ASCENDER * 0.62)}
+          y={f(caretY - ASCENDER * 0.62)}
           width="2.2"
           height={f(ASCENDER * 0.62)}
           fill={rs.text}
