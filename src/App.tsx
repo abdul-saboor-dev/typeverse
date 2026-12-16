@@ -573,6 +573,14 @@ export default function App() {
           event.preventDefault();
           cancelPreloader();
           inputRef.current?.focus({ preventScroll: true });
+          // Shift plus a letter is a deliberate first keystroke:
+          // it lands immediately instead of being consumed by
+          // the intro skip.
+          if (event.shiftKey && /^[A-Z]$/.test(event.key)) {
+            const seed = seedForNewWord(state.text, event.key, state.seed);
+            setBirthStartIndex(0);
+            updateWithHistory({ ...state, text: event.key, seed, prunedIds: [] });
+          }
         }
         return;
       }
@@ -617,10 +625,10 @@ export default function App() {
       inputRef.current?.focus({ preventScroll: true });
       handleTextChange(state.text + pasted);
     };
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('paste', onPaste);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('paste', onPaste);
     };
   });
@@ -742,6 +750,7 @@ export default function App() {
     noteInteraction();
     updateWithHistory({ ...state, background });
     focusStage();
+    window.setTimeout(focusStage, 0);
   };
 
   const changeStyle = (next: StyleMode) => {
@@ -754,6 +763,7 @@ export default function App() {
     setGhosts([]);
     setStyleMode(next);
     focusStage();
+    window.setTimeout(focusStage, 0);
   };
 
   const share = async () => {

@@ -59,7 +59,7 @@ export function ExportPanel({
   glyphVersion, announce, onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
-  const [motion, setMotion] = useState<ExportMotionId>('grow');
+  const [motion, setMotion] = useState<ExportMotionId>('sway');
   const [saveMode, setSaveMode] = useState<ExportSaveMode>('loop');
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState('');
@@ -129,7 +129,7 @@ export function ExportPanel({
     // Fill the frame width like a poster, capped by band height so
     // heads stay inside their line.
     const scale = Math.min(
-      lineWidth > 0 ? (spec.width * 0.74) / lineWidth : fitInfo.scale,
+      lineWidth > 0 ? (spec.width * 0.88) / lineWidth : fitInfo.scale,
       bandHeight * 0.0051,
     );
     const fit: SceneFit = {
@@ -313,7 +313,7 @@ export function ExportPanel({
         className="export-frame"
         style={{
           aspectRatio: `${spec.width} / ${spec.height}`,
-          width: `min(44vw, calc(68dvh * ${spec.width / spec.height}))`,
+          width: `min(38vw, calc(62dvh * ${spec.width / spec.height}))`,
           background: theme.page,
         }}
       >

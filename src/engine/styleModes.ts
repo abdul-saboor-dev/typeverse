@@ -39,7 +39,7 @@ export const DEFAULT_STYLE_PARAMS: StyleParams = {
 };
 
 export const STYLE_RANGES = {
-  spx: { min: 4, max: 20, step: 0.1 },
+  spx: { min: 4, max: 36, step: 0.1 },
   crw: { min: 0.018, max: 0.04, step: 0.001 },
   tw: { min: 0.009, max: 0.022, step: 0.0005 },
   pw: { min: 0.007, max: 0.018, step: 0.0005 },

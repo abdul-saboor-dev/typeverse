@@ -106,7 +106,7 @@ button:focus-visible {
    appear. No fade, no rotation. */
 .stem-draw {
   stroke-dasharray: 1;
-  animation: stem-draw 190ms cubic-bezier(0.45, 0.1, 0.35, 1) both;
+  animation: stem-draw 2500ms cubic-bezier(0.45, 0.1, 0.35, 1) both;
 }
 
 @keyframes stem-draw {
@@ -117,7 +117,7 @@ button:focus-visible {
 .leaf-grow {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: leaf-grow 220ms cubic-bezier(0.4, 0.1, 0.3, 1) both;
+  animation: leaf-grow 1000ms cubic-bezier(0.4, 0.1, 0.3, 1) both;
 }
 
 @keyframes leaf-grow {
@@ -128,7 +128,7 @@ button:focus-visible {
 
 .flower-grow {
   transform-box: fill-box;
-  animation: rose-pop 950ms linear both;
+  animation: rose-pop 1600ms linear both;
 }
 
 @keyframes rose-pop {
@@ -144,7 +144,7 @@ button:focus-visible {
    size, fading in across roughly 380 to 940ms after the
    keystroke. Young buds have no contours. */
 .contour-in {
-  animation: contour-in 420ms ease-out both;
+  animation: contour-in 650ms ease-out both;
 }
 
 @keyframes contour-in {
@@ -159,7 +159,7 @@ button:focus-visible {
    Letter and recentring are already instant. */
 .flower-ungrow {
   transform-box: fill-box;
-  animation: flower-ungrow 150ms ease-in both;
+  animation: flower-ungrow 2000ms ease-in both;
 }
 
 @keyframes flower-ungrow {
@@ -170,7 +170,7 @@ button:focus-visible {
 .leaf-ungrow {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: leaf-ungrow 150ms ease-in both;
+  animation: leaf-ungrow 2000ms ease-in both;
 }
 
 @keyframes leaf-ungrow {
@@ -180,7 +180,7 @@ button:focus-visible {
 
 .stem-retract {
   stroke-dasharray: 1;
-  animation: stem-retract 150ms ease-in both;
+  animation: stem-retract 2000ms ease-in both;
 }
 
 @keyframes stem-retract {
@@ -200,6 +200,25 @@ button:focus-visible {
 /* Subtle idle sway about each stem base. The base point itself
    never moves, so stems stay attached to the connection network
    while heads and leaves breathe a fraction of a degree. */
+.thread-letter {
+  animation: thread-letter-in 1650ms ease-out both;
+}
+
+@keyframes thread-letter-in {
+  from { opacity: 0; clip-path: inset(0 100% 0 0); }
+  35% { opacity: 1; }
+  to { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+
+.orphan-roses {
+  animation: orphan-roses 2000ms ease-in both;
+}
+
+@keyframes orphan-roses {
+  0%, 72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 .plant-sway {
   transform-origin: 0 0;
   animation: plant-sway ease-in-out infinite alternate;
@@ -1007,11 +1026,11 @@ button:focus-visible {
   position: absolute;
   right: max(16px, env(safe-area-inset-right));
   bottom: calc(max(16px, env(safe-area-inset-bottom)) + 58px);
-  width: min(360px, calc(100vw - 32px));
+  width: min(304px, calc(100vw - 32px));
   pointer-events: auto;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
-  padding: 14px;
+  padding: 10px;
   border: 1px solid rgba(255, 255, 255, 0.32);
   border-radius: 16px;
   backdrop-filter: blur(10px);
