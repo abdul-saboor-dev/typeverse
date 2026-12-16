@@ -39,7 +39,7 @@ function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 interface PosterLine {
@@ -184,7 +184,7 @@ export function Poster({
       });
       return image;
     } finally {
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
   };
 
@@ -273,8 +273,9 @@ export function Poster({
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) chunks.push(event.data);
       };
-      const stopped = new Promise<void>((resolve) => {
+      const stopped = new Promise<void>((resolve, reject) => {
         recorder.onstop = () => resolve();
+        recorder.onerror = () => reject(new Error('Recorder failed'));
       });
       const durationMs = preset.durationSeconds * 1000;
       const startedAt = performance.now();
@@ -292,6 +293,7 @@ export function Poster({
       });
       recorder.stop();
       await stopped;
+      stream.getTracks().forEach((track) => track.stop());
       downloadBlob(
         new Blob(chunks, { type: mime }),
         isMp4 ? 'typeverse-poster.mp4' : 'typeverse-poster.webm',

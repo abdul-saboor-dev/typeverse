@@ -156,6 +156,13 @@ describe('export panel specs', () => {
     expect(wrapForFrame('blooming gardens everywhere', '9:16').length).toBeGreaterThan(2);
   });
 
+  it('never truncates long text when wrapping export lines', () => {
+    const text = 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv';
+    for (const frame of ['1:1', '9:16', '4:5'] as const) {
+      expect(wrapForFrame(text, frame).join('')).toBe(text);
+    }
+  });
+
   it('labels save modes and specs exactly', () => {
     expect(exportSaveLabel('loop')).toBe('Loop MP4');
     expect(exportSaveLabel('still')).toBe('Still PNG');

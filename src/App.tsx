@@ -56,7 +56,11 @@ function stageViewBox(width: number, height: number): StageViewBox {
  * overflow condenses glyphs instead of shrinking type.
  */
 function fitScene(scene: Scene, viewBox: StageViewBox, fitInfo: TypeFit): SceneFit {
-  const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
+  // Desktop leaves room for the right runner tail. On narrow
+  // stages that padding pushed the first letter off the left edge.
+  const lineWidth = scene.contentWidth > 0
+    ? scene.contentWidth + (viewBox.width < 700 ? -30 : 44)
+    : 0;
   const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * BASELINE_FRACTION;
   return {
     scale: fitInfo.scale,
@@ -132,6 +136,13 @@ export default function App() {
       ? clampStyleParams({})
       : parseStyleUrl(window.location.search).params);
   const [exportOpen, setExportOpen] = useState(false);
+  // Once a garden arrives by share link or is shared, the address
+  // bar keeps t and seed current as it changes, so a reload
+  // restores the garden on screen instead of the stale shared one.
+  // Plain loads never gain t, so reload still runs the preloader.
+  const [sharedSync, setSharedSync] = useState(() =>
+    typeof window !== 'undefined'
+    && Boolean(new URLSearchParams(window.location.search).get('t')?.trim()));
   const [butterflyPoses, setButterflyPoses] = useState<ButterflyPose[]>([]);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
   const [popDrops, setPopDrops] = useState<PopDrop[]>([]);
@@ -208,9 +219,15 @@ export default function App() {
   // reference, updating immediately and preserving other params.
   useEffect(() => {
     if (preloader) return;
-    const url = applyStyleUrl(window.location.href, state.background, styleMode, styleParams);
+    let url = applyStyleUrl(window.location.href, state.background, styleMode, styleParams);
+    if (sharedSync) {
+      url = encodeSharedState(
+        { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams },
+        url,
+      );
+    }
     window.history.replaceState(null, '', url);
-  }, [state.background, styleMode, styleParams, preloader]);
+  }, [state.background, state.text, state.seed, styleMode, styleParams, preloader, sharedSync]);
 
   // Caret hides once a word settles, full strength while typing
   // and on the empty stage. A trailing space keeps a subtle caret.
@@ -627,7 +644,12 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
+        const target = event.target as HTMLElement | null;
+        // Poster words keep native text undo. The global garden
+        // undo used to hijack it and revert a whole snapshot.
+        if (mode === 'poster' || exportOpen
+          || target?.tagName === 'TEXTAREA' || target?.isContentEditable) return;
         event.preventDefault();
         undo();
         return;
@@ -684,7 +706,16 @@ export default function App() {
       if (!pasted) return;
       event.preventDefault();
       if (preloader) {
+        // Pasting skips the intro and plants the pasted words,
+        // instead of silently discarding them.
         cancelPreloader();
+        const nextText = sanitiseText(pasted);
+        if (nextText) {
+          const seed = seedForNewWord('', nextText, state.seed);
+          setBirthStartIndex(0);
+          updateWithHistory({ ...state, text: nextText, seed, prunedIds: [] });
+        }
+        inputRef.current?.focus({ preventScroll: true });
         return;
       }
       inputRef.current?.focus({ preventScroll: true });
@@ -839,6 +870,12 @@ export default function App() {
 
   const share = async () => {
     cancelPreloader();
+    if (!state.text.trim()) {
+      announce('Add a word first, then share the garden');
+      focusStage();
+      return;
+    }
+    setSharedSync(true);
     const url = encodeSharedState(
       { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams },
       window.location.href,

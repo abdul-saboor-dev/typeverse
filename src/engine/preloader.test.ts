@@ -72,6 +72,9 @@ describe('preloader sequence', () => {
 
   it('skips shared garden links and reduced motion', () => {
     expect(shouldRunPreloader('?t=bloom&bg=midnight&seed=7', false)).toBe(false);
+    // An empty shared parameter is not a shared garden.
+    expect(shouldRunPreloader('?t=&p=midnight', false)).toBe(true);
+    expect(shouldRunPreloader('?t=%20%20', false)).toBe(true);
     expect(shouldRunPreloader('', true)).toBe(false);
   });
 });

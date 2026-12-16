@@ -465,7 +465,7 @@ button:focus-visible {
 .theme-dot::after {
   content: "";
   position: absolute;
-  inset: -7px -4px;
+  inset: -7px 0;
 }
 
 .dot-face {
@@ -604,7 +604,7 @@ button:focus-visible {
 }
 
 .world-toggle {
-  opacity: 0.58;
+  opacity: 0.88;
   transform: scale(0.82);
   transform-origin: center right;
 }
@@ -985,7 +985,10 @@ button:focus-visible {
   place-items: center;
   padding: 20px;
   background: transparent;
-  pointer-events: none;
+  /* Modal: the overlay itself blocks the stage behind it, so
+     palette dots and pruning cannot be reached while exporting.
+     Clicking the dim area closes the panel. */
+  pointer-events: auto;
 }
 
 .export-frame {
@@ -1136,9 +1139,11 @@ button:focus-visible {
 
   .export-frame {
     height: auto;
-    width: min(92vw, 520px) !important;
-    max-height: 62dvh;
-    margin-bottom: 190px;
+    /* Leave room for the controls card below: the frame used to
+       run underneath it on phones. */
+    width: min(92vw, 520px, calc((100dvh - 430px) * 0.8)) !important;
+    max-height: calc(100dvh - 430px);
+    margin-bottom: 300px;
   }
 
   .export-controls {

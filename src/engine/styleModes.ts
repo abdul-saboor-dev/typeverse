@@ -115,6 +115,7 @@ export function applyStyleUrl(
   url.searchParams.set('tw', clamped.tw.toFixed(4));
   url.searchParams.set('pw', clamped.pw.toFixed(4));
   url.searchParams.delete('pen');
+  url.searchParams.delete('bg');
   return url.toString();
 }
 
