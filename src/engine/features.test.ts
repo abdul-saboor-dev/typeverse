@@ -40,7 +40,7 @@ describe('style modes and URL params', () => {
 
   it('clamps out-of-range slider values and resets invalid ones', () => {
     const clamped = clampStyleParams({ spx: 99, crw: 0, tw: 1, pw: Number.NaN });
-    expect(clamped.spx).toBe(20);
+    expect(clamped.spx).toBe(36);
     expect(clamped.crw).toBe(0.018);
     expect(clamped.tw).toBe(0.022);
     expect(clamped.pw).toBe(0.011);
@@ -107,16 +107,18 @@ describe('style modes and URL params', () => {
     const stitch = sliderForStyle('cross-stitch')!;
     expect(stitch.step).toBe(0.1);
     expect(stitch.reversed).toBe(true);
-    // Thumb rests left at spx 20. Five ArrowRight presses move it
-    // right and lower spx to 19.5, chunkier crosses.
+    // Thumb rests mid-track at spx 20. Five ArrowRight presses
+    // move it right and lower spx to 19.5, chunkier crosses.
     let input = sliderInputValue(stitch, 20);
-    expect(input).toBe(stitch.min);
+    expect(input).toBe((stitch.min + stitch.max) / 2);
     for (let i = 0; i < 5; i += 1) input += stitch.step;
     expect(sliderParamValue(stitch, input)).toBeCloseTo(19.5);
     expect(sliderInputValue(stitch, 4)).toBe(stitch.max);
     const crayon = sliderForStyle('crayon')!;
     expect(crayon.step).toBe(0.001);
     expect(sliderParamValue(crayon, crayon.min + crayon.step)).toBeCloseTo(0.019);
+    const thread = sliderForStyle('thread')!;
+    expect(sliderInputValue(thread, 0.022)).toBe(thread.max);
   });
 });
 
@@ -144,7 +146,7 @@ describe('export panel specs', () => {
   it('wraps portrait frames and keeps wide frames on one line', () => {
     expect(wrapForFrame('ABDUL SABOOR', 'screen')).toEqual(['ABDUL SABOOR']);
     expect(wrapForFrame('ABDUL SABOOR', '1:1')).toEqual(['ABDUL', 'SABOOR']);
-    expect(wrapForFrame('ABDUL SABOOR', '4:5')).toEqual(['ABDUL', 'SABOOR']);
+    expect(wrapForFrame('ABDUL SABOOR', '4:5')).toEqual(['ABDUL SABOOR']);
     expect(wrapForFrame('ABDUL SABOOR', '9:16')).toEqual(['ABDUL', 'SABOOR']);
     expect(wrapForFrame('blooming gardens everywhere', '9:16').length).toBeGreaterThan(2);
   });

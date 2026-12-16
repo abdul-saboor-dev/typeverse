@@ -66,7 +66,7 @@ export function measureGlyphs(text: string): GlyphMetrics {
       if (ctx) {
         const advance = ctx.measureText(char).width;
         width = char === ' '
-          ? Math.max(advance * TEXT_CONDENSE, 0.42 * BASE_FONT_SIZE)
+          ? 0.21 * BASE_FONT_SIZE
           : advance * TEXT_CONDENSE;
       } else {
         width = characterWidthFactor(char) * BASE_FONT_SIZE;
