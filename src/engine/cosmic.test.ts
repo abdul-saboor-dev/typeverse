@@ -88,3 +88,20 @@ describe('Cosmic world state', () => {
       .toBe('type to grow      space cuts      backspace withers      enter clears');
   });
 });
+
+describe('Cosmic v39 depth and variety', () => {
+  it('varies body tones, depths and orbit treatments in one phrase', () => {
+    const scene = generateCosmicScene('ABDUL SABOOR', 42);
+    expect(new Set(scene.systems.map((system) => system.tone)).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(scene.systems.map((system) => system.orbitStyle)).size).toBe(3);
+    expect(Math.max(...scene.systems.map((system) => system.depth))
+      - Math.min(...scene.systems.map((system) => system.depth))).toBeGreaterThan(0.35);
+    expect(scene.field.length).toBeGreaterThan(90);
+    expect(scene.field.every((star) => star.depth >= 0.15 && star.depth <= 1)).toBe(true);
+  });
+
+  it('gravity reaches farther and pulls harder than v38', () => {
+    const pull = gravityPull({ x: 0, y: 0 }, { x: 260, y: 0 });
+    expect(pull.x).toBeGreaterThan(70);
+  });
+});
