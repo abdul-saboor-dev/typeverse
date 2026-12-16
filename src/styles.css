@@ -1506,6 +1506,9 @@ button:focus-visible {
   justify-content: flex-end;
   pointer-events: auto;
 }
+/* The reserved empty slot in Original must not swallow stage
+   drags: an invisible dead band reads as ignored touch. */
+.slider-row:has(.style-slider-slot) { pointer-events: none; }
 .style-slider { min-height: 44px; position: static; }
 .style-slider input[type="range"] { width: 110px; min-height: 44px; }
 .chrome-second-row { align-items: flex-start; gap: 8px; }
@@ -2898,11 +2901,12 @@ button:active:not(:disabled),
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
-  .segmented button.selected, .pill-primary, .theme-dot.selected {
+  .segmented button.selected, .pill-primary, .theme-dot.selected,
+  .selected-chip, .poster-card.selected, .poster-palette-dot.selected {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
-  .dot-face { forced-color-adjust: none; }
+  .dot-face, .poster-swatch { forced-color-adjust: none; }
 }
 .help-dialog:focus-visible {
   outline: 2px solid var(--ui-text);

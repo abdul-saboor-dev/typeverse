@@ -563,6 +563,10 @@ export default function App() {
   const toastTimer = useRef<number | undefined>(undefined);
   const helpCloseRef = useRef<HTMLButtonElement | null>(null);
   const helpReturnFocusRef = useRef<HTMLElement | null>(null);
+  const helpKeyboardRef = useRef(false);
+  const sliderKeyboardRef = useRef(false);
+  const moreDismissAtRef = useRef(0);
+  const posterFocusTokenRef = useRef(0);
   const exportReturnFocusRef = useRef<HTMLElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1161,10 +1165,19 @@ export default function App() {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!moreMenuRef.current?.contains(target)
-        && !moreButtonRef.current?.contains(target)) setMoreOpen(false);
+        && !moreButtonRef.current?.contains(target)) {
+        setMoreOpen(false);
+        // A stage tap that only dismisses the menu must not also
+        // play the artwork or reopen a dismissed keyboard. Stamp
+        // it in capture phase, before the stage handlers run.
+        // Taps on real controls keep their normal action.
+        if (!(target as HTMLElement).closest?.('button, input, a')) {
+          moreDismissAtRef.current = Date.now();
+        }
+      }
     };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [moreOpen]);
 
   useEffect(() => {
@@ -1299,6 +1312,10 @@ export default function App() {
 
   useEffect(() => {
     let raf = 0;
+    // Tallest height per width bucket. Rotating with the Android
+    // keyboard open used to reset the baseline to the shrunk
+    // height, so the app thought the keyboard had closed.
+    const buckets = new Map<number, number>();
     let baseline = { width: window.innerWidth, height: window.innerHeight };
     const update = () => {
       cancelAnimationFrame(raf);
@@ -1310,9 +1327,22 @@ export default function App() {
         // refits the word under the fingers.
         const visual = window.visualViewport;
         const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-        if (!coarse || Math.abs(baseline.width - window.innerWidth) > 2
-          || window.innerHeight > baseline.height) {
+        if (!coarse) {
           baseline = { width: window.innerWidth, height: window.innerHeight };
+        } else {
+          let tallest = buckets.get(window.innerWidth);
+          if (tallest === undefined) {
+            // First sight of this width with the keyboard already
+            // up (rotation): seed from the shrunk height so the
+            // keyboard still reads as open.
+            tallest = document.activeElement === inputRef.current
+              && viewportRef.current.keyboardOpen
+              ? Math.round(window.innerHeight / 0.62)
+              : window.innerHeight;
+          }
+          tallest = Math.max(tallest, window.innerHeight);
+          buckets.set(window.innerWidth, tallest);
+          baseline = { width: window.innerWidth, height: tallest };
         }
         const next = viewportFit({
           innerWidth: window.innerWidth,
@@ -2213,6 +2243,20 @@ export default function App() {
     setState((current) => ({ ...current, text: nextText, seed, prunedIds: seed === current.seed ? livePrunedIds(current.prunedIds, current.text, nextText, seed) : [] }));
   };
 
+  // Retry until the lazy Poster field exists or the mode
+  // changes. A fixed two-second budget lost the first letters
+  // on exactly the slow connections where prefetch is skipped.
+  const focusPosterWords = () => {
+    const token = ++posterFocusTokenRef.current;
+    const focusWords = () => {
+      if (posterFocusTokenRef.current !== token) return;
+      const field = document.getElementById('poster-words');
+      if (field) { field.focus({ preventScroll: true }); return; }
+      window.setTimeout(focusWords, 50);
+    };
+    window.setTimeout(focusWords, 60);
+  };
+
   const switchMode = (next: 'type' | 'poster') => {
     if (next === mode) return;
     if (posterExporting) {
@@ -2249,22 +2293,12 @@ export default function App() {
     setMode(next);
     announce(next === 'poster' ? 'Poster studio open. Words, world, style, motion, palette and export are in the panel' : 'Type mode open. Type anywhere on the stage');
     if (next === 'type') {
+      posterFocusTokenRef.current += 1;
       // Respect a dismissed phone keyboard on return, like
       // every other route back to the stage.
       window.setTimeout(() => focusStage(), 0);
     } else if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-      // Keyboard users land in the words field, not on body.
-      // The Poster chunk can arrive after a fixed delay on a
-      // slow first load; retry until the field exists so
-      // desktop typing lands somewhere real.
-      let tries = 0;
-      const focusWords = () => {
-        const field = document.getElementById('poster-words');
-        if (field) { field.focus({ preventScroll: true }); return; }
-        tries += 1;
-        if (tries < 40) window.setTimeout(focusWords, 50);
-      };
-      window.setTimeout(focusWords, 60);
+      focusPosterWords();
     }
   };
 
@@ -3101,6 +3135,7 @@ export default function App() {
   };
 
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    if (Date.now() - moreDismissAtRef.current < 100) return;
     // A second finger means pinch, not play. Cancel the active
     // drag so zooming never prunes or bends the artwork.
     if (dragRef.current && event.pointerId !== dragRef.current.pointerId) {
@@ -3236,6 +3271,7 @@ export default function App() {
   // would otherwise reset focus to the body and close the keyboard.
   const onStageClick = (event: React.MouseEvent<HTMLElement>) => {
     if (event.button !== 0) return;
+    if (Date.now() - moreDismissAtRef.current < 600) return;
     if ((event.target as HTMLElement).closest('button, input, a')) return;
     if (Date.now() - lastPruneAtRef.current < 350) return;
     if (Date.now() - pinchAtRef.current < 400) return;
@@ -3294,7 +3330,19 @@ export default function App() {
     const inputValue = sliderInputValue(activeSlider, value);
     const fill = ((inputValue - activeSlider.min) / (activeSlider.max - activeSlider.min)) * 100;
     return (
-      <div className="style-slider">
+      <div className="style-slider"
+        onPointerDown={() => {
+          sliderKeyboardRef.current = viewportRef.current.keyboardOpen
+            || document.activeElement === inputRef.current;
+        }}
+        onPointerUp={() => {
+          if (sliderKeyboardRef.current) inputRef.current?.focus({ preventScroll: true });
+          sliderKeyboardRef.current = false;
+        }}
+        onPointerCancel={() => {
+          if (sliderKeyboardRef.current) inputRef.current?.focus({ preventScroll: true });
+          sliderKeyboardRef.current = false;
+        }}>
         <span>{activeSlider.label}</span>
         <input
           type="range"
@@ -3342,7 +3390,7 @@ export default function App() {
           }}
         />
         <output aria-hidden="true">{activeSlider.format(value)}</output>
-        <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); handleStyleParamsChange({ ...styleParams, [activeSlider.key]: defaults[activeSlider.key] }, true); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); }}><span aria-hidden="true">↺</span></button>
+        <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); handleStyleParamsChange({ ...styleParams, [activeSlider.key]: defaults[activeSlider.key] }, true); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); if (viewportRef.current.keyboardOpen) inputRef.current?.focus({ preventScroll: true }); }}><span aria-hidden="true">↺</span></button>
       </div>
     );
   })() : null;
@@ -3356,7 +3404,7 @@ export default function App() {
           <ChunkBoundary resetKey={posterAttempt} fallback={(
             <div className="panel-loading" role="alert">
               <span>Poster studio did not load.</span>
-              <button type="button" onClick={() => setPosterAttempt((n) => n + 1)}>Retry</button>
+              <button type="button" onClick={() => { setPosterAttempt((n) => n + 1); if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) focusPosterWords(); }}>Retry</button>
               <button type="button" onClick={() => switchMode('type')}>Back to Type</button>
             </div>
           )}>
@@ -3671,6 +3719,7 @@ export default function App() {
                 title="Keyboard shortcuts and help (Ctrl+/)"
                 onClick={(event) => {
                   helpReturnFocusRef.current = moreButtonRef.current ?? event.currentTarget;
+                  helpKeyboardRef.current = viewportRef.current.keyboardOpen;
                   setMoreOpen(false);
                   setHelpOpen(true);
                 }}
@@ -3926,9 +3975,18 @@ export default function App() {
                 aria-label="Close help"
                 onClick={() => {
                   setHelpOpen(false);
-                  window.setTimeout(
-                    () => (helpReturnFocusRef.current ?? moreButtonRef.current)?.focus({ preventScroll: true }), 0,
-                  );
+                  // Help opened over an open phone keyboard gives
+                  // the keyboard back; keyboard journeys keep
+                  // their return focus on More.
+                  if (helpKeyboardRef.current
+                    && window.matchMedia?.('(pointer: coarse)').matches) {
+                    window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
+                  } else {
+                    window.setTimeout(
+                      () => (helpReturnFocusRef.current ?? moreButtonRef.current)?.focus({ preventScroll: true }), 0,
+                    );
+                  }
+                  helpKeyboardRef.current = false;
                 }}
               >
                 ×

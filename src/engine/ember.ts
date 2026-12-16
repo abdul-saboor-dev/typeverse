@@ -217,43 +217,46 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     // all. Every nine slots carry seven flames, one coal, one
     // twig, and appending never changes an earlier slot.
     const kind: EmberWispKind = slot % 9 === 5 ? 'coal'
-      : slot % 9 === 8 ? 'twig' : 'flame';
+      : slot % 18 === 8 ? 'twig' : 'flame';
     const above = kind === 'flame' && slot % 4 !== 3;
-    const side = slot % 4 < 2 ? -1 : 1;
+    // Seeded per letter, like Bloom: paired sides rooted flames
+    // in the gaps and outside both word ends, leaving middles bare.
+    const side = rng() < 0.5 ? -1 : 1;
     const depth = Math.min(1, 0.34 + (slot % 3) * 0.24 + range(rng, 0, 0.14));
     const hero = slot % 4 === 0;
     const companion = ordinal % 2 === 1;
     // Authored size rhythm, like Bloom rose sizes: a narrow
     // seeded range made every flame the same stamp at the same
     // height. Neighbouring slots now differ by up to 1.8x.
-    const rhythm = [1.2, 0.74, 0.94, 1.02, 0.8, 1.08][slot % 6];
+    const rhythm = [1.2, 0.86, 0.94, 1.02, 0.88, 1.08][slot % 6];
     const form: EmberWisp = {
       id: `ember-wisp-${seed}-${letter.characterIndex}`,
       characterIndex: letter.characterIndex,
       kind,
       root: {
-        x: letter.anchor.x + side * letter.width * range(rng, 0.6, 0.8),
+        x: letter.anchor.x + side * letter.width * range(rng, 0.48, 0.66),
         // Below forms still rise upward from a lower ember shelf,
         // like flames licking up past the baseline.
         y: letter.anchor.y + (above
-          ? -X_HEIGHT * range(rng, 0.22, 0.52)
+          ? -X_HEIGHT * range(rng, 0.16, 0.4)
           : kind === 'twig'
             ? X_HEIGHT * range(rng, 0.34, 0.48)
             : kind === 'coal'
-              ? X_HEIGHT * range(rng, 0.16, 0.3)
+              ? X_HEIGHT * range(rng, 0.28, 0.42)
               : X_HEIGHT * range(rng, 0.38, 0.48)),
       },
       // Below-baseline flames stay small and rooted at the ember
       // bed. Full-size ones read as hanging droplets on light stages.
       // Coal and twig carry full size: shrunk, they read as tiny
       // black props under the baseline instead of hearth detail.
-      size: Math.min(X_HEIGHT * 1.08, X_HEIGHT * range(rng, 0.74, 1.0) * rhythm * (hero ? 1.14 : 1) * (companion ? 0.82 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.78 : kind === 'twig' ? 0.98 : above ? 1.18 : 1)),
+      size: Math.min(X_HEIGHT * 1.08, X_HEIGHT * range(rng, 0.82, 1.02) * rhythm * (hero ? 1.14 : 1) * (companion ? 0.92 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.68 : kind === 'twig' ? 0.98 : above ? 1.18 : 1)),
       rotation: side * range(rng, 2, 17) + range(rng, -5, 5),
       bend: range(rng, -1, 1),
       depth,
-      // Coal and twig sit below the baseline; behind type they
-      // vanished into the glyphs. Front layer shows the hearth.
-      layer: kind !== 'flame' || (above && slot % 4 === 0) || (!above && slot % 3 === 1) ? 'front' : 'back',
+      // About 40% of above flames weave in front, like Bloom
+      // roses. Front only for heroes starved the weave: the rest
+      // hid behind opaque glyphs and middles read bare.
+      layer: kind !== 'flame' || (above && (slot % 5 === 0 || slot % 5 === 2)) || (!above && slot % 3 === 1) ? 'front' : 'back',
       above,
       tone: (slot % 3) as 0 | 1 | 2,
       delay: Math.min(letter.characterIndex, 14) * 70 + 180,

@@ -124,7 +124,7 @@ describe('keep going v67', () => {
     expect(app).toContain('shareBusyRef.current');
     expect(app).toContain("event.key === 'Backspace' || event.key === 'Delete'");
     expect(app).toContain('event.currentTarget,\n                ...event.currentTarget.querySelectorAll');
-    expect(app).toContain('<div className="style-slider">');
+    expect(app).toContain('className="style-slider"');
     expect(poster).toContain('<div className="style-slider poster-style-slider">');
     expect(app).toContain('graphemeLength(before)');
     expect(app).toContain("document.querySelector('meta[name=\"theme-color\"]')");
@@ -141,7 +141,7 @@ describe('keep going v67', () => {
     expect(indexHtml).toContain('hasOwnProperty.call(palettes, key)');
     expect(indexHtml).toContain("noir: '#170a0e'");
     expect(indexHtml).toContain("forest: '#133a2a'");
-    expect(worker).toContain("const CACHE = 'typeverse-v79'");
+    expect(worker).toContain("const CACHE = 'typeverse-v80'");
     expect(worker).toContain('matchCurrentFirst');
     expect(worker).toContain('connection.saveData');
     expect(emberScene).toContain('coal: lightStage ? theme.text : hearth.ash');

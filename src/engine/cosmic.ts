@@ -154,14 +154,13 @@ function generateSystem(
   // A six-step sky rhythm keeps neighbours on different shelves.
   // Bodies sit clear of glyph centres, so type stays readable and
   // adjacent planets do not merge into one row of balls.
-  const shelf = anchor.index % 6;
-  const below = shelf === 2 || shelf === 5;
+  const below = anchor.index % 4 === 3;
   const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.28, 0.62),
+    x: anchor.x + side * anchor.width * range(rng, 0.18, 0.42),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.44, 0.7)
-      : -X_HEIGHT * range(rng, 1, 1.32)),
+      ? X_HEIGHT * range(rng, 0.38, 0.6)
+      : -X_HEIGHT * range(rng, 0.82, 1.05)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -192,15 +191,15 @@ function generateSystem(
   // Authored size rhythm: narrow seeded ranges made a row of
   // near-equal baubles. Neighbours now differ clearly, small
   // bodies fill gaps, and the hero still leads.
-  const rhythm = [0.72, 1.18, 0.62, 0.96, 0.68, 1.08, 0.8][anchor.index % 7];
+  const rhythm = [0.78, 1.18, 0.74, 0.96, 0.76, 1.08, 0.84][anchor.index % 7];
   const radius = Math.min((kind === 'star'
-    ? range(rng, 0.23, 0.34)
+    ? range(rng, 0.27, 0.38)
     : kind === 'moon'
-      ? range(rng, 0.25, 0.38)
+      ? range(rng, 0.29, 0.42)
       : kind === 'ringed'
-        ? range(rng, 0.3, 0.42)
-        : range(rng, 0.28, 0.42)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * rhythm * (hero ? 1.3 : 1.08), X_HEIGHT * 0.52);
+        ? range(rng, 0.34, 0.46)
+        : range(rng, 0.32, 0.46)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * rhythm * (hero ? 1.3 : 1.08), X_HEIGHT * 0.55);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -217,11 +216,11 @@ function generateSystem(
         };
       })
     : [];
-  const moonCount = kind === 'planet' || kind === 'ringed' ? Math.floor(rng() * 3) : kind === 'star' && rng() < 0.3 ? 1 : 0;
+  const moonCount = kind === 'planet' || kind === 'ringed' ? 1 + Math.floor(rng() * 2) : kind === 'star' && rng() < 0.3 ? 1 : 0;
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
     distance: radius * range(rng, 1.7, 2.15) + i * radius * 0.62,
-    radius: range(rng, 0.07, 0.115) * X_HEIGHT,
+    radius: range(rng, 0.1, 0.15) * X_HEIGHT,
     phase: range(rng, 0, Math.PI * 2),
   }));
   const sparks = Array.from({ length: 1 + Math.floor(rng() * 2) }, () => {
@@ -230,7 +229,7 @@ function generateSystem(
     return {
       x: point.x + range(rng, -14, 14),
       y: point.y + range(rng, -14, 14),
-      size: range(rng, 3.5, 6.5),
+      size: range(rng, 5, 9),
       phase: range(rng, 0, Math.PI * 2),
     };
   });
@@ -258,12 +257,10 @@ function generateSystem(
     sparks,
     nebulaPath: nebulaPath(body, radius * range(rng, 1.45, 1.95), rng),
     nebulaTone: rng() < 0.5 ? 0 : 1,
-    // Front bodies weave over glyph tops like Bloom roses.
-    // Depth cannot decide this: its three-step cycle aligned
-    // exactly with the below-baseline shelf, so no body ever
-    // rendered in front. A seeded share of above-line bodies
-    // crosses the type; below-line bodies stay behind.
-    layer: !below && radius < X_HEIGHT * 0.46 && rng() < 0.62 ? 'front' : 'back',
+    // About 40% of bodies weave in front across every shelf,
+    // like Bloom roses. Gating front on small above-line bodies
+    // inverted the weave: heroes never crossed the type.
+    layer: (anchor.index * 2) % 5 < 2 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -452,7 +449,7 @@ export function generateCosmicScene(
     );
     const room = distance - previous.radius - 16;
     if (room < system.radius) {
-      const radius = Math.max(X_HEIGHT * 0.25, room);
+      const radius = Math.max(X_HEIGHT * 0.3, room);
       const key = `${system.id}|${system.body.x.toFixed(2)}|${radius.toFixed(3)}`;
       let shrunk = shrunkCache.get(key);
       if (!shrunk) {

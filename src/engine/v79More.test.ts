@@ -64,13 +64,13 @@ describe('v79 more', () => {
     expect(app).toContain('__typeverseChunkCancelledAt');
     expect(app).toContain('__typeverseFlushRecovery');
     expect(app).toContain("id !== 'poster-words'");
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v79'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v80'");
   });
 
   it('moon keeps a base transform for stills and exports', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain("transform: `translate(${f(Math.cos(moon.angle)");
-    expect(cosmic).toContain('mixHex(tone, paint.contour, 0.32)');
+    expect(cosmic).toContain('mixHex(tone, paint.contour, 0.15)');
     const ember = read('../components/EmberScene.tsx');
     expect(ember).toContain('mixHex(theme.flower, theme.contour, 0.35)');
   });
