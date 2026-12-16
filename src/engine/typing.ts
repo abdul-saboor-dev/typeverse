@@ -100,3 +100,36 @@ export function livePrunedIds(
     return false;
   });
 }
+
+/** True for input events that belong to an IME draft. Gboard
+ * reports insertCompositionText even when isComposing is absent,
+ * so both signals hold the draft instead of planting it. */
+export function shouldHoldCompositionDraft(event: {
+  isComposing?: boolean;
+  inputType?: string;
+}): boolean {
+  return Boolean(event.isComposing)
+    || event.inputType === 'insertCompositionText';
+}
+
+/** Map a Poster selection through text normalisation by
+ * normalising each prefix. Sanitising used to rewrite the
+ * controlled value and teleport the cursor to the end whenever
+ * it removed a leading space, emoji, or over-cap character.
+ * Prefix mapping can be off by a collapsed run at the exact
+ * boundary, but it stays beside the edit, never at the end. */
+export function mapNormalisedSelection(
+  value: string,
+  start: number | null,
+  end: number | null,
+  normalise: (text: string) => string,
+): { start: number; end: number } {
+  const normalisedLength = normalise(value).length;
+  const map = (offset: number | null) => Math.min(
+    normalisedLength,
+    normalise(value.slice(0, offset ?? value.length)).length,
+  );
+  const mappedStart = map(start);
+  const mappedEnd = Math.max(mappedStart, map(end));
+  return { start: mappedStart, end: mappedEnd };
+}

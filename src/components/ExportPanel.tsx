@@ -66,6 +66,7 @@ interface Props {
   quality?: QualityProfile;
   fullQuality?: boolean;
   onFullQualityChange?: (fullQuality: boolean) => void;
+  onExportingChange?: (exporting: boolean) => void;
   onClose: (intent?: 'type') => void;
 }
 
@@ -106,7 +107,7 @@ function downloadBlob(blob: Blob, filename: string) {
 export function ExportPanel({
   text, seed, theme, backgroundMode = 'themed', styleMode, styleParams, reducedMotion,
   glyphVersion, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high,
-  fullQuality: controlledFullQuality, onFullQualityChange, onClose,
+  fullQuality: controlledFullQuality, onFullQualityChange, onExportingChange, onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>(savedFrameId);
   const [motion, setMotion] = useState<ExportMotionId>(savedMotion);
@@ -148,6 +149,7 @@ export function ExportPanel({
   const recorderSupported = loopRecordingSupported();
   const loopUnsupported = saveMode === 'loop' && !recorderSupported;
   const exportingRef = useRef('');
+  useEffect(() => { onExportingChange?.(Boolean(exporting)); }, [exporting, onExportingChange]);
   // Synchronous export guard: state alone lets a double tap
   // start two exports before React re-renders the buttons.
   const onCloseRef = useRef(onClose);
@@ -588,7 +590,7 @@ export function ExportPanel({
       backdrop: layer === 'artwork' ? 'none' as const
         : index === 0 ? 'frame' as const : 'none' as const,
       backdropFrame, backdropIndex: index, backgroundMode, quality,
-      artwork: layer !== 'backdrop',
+      artwork: layer !== 'backdrop', decorative: true,
     };
     const ref = (node: SVGSVGElement | null) => {
       if (layer === 'backdrop') backdropRef.current = node;
@@ -631,6 +633,8 @@ export function ExportPanel({
         data-preview-paused={previewPaused || undefined}
         data-settled={saveMode !== 'loop' || reducedMotion || undefined}
         className="export-frame"
+        role={hasWords ? 'img' : undefined}
+        aria-label={hasWords ? `Export preview spelling ${text.trim()}` : undefined}
         style={{
           aspectRatio: `${spec.width} / ${spec.height}`,
           width: `min(38vw, calc(62dvh * ${spec.width / spec.height}))`,

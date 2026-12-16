@@ -192,7 +192,10 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     const slot = Math.floor(ordinal / 2);
     const rng = rngFor(['ember-wisp', seed, letter.characterIndex, letter.char]);
     const kindRoll = rng();
-    const kind: EmberWispKind = kindRoll < 0.52 ? 'flame' : kindRoll < 0.76 ? 'coal' : 'twig';
+    // The first wisp is always a hero flame, so every word reads
+    // as fire before the seeded coal and twig variety joins.
+    const kind: EmberWispKind = slot === 0 ? 'flame'
+      : kindRoll < 0.52 ? 'flame' : kindRoll < 0.76 ? 'coal' : 'twig';
     const above = kind !== 'twig' && slot % 2 === 0;
     const side = slot % 4 < 2 ? -1 : 1;
     const depth = Math.min(1, 0.34 + (slot % 3) * 0.24 + range(rng, 0, 0.14));
@@ -209,9 +212,11 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
           ? -X_HEIGHT * range(rng, 0.5, 0.68)
           : kind === 'twig'
             ? X_HEIGHT * range(rng, 0.4, 0.52)
-            : X_HEIGHT * range(rng, 0.6, 0.76)),
+            : X_HEIGHT * range(rng, 0.42, 0.55)),
       },
-      size: X_HEIGHT * range(rng, 0.72, 0.94) * (hero ? 1.13 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1) * (kind === 'coal' ? 0.62 : kind === 'twig' ? 0.82 : 1),
+      // Below-baseline flames stay small and rooted at the ember
+      // bed. Full-size ones read as hanging droplets on light stages.
+      size: X_HEIGHT * range(rng, 0.78, 0.96) * (hero ? 1.22 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1) * (kind === 'coal' ? 0.62 : kind === 'twig' ? 0.82 : above ? 1 : 0.6),
       rotation: side * range(rng, 3, 13) + range(rng, -4, 4),
       bend: range(rng, -1, 1),
       depth,

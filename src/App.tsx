@@ -22,9 +22,9 @@ import {
   shouldRunPreloader,
   type PreloaderPhase,
 } from './engine/preloader';
-import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, removeLastCodePoint, sanitiseText } from './engine/urlState';
+import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, normaliseTextInput, removeLastCodePoint, sanitiseText } from './engine/urlState';
 import {
-  deleteLastWord, editKind, isComposingEvent, livePrunedIds, shouldCoalesceEdit,
+  deleteLastWord, editKind, isComposingEvent, livePrunedIds, shouldCoalesceEdit, shouldHoldCompositionDraft,
   stripLeadingSpaces, type EditBurst,
 } from './engine/typing';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
@@ -48,9 +48,21 @@ import {
 import { graphemeLength, graphemeUnits } from './engine/textUnits';
 import type { PosterPresetId } from './engine/poster';
 import {
+  overlayLayers, reconcileOverlayStack,
+  type OverlayEntry, type OverlayLayer,
+} from './engine/navigation';
+import {
   clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap, nearestEmberTap,
   isVisitorWord, visitorSummonReady, type ClickBurst,
 } from './engine/clickMotion';
+
+declare global {
+  interface Window {
+    /** Exact current setup, refreshed by App so a chunk-recovery
+     * reload can carry unshared words into the new build. */
+    __typeverseRecoveryUrl?: string;
+  }
+}
 
 // Code splitting: the first paint only needs the active world.
 // Poster, Export and the inactive world load on intent, or on
@@ -75,6 +87,17 @@ function loadChunk<T>(load: () => Promise<T>, quiet = false): Promise<T> {
     try {
       if (!window.sessionStorage.getItem(key)) {
         window.sessionStorage.setItem(key, '1');
+        // Carry the exact words, world, style and Poster mode
+        // into the reload. The address bar alone may lag behind
+        // unshared typing, and losing a word to a deploy is the
+        // one recovery failure the typer would actually feel.
+        if (window.__typeverseRecoveryUrl) {
+          try {
+            window.history.replaceState(
+              window.history.state, '', window.__typeverseRecoveryUrl,
+            );
+          } catch { /* reload still lands on the new build */ }
+        }
         window.location.reload();
         return new Promise<T>(() => {});
       }
@@ -295,6 +318,12 @@ export default function App() {
     if (styleParam === 'thread' || styleParam === 'ink') {
       return 'That style retired. Your words opened in Original';
     }
+    try {
+      if (window.sessionStorage.getItem('typeverse-chunk-reload')
+        && (params.get('t') || params.get('mode') === 'poster')) {
+        return 'Updated. Your words are still here';
+      }
+    } catch { /* storage blocked: no recovery note */ }
     return '';
   });
   const [toastNonce, setToastNonce] = useState(0);
@@ -342,6 +371,7 @@ export default function App() {
     }));
   }, []);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportOrigin, setExportOrigin] = useState<'type' | 'poster'>('type');
   const [shareBusy, setShareBusy] = useState(false);
   const [shareDone, setShareDone] = useState<'' | 'copied' | 'shared'>('');
   const shareDoneTimerRef = useRef(0);
@@ -350,6 +380,7 @@ export default function App() {
   const shareBusyRef = useRef(false);
   const [hasTyped, setHasTyped] = useState(() => Boolean(state.text.trim()));
   const [posterExporting, setPosterExporting] = useState(false);
+  const [exportExporting, setExportExporting] = useState(false);
   // One full-quality choice for Export and Poster this session.
   const [fullQualityExport, setFullQualityExport] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -383,6 +414,13 @@ export default function App() {
   const [fireflySummoned, setFireflySummoned] = useState(false);
   const [fireflyKey, setFireflyKey] = useState(0);
   const [caretDim, setCaretDim] = useState(false);
+  // IME draft held in the hidden input until composition ends.
+  // Planting pinyin or kana drafts would push them onto undo
+  // history and writing the sanitised value back mid-composition
+  // can cancel the candidate window.
+  const [compositionDraft, setCompositionDraft] = useState<string | null>(null);
+  const composingRef = useRef(false);
+  const compositionCommitRef = useRef<string | null>(null);
   const [birthStartIndex, setBirthStartIndex] = useState(0);
   const duoRef = useRef<ButterflyDuoState | null>(null);
   const perchesRef = useRef<Point[]>([]);
@@ -410,6 +448,7 @@ export default function App() {
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ pointerId: number; pointerType: string; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean; inputWasActive: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
+  const pinchAtRef = useRef(0);
   const clickBurstIdRef = useRef(0);
   const tapNonceRef = useRef(0);
   const lastVisitorSummonRef = useRef(0);
@@ -430,6 +469,26 @@ export default function App() {
   const posterEditHistoryRef = useRef(false);
   const helpOpenRef = useRef(false);
   const moreOpenRef = useRef(false);
+  // Back-button sentinels for Poster, Export and Help. A direct
+  // Poster link owns no sentinel, so Back leaves as the tapper
+  // expects; layers opened here push one same-URL entry each.
+  const initialMarker = (() => {
+    if (typeof window === 'undefined') return null;
+    const marker = window.history.state as { typeverseLayer?: string; typeverseIndex?: number } | null;
+    return marker && typeof marker.typeverseIndex === 'number' ? marker : null;
+  })();
+  const overlayStackRef = useRef<OverlayEntry[]>(
+    mode === 'poster'
+      ? [{
+        layer: 'poster',
+        sentinel: initialMarker?.typeverseLayer === 'poster',
+        index: initialMarker?.typeverseIndex ?? 0,
+      }]
+      : [],
+  );
+  const historyIndexRef = useRef(initialMarker?.typeverseIndex ?? 0);
+  const expectedPopRef = useRef(0);
+  const popstateSyncRef = useRef(false);
   const suppressGhostRef = useRef(false);
   // Suppression belongs to one commit only. Expire it after the
   // effects run so a later backspace keeps its pop even when the
@@ -579,7 +638,7 @@ export default function App() {
     url = stripLegacyMotionParams(worldUrl.toString());
     if (sharedSync) {
       url = encodeSharedState(
-        { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
+        { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: pendingStyleRef.current ?? styleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
         url,
       );
     } else {
@@ -592,10 +651,28 @@ export default function App() {
       cleaned.searchParams.delete('cut');
       url = cleaned.toString();
     }
-    window.history.replaceState(null, '', url);
+    window.history.replaceState(window.history.state, '', url);
     }, 250);
     return () => window.clearTimeout(timer);
   }, [state.background, state.backgroundChosen, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync, mode, posterPreset]);
+
+  // Keep the chunk-recovery URL exact. This is not the address
+  // bar: plain typing still gains no t parameter until a share,
+  // a Poster visit, or a deploy forces the recovery reload.
+  useEffect(() => {
+    window.__typeverseRecoveryUrl = encodeSharedState(
+      {
+        text: state.text, background: state.background,
+        backgroundChosen: state.backgroundChosen,
+        backgroundMode: state.backgroundMode, seed: state.seed,
+        style: styleMode, styleParams: pendingStyleRef.current ?? styleParams,
+        prunedIds: state.prunedIds, world: state.world,
+        mode: exportOpen && exportOrigin === 'poster' ? 'poster' : mode,
+        posterPreset,
+      },
+      window.location.href,
+    );
+  }, [state, styleMode, styleParams, sliderDraft, mode, posterPreset, exportOpen, exportOrigin]);
 
   // Caret hides once a word settles on desktop. A trailing
   // space or an open phone keyboard keeps a subtle caret, so
@@ -1577,7 +1654,7 @@ export default function App() {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
           f: () => changeWorld('ember'),
-          e: () => { cancelPreloader(); flushPendingStyle(); clearClickMotion(); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
+          e: () => { cancelPreloader(); flushPendingStyle(); clearClickMotion(); setExportOrigin(mode); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
           m: () => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal'),
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
           r: regrow,
@@ -1735,7 +1812,7 @@ export default function App() {
     // without a printable keydown. Skipping the intro must
     // keep their words, not discard the whole change.
     if (preloaderActiveRef.current) cancelPreloader();
-    const nextText = stripLeadingSpaces(sanitiseText(value));
+    const nextText = normaliseTextInput(value);
     if (/\p{Extended_Pictographic}/u.test(value) && Date.now() - capAnnouncedAtRef.current > 4000) { capAnnouncedAtRef.current = Date.now(); announce('Letters grow here. Emoji do not'); }
     if (nextText === state.text) {
       // At the 48-character cap extra typing used to vanish
@@ -1803,7 +1880,7 @@ export default function App() {
   // Poster words update live without a history entry per keystroke.
   // Starting from empty rerolls the seed, same as typing on stage.
   const handlePosterText = (value: string) => {
-    const nextText = stripLeadingSpaces(sanitiseText(value));
+    const nextText = normaliseTextInput(value);
     if (/\p{Extended_Pictographic}/u.test(value) && Date.now() - capAnnouncedAtRef.current > 4000) { capAnnouncedAtRef.current = Date.now(); announce('Letters grow here. Emoji do not'); }
     if (graphemeLength(value) > MAX_TEXT_LENGTH
       && graphemeLength(nextText) >= MAX_TEXT_LENGTH
@@ -1871,6 +1948,141 @@ export default function App() {
       );
     }
   };
+
+  // Back closes Help, then Export or Poster, before it leaves the
+  // site. Forward reopens the layer it returns to. Closing a layer
+  // in the UI steps back over its sentinel so no dead Back press
+  // is left behind, and a busy export re-arms its sentinel with a
+  // plain explanation instead of vanishing mid-save.
+  const layerUrl = useCallback((layer: OverlayLayer) => {
+    const url = new URL(window.location.href);
+    if (layer === 'poster' || mode === 'poster' || exportOrigin === 'poster') {
+      url.searchParams.set('mode', 'poster');
+      if (posterPreset !== 'breathe') url.searchParams.set('motion', posterPreset);
+      else url.searchParams.delete('motion');
+    } else {
+      url.searchParams.delete('mode');
+      url.searchParams.delete('motion');
+    }
+    return url.toString();
+  }, [mode, posterPreset, exportOrigin]);
+
+  useEffect(() => {
+    if (popstateSyncRef.current) {
+      popstateSyncRef.current = false;
+      return;
+    }
+    const desired = overlayLayers(mode, exportOpen, helpOpen, exportOrigin);
+    const result = reconcileOverlayStack(
+      overlayStackRef.current, desired, historyIndexRef.current,
+    );
+    overlayStackRef.current = result.stack;
+    for (const entry of result.push) {
+      window.history.pushState(
+        { typeverseLayer: entry.layer, typeverseIndex: entry.index },
+        '', layerUrl(entry.layer),
+      );
+      historyIndexRef.current = entry.index;
+    }
+    if (result.replace) {
+      window.history.replaceState(
+        { typeverseLayer: result.replace.layer, typeverseIndex: result.replace.index },
+        '', layerUrl(result.replace.layer),
+      );
+    }
+    if (result.back > 0) {
+      expectedPopRef.current += result.back;
+      historyIndexRef.current -= result.back;
+      window.history.go(-result.back);
+    }
+  }, [mode, exportOpen, helpOpen, exportOrigin, layerUrl]);
+
+  const switchModeRef = useRef(switchMode);
+  switchModeRef.current = switchMode;
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      if (expectedPopRef.current > 0) {
+        expectedPopRef.current -= 1;
+        return;
+      }
+      const marker = event.state as { typeverseLayer?: OverlayLayer; typeverseIndex?: number } | null;
+      const targetIndex = typeof marker?.typeverseIndex === 'number'
+        ? marker.typeverseIndex : historyIndexRef.current - 1;
+      const stack = overlayStackRef.current;
+      const top = stack[stack.length - 1];
+
+      // Forward into a sentinel reopens its layer.
+      if (targetIndex > historyIndexRef.current && marker?.typeverseLayer) {
+        const layer = marker.typeverseLayer;
+        if (top?.layer === layer) { historyIndexRef.current = targetIndex; return; }
+        overlayStackRef.current = [
+          ...stack,
+          { layer, sentinel: true, index: targetIndex },
+        ];
+        historyIndexRef.current = targetIndex;
+        popstateSyncRef.current = true;
+        if (layer === 'help') setHelpOpen(true);
+        else if (layer === 'export') { if (stack.some((entry) => entry.layer === 'poster')) setMode('type'); setExportOpen(true); }
+        else switchModeRef.current('poster');
+        return;
+      }
+
+      // Back over a sentinel closes its layer. Anything else is
+      // the browser leaving or returning to a plain entry.
+      if (!top?.sentinel || targetIndex >= historyIndexRef.current) {
+        historyIndexRef.current = targetIndex;
+        return;
+      }
+      const busy = (top.layer === 'poster' && posterExporting)
+        || (top.layer === 'export' && exportExporting);
+      if (busy) {
+        // Stay in the studio and re-arm the sentinel at the index
+        // Back just left, so the next Back after cancelling or
+        // finishing closes cleanly with no dead press between.
+        const index = targetIndex + 1;
+        overlayStackRef.current = [
+          ...stack.slice(0, -1),
+          { ...top, index },
+        ];
+        window.history.pushState(
+          { typeverseLayer: top.layer, typeverseIndex: index },
+          '', layerUrl(top.layer),
+        );
+        historyIndexRef.current = index;
+        announce(top.layer === 'poster'
+          ? 'Wait for the poster export to finish, or cancel it in the Poster panel'
+          : 'Cancel the export before closing Export');
+        return;
+      }
+      overlayStackRef.current = stack.slice(0, -1);
+      historyIndexRef.current = targetIndex;
+      popstateSyncRef.current = true;
+      if (top.layer === 'help') {
+        setHelpOpen(false);
+        window.setTimeout(
+          () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+        );
+      } else if (top.layer === 'export') {
+        setExportOpen(false);
+        if (stack.some((entry) => entry.layer === 'poster')) {
+          switchModeRef.current('poster');
+          return;
+        }
+        window.setTimeout(() => {
+          const trigger = exportReturnFocusRef.current;
+          if (trigger?.matches(':focus-visible') || document.activeElement === document.body) {
+            (trigger ?? inputRef.current)?.focus({ preventScroll: true });
+          } else {
+            inputRef.current?.focus({ preventScroll: true });
+          }
+        }, 0);
+      } else {
+        switchModeRef.current('type');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [announce, exportExporting, layerUrl, posterExporting]);
 
   const clearGarden = () => {
     if (!state.text) { announce('Nothing to clear yet. Type a word first'); return; }
@@ -2137,7 +2349,7 @@ export default function App() {
       { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
       window.location.href,
     );
-    window.history.replaceState(null, '', url);
+    window.history.replaceState(window.history.state, '', url);
     // Native share sheet on touch devices, where it is the
     // expected route. Desktop keeps the faster copy-link flow.
     const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
@@ -2531,6 +2743,7 @@ export default function App() {
     // A second finger means pinch, not play. Cancel the active
     // drag so zooming never prunes or bends the artwork.
     if (dragRef.current && event.pointerId !== dragRef.current.pointerId) {
+      pinchAtRef.current = Date.now();
       dragRef.current = null;
       clearGravityWell();
       windTrailRef.current = [];
@@ -2607,6 +2820,9 @@ export default function App() {
 
   const onStagePointerUp = (event: React.PointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
+    // Pinch end re-stamps (no drag survives a pinch): the synthetic
+    // click after a long pinch must not reopen a dismissed keyboard.
+    if (!drag && Date.now() - pinchAtRef.current < 10000) pinchAtRef.current = Date.now();
     dragRef.current = null;
     clearGravityWell();
     if (drag?.pruning && isEmber && windTrailRef.current.length > 1 && !reducedMotion) {
@@ -2644,6 +2860,7 @@ export default function App() {
     if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest('button, input, a')) return;
     if (Date.now() - lastPruneAtRef.current < 350) return;
+    if (Date.now() - pinchAtRef.current < 400) return;
     inputRef.current?.focus({ preventScroll: true });
   };
 
@@ -2813,6 +3030,10 @@ export default function App() {
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onClick={onStageClick}
+        onContextMenu={(event) => {
+          // Long-press prune drags must not raise the Android menu.
+          if (!(event.target as HTMLElement).closest('button, input, a')) event.preventDefault();
+        }}
         onLostPointerCapture={() => {
           dragRef.current = null;
           clearGravityWell();
@@ -2923,8 +3144,40 @@ export default function App() {
           ref={inputRef}
           id="typeverse-text"
           className="stage-input"
-          value={state.text}
-          onChange={(event) => handleTextChange(event.target.value)}
+          value={compositionDraft ?? state.text}
+          onCompositionStart={(event) => {
+            composingRef.current = true;
+            compositionCommitRef.current = null;
+            setCompositionDraft(event.currentTarget.value);
+          }}
+          onCompositionEnd={(event) => {
+            composingRef.current = false;
+            const value = event.currentTarget.value;
+            compositionCommitRef.current = value;
+            setCompositionDraft(null);
+            handleTextChange(value);
+          }}
+          onBlur={() => {
+            if (compositionDraft !== null && !composingRef.current) {
+              const value = compositionDraft;
+              setCompositionDraft(null);
+              handleTextChange(value);
+            }
+          }}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (composingRef.current || shouldHoldCompositionDraft(event.nativeEvent as InputEvent)) {
+              composingRef.current = true;
+              setCompositionDraft(value);
+              return;
+            }
+            if (compositionCommitRef.current === value) {
+              compositionCommitRef.current = null;
+              return;
+            }
+            compositionCommitRef.current = null;
+            handleTextChange(value);
+          }}
           onKeyDown={handleInputKeyDown}
           autoComplete="off" dir="auto"
           autoCapitalize="off"
@@ -3152,7 +3405,7 @@ export default function App() {
             aria-label={isCosmic ? 'Export system' : isEmber ? 'Export hearth' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(true).catch(() => {}); }}
             onFocus={() => { void loadExportPanel(true).catch(() => {}); }}
-            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); flushPendingStyle(); clearClickMotion(); setExportOpen(true); }}
+            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); flushPendingStyle(); clearClickMotion(); setExportOrigin('type'); setExportOpen(true); }}
             title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
           >
@@ -3181,8 +3434,14 @@ export default function App() {
           quality={quality}
           fullQuality={fullQualityExport}
           onFullQualityChange={setFullQualityExport}
+          onExportingChange={setExportExporting}
           onClose={(intent?: 'type') => {
             setExportOpen(false);
+            if (intent !== 'type' && exportOrigin === 'poster') {
+              switchMode('poster');
+              return;
+            }
+            if (intent === 'type') setExportOrigin('type');
             window.setTimeout(() => {
               if (intent === 'type') {
                 inputRef.current?.focus({ preventScroll: true });

@@ -46,7 +46,8 @@ export function sanitiseText(value: string): string {
     // text against the typer. ZWJ and ZWNJ stay: real words
     // need them between letters.
     .replace(/(?![\u200c\u200d])\p{Cf}/gu, '')
-    .replace(/\p{Extended_Pictographic}/gu, '')
+    // Copyright, registered and trademark signs are type, not emoji.
+    .replace(/(?![\u00a9\u00ae\u2122])\p{Extended_Pictographic}/gu, '')
     .replace(/[\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}\u20e3\ufe0e\ufe0f]/gu, '')
     .replace(/\u200d{2,}/g, '\u200d')
     .replace(/(?<![\p{L}\p{Mn}])\u200d|\u200d(?!\p{L})/gu, '')
@@ -54,6 +55,12 @@ export function sanitiseText(value: string): string {
     // to shrink the whole garden around one visible letter.
     .replace(/ {2,}$/, ' ');
   return graphemeUnits(cleaned).slice(0, MAX_TEXT_LENGTH).join('');
+}
+
+/** The one normaliser both typing surfaces share: sanitise,
+ * then strip leading spaces that plant nothing. */
+export function normaliseTextInput(value: string): string {
+  return sanitiseText(value).replace(/^ +/, '');
 }
 
 export function removeLastCodePoint(value: string): string {

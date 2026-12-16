@@ -100,9 +100,14 @@ export function applyStyleUrl(
   // after reload, changing later world-switch behaviour.
   if (background) url.searchParams.set('p', background);
   else url.searchParams.delete('p');
-  url.searchParams.set('style', style);
-  url.searchParams.set('spx', clamped.spx.toFixed(1));
-  url.searchParams.set('crw', clamped.crw.toFixed(3));
+  // Defaults stay implicit, mirroring share links: a plain visit
+  // keeps a clean address bar instead of style/spx/crw clutter.
+  if (style === 'original') url.searchParams.delete('style');
+  else url.searchParams.set('style', style);
+  if (clamped.spx === DEFAULT_STYLE_PARAMS.spx) url.searchParams.delete('spx');
+  else url.searchParams.set('spx', clamped.spx.toFixed(1));
+  if (clamped.crw === DEFAULT_STYLE_PARAMS.crw) url.searchParams.delete('crw');
+  else url.searchParams.set('crw', clamped.crw.toFixed(3));
   url.searchParams.delete('tw');
   url.searchParams.delete('pw');
   url.searchParams.delete('pen');

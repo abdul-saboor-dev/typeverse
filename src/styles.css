@@ -2530,6 +2530,7 @@ button:active:not(:disabled),
    letters, hero flame wisps sway from glyph edges, sparks layer
    by depth, glow pools branch low, and fireflies cross edge to edge. */
 .stage[data-world="ember"] { cursor: grab; }
+.stage[data-world="ember"]:active { cursor: grabbing; }
 .ember-kindle {
   animation: ember-kindle 520ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
 }

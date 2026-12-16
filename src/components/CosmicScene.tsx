@@ -1,4 +1,4 @@
-import { forwardRef, memo, useId } from 'react';
+import { forwardRef, memo, useId, useMemo } from 'react';
 import { ASCENDER, X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
 import {
   gravityPull,
@@ -52,6 +52,8 @@ interface Props {
   backdrop?: 'full' | 'band' | 'frame' | 'none';
   /** False renders the still backdrop layer alone for Reveal. */
   artwork?: boolean;
+  /** Preview lines: the container names the whole artwork once. */
+  decorative?: boolean;
   /** Frame geometry when this line carries the one continuous
    * backdrop for a stacked Export or Poster frame. */
   backdropFrame?: { top: number; height: number };
@@ -353,7 +355,7 @@ function smoothPath(points: Point[]): string {
   return `${path} L ${f(last.x)} ${f(last.y)}`;
 }
 
-function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, tapPulseNonce = 0 }: {
+const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, tapPulseNonce = 0 }: {
   system: CosmicSystem;
   paint: Paint;
   part: 'back' | 'front';
@@ -481,7 +483,7 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, 
       )}
     </g>
   );
-}
+});
 
 
 /**
@@ -503,7 +505,7 @@ const cosmicSkyCache = new Map<string, {
   galaxies: Array<{ x: number; y: number; rx: number; tilt: number; opacity: number }>;
 }>();
 
-function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
+const CosmicBackdrop = memo(function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   paint: Paint;
   viewBox: StageViewBox;
   seed: number;
@@ -653,9 +655,9 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
       )}
     </g>
   );
-}
+});
 
-function CosmicClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Paint }) {
+const CosmicClickBursts = memo(function CosmicClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Paint }) {
   return (
     <>
       {bursts.map((burst) => (
@@ -689,14 +691,14 @@ function CosmicClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Pai
       ))}
     </>
   );
-}
+});
 
 export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function CosmicScene(
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, caretDim, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
-    comet = false, birthStartIndex = 0, backdrop = 'full', artwork = true, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
+    comet = false, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     clickBursts = [], tappedSystem = null,
     cometKey = 0, cometSummoned = false,
   },
@@ -704,7 +706,16 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
 ) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const controls = COSMIC_MOTION;
-  const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls);
+  const paint = useMemo(
+    () => resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls),
+    [theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls],
+  );
+  const backdropViewBox = useMemo(
+    () => (backdrop === 'frame' && backdropFrame
+      ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height }
+      : viewBox),
+    [backdrop, backdropFrame?.top, backdropFrame?.height, viewBox],
+  );
   const caretAnchor = scene.anchors[scene.anchors.length - 1];
   const caretX = caretAnchor ? caretAnchor.x + (caretAnchor.direction === 'rtl' ? -caretAnchor.width / 2 - 10 : caretAnchor.width / 2 + 10) : 0;
   const caretY = caretAnchor?.y ?? 0;
@@ -720,8 +731,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       className="bloom-svg cosmic-svg"
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
-      role={artwork ? "img" : "presentation"}
-      aria-label={artwork ? (displayText ? `Cosmic system spelling ${displayText}` : 'Empty orbit, type a word') : undefined}
+      role={artwork && !decorative ? "img" : "presentation"}
+      aria-label={artwork && !decorative ? (displayText ? `Cosmic system spelling ${displayText}` : 'Empty orbit, type a word') : undefined}
       xmlns="http://www.w3.org/2000/svg"
       style={{
         ...(paint.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
@@ -831,7 +842,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         )}
       </defs>
       {backdrop !== 'none' && (
-        <CosmicBackdrop paint={paint} viewBox={backdrop === 'frame' && backdropFrame ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height } : viewBox} seed={scene.seed}
+        <CosmicBackdrop paint={paint} viewBox={backdropViewBox} seed={scene.seed}
           band={backdrop === 'band'} index={backdropIndex} />
       )}
       {paint.mode === 'cross-stitch' && backdrop !== 'none' && (
