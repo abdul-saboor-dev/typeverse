@@ -52,8 +52,8 @@ describe('preloader sequence', () => {
 
   it('finishes on the empty stage within a deliberate total time', () => {
     const total = preloaderDuration(INTRO_TIMING);
-    expect(total).toBeGreaterThanOrEqual(4000);
-    expect(total).toBeLessThanOrEqual(6000);
+    expect(total).toBeGreaterThanOrEqual(3000);
+    expect(total).toBeLessThanOrEqual(4000);
     expect(preloaderFrame(total, INTRO_TIMING)).toEqual({
       letters: 0,
       phase: 'done',

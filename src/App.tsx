@@ -58,7 +58,11 @@ import {
 // request. One reload lands on the new build; a second failure
 // is real and reaches the error boundary.
 function loadChunk<T>(load: () => Promise<T>): Promise<T> {
-  return load().catch((error: unknown) => {
+  return load().then((loaded) => {
+    try { window.sessionStorage.removeItem('typeverse-chunk-reload'); } catch { /* ignore */ }
+    return loaded;
+  }).catch((error: unknown) => {
+    if (!navigator.onLine) throw error;
     const key = 'typeverse-chunk-reload';
     try {
       if (!window.sessionStorage.getItem(key)) {
@@ -283,6 +287,7 @@ export default function App() {
     return '';
   });
   const [toastNonce, setToastNonce] = useState(0);
+  const [toastVisible, setToastVisible] = useState(true);
   // Growth restored by undo appears at final size instantly. Ids stay
   // in this set only while that growth is on stage, so deleting and
   // retyping the same letter pops again like a fresh keystroke.
@@ -363,6 +368,7 @@ export default function App() {
   // Bumps when the display font finishes loading, so glyph widths
   // and the x-height cap re-measure against the real serif.
   const [glyphVersion, setGlyphVersion] = useState(0);
+  const viewportRef = useRef(viewportFit({ innerWidth: typeof window === 'undefined' ? 1280 : window.innerWidth, innerHeight: typeof window === 'undefined' ? 800 : window.innerHeight }));
   const [viewport, setViewport] = useState(() => viewportFit({
     innerWidth: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
     innerHeight: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
@@ -430,6 +436,7 @@ export default function App() {
     [displayText, glyphVersion],
   );
   // The preloader word stays on one line, scaled down whole.
+  viewportRef.current = viewport;
   const mobileLayout = viewport.width < 700 && !preloader;
   const stageLineWidth = useMemo(() => {
     if (preloader) return Number.POSITIVE_INFINITY;
@@ -819,6 +826,9 @@ export default function App() {
   }, [scene, cosmicScene, emberScene, displayText, fit, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic, isEmber]);
 
   const announce = useCallback((message: string) => {
+    // Routine selections are already visible on the control.
+    // Keep them for screen readers without covering artwork.
+    setToastVisible(!/(selected|pinned|studio open|mode open|arrangement (grown|kindled)|reset to|visitor called|Fireflies called|Comet visitor called|Butterfly visitor called|background on\.|background off\.)/.test(message));
     setToast(message);
     setToastNonce((current) => current + 1);
     window.clearTimeout(toastTimer.current);
@@ -1269,7 +1279,7 @@ export default function App() {
   /** Typing always registers: every route back to the stage
    * refocuses the hidden input, and the key handler below also
    * catches keystrokes aimed at buttons and sliders. */
-  const focusStage = useCallback(() => {
+  const focusStage = useCallback((force = false) => {
     // Keyboard activation keeps focus on the control used, so
     // tabbing to Cosmic and pressing Enter does not teleport
     // focus to the hidden input and restart the tab journey.
@@ -1279,6 +1289,11 @@ export default function App() {
     if (active && active !== inputRef.current
       && active.matches('button, input[type="range"], a[href]')
       && active.matches(':focus-visible')) return;
+    // A dismissed mobile keyboard stays dismissed when a control
+    // is tapped. Tapping the stage itself still opens it.
+    if (!force && window.matchMedia?.('(pointer: coarse)').matches
+      && !viewportRef.current.keyboardOpen
+      && document.activeElement !== inputRef.current) return;
     inputRef.current?.focus({ preventScroll: true });
   }, []);
 
@@ -1295,7 +1310,7 @@ export default function App() {
       if (mode !== 'type' || exportOpen) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest('.stage') && !target.closest('button, input, a')) {
-        focusStage();
+        focusStage(true);
       }
     };
     window.addEventListener('focus', onWindowFocus);
@@ -1653,6 +1668,7 @@ export default function App() {
       return;
     }
     const nextText = stripLeadingSpaces(sanitiseText(value));
+    if (/\p{Extended_Pictographic}/u.test(value) && Date.now() - capAnnouncedAtRef.current > 4000) { capAnnouncedAtRef.current = Date.now(); announce('Letters grow here. Emoji do not'); }
     if (nextText === state.text) {
       // At the 48-character cap extra typing used to vanish
       // silently. Say so, at most once every few seconds.
@@ -1691,7 +1707,7 @@ export default function App() {
     const kind = editKind(state.text, nextText);
     const added = graphemeLength(nextText) - graphemeLength(state.text);
     const now = Date.now();
-    if (kind !== 'replace' && added <= 1
+    if (kind !== 'replace' && Math.abs(added) === 1
       && shouldCoalesceEdit(editBurstRef.current, kind, now)) {
       editBurstRef.current = {
         at: now, kind, count: (editBurstRef.current?.count ?? 0) + 1,
@@ -1709,7 +1725,7 @@ export default function App() {
       return;
     }
     updateWithHistory(next);
-    editBurstRef.current = kind !== 'replace' && added <= 1
+    editBurstRef.current = kind !== 'replace' && Math.abs(added) === 1
       ? { at: now, kind, count: 1 }
       : null;
   };
@@ -1718,6 +1734,7 @@ export default function App() {
   // Starting from empty rerolls the seed, same as typing on stage.
   const handlePosterText = (value: string) => {
     const nextText = stripLeadingSpaces(sanitiseText(value));
+    if (/\p{Extended_Pictographic}/u.test(value) && Date.now() - capAnnouncedAtRef.current > 4000) { capAnnouncedAtRef.current = Date.now(); announce('Letters grow here. Emoji do not'); }
     if (graphemeLength(value) > MAX_TEXT_LENGTH
       && graphemeLength(nextText) >= MAX_TEXT_LENGTH
       && Date.now() - capAnnouncedAtRef.current > 4000) {
@@ -1737,7 +1754,7 @@ export default function App() {
     setFallingRoses([]);
     setPopDrops([]);
     const seed = seedForNewWord(state.text, nextText, state.seed);
-    setState((current) => ({ ...current, text: nextText, seed, prunedIds: [] }));
+    setState((current) => ({ ...current, text: nextText, seed, prunedIds: seed === current.seed ? livePrunedIds(current.prunedIds, current.text, nextText, seed) : [] }));
   };
 
   const switchMode = (next: 'type' | 'poster') => {
@@ -2782,7 +2799,7 @@ export default function App() {
           value={state.text}
           onChange={(event) => handleTextChange(event.target.value)}
           onKeyDown={handleInputKeyDown}
-          autoComplete="off"
+          autoComplete="off" dir="auto"
           autoCapitalize="off"
           inputMode="text"
           enterKeyHint="enter"
@@ -3136,7 +3153,7 @@ export default function App() {
         </div>
       )}
 
-      <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite" aria-atomic="true">
+      <div className={toast && toastVisible ? 'toast visible' : 'toast sr-only-toast'} role="status" aria-live="polite" aria-atomic="true">
         {/* Keyed so a repeated identical message re-announces.
             No focusable dismiss inside the live region: it
             expired under keyboard focus and dropped it. */}

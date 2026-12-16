@@ -191,7 +191,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     if (ordinal % 2 !== 0) return;
     const slot = Math.floor(ordinal / 2);
     const rng = rngFor(['ember-wisp', seed, letter.characterIndex, letter.char]);
-    const kind = WISP_PATTERN[(slot + (seed % 3)) % WISP_PATTERN.length];
+    const kind = WISP_PATTERN[Math.floor(rng() * WISP_PATTERN.length)];
     const above = slot % 2 === 0;
     const side = slot % 4 < 2 ? -1 : 1;
     const depth = Math.min(1, 0.34 + (slot % 3) * 0.24 + range(rng, 0, 0.14));
@@ -208,7 +208,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
           ? -X_HEIGHT * range(rng, 0.5, 0.68)
           : X_HEIGHT * range(rng, 0.6, 0.76)),
       },
-      size: X_HEIGHT * range(rng, 0.88, 1.12) * (hero ? 1.13 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1),
+      size: X_HEIGHT * range(rng, 0.72, 0.94) * (hero ? 1.13 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1),
       rotation: side * range(rng, 3, 13) + range(rng, -4, 4),
       bend: range(rng, -1, 1),
       depth,
