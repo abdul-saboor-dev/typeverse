@@ -13,7 +13,8 @@ import {
 import { range, rngFor } from '../engine/rng';
 import { QUALITY_PROFILES, thinParticles, type QualityProfile } from '../engine/quality';
 import {
-  DEFAULT_COSMIC_CONTROLS, clampCosmicControls, type CosmicControls,
+  DEFAULT_COSMIC_CONTROLS, clampCosmicControls, motionDelay, motionDuration,
+  type CosmicControls,
 } from '../engine/themeControls';
 import type { SceneFit, StageViewBox } from './BloomScene';
 
@@ -53,6 +54,7 @@ interface Props {
    * Milky Way, nebula, aurora and stars in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
+  /** Motion-only Cosmic pace. Artwork generation ignores this. */
   controls?: CosmicControls;
 }
 
@@ -162,18 +164,39 @@ function sparklePath(size: number): string {
   return `M 0 ${f(-s)} Q ${f(w)} ${f(-w)} ${f(s)} 0 Q ${f(w)} ${f(w)} 0 ${f(s)} Q ${f(-w)} ${f(w)} ${f(-s)} 0 Q ${f(-w)} ${f(-w)} 0 ${f(-s)} Z`;
 }
 
-function Sparkle({ x, y, size, fill, phase = 0, still = false }: {
-  x: number; y: number; size: number; fill: string; phase?: number; still?: boolean;
+function Sparkle({ x, y, size, fill, phase = 0, still = false, twinkle = 100 }: {
+  x: number; y: number; size: number; fill: string; phase?: number; still?: boolean; twinkle?: number;
 }) {
+  const active = !still && twinkle > 0;
   return (
     <path
       d={sparklePath(size)}
       transform={`translate(${f(x)} ${f(y)})`}
       fill={fill}
-      className={still ? undefined : 'cosmic-twinkle'}
-      style={still ? undefined : { animationDelay: `${-phase}s` }}
+      className={active ? 'cosmic-twinkle' : undefined}
+      style={active ? {
+        animationDelay: `${-phase * 100 / twinkle}s`,
+        animationDuration: `${3.4 * 100 / twinkle}s`,
+      } : undefined}
     />
   );
+}
+
+function orbitMotionStyle(
+  controls: CosmicControls,
+  mode: 'grow' | 'still' | 'ungrow',
+  delayMs = 0,
+): React.CSSProperties | undefined {
+  if (mode === 'grow') {
+    return {
+      animationDelay: `${motionDelay(delayMs, controls.birthSpeed)}ms`,
+      animationDuration: `${motionDuration(1050, controls.birthSpeed)}ms`,
+    };
+  }
+  if (mode === 'ungrow') {
+    return { animationDuration: `${motionDuration(520, controls.collapseSpeed)}ms` };
+  }
+  return undefined;
 }
 
 function bodyFill(paint: Paint, system?: CosmicSystem): string {
@@ -326,7 +349,7 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
 }) {
   const pull = gravityPull(
     system.body, gravityWell,
-    (0.55 + system.depth * 0.85) * paint.controls.gravity / 100,
+    0.55 + system.depth * 0.85,
   );
   const pullDistance = Math.hypot(pull.x, pull.y);
   const gravityScale = 1 + Math.min(0.045, pullDistance / 2600);
@@ -338,7 +361,7 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
     ? { stroke: `url(#${paint.uid}-stitch-orbit)`, strokeWidth: Math.max(2.4, paint.stitchCell * 0.55) }
     : paint.mode === 'crayon'
         ? { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.6 }
-        : { stroke: paint.orbit, strokeWidth: 2.6 * (0.35 + paint.controls.orbit / 154) };
+        : { stroke: paint.orbit, strokeWidth: 2.6 * (0.35 + 100 / 154) };
   const showBody = (part === 'front') === (system.layer === 'front');
   return (
     <g
@@ -346,56 +369,70 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
       style={{
         transform: `translate(${f(pull.x)}px, ${f(pull.y)}px) rotate(${f(gravityTilt)}deg) scale(${gravityScale})`,
         transformOrigin: `${f(system.body.x)}px ${f(system.body.y)}px`,
-        transition: gravityWell ? 'none' : 'transform 650ms cubic-bezier(0.22, 1.2, 0.36, 1)',
+        transition: gravityWell
+          ? 'none'
+          : `transform ${motionDuration(650, paint.controls.gravitySpring)}ms cubic-bezier(0.22, ${0.7 + paint.controls.gravitySpring / 200}, 0.36, 1)`,
       }}
     >
       {part === 'back' && (
         <>
           {/* Nebula wash behind the system, two offset gas blobs. */}
-          {paint.controls.nebula > 0 && <path d={system.nebulaPath}
+          <path d={system.nebulaPath}
             fill={`url(#${paint.uid}-nebula-${system.tone})`}
-            opacity={(paint.lightStage ? 0.5 : 0.7) * paint.controls.nebula / 100} />}
-          {paint.controls.nebula > 0 && paint.quality.tier === 'high' && system.depth > 0.72 && (<path d={system.nebulaPath}
+            opacity={paint.lightStage ? 0.5 : 0.7} />
+          {paint.quality.tier === 'high' && system.depth > 0.72 && (<path d={system.nebulaPath}
             transform={`translate(${f(system.radius * 0.65)} ${f(-system.radius * 0.42)}) scale(0.58)`}
             style={{ transformOrigin: `${f(system.body.x)}px ${f(system.body.y)}px` }}
             fill={`url(#${paint.uid}-nebula-${(system.tone + 2) % 4})`}
-            opacity={(paint.lightStage ? 0.28 : 0.38) * paint.controls.nebula / 100} />)}
+            opacity={paint.lightStage ? 0.28 : 0.38} />)}
           {system.orbitStyle === 'full' && (
           <ellipse
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={0.34 * Math.min(1.25, paint.controls.orbit / 100)}
+            fill="none" {...orbitPaint} strokeOpacity={0.34}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
             pathLength={1}
-            style={mode === 'grow' ? { animationDelay: `${delay}ms` } : undefined}
+            style={orbitMotionStyle(paint.controls, mode, delay)}
           />
           )}
           {thinParticles(system.sparks, paint.quality.particleScale).map((spark, i) => (
             <Sparkle key={i} x={spark.x} y={spark.y} size={spark.size}
-              fill={paint.contour} phase={spark.phase} still={mode !== 'grow' || paint.quality.tier === 'low'} />
+              fill={paint.contour} phase={spark.phase} twinkle={paint.controls.twinkle}
+              still={mode !== 'grow' || paint.quality.tier === 'low'} />
           ))}
         </>
       )}
       {part === 'front' && system.orbitStyle !== 'none' && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={(0.42 + system.depth * 0.42) * Math.min(1.25, paint.controls.orbit / 100)} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={0.42 + system.depth * 0.42} strokeLinecap="round"
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
           pathLength={1}
-          style={mode === 'grow' ? { animationDelay: `${delay + 180}ms` } : undefined}
+          style={orbitMotionStyle(paint.controls, mode, delay + 180)}
         />
       )}
       {showBody && (
         <g transform={`translate(${f(system.body.x)} ${f(system.body.y)})`}>
           <g
             className={mode === 'grow' ? 'cosmic-pop' : mode === 'ungrow' ? 'cosmic-collapse' : undefined}
-            style={mode === 'grow' ? { animationDelay: `${delay + 240}ms` } : undefined}
+            style={mode === 'grow'
+              ? {
+                animationDelay: `${motionDelay(delay + 240, paint.controls.birthSpeed)}ms`,
+                animationDuration: `${motionDuration(860, paint.controls.birthSpeed)}ms`,
+              }
+              : mode === 'ungrow'
+                ? { animationDuration: `${motionDuration(620, paint.controls.collapseSpeed)}ms` }
+                : undefined}
           >
-            <g className={mode === 'still' ? 'cosmic-drift' : undefined}
+            <g className={mode === 'still' && paint.controls.drift > 0 ? 'cosmic-drift' : undefined}
               style={{
-                animationDelay: `${-system.phase}s`,
-                animationDuration: `${5.2 + (1 - system.depth) * 5.5}s`,
+                animationDelay: paint.controls.drift > 0
+                  ? `${-system.phase * 100 / paint.controls.drift}s`
+                  : undefined,
+                animationDuration: paint.controls.drift > 0
+                  ? `${(5.2 + (1 - system.depth) * 5.5) * 100 / paint.controls.drift}s`
+                  : undefined,
                 opacity: 0.68 + system.depth * 0.32,
               }}>
               <PlanetBody system={system} paint={paint} />
@@ -405,11 +442,11 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
                     transform={`rotate(${f(system.ringTilt + 14)})`}
                     fill="none" stroke={paint.orbit} strokeOpacity="0.3"
                     strokeWidth="1.4" strokeDasharray="2 8" />
-                  <g className={mode === 'still' ? 'cosmic-moon-orbit' : undefined}
-                    style={{
-                      animationDelay: `${-moon.phase * 2.2}s`,
-                      animationDuration: `${9 + i * 5 + (1 - system.depth) * 7}s`,
-                    }}>
+                  <g className={mode === 'still' && paint.controls.orbitSpeed > 0 ? 'cosmic-moon-orbit' : undefined}
+                    style={paint.controls.orbitSpeed > 0 ? {
+                      animationDelay: `${-moon.phase * 2.2 * 100 / paint.controls.orbitSpeed}s`,
+                      animationDuration: `${(9 + i * 5 + (1 - system.depth) * 7) * 100 / paint.controls.orbitSpeed}s`,
+                    } : undefined}>
                     <circle
                       cx={f(Math.cos(moon.angle) * moon.distance)}
                       cy={f(Math.sin(moon.angle) * moon.distance * 0.36)}
@@ -458,7 +495,7 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   const areaScale = Math.max(0.75, Math.min(1.8, Math.sqrt((w * h) / 900000)));
   const starCount = Math.round(
     Math.max(18, Math.min(118, (w * h) / 9800))
-    * paint.quality.particleScale * paint.controls.stars / 100,
+    * paint.quality.particleScale,
   );
   const stars = Array.from({ length: starCount }, (_, i) => ({
     x: x + rng() * w,
@@ -480,7 +517,12 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
       : paint.mode === 'crayon' ? 0.72 : 0.86;
   const strength = (paint.signatureSky ? 0.82 : 0.52)
     * (paint.lightStage ? 0.58 : 1) * styleFactor
-    * (0.25 + paint.controls.nebula / 133);
+    * (0.25 + 100 / 133);
+  // Balanced quality caps sky pace instead of overriding the
+  // user's nebula drift with a fixed duration.
+  const nebulaPace = paint.quality.tier === 'balanced'
+    ? Math.min(paint.controls.nebulaDrift, 70)
+    : paint.controls.nebulaDrift;
   const centreX = x + w / 2;
   const centreY = y + h * (band ? 0.5 + (index % 3 - 1) * 0.18 : 0.46);
   const bandAngle = -17 + (index % 3) * 4;
@@ -506,7 +548,10 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
         fill={`url(#${paint.uid}-sky-dust)`} opacity={0.2 * strength} />
       {/* Milky Way: unresolved starlight along a diagonal band,
           drifting almost imperceptibly, with a dark dust lane. */}
-      <g className="cosmic-sky-drift">
+      <g className="cosmic-sky-drift"
+        style={nebulaPace > 0
+          ? { animationDuration: `${42 * 100 / nebulaPace}s` }
+          : { animationName: 'none' }}>
         <g transform={`rotate(${bandAngle} ${f(centreX)} ${f(centreY)})`}>
           {milky.map((cloud, i) => (
             <ellipse key={i} cx={f(cloud.cx)} cy={f(cloud.cy)}
@@ -530,7 +575,10 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
         </g>
       </g>
       {/* Aurora arc high in the frame, breathing slowly. */}
-      {paint.quality.tier !== 'low' && (<g className="cosmic-aurora" opacity={0.18 * strength}>
+      {paint.quality.tier !== 'low' && (<g className="cosmic-aurora" opacity={0.18 * strength}
+        style={nebulaPace > 0
+          ? { animationDuration: `${11 * 100 / nebulaPace}s` }
+          : { animationName: 'none' }}>
         <path
           d={`M ${f(x - w * 0.06)} ${f(y + h * 0.2)} C ${f(x + w * 0.24)} ${f(y + h * 0.04)}, ${f(x + w * 0.52)} ${f(y + h * 0.24)}, ${f(x + w * 0.78)} ${f(y + h * 0.08)} C ${f(x + w * 0.9)} ${f(y + h * 0.02)}, ${f(x + w * 1.02)} ${f(y + h * 0.1)}, ${f(x + w * 1.08)} ${f(y + h * 0.16)}`}
           fill="none" stroke={paint.sky.aurora}
@@ -553,8 +601,11 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
         <circle key={i} cx={f(star.x)} cy={f(star.y)} r={f(star.r)}
           fill={star.warm ? paint.sky.dust : paint.sky.star}
           opacity={star.opacity * (paint.lightStage ? 0.72 : 1)}
-          className={star.twinkle ? 'cosmic-twinkle' : undefined}
-          style={star.twinkle ? { animationDelay: `${-star.phase}s` } : undefined} />
+          className={star.twinkle && paint.controls.twinkle > 0 ? 'cosmic-twinkle' : undefined}
+          style={star.twinkle && paint.controls.twinkle > 0 ? {
+            animationDelay: `${-star.phase * 100 / paint.controls.twinkle}s`,
+            animationDuration: `${3.4 * 100 / paint.controls.twinkle}s`,
+          } : undefined} />
       ))}
       <rect x={x} y={y} width={w} height={h}
         fill={`url(#${paint.uid}-sky-vignette)`}
@@ -600,7 +651,12 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       role="img"
       aria-label={displayText ? `Cosmic system spelling ${displayText}` : 'Empty orbit, type a word'}
       xmlns="http://www.w3.org/2000/svg"
-      style={paint.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' } : undefined}
+      style={{
+        ...(paint.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
+        ['--drift-x' as string]: `${4 * controls.drift / 100}px`,
+        ['--drift-y' as string]: `${5 * controls.drift / 100}px`,
+        ['--drift-rot' as string]: `${0.6 * controls.drift / 100}deg`,
+      } as React.CSSProperties}
     >
       <defs>
         {paint.mode === 'cross-stitch' && (<>
@@ -713,11 +769,11 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <g aria-hidden="true">
           {/* Chart-plate star field, magnitudes and shapes varied. */}
           {thinParticles(scene.field, quality.particleScale).map((star, i) => {
-            const pull = gravityPull(star, gravityWell, (0.12 + star.depth * 0.55) * controls.gravity / 100);
+            const pull = gravityPull(star, gravityWell, 0.12 + star.depth * 0.55);
             const x = star.x + pull.x;
             const y = star.y + pull.y;
             if (star.shape === 1) {
-              return <Sparkle key={i} x={x} y={y} size={star.size} fill={paint.star} phase={star.phase} still={quality.tier === 'low' || i % 4 !== 0} />;
+              return <Sparkle key={i} x={x} y={y} size={star.size} fill={paint.star} phase={star.phase} twinkle={controls.twinkle} still={quality.tier === 'low' || i % 4 !== 0} />;
             }
             if (star.shape === 2) {
               return (
@@ -729,33 +785,39 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
             return (
               <circle key={i} cx={f(x)} cy={f(y)} r={f(star.size * (0.3 + star.depth * 0.28))}
                 fill={paint.star} opacity={0.24 + star.depth * 0.66}
-                className={quality.tier !== 'low' && i % 6 === 0 ? 'cosmic-twinkle' : undefined} style={quality.tier !== 'low' && i % 6 === 0 ? { animationDelay: `${-star.phase}s` } : undefined} />
+                className={quality.tier !== 'low' && i % 6 === 0 && controls.twinkle > 0 ? 'cosmic-twinkle' : undefined}
+                style={quality.tier !== 'low' && i % 6 === 0 && controls.twinkle > 0 ? {
+                  animationDelay: `${-star.phase * 100 / controls.twinkle}s`,
+                  animationDuration: `${3.4 * 100 / controls.twinkle}s`,
+                } : undefined} />
             );
           })}
           {/* Constellation spans between letter systems. A space
               leaves a longer span with an extra node: the gap is
               bridged by the next letter, never filled itself. */}
-          {controls.constellation > 0 && scene.links.map((link) => (
+          {scene.links.map((link) => (
             <g key={link.id} data-growth-id={link.id}>
               <path
                 d={smoothPath(link.points)}
-                fill="none" stroke={paint.orbit} strokeWidth={5 * (0.4 + controls.constellation / 167)}
-                strokeOpacity={(paint.lightStage ? 0.07 : 0.12) * controls.constellation / 100}
+                fill="none" stroke={paint.orbit} strokeWidth={5 * (0.4 + 100 / 167)}
+                strokeOpacity={paint.lightStage ? 0.07 : 0.12}
                 strokeLinejoin="round" strokeLinecap="round" />
               <path
                 d={smoothPath(link.points)}
                 fill="none" stroke={paint.orbit}
-                strokeWidth={1.9 * (0.4 + controls.constellation / 167)}
-                strokeOpacity={Math.min(1, 0.68 * controls.constellation / 100)} strokeLinejoin="round" strokeLinecap="round"
+                strokeWidth={1.9 * (0.4 + 100 / 167)}
+                strokeOpacity={0.68} strokeLinejoin="round" strokeLinecap="round"
                 className={modeFor(link.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
+                style={orbitMotionStyle(controls, modeFor(link.id))}
                 pathLength={1}
               />
               {link.points.slice(1, -1).map((point, i) => (
                 <g key={i}>
-                  <circle cx={f(point.x)} cy={f(point.y)} r={f(link.sizes[i + 1] * 1.45 * (0.5 + controls.constellation / 200))}
-                    fill={paint.orbit} opacity={(paint.lightStage ? 0.12 : 0.2) * controls.constellation / 100} />
-                  <Sparkle x={point.x} y={point.y} size={link.sizes[i + 1] * (0.5 + controls.constellation / 200)}
-                    fill={paint.star} phase={i * 1.7} still={modeFor(link.id) !== 'grow'} />
+                  <circle cx={f(point.x)} cy={f(point.y)} r={f(link.sizes[i + 1] * 1.45)}
+                    fill={paint.orbit} opacity={paint.lightStage ? 0.12 : 0.2} />
+                  <Sparkle x={point.x} y={point.y} size={link.sizes[i + 1]}
+                    fill={paint.star} phase={i * 1.7} twinkle={controls.twinkle}
+                    still={modeFor(link.id) !== 'grow'} />
                 </g>
               ))}
             </g>
@@ -767,6 +829,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.55"
                 strokeWidth="2.1" strokeLinecap="round" strokeDasharray="1 9"
                 className={modeFor(tail.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
+                style={orbitMotionStyle(controls, modeFor(tail.id))}
                 pathLength={1} />
               {tail.gapMoon ? (
                 <g transform={`translate(${f(tail.gapMoon.x)} ${f(tail.gapMoon.y)})`}>
@@ -875,21 +938,26 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           {[196, 128, 68].map((radius, i) => (
             <circle key={radius} cx={f(gravityWell.x)} cy={f(gravityWell.y)} r={radius}
               fill="none" stroke={paint.contour} strokeOpacity={0.2 + i * 0.17}
-              strokeWidth="2.4" strokeDasharray="4 10" className="cosmic-well-ring" />
+              strokeWidth="2.4" strokeDasharray="4 10" className="cosmic-well-ring"
+              style={{ animationDuration: `${7 * 100 / controls.gravitySpring}s` }} />
           ))}
           <path d={`M ${f(gravityWell.x - 76)} ${f(gravityWell.y)} A 76 76 0 1 1 ${f(gravityWell.x + 54)} ${f(gravityWell.y + 54)} A 42 42 0 1 0 ${f(gravityWell.x - 24)} ${f(gravityWell.y + 24)}`}
             fill="none" stroke={paint.contour} strokeOpacity="0.72" strokeWidth="3"
-            strokeLinecap="round" className="cosmic-well-ring" />
+            strokeLinecap="round" className="cosmic-well-ring"
+            style={{ animationDuration: `${7 * 100 / controls.gravitySpring}s` }} />
           <circle cx={f(gravityWell.x)} cy={f(gravityWell.y)} r="30" fill={paint.orbit} opacity="0.2" />
           <Sparkle x={gravityWell.x} y={gravityWell.y} size={21} fill={paint.contour} still />
         </g>
       )}
       {/* Comet visitor in place of the butterfly: enters from one
           edge, crosses high over the words, leaves the other edge. */}
-      {comet && controls.comet > 0 && (
+      {comet && controls.cometSpeed > 0 && (
         <g aria-hidden="true" data-export-ignore="true" data-comet-visitor="true" className="cosmic-comet"
-          style={{ animationDuration: `${38 - controls.comet * 0.3}s` }}>
-          <g transform={`scale(${0.55 + controls.comet / 111} 1)`}>
+          style={{
+            animationDuration: `${23 * 100 / controls.cometSpeed}s`,
+            animationDelay: `${3 * 100 / controls.cometSpeed}s`,
+          }}>
+          <g transform={`scale(${0.55 + 100 / 111} 1)`}>
           <path d="M 0 0 L -210 -38 M 0 0 L -286 -6 M 0 0 L -196 30" stroke={`url(#${uid}-comet-tail)`}
             strokeWidth="5" strokeLinecap="round" opacity="0.78" />
           {[-52, -96, -142, -190, -238].map((x, i) => (

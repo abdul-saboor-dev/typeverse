@@ -15,6 +15,7 @@ import {
   EXPORT_MOTIONS,
   exportDuration,
   exportMotionFrame,
+  exportMotionPace,
   exportSaveButtonLabel,
   exportSaveLabel,
   exportSpecLine,
@@ -94,7 +95,8 @@ export function ExportPanel({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const spec = frameSpec(frameId);
-  const duration = exportDuration(motion, text);
+  const motionPace = exportMotionPace(motion, world, themeControls);
+  const duration = exportDuration(motion, text, motionPace.pacePercent);
   const hasWords = text.trim().length > 0;
   const lines = useMemo(() => wrapForFrame(text, frameId), [text, frameId]);
 
@@ -160,7 +162,7 @@ export function ExportPanel({
   }, [duration, motion, reducedMotion, saveMode, quality.previewFps, previewPaused, previewNonce]);
 
   const frame = saveMode === 'loop'
-    ? exportMotionFrame(motion, progress)
+    ? exportMotionFrame(motion, progress, motionPace.amplitude)
     : { scale: 1, rotateDeg: 0, translateY: 0, opacity: 1, reveal: 1 };
 
   const lineScenes = useMemo(() => lines.map((line, index) => {
@@ -172,8 +174,8 @@ export function ExportPanel({
     const bandTop = (spec.height - bandHeight * lines.length) / 2 + index * bandHeight;
     const fitInfo = typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42));
     const scene = world === 'cosmic'
-      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY, themeControls.cosmic)
-      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY, themeControls.bloom);
+      ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
+      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     // Fill the frame width like a poster, capped by band height so
     // heads stay inside their line.
@@ -198,7 +200,7 @@ export function ExportPanel({
     };
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [lines, seed, spec, glyphVersion, world, prunedIds, text, themeControls]);
+  }), [lines, seed, spec, glyphVersion, world, prunedIds, text]);
 
   /** Outer SVG at frame spec, one nested garden SVG per line. */
   const serialiseFrameSvg = (): string | null => {
@@ -353,7 +355,7 @@ export function ExportPanel({
         signal: controller.signal,
         onProgress: setExportPercent,
         draw: (at) => {
-          const motionFrame = exportMotionFrame(motion, at);
+          const motionFrame = exportMotionFrame(motion, at, motionPace.amplitude);
           context.save();
           context.fillStyle = theme.page;
           context.fillRect(0, 0, loopSize.width, loopSize.height);
@@ -473,6 +475,7 @@ export function ExportPanel({
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
+                controls={themeControls.bloom}
               />
               )}
             </div>
@@ -569,7 +572,7 @@ export function ExportPanel({
               ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps · ${world === 'cosmic' ? 'typeverse-cosmic' : 'typeverse-garden'}.${mp4Supported ? 'mp4' : 'webm'}`
               : saveMode === 'still'
                 ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${world === 'cosmic' ? 'typeverse-cosmic.png' : 'typeverse-garden.png'}`
-                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg'}`,
+                : `${exportSpecLine(saveMode, frameId, motion, text, motionPace.pacePercent)} · ${world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg'}`,
           })}
         </p>
         <button

@@ -21,6 +21,10 @@ import {
 } from '../engine/life';
 import { X_HEIGHT } from '../engine/scene';
 import { QUALITY_PROFILES, thinParticles, type QualityProfile } from '../engine/quality';
+import {
+  DEFAULT_BLOOM_CONTROLS, clampBloomControls, motionDelay, motionDuration,
+  type BloomControls,
+} from '../engine/themeControls';
 
 export interface StageViewBox { x: number; y: number; width: number; height: number; }
 
@@ -91,6 +95,8 @@ interface Props {
    * garden arch, trellis, horizon and pollen in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
+  /** Motion-only Bloom pace. Artwork generation ignores this. */
+  controls?: BloomControls;
 }
 
 /** Resolved rendering for one style mode. Original is flat colour,
@@ -113,6 +119,7 @@ interface RenderStyle {
   crayonW: number;
   stitchCell: number;
   quality: QualityProfile;
+  controls: BloomControls;
 }
 
 function shade(hex: string, factor: number): string {
@@ -130,6 +137,7 @@ function resolveRenderStyle(
   uid: string,
   fitScale: number,
   quality: QualityProfile,
+  controls: BloomControls,
 ): RenderStyle {
   const unit = 139 / Math.max(0.2, fitScale);
   const base: RenderStyle = {
@@ -146,6 +154,7 @@ function resolveRenderStyle(
     // grow to stay readable X stitches instead of halftone dots.
     stitchCell: (X_HEIGHT / params.spx) * 1.9 * (fitScale < 0.6 ? 1.45 : 1),
     quality,
+    controls,
   };
   if (mode === 'crayon') {
     // Crayon at its lightest weight still reads bright: white type
@@ -179,6 +188,35 @@ function stemPaint(rs: RenderStyle, width: number) {
 }
 
 const f = (n: number) => n.toFixed(1);
+
+function stemMotionStyle(rs: RenderStyle, mode: GrowthMode): React.CSSProperties | undefined {
+  if (mode === 'grow') {
+    return { animationDuration: `${motionDuration(BIRTH_TIMING.stemMs, rs.controls.growthSpeed)}ms` };
+  }
+  if (mode === 'ungrow') {
+    return { animationDuration: `${motionDuration(BIRTH_TIMING.unGrowMs, rs.controls.pruneMotion)}ms` };
+  }
+  return undefined;
+}
+
+function headMotionStyle(
+  rs: RenderStyle,
+  mode: GrowthMode,
+  delayMs: number,
+  direction: -1 | 1,
+): React.CSSProperties {
+  return {
+    transformOrigin: direction === -1 ? '50% 100%' : '50% 0%',
+    animationDelay: mode === 'grow' && delayMs
+      ? `${motionDelay(delayMs, rs.controls.growthSpeed)}ms`
+      : undefined,
+    animationDuration: mode === 'grow'
+      ? `${motionDuration(BIRTH_TIMING.roseMs, rs.controls.growthSpeed)}ms`
+      : mode === 'ungrow'
+        ? `${motionDuration(BIRTH_TIMING.unGrowMs, rs.controls.pruneMotion)}ms`
+        : undefined,
+  };
+}
 
 /** Smooth scalloped rose silhouette: a quadratic spline through the
  * midpoints of uneven lobe and valley points, so every lobe is
@@ -285,8 +323,12 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
 }) {
   const birthDelay = delayOverride ?? flower.delay;
   const ambientOn = ambientPhase === 'bloom' || ambientPhase === 'hold';
-  const ambientScale = ambientExtra ? (ambientOn ? 1 : 0.01) : ambientOn ? 1.05 : 1;
-  const ambientMs = ambientPhase === 'bloom' ? 5500 : ambientPhase === 'wither' ? 6000 : 900;
+  const ambientStrength = rs.controls.ambient / 50;
+  const ambientScale = ambientExtra
+    ? (ambientOn ? 1 : 0.01)
+    : ambientOn ? 1 + 0.05 * ambientStrength : 1;
+  const ambientBaseMs = ambientPhase === 'bloom' ? 5500 : ambientPhase === 'wither' ? 6000 : 900;
+  const ambientMs = Math.round(ambientBaseMs * 50 / Math.max(10, rs.controls.ambient));
   const radius = flower.diameter / 2;
   // Broken uneven arcs only: a wavy scallop line near the edge and
   // partial spiral arcs winding in. Never complete rings.
@@ -309,10 +351,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
           rotation. On removal it shrinks back to that bud. */}
       <g
         className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
-        style={{
-          transformOrigin: direction === -1 ? '50% 100%' : '50% 0%',
-          animationDelay: mode === 'grow' && birthDelay ? `${birthDelay}ms` : undefined,
-        }}
+        style={headMotionStyle(rs, mode, birthDelay, direction)}
       >
         {(rs.mode === 'original' || rs.mode === 'crayon') && (
           <path
@@ -373,7 +412,14 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
             <path
               key={i}
               className={mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined}
-              style={mode === 'grow' ? { animationDelay: `${birthDelay + BIRTH_TIMING.contourDelayMs + i * BIRTH_TIMING.contourStaggerMs}ms` } : undefined}
+              style={mode === 'grow'
+                ? {
+                  animationDelay: `${motionDelay(birthDelay + BIRTH_TIMING.contourDelayMs + i * BIRTH_TIMING.contourStaggerMs, rs.controls.growthSpeed)}ms`,
+                  animationDuration: `${motionDuration(BIRTH_TIMING.contourMs, rs.controls.growthSpeed)}ms`,
+                }
+                : mode === 'ungrow'
+                  ? { animationDuration: `${motionDuration(90, rs.controls.pruneMotion)}ms` }
+                  : undefined}
               d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy, arc.wavy)}
               strokeWidth={
                 rs.mode === 'cross-stitch' ? Math.max(2.2, rs.stitchCell * 0.62)
@@ -438,7 +484,14 @@ function Leaf({ leaf, theme, rs, mode = 'still', delayOverride, compact = false 
     <g transform={`translate(${f(leaf.x)} ${f(leaf.y)}) rotate(${f(leaf.rotation + (compact ? Math.sin(leaf.phase) * 13 : 0))})`}>
       <g
         className={mode === 'grow' ? 'leaf-grow' : mode === 'ungrow' ? 'leaf-ungrow' : undefined}
-        style={mode === 'grow' ? { animationDelay: `${delayOverride ?? leaf.delay}ms` } : undefined}
+        style={mode === 'grow'
+          ? {
+            animationDelay: `${motionDelay(delayOverride ?? leaf.delay, rs.controls.growthSpeed)}ms`,
+            animationDuration: `${motionDuration(BIRTH_TIMING.leafMs, rs.controls.growthSpeed)}ms`,
+          }
+          : mode === 'ungrow'
+            ? { animationDuration: `${motionDuration(BIRTH_TIMING.unGrowMs, rs.controls.pruneMotion)}ms` }
+            : undefined}
       >
         <LeafShape length={leaf.length * (compact ? 0.84 + 0.18 * (0.5 + 0.5 * Math.cos(leaf.phase)) : 1)} theme={theme} rs={rs} compact={compact} phase={leaf.phase} />
       </g>
@@ -459,10 +512,7 @@ function Bud({ bud, theme, rs, direction, mode, delayOverride }: {
     <g transform={`translate(${f(bud.x)} ${f(bud.y)}) rotate(${f(bud.rotation)})`}>
       <g
         className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
-        style={{
-          transformOrigin: direction === -1 ? '50% 100%' : '50% 0%',
-          animationDelay: mode === 'grow' && delayOverride ? `${delayOverride}ms` : undefined,
-        }}
+        style={headMotionStyle(rs, mode, delayOverride ?? 0, direction)}
       >
         {/* Plain bud: small scalloped teardrop, no contours. */}
         <path
@@ -499,14 +549,15 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
   // per-letter delay measured from the newest growth.
   const roseDelay = 700 + Math.max(0, plant.characterIndex - birthStartIndex) * 130;
   const stemClass = mode === 'grow' ? 'stem-draw' : mode === 'ungrow' ? 'stem-retract' : undefined;
+  const stemStyle = stemMotionStyle(rs, mode);
   return (
     <g data-growth-id={plant.id} transform={`translate(${f(plant.base.x)} ${f(plant.base.y)})`}>
       <g
         className="plant-sway"
-        style={{
-          animationDuration: `${plant.swayDuration}s`,
-          animationDelay: `${-plant.phase}s`,
-        }}
+        style={rs.controls.sway > 0 ? {
+          animationDuration: `${plant.swayDuration * 100 / rs.controls.sway}s`,
+          animationDelay: `${-plant.phase * 100 / rs.controls.sway}s`,
+        } : { animationName: 'none' }}
       >
         {showBack && (
           <>
@@ -515,6 +566,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
                 enough to feel grown rather than pasted. */}
             {!plant.stemFrontPath && <path
               className={stemClass}
+              style={stemStyle}
               pathLength={1}
               d={plant.stemPath}
               fill="none"
@@ -525,6 +577,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
               <path
                 key={`branch-${i}`}
                 className={stemClass}
+                style={stemStyle}
                 pathLength={1}
                 d={branch}
                 fill="none"
@@ -536,6 +589,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
               <path
                 key={i}
                 className={stemClass}
+                style={stemStyle}
                 pathLength={1}
                 d={tendril}
                 fill="none"
@@ -563,6 +617,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
             {plant.stemFrontPath && (
               <path
                 className={stemClass}
+                style={stemStyle}
                 pathLength={1}
                 d={plant.stemFrontPath}
                 fill="none"
@@ -605,6 +660,7 @@ function RunnerNodeMark({ node, theme, rs, mode, compact = false }: { node: Runn
         rs={rs}
         direction={-1}
         mode={mode}
+        delayOverride={node.delay}
       />
     );
   }
@@ -614,6 +670,7 @@ function RunnerNodeMark({ node, theme, rs, mode, compact = false }: { node: Runn
       mode={mode}
       theme={theme}
       rs={rs}
+      delayOverride={node.delay}
       leaf={{
         id: node.id,
         x: node.x,
@@ -639,12 +696,14 @@ function Runner({ runner, theme, rs, part, mode, compact = false }: {
   const showMain = part === 'main';
   const showFront = part === 'front';
   const stemClass = mode === 'grow' ? 'stem-draw' : mode === 'ungrow' ? 'stem-retract' : undefined;
+  const stemStyle = stemMotionStyle(rs, mode);
   return (
     <g>
       {showMain && !runner.frontPath && (
         <path
           data-growth-id={runner.id}
           className={stemClass}
+          style={stemStyle}
           pathLength={1}
           d={runner.path}
           fill="none"
@@ -658,6 +717,7 @@ function Runner({ runner, theme, rs, part, mode, compact = false }: {
       {showFront && runner.frontPath && (
         <path
           className={stemClass}
+          style={stemStyle}
           pathLength={1}
           d={runner.frontPath}
           fill="none"
@@ -812,7 +872,7 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMod
 }
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, controls: rawControls = DEFAULT_BLOOM_CONTROLS },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -825,7 +885,8 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
   const caretX = caretXFor(scene);
   const caretY = caretYFor(scene);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const rs = resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale, quality);
+  const controls = clampBloomControls(rawControls);
+  const rs = resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale, quality, controls);
   const garden = backgroundMode === 'themed' ? themedGarden(theme) : null;
   // Phone stage only. Poster and export frames are 1080 wide, so
   // their artwork keeps the desktop proportions untouched.
@@ -856,7 +917,11 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
       role="img"
       aria-label={displayText ? `Garden spelling ${displayText}` : 'Empty garden, type a word'}
       xmlns="http://www.w3.org/2000/svg"
-      style={rs.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' } : undefined}
+      style={{
+        ...(rs.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
+        ['--bloom-pop' as string]: String(controls.bloomPop / 100),
+        ['--sway-deg' as string]: `${1.15 * controls.sway / 100}deg`,
+      } as React.CSSProperties}
     >
       <defs>
         {rs.mode === 'cross-stitch' && (<>
@@ -922,6 +987,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             <path
               data-growth-id={tail.id}
               className={!stillIds.has(tail.id) ? 'stem-draw' : undefined}
+              style={stemMotionStyle(rs, stillIds.has(tail.id) ? 'still' : 'grow')}
               pathLength={1}
               d={tail.path}
               fill="none"
@@ -936,6 +1002,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
               key={link.id}
               data-growth-id={link.id}
               className={!stillIds.has(link.id) ? 'stem-draw' : undefined}
+              style={stemMotionStyle(rs, stillIds.has(link.id) ? 'still' : 'grow')}
               pathLength={1}
               d={link.path}
               fill="none"
@@ -1025,8 +1092,8 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
               key={`${ambientCycle}-${ambientPhase}-${drop.id}`}
               className="ambient-drop"
               style={{
-                animationDelay: `${drop.delay}s`,
-                animationDuration: `${drop.duration}s`,
+                animationDelay: `${drop.delay * 50 / Math.max(10, controls.ambient)}s`,
+                animationDuration: `${drop.duration * 50 / Math.max(10, controls.ambient)}s`,
                 ['--drop-drift' as string]: `${drop.drift}px`,
               }}
               d={`M ${f(drop.x)} ${f(drop.y - drop.size)} C ${f(drop.x + drop.size * 0.62)} ${f(drop.y + drop.size * 0.2)}, ${f(drop.x + drop.size * 0.4)} ${f(drop.y + drop.size)}, ${f(drop.x)} ${f(drop.y + drop.size)} C ${f(drop.x - drop.size * 0.4)} ${f(drop.y + drop.size)}, ${f(drop.x - drop.size * 0.62)} ${f(drop.y + drop.size * 0.2)}, ${f(drop.x)} ${f(drop.y - drop.size)} Z`}
@@ -1034,11 +1101,11 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             />
           ))}
         </g>
-        {butterflyPoses
+        {controls.butterflyFlight > 0 && (butterflyPoses
           ? butterflyPoses.map((pose) => (
             <Butterfly key={pose.role} scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={pose} compact={compact} />
           ))
-          : <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} compact={compact} />}
+          : <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} compact={compact} />)}
        </g>
       </g>
       {/* Removed growth: stem and leaves un-grow fast while the
