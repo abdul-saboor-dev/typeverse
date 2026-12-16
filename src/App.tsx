@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BloomScene, type StageViewBox } from './components/BloomScene';
-import { ParticleCanvas, type ParticleCanvasHandle } from './components/ParticleCanvas';
-import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH } from './engine/scene';
+import { BloomScene, type SceneFit, type StageViewBox } from './components/BloomScene';
+import { generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, type BloomScene as Scene, type PlantSystem, type Point } from './engine/scene';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
 
@@ -26,6 +25,41 @@ function stageViewBox(width: number, height: number): StageViewBox {
     width: viewWidth,
     height: viewHeight,
   };
+}
+
+function fitScene(scene: Scene, viewBox: StageViewBox, viewportWidth: number): SceneFit {
+  const boundsWidth = scene.bounds.maxX - scene.bounds.minX;
+  const boundsHeight = scene.bounds.maxY - scene.bounds.minY;
+  const unitsPerPx = viewBox.width / Math.max(1, viewportWidth);
+  const stacked = viewportWidth <= 980;
+  const reservedTop = (stacked ? 96 : 118) * unitsPerPx;
+  const reservedBottom = (stacked ? 238 : 126) * unitsPerPx;
+  const availableWidth = viewBox.width * (stacked ? 0.96 : 0.94);
+  const availableHeight = Math.max(240, viewBox.height - reservedTop - reservedBottom);
+  const scale = Math.min(1.18, availableWidth / boundsWidth, availableHeight / boundsHeight);
+  const centreX = viewBox.x + viewBox.width / 2;
+  const centreY = viewBox.y + reservedTop + availableHeight / 2;
+  return {
+    scale,
+    tx: centreX - scale * (scene.bounds.minX + boundsWidth / 2),
+    ty: centreY - scale * (scene.bounds.minY + boundsHeight / 2),
+  };
+}
+
+function distanceToSegment(point: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSq = dx * dx + dy * dy;
+  const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq));
+  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+}
+
+function distanceToPolyline(point: Point, points: Point[]): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    best = Math.min(best, distanceToSegment(point, points[i], points[i + 1]));
+  }
+  return best;
 }
 
 function initialState(): Snapshot {
@@ -57,6 +91,8 @@ export default function App() {
   const [state, setState] = useState<Snapshot>(initialState);
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [toast, setToast] = useState('');
+  const [fallingIds, setFallingIds] = useState<string[]>([]);
+  const [withering, setWithering] = useState<Array<{ key: string; plant: PlantSystem }>>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
@@ -64,16 +100,23 @@ export default function App() {
   }));
   const inputRef = useRef<HTMLInputElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const particlesRef = useRef<ParticleCanvasHandle | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
-  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; pruning: boolean; historyPushed: boolean } | null>(null);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
+  const fallingTimers = useRef(new Map<string, number>());
+  const witheringTimers = useRef(new Map<string, number>());
 
   const theme = BACKGROUNDS[state.background];
   const displayText = state.isDemo ? 'bloom' : state.text;
   const scene = useMemo(() => generateBloomScene(displayText, state.seed), [displayText, state.seed]);
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
+  const fit = useMemo(() => fitScene(scene, viewBox, viewport.width), [scene, viewBox, viewport.width]);
+  const exportFit = useMemo(
+    () => fitScene(scene, { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT }, STAGE_WIDTH),
+    [scene],
+  );
+  const fallingSet = useMemo(() => new Set(fallingIds), [fallingIds]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -119,6 +162,8 @@ export default function App() {
     const previous = history[history.length - 1];
     if (!previous) return;
     setHistory((current) => current.slice(0, -1));
+    setFallingIds([]);
+    setWithering([]);
     setState(previous);
     announce('Undone');
   }, [announce, history]);
@@ -142,16 +187,34 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  const captureWithering = (removed: PlantSystem[]) => {
+    if (reducedMotion || removed.length === 0) return;
+    const stamp = Date.now();
+    const entries = removed.map((plant, i) => ({ key: `${plant.id}-${stamp}-${i}`, plant }));
+    setWithering((current) => [...current, ...entries].slice(-24));
+    entries.forEach((entry) => {
+      const timer = window.setTimeout(() => {
+        setWithering((current) => current.filter((item) => item.key !== entry.key));
+        witheringTimers.current.delete(entry.key);
+      }, 900);
+      witheringTimers.current.set(entry.key, timer);
+    });
+  };
+
   const handleTextChange = (value: string) => {
     const nextText = sanitiseText(value);
     if (!state.isDemo && nextText === state.text) return;
-    updateWithHistory({ ...state, text: nextText, isDemo: false, prunedIds: [] });
+    if (!state.isDemo && nextText.length < state.text.length && state.text.startsWith(nextText)) {
+      captureWithering(scene.plants.filter((plant) => plant.characterIndex >= nextText.length));
+    }
+    updateWithHistory({ ...state, text: nextText, isDemo: false });
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault();
       if (displayText) {
+        captureWithering(scene.plants.filter((plant) => !prunedSet.has(plant.id)));
         updateWithHistory({ ...state, text: '', isDemo: false, prunedIds: [] });
         announce('Garden cleared — Undo can bring it back');
       }
@@ -160,6 +223,8 @@ export default function App() {
 
   const regrow = () => {
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
+    setFallingIds([]);
+    setWithering([]);
     updateWithHistory({ ...state, seed, prunedIds: [] });
     announce('Regrown with a new seed');
     inputRef.current?.focus({ preventScroll: true });
@@ -193,11 +258,18 @@ export default function App() {
     clone.setAttribute('viewBox', `0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`);
     clone.setAttribute('width', String(STAGE_WIDTH));
     clone.setAttribute('height', String(STAGE_HEIGHT));
+    clone.removeAttribute('class');
+    clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
+    const fitGroup = clone.querySelector('.scene-fit');
+    if (fitGroup) {
+      fitGroup.setAttribute('transform', fitGroup.getAttribute('data-export-transform') ?? '');
+      fitGroup.removeAttribute('style');
+      fitGroup.removeAttribute('data-export-transform');
+    }
+    // Strip animation classes so the exported artwork is the final grown scene.
+    clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-    style.textContent = `
-      .scene-text { font-family: Fraunces, Georgia, 'Times New Roman', serif; }
-      .scene-entity, .vine path { transform-box: fill-box; transform-origin: center; }
-    `;
+    style.textContent = `.scene-text { font-family: Fraunces, Georgia, 'Times New Roman', serif; }`;
     clone.insertBefore(style, clone.firstChild);
     return new XMLSerializer().serializeToString(clone);
   };
@@ -228,12 +300,6 @@ export default function App() {
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Canvas unavailable');
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const particleCanvas = particlesRef.current?.getCanvas();
-      if (particleCanvas) {
-        // The live particle canvas shares the stage box; drawing it stretched to
-        // the export frame preserves pollen/petals in approximately the same place.
-        context.drawImage(particleCanvas, 0, 0, canvas.width, canvas.height);
-      }
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG export failed');
       downloadBlob(blob, 'typeverse-bloom.png');
@@ -245,31 +311,69 @@ export default function App() {
     }
   };
 
-  const toStagePoint = (event: React.PointerEvent) => {
+  const toScenePoint = (clientX: number, clientY: number): Point | null => {
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return null;
-    return {
-      x: viewBox.x + ((event.clientX - rect.left) / rect.width) * viewBox.width,
-      y: viewBox.y + ((event.clientY - rect.top) / rect.height) * viewBox.height,
-    };
+    const viewX = viewBox.x + ((clientX - rect.left) / rect.width) * viewBox.width;
+    const viewY = viewBox.y + ((clientY - rect.top) / rect.height) * viewBox.height;
+    return { x: (viewX - fit.tx) / fit.scale, y: (viewY - fit.ty) / fit.scale };
   };
 
-  const pruneAt = (x: number, y: number) => {
-    const radius = Math.max(54, scene.fontSize * 0.42);
-    const hits = scene.entities.filter((entity) => {
-      if (prunedSet.has(entity.id) || entity.type === 'butterfly') return false;
-      return Math.hypot(entity.x - x, entity.y - y) <= radius;
-    });
-    if (!hits.length) return;
+  const pruneAt = (point: Point) => {
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    // ~20 screen px of tolerance, converted into local scene units.
+    const threshold = 20 / (fit.scale * (rect.width / viewBox.width));
+    let bestId: string | null = null;
+    let bestScore = threshold;
+
+    for (const plant of scene.plants) {
+      if (prunedSet.has(plant.id)) continue;
+      let score = distanceToPolyline(point, plant.hitPoints);
+      if (plant.flower) {
+        const centre = { x: plant.base.x + plant.flower.x, y: plant.base.y + plant.flower.y };
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.flower.diameter * 0.42));
+      }
+      if (plant.bud) {
+        const centre = { x: plant.base.x + plant.bud.x, y: plant.base.y + plant.bud.y };
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.bud.length * 0.5));
+      }
+      for (const leaf of plant.leaves) {
+        const centre = { x: plant.base.x + leaf.x, y: plant.base.y + leaf.y };
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - leaf.length * 0.45));
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = plant.id;
+      }
+    }
+    for (const runner of scene.runners) {
+      if (prunedSet.has(runner.id)) continue;
+      const score = distanceToPolyline(point, runner.hitPoints);
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = runner.id;
+      }
+    }
+    if (!bestId) return;
+    const cutId = bestId;
     if (dragRef.current && !dragRef.current.historyPushed) {
       pushHistory(state);
       dragRef.current.historyPushed = true;
     }
     setState((current) => ({
       ...current,
-      prunedIds: [...new Set([...current.prunedIds, ...hits.map((hit) => hit.id)])],
+      prunedIds: [...new Set([...current.prunedIds, cutId])],
     }));
-    hits.slice(0, 5).forEach((hit) => particlesRef.current?.burst(hit.x, hit.y, theme.flowers));
+    if (!reducedMotion) {
+      setFallingIds((current) => [...new Set([...current, cutId])]);
+      window.clearTimeout(fallingTimers.current.get(cutId));
+      const timer = window.setTimeout(() => {
+        setFallingIds((current) => current.filter((id) => id !== cutId));
+        fallingTimers.current.delete(cutId);
+      }, 560);
+      fallingTimers.current.set(cutId, timer);
+    }
   };
 
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
@@ -278,6 +382,8 @@ export default function App() {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
       pruning: false,
       historyPushed: false,
     };
@@ -290,17 +396,25 @@ export default function App() {
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (distance > 9) drag.pruning = true;
     if (!drag.pruning) return;
-    const point = toStagePoint(event);
-    if (point) pruneAt(point.x, point.y);
+    // Sample along the drag segment so fast strokes cannot skip stems.
+    const segment = Math.hypot(event.clientX - drag.lastX, event.clientY - drag.lastY);
+    const steps = Math.max(1, Math.ceil(segment / 10));
+    for (let i = 1; i <= steps; i += 1) {
+      const point = toScenePoint(
+        drag.lastX + ((event.clientX - drag.lastX) * i) / steps,
+        drag.lastY + ((event.clientY - drag.lastY) * i) / steps,
+      );
+      if (point) pruneAt(point);
+    }
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
   };
 
   const onStagePointerUp = (event: React.PointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
     dragRef.current = null;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    if (drag.pruning) {
-      announce('Pruned — Undo can restore it');
-    } else {
+    if (!drag.pruning) {
       inputRef.current?.focus({ preventScroll: true });
     }
   };
@@ -325,8 +439,18 @@ export default function App() {
         onPointerUp={onStagePointerUp}
         onPointerCancel={() => { dragRef.current = null; }}
       >
-        <BloomScene ref={svgRef} scene={scene} theme={theme} prunedIds={prunedSet} displayText={displayText} viewBox={viewBox} />
-        <ParticleCanvas ref={particlesRef} pollenColour={theme.pollen} reducedMotion={reducedMotion} />
+        <BloomScene
+          ref={svgRef}
+          scene={scene}
+          theme={theme}
+          prunedIds={prunedSet}
+          fallingIds={fallingSet}
+          withering={withering.map((entry) => entry.plant)}
+          displayText={displayText}
+          viewBox={viewBox}
+          fit={fit}
+          exportFit={exportFit}
+        />
 
         <header className="brand">
           <p className="eyebrow">DevJunex presents</p>

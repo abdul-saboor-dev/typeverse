@@ -13,12 +13,16 @@ export interface BackgroundTheme {
   uiBorder: string;
   uiText: string;
   accent: string;
-  flowers: string[];
-  flowerCentres: string[];
-  leaves: string[];
-  vine: string;
-  pollen: string;
-  shadow: string;
+  /**
+   * Artwork is restricted to two hues per background: one flower hue
+   * (with a deeper shade of the same family) and one leaf/stem hue.
+   */
+  flower: string;
+  flowerShade: string;
+  flowerInner: string;
+  leaf: string;
+  leafShade: string;
+  stem: string;
   swatch: string;
 }
 
@@ -32,61 +36,61 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     id: 'forest',
     label: 'Forest',
     description: 'Deep green botanical night',
-    page: 'radial-gradient(120% 90% at 50% 38%, #17452f 0%, #0d2b1f 48%, #06170f 100%)',
-    gradient: ['#17452f', '#0d2b1f', '#06170f'],
-    text: '#fff6df',
-    muted: 'rgba(255, 246, 223, 0.72)',
+    page: 'radial-gradient(120% 90% at 50% 42%, #123524 0%, #0b281b 55%, #071c12 100%)',
+    gradient: ['#123524', '#0b281b', '#071c12'],
+    text: '#f7efdb',
+    muted: 'rgba(247, 239, 219, 0.72)',
     uiSurface: 'rgba(7, 28, 19, 0.72)',
-    uiBorder: 'rgba(255, 246, 223, 0.22)',
-    uiText: '#fff6df',
-    accent: '#f2c14e',
-    flowers: ['#ef6f6c', '#f49ac1', '#f2c14e', '#ff9e6d', '#e8b4d8'],
-    flowerCentres: ['#fff3c4', '#7c2d3e', '#fff8e1'],
-    leaves: ['#7fb069', '#4c956c', '#a7c957', '#2d6a4f'],
-    vine: '#8fbf7f',
-    pollen: 'rgba(255, 224, 138, 0.85)',
-    shadow: 'rgba(0, 0, 0, 0.35)',
-    swatch: 'linear-gradient(135deg, #17452f, #071a12)',
+    uiBorder: 'rgba(247, 239, 219, 0.22)',
+    uiText: '#f7efdb',
+    accent: '#e8a13c',
+    flower: '#e86a5e',
+    flowerShade: '#c94f47',
+    flowerInner: '#f3b8a6',
+    leaf: '#6fae6a',
+    leafShade: '#4c8550',
+    stem: '#5d9a5f',
+    swatch: 'linear-gradient(135deg, #123524, #071c12)',
   },
   paper: {
     id: 'paper',
     label: 'Paper',
     description: 'Warm cream botanical print',
-    page: 'radial-gradient(120% 90% at 50% 38%, #fff8e8 0%, #f6ecd9 52%, #eadfc6 100%)',
-    gradient: ['#fff8e8', '#f6ecd9', '#eadfc6'],
-    text: '#26331f',
-    muted: 'rgba(38, 51, 31, 0.72)',
+    page: 'radial-gradient(120% 90% at 50% 42%, #faf3e3 0%, #f4ead6 55%, #eee0c6 100%)',
+    gradient: ['#faf3e3', '#f4ead6', '#eee0c6'],
+    text: '#2c3524',
+    muted: 'rgba(44, 53, 36, 0.72)',
     uiSurface: 'rgba(255, 251, 240, 0.82)',
-    uiBorder: 'rgba(38, 51, 31, 0.22)',
-    uiText: '#26331f',
+    uiBorder: 'rgba(44, 53, 36, 0.22)',
+    uiText: '#2c3524',
     accent: '#b84a39',
-    flowers: ['#d95d5d', '#e88ca0', '#e0a526', '#dd7e4f', '#b56576'],
-    flowerCentres: ['#fff3c4', '#5c2e2e', '#fff8e1'],
-    leaves: ['#5a9367', '#386641', '#8ab17d', '#6a994e'],
-    vine: '#527a4a',
-    pollen: 'rgba(184, 74, 57, 0.55)',
-    shadow: 'rgba(92, 64, 28, 0.22)',
-    swatch: 'linear-gradient(135deg, #fff8e8, #eadfc6)',
+    flower: '#c7503f',
+    flowerShade: '#a53e30',
+    flowerInner: '#e5a58f',
+    leaf: '#5d8a5a',
+    leafShade: '#42663f',
+    stem: '#4f7a4c',
+    swatch: 'linear-gradient(135deg, #faf3e3, #eee0c6)',
   },
   noir: {
     id: 'noir',
     label: 'Noir',
     description: 'Black stage, luminous blooms',
-    page: 'radial-gradient(120% 90% at 50% 38%, #1c1c22 0%, #0a0a0d 52%, #030304 100%)',
-    gradient: ['#1c1c22', '#0a0a0d', '#030304'],
-    text: '#fffaf0',
-    muted: 'rgba(255, 250, 240, 0.7)',
+    page: 'radial-gradient(120% 90% at 50% 42%, #17171d 0%, #0b0b0f 55%, #050506 100%)',
+    gradient: ['#17171d', '#0b0b0f', '#050506'],
+    text: '#f6efe3',
+    muted: 'rgba(246, 239, 227, 0.7)',
     uiSurface: 'rgba(12, 12, 16, 0.76)',
-    uiBorder: 'rgba(255, 250, 240, 0.22)',
-    uiText: '#fffaf0',
-    accent: '#ffd166',
-    flowers: ['#ef476f', '#ff8fab', '#ffd166', '#f4845f', '#c77dff'],
-    flowerCentres: ['#fff3c4', '#3d0c2e', '#ffffff'],
-    leaves: ['#2ec4b6', '#40916c', '#74c69d', '#1b7f79'],
-    vine: '#52b788',
-    pollen: 'rgba(255, 209, 102, 0.9)',
-    shadow: 'rgba(0, 0, 0, 0.55)',
-    swatch: 'linear-gradient(135deg, #26262e, #030304)',
+    uiBorder: 'rgba(246, 239, 227, 0.22)',
+    uiText: '#f6efe3',
+    accent: '#e8a13c',
+    flower: '#e35d7a',
+    flowerShade: '#c2435f',
+    flowerInner: '#f2b3c1',
+    leaf: '#4fae8d',
+    leafShade: '#357a63',
+    stem: '#43967a',
+    swatch: 'linear-gradient(135deg, #1d1d24, #050506)',
   },
 };
 

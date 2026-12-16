@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateBloomScene } from './scene';
+import { BASE_FONT_SIZE, X_HEIGHT, generateBloomScene } from './scene';
 import { hashString, mulberry32 } from './rng';
 import { decodeSharedState, encodeSharedState } from './urlState';
 
@@ -17,22 +17,81 @@ describe('deterministic generation', () => {
   it('changes composition when the seed changes', () => {
     const first = generateBloomScene('bloom', 42);
     const second = generateBloomScene('bloom', 43);
-    expect(second.entities.map((entity) => [entity.x, entity.y])).not.toEqual(
-      first.entities.map((entity) => [entity.x, entity.y]),
+    expect(second.plants.map((plant) => plant.stemPath)).not.toEqual(
+      first.plants.map((plant) => plant.stemPath),
     );
   });
+});
 
-  it('does not connect vines across spaces', () => {
-    const scene = generateBloomScene('two words', 7);
-    const space = scene.anchors.find((anchor) => anchor.char === ' ');
-    expect(space).toBeTruthy();
-    expect(scene.vines.some((vine) => vine.fromIndex === space!.index || vine.toIndex === space!.index)).toBe(false);
+describe('stable per-character plants', () => {
+  it('keeps existing plants and anchors identical when a character is appended', () => {
+    const before = generateBloomScene('bloom', 42);
+    const after = generateBloomScene('blooms', 42);
+    expect(after.fontSize).toBe(BASE_FONT_SIZE);
+    expect(after.anchors.slice(0, 5)).toEqual(before.anchors);
+    expect(after.plants.slice(0, 5)).toEqual(before.plants);
+    expect(after.runners.slice(0, 4)).toEqual(before.runners);
   });
 
-  it('caps entity count for long phrases', () => {
+  it('keeps existing plants identical when backspacing', () => {
+    const before = generateBloomScene('garden', 7);
+    const after = generateBloomScene('garde', 7);
+    expect(after.plants).toEqual(before.plants.slice(0, 5));
+    expect(after.anchors).toEqual(before.anchors.slice(0, 5));
+  });
+
+  it('does not change density based on total word length', () => {
+    const short = generateBloomScene('bloom', 42);
+    const long = generateBloomScene('bloom and then a much longer phrase grows here', 42);
+    expect(long.plants.slice(0, 5)).toEqual(short.plants);
+  });
+
+  it('locks density and scale to the type size', () => {
+    const scene = generateBloomScene('blooming gardens everywhere', 9);
+    const visible = scene.anchors.filter((anchor) => anchor.char.trim()).length;
+    expect(scene.plants).toHaveLength(visible);
+    const flowers = scene.plants.filter((plant) => plant.flower).length;
+    expect(flowers / visible).toBeGreaterThanOrEqual(0.45);
+    expect(flowers / visible).toBeLessThanOrEqual(0.95);
+    for (const plant of scene.plants) {
+      expect(plant.leaves.length).toBeGreaterThanOrEqual(2);
+      expect(plant.leaves.length).toBeLessThanOrEqual(3);
+      if (plant.flower) {
+        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.55 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeLessThanOrEqual(0.95 * X_HEIGHT);
+      }
+      for (const leaf of plant.leaves) {
+        expect(leaf.length).toBeGreaterThanOrEqual(0.35 * X_HEIGHT);
+        expect(leaf.length).toBeLessThanOrEqual(0.6 * X_HEIGHT);
+      }
+    }
+  });
+
+  it('caps total growth for long phrases', () => {
     const scene = generateBloomScene('a very long phrase that keeps growing and growing', 9);
-    expect(scene.entities.length).toBeLessThanOrEqual(260);
-    expect(scene.fontSize).toBeGreaterThanOrEqual(58);
+    const parts = scene.plants.reduce(
+      (sum, plant) => sum + 1 + plant.leaves.length + (plant.flower || plant.bud ? 1 : 0),
+      0,
+    );
+    expect(parts).toBeLessThanOrEqual(48 * 5);
+    expect(scene.fontSize).toBe(BASE_FONT_SIZE);
+  });
+});
+
+describe('runner vine', () => {
+  it('does not connect across spaces', () => {
+    const scene = generateBloomScene('two words', 7);
+    const space = scene.anchors.find((anchor) => anchor.char === ' ')!;
+    expect(scene.runners.some(
+      (runner) => runner.fromIndex === space.index || runner.toIndex === space.index,
+    )).toBe(false);
+    expect(scene.runners).toHaveLength(6);
+  });
+
+  it('leaves a clear gap at spaces with no plants', () => {
+    const scene = generateBloomScene('a b', 7);
+    expect(scene.plants.map((plant) => plant.characterIndex)).toEqual([0, 2]);
+    expect(scene.anchors[1].width).toBeCloseTo(0.35 * BASE_FONT_SIZE);
   });
 });
 
