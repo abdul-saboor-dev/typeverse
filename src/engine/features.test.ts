@@ -312,7 +312,7 @@ describe('popping roses and drops', () => {
       ...(plant.flower ? [plant.flower] : []),
       ...plant.extraHeads,
     ]);
-    expect(heads.length).toBeGreaterThanOrEqual(16);
+    expect(heads.length).toBeGreaterThanOrEqual(14);
     const edit = makeFallingRose(heads[0], 100, -160, () => 0.5, undefined, 'edit');
     expect(edit.vy).toBeLessThan(0);
     let roses = [edit];

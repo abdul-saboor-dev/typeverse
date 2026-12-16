@@ -678,9 +678,9 @@ function headDiameter(rng: () => number): number {
   // One size language for every case: a lowercase letter joining
   // a caps word grows the same rose structure, not a smaller one.
   const roll = rng();
-  if (roll < 0.25) return range(rng, 1.02, 1.18) * X_HEIGHT;
-  if (roll < 0.7) return range(rng, 0.9, 1.04) * X_HEIGHT;
-  return range(rng, 0.8, 0.92) * X_HEIGHT;
+  if (roll < 0.25) return range(rng, 0.88, 1.02) * X_HEIGHT;
+  if (roll < 0.7) return range(rng, 0.76, 0.9) * X_HEIGHT;
+  return range(rng, 0.66, 0.8) * X_HEIGHT;
 }
 
 function generatePlant(
@@ -730,10 +730,10 @@ function generatePlant(
   // counters or the main stems of the letterforms.
   const headCentre: Point = {
     // Edges and tops take the overlap. Centres stay readable.
-    x: anchor.x + side * anchor.width * range(rng, 0.18, 0.68),
+    x: anchor.x + side * anchor.width * range(rng, 0.34, 0.78),
     y: anchor.y + (direction === -1
-      ? -X_HEIGHT * range(rng, 0.82, 1.18)
-      : X_HEIGHT * range(rng, 0.28, 0.58)),
+      ? -X_HEIGHT * range(rng, 0.96, 1.28)
+      : X_HEIGHT * range(rng, 0.42, 0.68)),
   };
   // The stem ends at the head's attachment edge, not its centre.
   const headSize = hasFlower ? flowerDiameter : range(rng, 0.26, 0.42) * X_HEIGHT;
@@ -816,12 +816,12 @@ function generatePlant(
         y: point.y,
         // About 40 percent shorter than the previous spray, so
         // leaves read as accents in negative space, not mass.
-        length: range(rng, 0.52, 0.78) * X_HEIGHT,
+        length: range(rng, 0.44, 0.66) * X_HEIGHT,
         rotation: hanging
           ? range(rng, 150, 195)
           : leafSide * range(rng, 34, 64) + range(rng, -8, 8),
         delay: (pair * 2 + (leafSide > 0 ? 1 : 0)) * BIRTH_TIMING.leafStaggerMs,
-        layer: rng() < 0.42 ? 'front' : 'back',
+        layer: rng() < 0.28 ? 'front' : 'back',
         phase: range(rng, 0, Math.PI * 2),
       });
     }
@@ -835,7 +835,7 @@ function generatePlant(
         rng,
         { x: headCentre.x - base.x, y: headCentre.y - base.y },
         flowerDiameter,
-        rng() < 0.62 ? 'front' : 'back',
+        rng() < 0.4 ? 'front' : 'back',
         bloomDelay,
       )
     : null;
@@ -864,11 +864,11 @@ function generatePlant(
   const baseCompanions = anchor.char === 'X'
     ? 1
     : isUpper
-      ? (anchor.index % 3 !== 0 ? 1 : 0)
-      : (anchor.index % 2 === 1 ? 1 : 0);
+      ? (anchor.index % 3 === 1 ? 1 : 0)
+      : (anchor.index % 4 === 1 ? 1 : 0);
   const companionCount = baseCompanions;
   for (let i = 0; i < companionCount; i += 1) {
-    const diameter = (anchor.char === 'X' ? range(rng, 0.38, 0.5) : range(rng, 0.44, 0.66))
+    const diameter = (anchor.char === 'X' ? range(rng, 0.38, 0.5) : range(rng, 0.36, 0.54))
       * X_HEIGHT;
     const clustered = rng() < 0.78;
     let centre: Point;
@@ -914,7 +914,7 @@ function generatePlant(
     }
     // Companion heads bloom a beat after the main rose.
     extraHeads.push(makeFlower(
-      rng, centre, diameter, rng() < 0.58 ? 'front' : 'back', bloomDelay + range(rng, 70, 150),
+      rng, centre, diameter, rng() < 0.34 ? 'front' : 'back', bloomDelay + range(rng, 70, 150),
     ));
   }
 
@@ -934,7 +934,7 @@ function generatePlant(
     tipDot,
     // About 5px at desktop scale once fitted, like the reference
     // vine work.
-    stemWidth: range(rng, 2.4, 3.0) * (0.45 + 100 / 182),
+    stemWidth: range(rng, 2.9, 3.5) * (0.45 + 100 / 182),
     flower,
     bud,
     extraHeads,

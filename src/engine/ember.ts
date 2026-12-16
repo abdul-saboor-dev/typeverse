@@ -203,10 +203,10 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
         // Below forms still rise upward from a lower ember shelf,
         // like flames licking up past the baseline.
         y: letter.anchor.y + (above
-          ? -X_HEIGHT * range(rng, 0.72, 0.92)
-          : X_HEIGHT * range(rng, 1.16, 1.34)),
+          ? -X_HEIGHT * range(rng, 0.5, 0.68)
+          : X_HEIGHT * range(rng, 0.6, 0.76)),
       },
-      size: X_HEIGHT * range(rng, 0.8, 1.04) * (hero ? 1.13 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1),
+      size: X_HEIGHT * range(rng, 0.88, 1.12) * (hero ? 1.13 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1),
       rotation: side * range(rng, 3, 13) + range(rng, -4, 4),
       bend: range(rng, -1, 1),
       depth,
