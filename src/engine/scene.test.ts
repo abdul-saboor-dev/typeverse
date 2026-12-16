@@ -54,15 +54,21 @@ describe('stable per-character plants', () => {
     expect(flowers / visible).toBeGreaterThanOrEqual(0.45);
     expect(flowers / visible).toBeLessThanOrEqual(0.95);
     for (const plant of scene.plants) {
-      expect(plant.leaves.length).toBeGreaterThanOrEqual(2);
-      expect(plant.leaves.length).toBeLessThanOrEqual(3);
+      expect(plant.leaves.length).toBeGreaterThanOrEqual(3);
+      expect(plant.leaves.length).toBeLessThanOrEqual(4);
+      expect(plant.tendrilPaths.length).toBeGreaterThanOrEqual(1);
+      expect(plant.tendrilPaths.length).toBeLessThanOrEqual(2);
       if (plant.flower) {
-        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.55 * X_HEIGHT);
-        expect(plant.flower.diameter).toBeLessThanOrEqual(0.95 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.6 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeLessThanOrEqual(1.02 * X_HEIGHT);
+        // Heads embrace the glyph instead of floating far away.
+        const headY = plant.base.y + plant.flower.y;
+        if (plant.direction === -1) expect(headY).toBeGreaterThanOrEqual(-1.2 * X_HEIGHT);
+        else expect(headY).toBeLessThanOrEqual(0.72 * X_HEIGHT);
       }
       for (const leaf of plant.leaves) {
-        expect(leaf.length).toBeGreaterThanOrEqual(0.35 * X_HEIGHT);
-        expect(leaf.length).toBeLessThanOrEqual(0.6 * X_HEIGHT);
+        expect(leaf.length).toBeGreaterThanOrEqual(0.28 * X_HEIGHT);
+        expect(leaf.length).toBeLessThanOrEqual(0.7 * X_HEIGHT);
       }
     }
   });
@@ -73,7 +79,7 @@ describe('stable per-character plants', () => {
       (sum, plant) => sum + 1 + plant.leaves.length + (plant.flower || plant.bud ? 1 : 0),
       0,
     );
-    expect(parts).toBeLessThanOrEqual(48 * 5);
+    expect(parts).toBeLessThanOrEqual(48 * 7);
     expect(scene.fontSize).toBe(BASE_FONT_SIZE);
   });
 });
@@ -86,6 +92,25 @@ describe('runner vine', () => {
       (runner) => runner.fromIndex === space.index || runner.toIndex === space.index,
     )).toBe(false);
     expect(scene.runners).toHaveLength(6);
+  });
+
+  it('balances growth above and below the type in a short word', () => {
+    for (const seed of [7, 12, 42, 20261216]) {
+      const scene = generateBloomScene('bloom', seed);
+      const up = scene.plants.filter((plant) => plant.direction === -1).length;
+      const down = scene.plants.filter((plant) => plant.direction === 1).length;
+      expect(up).toBeGreaterThanOrEqual(2);
+      expect(down).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('gives runner segments organic nodes without overplanting', () => {
+    const scene = generateBloomScene('wildflower', 7);
+    for (const runner of scene.runners) {
+      expect(runner.nodes.length).toBeGreaterThanOrEqual(1);
+      expect(runner.nodes.length).toBeLessThanOrEqual(2);
+      expect(runner.frontPath).toContain('C');
+    }
   });
 
   it('leaves a clear gap at spaces with no plants', () => {

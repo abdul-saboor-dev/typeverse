@@ -32,11 +32,11 @@ function fitScene(scene: Scene, viewBox: StageViewBox, viewportWidth: number): S
   const boundsHeight = scene.bounds.maxY - scene.bounds.minY;
   const unitsPerPx = viewBox.width / Math.max(1, viewportWidth);
   const stacked = viewportWidth <= 980;
-  const reservedTop = (stacked ? 96 : 118) * unitsPerPx;
-  const reservedBottom = (stacked ? 238 : 126) * unitsPerPx;
+  const reservedTop = (stacked ? 84 : 98) * unitsPerPx;
+  const reservedBottom = (stacked ? 222 : 108) * unitsPerPx;
   const availableWidth = viewBox.width * (stacked ? 0.96 : 0.94);
   const availableHeight = Math.max(240, viewBox.height - reservedTop - reservedBottom);
-  const scale = Math.min(1.18, availableWidth / boundsWidth, availableHeight / boundsHeight);
+  const scale = Math.min(1.24, availableWidth / boundsWidth, availableHeight / boundsHeight);
   const centreX = viewBox.x + viewBox.width / 2;
   const centreY = viewBox.y + reservedTop + availableHeight / 2;
   return {
@@ -338,6 +338,10 @@ export default function App() {
         const centre = { x: plant.base.x + plant.bud.x, y: plant.base.y + plant.bud.y };
         score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.bud.length * 0.5));
       }
+      if (plant.companionBud) {
+        const centre = { x: plant.base.x + plant.companionBud.x, y: plant.base.y + plant.companionBud.y };
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.companionBud.length * 0.5));
+      }
       for (const leaf of plant.leaves) {
         const centre = { x: plant.base.x + leaf.x, y: plant.base.y + leaf.y };
         score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - leaf.length * 0.45));
@@ -349,7 +353,13 @@ export default function App() {
     }
     for (const runner of scene.runners) {
       if (prunedSet.has(runner.id)) continue;
-      const score = distanceToPolyline(point, runner.hitPoints);
+      let score = distanceToPolyline(point, runner.hitPoints);
+      for (const node of runner.nodes) {
+        score = Math.min(
+          score,
+          Math.max(0, Math.hypot(point.x - node.x, point.y - node.y) - node.length * 0.45),
+        );
+      }
       if (score < bestScore) {
         bestScore = score;
         bestId = runner.id;

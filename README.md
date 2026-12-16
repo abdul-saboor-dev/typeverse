@@ -5,7 +5,7 @@
 
 **Type. Watch worlds grow.**
 
-Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: one scalloped rose-like flower species, lanceolate leaves, thin stems, spiral tendrils and a weaving runner vine, grown deterministically around your text.
+Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: one scalloped rose-like flower species with companion buds, layered lanceolate leaves, spiral tendrils and an organic weaving runner vine, grown deterministically around your text.
 
 ## Try it
 
@@ -54,7 +54,7 @@ The engine creates a structured scene model from the text and seed. Each charact
 
 ### SVG rendering and growth choreography
 
-Typography and artwork are structured SVG, keeping the scene crisp and exportable as vector graphics. Each new character grows in sequence: the stem draws first, the tendril curls, leaves unfold from their stem attachments, and the flower opens last. Idle sway is a barely-there rotation around each stem base. Backspace withers the removed plant, and pruning cuts individual stems or runner segments, which fall and fade.
+Typography and artwork are structured SVG, keeping the scene crisp and exportable as vector graphics. Each new character grows over about a second in sequence: the stem draws first, tendrils curl, leaves unfold from their stem attachments, and the flower opens last with a soft settle. Idle life is calm but perceptible — plants sway around their stem bases while flower heads bob and leaves flutter on their own phases. Backspace withers the removed plant, and pruning cuts individual stems or runner segments, which fall and fade.
 
 Animation respects `prefers-reduced-motion`.
 
