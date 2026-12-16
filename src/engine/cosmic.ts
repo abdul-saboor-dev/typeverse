@@ -45,6 +45,13 @@ export interface CosmicSystem {
   body: Point;
   kind: CosmicBodyKind;
   radius: number;
+  /** Palette role variant, so neighbouring bodies never share one flat fill. */
+  tone: 0 | 1 | 2 | 3;
+  /** 0 far chart ink to 1 near body: drives size, opacity and parallax. */
+  depth: number;
+  /** Most systems show one clean arc; a few carry the full ellipse. */
+  orbitStyle: 'arc' | 'full' | 'none';
+  ringScale: number;
   /** Band offsets across the planet disc, -1 to 1. */
   bands: number[];
   craters: CosmicCrater[];
@@ -86,6 +93,7 @@ export interface FieldStar {
   y: number;
   size: number;
   phase: number;
+  depth: number;
   /** 0 dot, 1 four-point sparkle, 2 cross. */
   shape: 0 | 1 | 2;
 }
@@ -143,10 +151,10 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
   const below = anchor.index % 4 === 3;
   const side = rng() < 0.5 ? -1 : 1;
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.1, 0.42),
+    x: anchor.x + side * anchor.width * range(rng, 0.22, 0.58),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.46, 0.74)
-      : -X_HEIGHT * range(rng, 0.98, 1.34)),
+      ? X_HEIGHT * range(rng, 0.58, 0.92)
+      : -X_HEIGHT * range(rng, 1.12, 1.58)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -154,9 +162,9 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
     x: (anchor.x + centre.x) / 2,
     y: (anchor.y - X_HEIGHT * 0.42 + centre.y) / 2,
   };
-  const orbitRx = Math.max(anchor.width * range(rng, 0.6, 0.82), X_HEIGHT * 0.54);
-  const orbitRy = orbitRx * range(rng, 0.3, 0.44);
-  const orbitTilt = range(rng, -26, 26) + (below ? 8 : -8);
+  const orbitRx = Math.max(anchor.width * range(rng, 0.46, 0.66), X_HEIGHT * 0.42);
+  const orbitRy = orbitRx * range(rng, 0.22, 0.36);
+  const orbitTilt = range(rng, -18, 18) + (below ? 6 : -6);
   const bodyAngle = Math.atan2(
     (centre.y - orbitCentre.y) / Math.max(1, orbitRy),
     (centre.x - orbitCentre.x) / Math.max(1, orbitRx),
@@ -171,17 +179,21 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
     : slot === 3 ? 'moon'
       : slot === 4 ? 'star'
         : 'planet';
-  const radius = kind === 'star'
-    ? range(rng, 0.24, 0.33) * X_HEIGHT
+  const depth = range(rng, 0.18, 1);
+  const radius = (kind === 'star'
+    ? range(rng, 0.19, 0.34)
     : kind === 'moon'
-      ? range(rng, 0.28, 0.37) * X_HEIGHT
-      : range(rng, 0.35, 0.47) * X_HEIGHT;
+      ? range(rng, 0.24, 0.42)
+      : kind === 'ringed'
+        ? range(rng, 0.29, 0.44)
+        : range(rng, 0.27, 0.54)) * X_HEIGHT * (0.82 + depth * 0.3);
 
+  const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
-    ? [-0.62, -0.28, 0.08, 0.44].map((base) => base + range(rng, -0.09, 0.09))
+    ? bandBases.map((base) => base + range(rng, -0.07, 0.07))
     : [];
-  const craters = kind === 'moon'
-    ? Array.from({ length: 4 + Math.floor(rng() * 3) }, () => {
+  const craters = kind === 'moon' || kind === 'planet'
+    ? Array.from({ length: kind === 'moon' ? 4 + Math.floor(rng() * 3) : 2 + Math.floor(rng() * 3) }, () => {
         const angle = range(rng, 0, Math.PI * 2);
         const dist = range(rng, 0.1, 0.62);
         return {
@@ -191,7 +203,7 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
         };
       })
     : [];
-  const moonCount = kind === 'planet' || kind === 'ringed' ? 1 + Math.floor(rng() * 2) : 0;
+  const moonCount = kind === 'planet' || kind === 'ringed' ? Math.floor(rng() * 4) : kind === 'star' && rng() < 0.45 ? 1 : 0;
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
     distance: radius * range(rng, 1.55, 2.05) + i * radius * 0.5,
@@ -221,12 +233,16 @@ function generateSystem(anchor: CharacterAnchor, seed: number): CosmicSystem {
     body,
     kind,
     radius,
+    tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as CosmicSystem['tone'],
+    depth,
+    orbitStyle: anchor.index % 5 === 2 ? 'full' : anchor.index % 4 === 3 ? 'none' : 'arc',
+    ringScale: range(rng, 1.55, 2.25),
     bands,
     craters,
     ringTilt: range(rng, -24, -10) * (rng() < 0.5 ? 1 : -1),
     moons,
     sparks,
-    nebulaPath: nebulaPath(body, radius * range(rng, 1.55, 2.15), rng),
+    nebulaPath: nebulaPath(body, radius * range(rng, 2.25, 3.35), rng),
     nebulaTone: rng() < 0.5 ? 0 : 1,
     layer: rng() < 0.62 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
@@ -287,17 +303,18 @@ function generateField(seed: number, contentWidth: number, lineCount: number): F
   if (contentWidth <= 0) return [];
   const rng = rngFor(['cosmic-field', seed]);
   const height = (lineCount - 1) * MOBILE_LINE_HEIGHT;
-  const count = Math.min(110, 34 + Math.round(contentWidth / 26));
+  const count = Math.min(210, 58 + Math.round(contentWidth / 15));
   return Array.from({ length: count }, () => {
-    const nearLine = rng() < 0.62;
+    const nearLine = rng() < 0.72;
     const y = nearLine
-      ? range(rng, -X_HEIGHT * 2.1, height + X_HEIGHT * 1.1)
-      : range(rng, -X_HEIGHT * 3.1, height + X_HEIGHT * 2.0);
+      ? range(rng, -X_HEIGHT * 2.55, height + X_HEIGHT * 1.55)
+      : range(rng, -X_HEIGHT * 3.9, height + X_HEIGHT * 2.8);
     const roll = rng();
     return {
       x: range(rng, -X_HEIGHT * 1.15, contentWidth + X_HEIGHT * 1.15),
       y,
-      size: roll < 0.14 ? range(rng, 7, 12) : range(rng, 2.2, 5.2),
+      size: roll < 0.16 ? range(rng, 7, 14) : range(rng, 1.8, 6.2),
+      depth: range(rng, 0.15, 1),
       phase: range(rng, 0, Math.PI * 2),
       shape: (roll < 0.14 ? 1 : roll < 0.3 ? 2 : 0) as FieldStar['shape'],
     };
@@ -374,7 +391,8 @@ export function gravityPull(point: Point, well: Point | null, strength = 1): Poi
   const dy = well.y - point.y;
   const dist = Math.hypot(dx, dy);
   if (dist < 1) return { x: 0, y: 0 };
-  const falloff = Math.exp(-dist / 420);
-  const pull = Math.min(dist * 0.42, 150) * falloff * strength;
+  // Rises quickly into the well, then fades with distance, so the
+  // lean is strongest in the ring around the pointer, not at it.
+  const pull = 245 * (dist / (dist + 180)) * Math.exp(-dist / 650) * strength;
   return { x: (dx / dist) * pull, y: (dy / dist) * pull };
 }
