@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type GhostLayer, type SceneFit, type StageViewBox } from './components/BloomScene';
 import { Poster } from './components/Poster';
+import { ExportPanel } from './components/ExportPanel';
+import {
+  STYLE_GLYPHS, STYLE_LABELS, STYLE_ORDER, applyStyleUrl, clampStyleParams,
+  hintForStyle, parseStyleUrl, sliderForStyle,
+  type StyleMode, type StyleParams,
+} from './engine/styleModes';
+import {
+  initialButterfly, makeFallingRose, stepButterfly, stepFallingRoses,
+  type ButterflyPose, type ButterflyState, type FallingRose,
+} from './engine/life';
 import { ambientTiming, BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
 import {
   INTRO_TIMING,
@@ -92,17 +102,6 @@ function initialPreloader(): PreloaderState | null {
   return { letters: 0, phase: 'typing', chromeVisible: false };
 }
 
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export default function App() {
   const [state, setState] = useState<Snapshot>(initialState);
   const [history, setHistory] = useState<Snapshot[]>([]);
@@ -122,6 +121,17 @@ export default function App() {
   const [interactionNonce, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
   const [mode, setMode] = useState<'type' | 'poster'>('type');
+  const [styleMode, setStyleMode] = useState<StyleMode>(() =>
+    typeof window === 'undefined' ? 'original' : parseStyleUrl(window.location.search).style);
+  const [styleParams, setStyleParams] = useState<StyleParams>(() =>
+    typeof window === 'undefined'
+      ? clampStyleParams({})
+      : parseStyleUrl(window.location.search).params);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [butterflyPose, setButterflyPose] = useState<ButterflyPose | null>(null);
+  const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
+  const [caretDim, setCaretDim] = useState(false);
+  const butterflyRef = useRef<ButterflyState | null>(null);
   // Bumps when the display font finishes loading, so glyph widths
   // and the x-height cap re-measure against the real serif.
   const [glyphVersion, setGlyphVersion] = useState(0);
@@ -179,6 +189,47 @@ export default function App() {
   }, [scene, displayText, naturalWidth, fitInfo]);
   sceneRef.current = scene;
 
+  // Palette and style parameters live in the URL like the
+  // reference, updating immediately and preserving other params.
+  useEffect(() => {
+    if (preloader) return;
+    const url = applyStyleUrl(window.location.href, state.background, styleMode, styleParams);
+    window.history.replaceState(null, '', url);
+  }, [state.background, styleMode, styleParams, preloader]);
+
+  // Caret fades once a word settles, full strength while typing
+  // and on the empty stage.
+  useEffect(() => {
+    setCaretDim(false);
+    if (!state.text || preloader) return;
+    const timer = window.setTimeout(() => setCaretDim(true), 2200);
+    return () => window.clearTimeout(timer);
+  }, [state.text, preloader]);
+
+  const detachRoses = useCallback((fromScene: Scene, ids: string[], fromFit: SceneFit) => {
+    const idSet = new Set(ids);
+    const detached: FallingRose[] = [];
+    for (const plant of fromScene.plants) {
+      if (!idSet.has(plant.id)) continue;
+      const heads = [
+        ...(plant.flower ? [plant.flower] : []),
+        ...plant.extraHeads,
+      ];
+      for (const head of heads) {
+        detached.push(makeFallingRose(
+          head,
+          plant.base.x + head.x,
+          plant.base.y + head.y,
+          Math.random,
+          { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty },
+        ));
+      }
+    }
+    if (detached.length > 0) {
+      setFallingRoses((current) => [...current.slice(-24), ...detached]);
+    }
+  }, []);
+
   const addGhost = useCallback((ghostScene: Scene, ids: string[], ghostFit: SceneFit) => {
     if (ids.length === 0) return;
     ghostKeyRef.current += 1;
@@ -213,7 +264,10 @@ export default function App() {
       .filter((id) => !prunedSet.has(id));
     if (removed.length === 0) return;
     addGhost(previous.scene, removed, previous.fit);
-  }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost]);
+    // Backspace and enter detach roses: they fall slowly and
+    // persist while stems un-grow. Preloader backspacing does not shed.
+    if (!preloader && !reducedMotion) detachRoses(previous.scene, removed, previous.fit);
+  }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost, detachRoses, preloader]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -388,6 +442,77 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [reducedMotion, preloader, state.text]);
 
+  // Organic butterfly: curved wandering flight between rose
+  // perches, banking into turns, flap rate by climb and glide,
+  // lazy wing open-close while perched. Reduced motion perches.
+  useEffect(() => {
+    if (preloader || mode !== 'type' || !scene.butterfly) {
+      setButterflyPose(null);
+      butterflyRef.current = null;
+      return;
+    }
+    const perches = scene.butterfly.perches;
+    if (!butterflyRef.current) {
+      butterflyRef.current = initialButterfly(perches, state.seed % 97);
+    }
+    if (reducedMotion) {
+      setButterflyPose(butterflyRef.current.pose);
+      return;
+    }
+    let raf = 0;
+    let last = performance.now();
+    const startedAt = last;
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      if (butterflyRef.current) {
+        butterflyRef.current = stepButterfly(
+          butterflyRef.current, perches, dt, (now - startedAt) / 1000,
+        );
+        setButterflyPose(butterflyRef.current.pose);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [scene.butterfly, preloader, mode, reducedMotion, state.seed]);
+
+  // Falling roses drift down at 5 to 10px per second and persist
+  // for tens of seconds.
+  useEffect(() => {
+    if (fallingRoses.length === 0 || reducedMotion) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      setFallingRoses((current) => stepFallingRoses(current, dt));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [fallingRoses.length, reducedMotion]);
+
+  // Periodic shedding while a garden sits: a rose lets go and
+  // falls slowly. Interaction does not reset it; it is ambient.
+  useEffect(() => {
+    if (reducedMotion || preloader || mode !== 'type' || !state.text.trim()) return;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        const current = sceneRef.current;
+        const headed = current?.plants.filter((plant) => plant.flower) ?? [];
+        if (current && headed.length > 0) {
+          const plant = headed[Math.floor(Math.random() * headed.length)];
+          detachRoses(current, [plant.id], fit);
+        }
+        schedule();
+      }, 16000 + Math.random() * 16000);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [reducedMotion, preloader, mode, state.text, detachRoses, fit]);
+
   const pushHistory = useCallback((snapshot: Snapshot) => {
     setHistory((current) => [...current.slice(-49), snapshot]);
   }, []);
@@ -440,6 +565,7 @@ export default function App() {
         }
         return;
       }
+      if (exportOpen) return;
       const target = event.target as HTMLElement | null;
       const isFormField = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
       // Poster mode has its own words field; stage typing stays off.
@@ -463,7 +589,7 @@ export default function App() {
       }
     };
     const onPaste = (event: ClipboardEvent) => {
-      if (mode === 'poster') return;
+      if (mode === 'poster' || exportOpen) return;
       const target = event.target as HTMLElement | null;
       if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
       const pasted = event.clipboardData?.getData('text');
@@ -575,7 +701,7 @@ export default function App() {
   const share = async () => {
     cancelPreloader();
     const url = encodeSharedState(
-      { text: state.text, background: state.background, seed: state.seed },
+      { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -584,69 +710,6 @@ export default function App() {
       announce('Share link copied');
     } catch {
       announce('Share link is in the address bar');
-    }
-  };
-
-  const serialiseSvg = () => {
-    const svg = svgRef.current;
-    if (!svg) return null;
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    clone.setAttribute('viewBox', `0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`);
-    clone.setAttribute('width', String(STAGE_WIDTH));
-    clone.setAttribute('height', String(STAGE_HEIGHT));
-    clone.removeAttribute('class');
-    clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
-    const fitGroup = clone.querySelector('.scene-fit');
-    if (fitGroup) {
-      fitGroup.setAttribute('transform', fitGroup.getAttribute('data-export-transform') ?? '');
-      fitGroup.removeAttribute('style');
-      fitGroup.removeAttribute('data-export-transform');
-    }
-    // Strip animation classes so the exported artwork is the final grown scene.
-    clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
-    // Ambient idle scaling never reaches exports.
-    clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
-    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-    style.textContent = `.scene-text { font-family: 'Playfair Display', Didot, 'Bodoni MT', Georgia, serif; }`;
-    clone.insertBefore(style, clone.firstChild);
-    return new XMLSerializer().serializeToString(clone);
-  };
-
-  const downloadSvg = () => {
-    const markup = serialiseSvg();
-    if (!markup) return;
-    downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), 'typeverse-bloom.svg');
-    announce('SVG saved');
-  };
-
-  const downloadPng = async () => {
-    const markup = serialiseSvg();
-    if (!markup) return;
-    const svgBlob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
-    const svgUrl = URL.createObjectURL(svgBlob);
-    try {
-      const image = new Image();
-      await new Promise<void>((resolve, reject) => {
-        image.onload = () => resolve();
-        image.onerror = () => reject(new Error('Could not render SVG'));
-        image.src = svgUrl;
-      });
-      const scale = 1.5;
-      const canvas = document.createElement('canvas');
-      canvas.width = STAGE_WIDTH * scale;
-      canvas.height = STAGE_HEIGHT * scale;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('Canvas unavailable');
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('PNG export failed');
-      downloadBlob(blob, 'typeverse-bloom.png');
-      announce('PNG saved');
-    } catch {
-      announce('PNG export failed. Try SVG instead');
-    } finally {
-      URL.revokeObjectURL(svgUrl);
     }
   };
 
@@ -712,6 +775,7 @@ export default function App() {
     // The cut growth un-grows over about 150ms where it was cut.
     if (!reducedMotion) {
       addGhost(scene, [cutId], fit);
+      detachRoses(scene, [cutId], fit);
     }
     if (dragRef.current && !dragRef.current.historyPushed) {
       pushHistory(state);
@@ -789,13 +853,16 @@ export default function App() {
   const chromeVisible = !preloader || preloader.chromeVisible;
   const chromeClass = chromePop ? ' chrome-pop' : '';
 
+  // Ink renders on cream notebook paper whatever the palette, so the
+  // chrome flips to dark ink with it or it vanishes on the page.
+  const inkChrome = styleMode === 'ink' && mode === 'type';
   const cssVars = {
-    '--page-bg': theme.page,
-    '--ui-border': theme.uiBorder,
-    '--ui-text': theme.uiText,
-    '--ui-muted': theme.muted,
-    '--selected-bg': theme.text,
-    '--selected-fg': theme.page,
+    '--page-bg': inkChrome ? '#f7f2e4' : theme.page,
+    '--ui-border': inkChrome ? 'rgba(35, 39, 47, 0.4)' : theme.uiBorder,
+    '--ui-text': inkChrome ? '#23272f' : theme.uiText,
+    '--ui-muted': inkChrome ? 'rgba(35, 39, 47, 0.55)' : theme.muted,
+    '--selected-bg': inkChrome ? '#23272f' : theme.text,
+    '--selected-fg': inkChrome ? '#f7f2e4' : theme.page,
   } as React.CSSProperties;
 
   const modeToggle = (
@@ -829,6 +896,8 @@ export default function App() {
             background={state.background}
             reducedMotion={reducedMotion}
             glyphVersion={glyphVersion}
+            styleMode={styleMode}
+            styleParams={styleParams}
             onTextChange={handlePosterText}
             onRegrow={regrow}
             onBackgroundChange={changeBackground}
@@ -862,6 +931,11 @@ export default function App() {
           ambientPhase={reducedMotion ? 'idle' : ambientPhase}
           ambientCycle={ambientCycle}
           perchIndex={perchIndex}
+          styleMode={styleMode}
+          styleParams={styleParams}
+          butterflyPose={butterflyPose}
+          fallingRoses={fallingRoses}
+          caretDim={caretDim}
         />
 
         {/* Typing lives on the stage. This real input stays visually
@@ -901,6 +975,44 @@ export default function App() {
         </div>
 
         <div className={`chrome-top-right${chromeClass}`}>
+          <div className="style-stack">
+            <div className="segmented style-toggle" role="group" aria-label="Style">
+              {STYLE_ORDER.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={styleMode === id}
+                  aria-label={`${STYLE_LABELS[id]} style`}
+                  title={`${STYLE_LABELS[id]} style`}
+                  className={styleMode === id ? 'selected' : undefined}
+                  onClick={() => { noteInteraction(); setStyleMode(id); }}
+                >
+                  {STYLE_GLYPHS[id]}
+                </button>
+              ))}
+            </div>
+            {sliderForStyle(styleMode) && (
+              <label className="style-slider">
+                <span>{sliderForStyle(styleMode)!.label}</span>
+                <input
+                  type="range"
+                  aria-label={sliderForStyle(styleMode)!.label}
+                  min={sliderForStyle(styleMode)!.min}
+                  max={sliderForStyle(styleMode)!.max}
+                  step={sliderForStyle(styleMode)!.step}
+                  value={styleParams[sliderForStyle(styleMode)!.key]}
+                  onChange={(event) => {
+                    const slider = sliderForStyle(styleMode)!;
+                    setStyleParams((current) => clampStyleParams({
+                      ...current,
+                      [slider.key]: Number.parseFloat(event.target.value),
+                    }));
+                  }}
+                />
+                <output>{sliderForStyle(styleMode)!.format(styleParams[sliderForStyle(styleMode)!.key])}</output>
+              </label>
+            )}
+          </div>
           {modeToggle}
           <div className="segmented world-toggle" role="group" aria-label="World">
             <button type="button" aria-pressed="true" className="selected">bloom</button>
@@ -910,7 +1022,7 @@ export default function App() {
         </div>
 
         <p className={`hint${chromeClass}`} aria-hidden="true">
-          type to grow&nbsp;&nbsp;&nbsp;space cuts&nbsp;&nbsp;&nbsp;backspace withers&nbsp;&nbsp;&nbsp;enter clears
+          {hintForStyle(styleMode)}
         </p>
 
         <div className={`chrome-bottom-right${chromeClass}`}>
@@ -937,12 +1049,36 @@ export default function App() {
               );
             })}
           </div>
-          <button type="button" className="pill" onClick={downloadPng} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download a high-resolution PNG'}>PNG</button>
-          <button type="button" className="pill" onClick={downloadSvg} disabled={Boolean(preloader)} title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Download the vector artwork as SVG'}>SVG</button>
+          <button
+            type="button"
+            className="pill export-pill"
+            onClick={() => { cancelPreloader(); setExportOpen(true); }}
+            disabled={Boolean(preloader)}
+            title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Export loop, still or vector'}
+          >
+            Export
+          </button>
         </div>
         </>
         )}
       </section>
+      )}
+
+      {exportOpen && mode === 'type' && (
+        <ExportPanel
+          text={state.text}
+          seed={state.seed}
+          theme={theme}
+          styleMode={styleMode}
+          styleParams={styleParams}
+          reducedMotion={reducedMotion}
+          glyphVersion={glyphVersion}
+          announce={announce}
+          onClose={() => {
+            setExportOpen(false);
+            window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
+          }}
+        />
       )}
 
       <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite">

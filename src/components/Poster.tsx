@@ -11,6 +11,7 @@ import {
 } from '../engine/poster';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from '../themes/backgrounds';
+import type { StyleMode, StyleParams } from '../engine/styleModes';
 
 interface Props {
   text: string;
@@ -18,6 +19,8 @@ interface Props {
   background: BackgroundId;
   reducedMotion: boolean;
   glyphVersion: number;
+  styleMode?: StyleMode;
+  styleParams?: StyleParams;
   onTextChange: (value: string) => void;
   onRegrow: () => void;
   onBackgroundChange: (background: BackgroundId) => void;
@@ -57,7 +60,7 @@ function posterFit(contentWidth: number, fitInfo: TypeFit, size: number): SceneF
  * at 1080 square: still PNG, looping video, PNG frame zip.
  */
 export function Poster({
-  text, seed, background, reducedMotion, glyphVersion,
+  text, seed, background, reducedMotion, glyphVersion, styleMode, styleParams,
   onTextChange, onRegrow, onBackgroundChange, announce,
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>('breathe');
@@ -471,6 +474,8 @@ export function Poster({
               ambientPhase="idle"
               ambientCycle={0}
               perchIndex={frame.perchStep}
+              styleMode={styleMode}
+              styleParams={styleParams}
               hideCaret
             />
           </div>
@@ -492,6 +497,8 @@ export function Poster({
             ambientPhase="idle"
             ambientCycle={0}
             perchIndex={0}
+            styleMode={styleMode}
+            styleParams={styleParams}
             hideCaret
           />
         </div>
