@@ -126,7 +126,7 @@ function innerArc(
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
     const angle = ((startDeg + sweepDeg * t) * Math.PI) / 180;
-    const r = radius * (1 + 0.085 * Math.sin(angle * 5 + startDeg));
+    const r = radius * (1 + 0.05 * Math.sin(angle * 5 + startDeg));
     const x = cx + Math.cos(angle) * r;
     const y = cy + Math.sin(angle) * r;
     path += `${i === 0 ? 'M' : 'L'} ${f(x)} ${f(y)} `;
@@ -194,7 +194,7 @@ function Flower({ flower, theme, direction, mode, ambientPhase = 'idle', ambient
               className={mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined}
               style={mode === 'grow' ? { animationDelay: `${flower.delay + BIRTH_TIMING.contourDelayMs + i * BIRTH_TIMING.contourStaggerMs}ms` } : undefined}
               d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy, arc.wavy)}
-              strokeWidth={Math.max(1.35, radius * 0.04)}
+              strokeWidth={Math.max(1.3, radius * 0.038)}
             />
           ))}
         </g>
@@ -208,7 +208,7 @@ function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }
   const l = length;
   // Almond blade, widest below the middle, about two fifths as wide
   // as long. Short and broad, never a willow spear.
-  const w = l * 0.22;
+  const w = l * 0.26;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
@@ -221,7 +221,7 @@ function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }
         d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.008)} ${f(-l * 0.38)}, ${f(l * 0.006)} ${f(-l * 0.68)}, 0 ${f(-l * 0.9)}`}
         fill="none"
         stroke={theme.page}
-        strokeWidth={Math.max(0.65, l * 0.012)}
+        strokeWidth={Math.max(0.5, l * 0.009)}
         strokeLinecap="round"
       />
     </>

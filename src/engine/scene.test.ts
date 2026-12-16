@@ -79,7 +79,7 @@ describe('stable per-character plants', () => {
       0,
     );
     expect(heads / scene.anchors.length).toBeGreaterThanOrEqual(1.15);
-    expect(heads / scene.anchors.length).toBeLessThanOrEqual(1.85);
+    expect(heads / scene.anchors.length).toBeLessThanOrEqual(2.05);
     const diameters = scene.plants.flatMap((plant) => [
       ...(plant.flower ? [plant.flower.diameter] : []),
       ...plant.extraHeads.map((head) => head.diameter),
@@ -91,55 +91,57 @@ describe('stable per-character plants', () => {
     const frontLeaves = allLeaves.filter((leaf) => leaf.layer === 'front').length;
     expect(frontLeaves / allLeaves.length).toBeLessThan(0.2);
     for (const plant of scene.plants) {
-      expect(plant.leaves.length).toBeGreaterThanOrEqual(3);
-      expect(plant.leaves.length).toBeLessThanOrEqual(4);
+      expect(plant.leaves.length).toBeGreaterThanOrEqual(2);
+      expect(plant.leaves.length).toBeLessThanOrEqual(3);
       expect(plant.tendrilPaths.length).toBeLessThanOrEqual(2);
       if (plant.flower) {
         expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.42 * X_HEIGHT);
-        expect(plant.flower.diameter).toBeLessThanOrEqual(1.22 * X_HEIGHT);
+        expect(plant.flower.diameter).toBeLessThanOrEqual(1.32 * X_HEIGHT);
         // Irregular scalloped outline: uneven lobes, spacing, valleys.
         expect(plant.flower.lobes.length).toBeGreaterThanOrEqual(7);
         expect(plant.flower.lobes.length).toBeLessThanOrEqual(9);
         const radii = plant.flower.lobes.map((lobe) => lobe.radius);
         expect(Math.max(...radii) - Math.min(...radii)).toBeGreaterThan(0.08);
         for (const lobe of plant.flower.lobes) {
-          expect(lobe.radius).toBeGreaterThanOrEqual(0.88);
-          expect(lobe.radius).toBeLessThanOrEqual(1.08);
-          expect(Math.abs(lobe.jitter)).toBeLessThanOrEqual(0.09);
+          expect(lobe.radius).toBeGreaterThanOrEqual(0.82);
+          expect(lobe.radius).toBeLessThanOrEqual(1.12);
+          expect(Math.abs(lobe.jitter)).toBeLessThanOrEqual(0.11);
           // Shallow valleys: smooth scalloped cloud, no star points.
-          expect(lobe.valley).toBeGreaterThanOrEqual(0.86);
-          expect(lobe.valley).toBeLessThanOrEqual(0.94);
+          expect(lobe.valley).toBeGreaterThanOrEqual(0.8);
+          expect(lobe.valley).toBeLessThanOrEqual(0.92);
         }
-        // Broken contour arcs, never complete rings.
-        expect(plant.flower.contours.length).toBeLessThanOrEqual(3);
-        // Edge waves stay partial; the central spiral winds about
-        // 1.5 turns. Long thin arc length, never a complete ring.
+        // Full contour language on every rose: edge wave, off-centre
+        // spiral, offset arc and lower wave. Long thin arc length.
+        expect(plant.flower.contours.length).toBeGreaterThanOrEqual(3);
+        expect(plant.flower.contours.length).toBeLessThanOrEqual(4);
         for (const arc of plant.flower.contours) {
-          if (arc.wavy) expect(arc.sweep).toBeLessThanOrEqual(290);
+          if (arc.wavy) expect(arc.sweep).toBeLessThanOrEqual(365);
           else {
-            expect(arc.sweep).toBeGreaterThanOrEqual(500);
-            expect(arc.sweep).toBeLessThanOrEqual(560);
+            expect(arc.sweep).toBeGreaterThanOrEqual(610);
+            expect(arc.sweep).toBeLessThanOrEqual(710);
           }
+          expect(Math.abs(arc.cx)).toBeLessThanOrEqual(0.13);
         }
         // Heads overlap letter edges closer to the line: above the
         // x-height, or crossing the baseline instead of hanging far
         // below it detached.
         const headY = plant.base.y + plant.flower.y;
         if (plant.direction === -1) {
-          expect(headY).toBeLessThanOrEqual(-1.05 * X_HEIGHT);
-          expect(headY).toBeGreaterThanOrEqual(-1.52 * X_HEIGHT);
+          expect(headY).toBeLessThanOrEqual(-1.1 * X_HEIGHT);
+          expect(headY).toBeGreaterThanOrEqual(-1.6 * X_HEIGHT);
         } else {
-          expect(headY).toBeGreaterThanOrEqual(0.36 * X_HEIGHT);
-          expect(headY).toBeLessThanOrEqual(0.76 * X_HEIGHT);
+          expect(headY).toBeGreaterThanOrEqual(0.28 * X_HEIGHT);
+          expect(headY).toBeLessThanOrEqual(0.6 * X_HEIGHT);
         }
       }
       for (const head of plant.extraHeads) {
-        expect(head.diameter).toBeGreaterThanOrEqual(0.34 * X_HEIGHT);
-        expect(head.diameter).toBeLessThanOrEqual(0.64 * X_HEIGHT);
+        expect(head.diameter).toBeGreaterThanOrEqual(0.3 * X_HEIGHT);
+        expect(head.diameter).toBeLessThanOrEqual(0.72 * X_HEIGHT);
+        expect(head.contours.length).toBeGreaterThanOrEqual(3);
       }
       for (const leaf of plant.leaves) {
         expect(leaf.length).toBeGreaterThanOrEqual(0.5 * X_HEIGHT);
-        expect(leaf.length).toBeLessThanOrEqual(0.76 * X_HEIGHT);
+        expect(leaf.length).toBeLessThanOrEqual(0.72 * X_HEIGHT);
         // Upright paired leaves: tips within 40 degrees of vertical,
         // never spearing horizontally across the glyph.
         const fromVertical = Math.min(
@@ -305,7 +307,7 @@ describe('type cap', () => {
     const bloom = generateBloomScene('bloom', 20261216);
     const bloomScale = fitScale(bloom.contentWidth, width, height);
     expect(bloomScale).toBeCloseTo(cap, 5);
-    expect(GLYPH_X_HEIGHT * bloomScale).toBeCloseTo(height * 0.167, 0);
+    expect(GLYPH_X_HEIGHT * bloomScale).toBeCloseTo(height * 0.17, 0);
     expect(bloom.contentWidth * bloomScale).toBeLessThan(width * 0.45);
     // Long word: shrinks just enough to sit near 80 percent width.
     const long = generateBloomScene('abdulsaboor', 20261216);
@@ -316,6 +318,11 @@ describe('type cap', () => {
     expect(longWidth / width).toBeLessThan(0.84);
     // Empty stage still gets the capped scale for the caret.
     expect(fitScale(0, width, height)).toBeCloseTo(cap, 5);
+    // A fallback serif measuring a smaller x-height can never
+    // inflate the scale past the cap, whichever font arrives.
+    expect(fitScale(bloom.contentWidth, width, height, GLYPH_X_HEIGHT * 0.8))
+      .toBeCloseTo(cap, 5);
+    expect(fitScale(bloom.contentWidth, width, height, 40)).toBeCloseTo(cap, 5);
   });
 });
 
@@ -347,8 +354,8 @@ describe('reference presentation', () => {
       }
       expect(plant.swayDuration).toBeGreaterThanOrEqual(4.6);
       expect(plant.swayDuration).toBeLessThanOrEqual(5.6);
-      expect(plant.stemWidth).toBeGreaterThanOrEqual(3.5);
-      expect(plant.stemWidth).toBeLessThanOrEqual(4.1);
+      expect(plant.stemWidth).toBeGreaterThanOrEqual(3.8);
+      expect(plant.stemWidth).toBeLessThanOrEqual(4.4);
     }
     expect(scene.butterfly).not.toBeNull();
     expect(scene.butterfly!.scale).toBeGreaterThanOrEqual(0.34);
@@ -365,8 +372,8 @@ describe('reference presentation', () => {
     expect(BIRTH_TIMING.roseMs).toBe(1200);
     expect(BIRTH_TIMING.contourDelayMs).toBeGreaterThanOrEqual(450);
     expect(
-      BIRTH_TIMING.contourDelayMs + 2 * BIRTH_TIMING.contourStaggerMs + BIRTH_TIMING.contourMs,
-    ).toBeLessThanOrEqual(1350);
+      BIRTH_TIMING.contourDelayMs + 3 * BIRTH_TIMING.contourStaggerMs + BIRTH_TIMING.contourMs,
+    ).toBeLessThanOrEqual(1450);
     // Disappearance un-grows inside the reference bound.
     expect(BIRTH_TIMING.unGrowMs).toBeGreaterThanOrEqual(130);
     expect(BIRTH_TIMING.unGrowMs).toBeLessThanOrEqual(170);
