@@ -146,7 +146,7 @@ function Flower({ flower, theme, direction, mode, ambientPhase = 'idle', ambient
   ambientExtra?: boolean;
 }) {
   const ambientOn = ambientPhase === 'bloom' || ambientPhase === 'hold';
-  const ambientScale = ambientExtra ? (ambientOn ? 1 : 0.01) : ambientOn ? 1.4 : 1;
+  const ambientScale = ambientExtra ? (ambientOn ? 1 : 0.01) : ambientOn ? 1.16 : 1;
   const ambientMs = ambientPhase === 'bloom' ? 5500 : ambientPhase === 'wither' ? 6000 : 900;
   const radius = flower.diameter / 2;
   // Broken uneven arcs only: a wavy scallop line near the edge and

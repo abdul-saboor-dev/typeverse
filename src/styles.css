@@ -196,16 +196,12 @@ button:focus-visible {
   to { opacity: 0; }
 }
 
-/* Idle sway is barely there: centroid drift of 2 to 3px over
-   about 3 seconds, slower and weaker than a visible oscillation. */
+/* No idle plant sway. Rotating each plant about its base moved
+   stems and heads against the static runner, so vines looked
+   detached and popped in and out behind glyphs. The garden is
+   still at idle; only the ambient rose scale moves, slowly. */
 .plant-sway {
   transform-origin: 0 0;
-  animation: plant-sway 5s ease-in-out infinite alternate;
-}
-
-@keyframes plant-sway {
-  from { transform: rotate(-0.3deg); }
-  to { transform: rotate(0.36deg); }
 }
 
 /* Perched butterfly: wings upright, the faintest sway while resting. */
