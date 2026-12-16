@@ -23,9 +23,8 @@ import { X_HEIGHT } from '../engine/scene';
 import { QUALITY_PROFILES, thinParticles, type QualityProfile } from '../engine/quality';
 import type { ClickBurst } from '../engine/clickMotion';
 import {
-  DEFAULT_BLOOM_CONTROLS, clampBloomControls, motionDelay, motionDuration,
-  type BloomControls,
-} from '../engine/themeControls';
+  BLOOM_MOTION, motionDelay, motionDuration, type BloomMotion,
+} from '../engine/authoredMotion';
 
 export interface StageViewBox { x: number; y: number; width: number; height: number; }
 
@@ -96,8 +95,6 @@ interface Props {
    * garden arch, trellis, horizon and pollen in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
-  /** Motion-only Bloom pace. Artwork generation ignores this. */
-  controls?: BloomControls;
   /** Transient tap ripples. Stage only, never exported. */
   clickBursts?: ClickBurst[];
   tappedPlant?: { id: string; nonce: number } | null;
@@ -123,7 +120,7 @@ interface RenderStyle {
   crayonW: number;
   stitchCell: number;
   quality: QualityProfile;
-  controls: BloomControls;
+  controls: BloomMotion;
 }
 
 function shade(hex: string, factor: number): string {
@@ -141,7 +138,7 @@ function resolveRenderStyle(
   uid: string,
   fitScale: number,
   quality: QualityProfile,
-  controls: BloomControls,
+  controls: BloomMotion,
 ): RenderStyle {
   const unit = 139 / Math.max(0.2, fitScale);
   const base: RenderStyle = {
@@ -920,7 +917,7 @@ function BloomClickBursts({ bursts, rs }: { bursts: ClickBurst[]; rs: RenderStyl
 }
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, controls: rawControls = DEFAULT_BLOOM_CONTROLS, clickBursts = [], tappedPlant = null },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -933,7 +930,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
   const caretX = caretXFor(scene);
   const caretY = caretYFor(scene);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const controls = clampBloomControls(rawControls);
+  const controls = BLOOM_MOTION;
   const rs = resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale, quality, controls);
   const garden = backgroundMode === 'themed' ? themedGarden(theme) : null;
   // Phone stage only. Poster and export frames are 1080 wide, so

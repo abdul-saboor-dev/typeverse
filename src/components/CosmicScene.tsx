@@ -13,9 +13,8 @@ import {
 import { range, rngFor } from '../engine/rng';
 import { QUALITY_PROFILES, thinParticles, type QualityProfile } from '../engine/quality';
 import {
-  DEFAULT_COSMIC_CONTROLS, clampCosmicControls, motionDelay, motionDuration,
-  type CosmicControls,
-} from '../engine/themeControls';
+  COSMIC_MOTION, motionDelay, motionDuration, type CosmicMotion,
+} from '../engine/authoredMotion';
 import type { SceneFit, StageViewBox } from './BloomScene';
 import type { ClickBurst } from '../engine/clickMotion';
 
@@ -55,8 +54,6 @@ interface Props {
    * Milky Way, nebula, aurora and stars in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
-  /** Motion-only Cosmic pace. Artwork generation ignores this. */
-  controls?: CosmicControls;
   clickBursts?: ClickBurst[];
   tappedSystem?: { id: string; nonce: number } | null;
   cometKey?: number;
@@ -82,7 +79,7 @@ interface Paint {
   signatureSky: boolean;
   backgroundMode: BackgroundMode;
   quality: QualityProfile;
-  controls: CosmicControls;
+  controls: CosmicMotion;
   sky: {
     deep: string;
     horizon: string;
@@ -118,7 +115,7 @@ function resolvePaint(
   fitScale: number,
   quality: QualityProfile,
   backgroundMode: BackgroundMode,
-  controls: CosmicControls,
+  controls: CosmicMotion,
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
   const lightStage = luminance(theme.page) > 150;
@@ -188,7 +185,7 @@ function Sparkle({ x, y, size, fill, phase = 0, still = false, twinkle = 100 }: 
 }
 
 function orbitMotionStyle(
-  controls: CosmicControls,
+  controls: CosmicMotion,
   mode: 'grow' | 'still' | 'ungrow',
   delayMs = 0,
 ): React.CSSProperties | undefined {
@@ -679,13 +676,13 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
     comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
-    controls: rawControls = DEFAULT_COSMIC_CONTROLS, clickBursts = [], tappedSystem = null,
+    clickBursts = [], tappedSystem = null,
     cometKey = 0, cometSummoned = false,
   },
   ref,
 ) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const controls = clampCosmicControls(rawControls);
+  const controls = COSMIC_MOTION;
   const paint = resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls);
   const caretAnchor = scene.anchors[scene.anchors.length - 1];
   const caretX = caretAnchor ? caretAnchor.x + caretAnchor.width / 2 + 10 : 0;

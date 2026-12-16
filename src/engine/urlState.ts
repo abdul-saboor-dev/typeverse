@@ -4,9 +4,7 @@ import {
 } from '../themes/backgrounds';
 import { applyStyleUrl, parseStyleUrl, type StyleMode, type StyleParams } from './styleModes';
 import { isWorldId, type WorldId } from './world';
-import {
-  applyThemeControlsUrl, parseThemeControls, type ThemeControls,
-} from './themeControls';
+import { stripLegacyMotionParams } from './authoredMotion';
 
 export interface SharedState {
   text: string;
@@ -17,7 +15,6 @@ export interface SharedState {
   styleParams?: StyleParams;
   prunedIds?: string[];
   world?: WorldId;
-  themeControls?: ThemeControls;
 }
 
 export const MAX_TEXT_LENGTH = 48;
@@ -71,9 +68,9 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   if (state.world === 'cosmic') url.searchParams.set('w', 'cosmic');
   else url.searchParams.delete('w');
   url.hash = '';
-  const withControls = state.themeControls
-    ? applyThemeControlsUrl(url.toString(), state.themeControls)
-    : url.toString();
+  // Older links may carry Tune parameters. They never change
+  // authored timing, and rewriting a link strips them for good.
+  const withControls = stripLegacyMotionParams(url.toString());
   if (state.style && state.styleParams) {
     return applyStyleUrl(withControls, state.background, state.style, state.styleParams);
   }
@@ -101,7 +98,6 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   }
   const world = params.get('w');
   if (isWorldId(world)) result.world = world;
-  result.themeControls = parseThemeControls(search);
   const cut = params.get('cut');
   if (cut) {
     result.prunedIds = cut.split('.').map((part) => {

@@ -1,11 +1,12 @@
 /**
  * Poster motion presets. Each preset is a looping transform over
- * the square garden artwork: sway, bloom scale, typing reveal,
- * wind lean, stem reach, scatter fade, butterfly visit. The
- * transform maths is pure so preview, video export and frame
- * export all move the same way.
+ * the whole square artwork, at its authored duration. Labels say
+ * what the saved file does: the artwork sways, opens, reveals,
+ * leans, stretches or drifts as one piece, and the Visitor loop
+ * is a gentle sway in the file while the butterfly or comet
+ * appears in the preview only. The transform maths is pure so
+ * preview, video export and frame export all move the same way.
  */
-import type { ThemeControls } from './themeControls';
 import type { WorldId } from './world';
 
 export type PosterPresetId =
@@ -25,13 +26,13 @@ export interface PosterPreset {
 }
 
 export const POSTER_PRESETS: PosterPreset[] = [
-  { id: 'breathe', label: 'Breathe', durationSeconds: 3, description: 'Gentle sway and swell' },
-  { id: 'grow-wither', label: 'Grow and wither', durationSeconds: 6, description: 'Blooms open, then settle back' },
-  { id: 'typed', label: 'Typed', durationSeconds: 5, description: 'Letters grow one by one' },
-  { id: 'gust', label: 'Gust', durationSeconds: 4, description: 'Wind leans through the garden' },
-  { id: 'reach', label: 'Reach', durationSeconds: 6, description: 'Stems stretch toward the light' },
-  { id: 'scatter', label: 'Scatter', durationSeconds: 6, description: 'Petals drift and fade' },
-  { id: 'visitor', label: 'Visitor', durationSeconds: 7, description: 'A butterfly calls on the roses' },
+  { id: 'breathe', label: 'Breathe', durationSeconds: 3, description: 'Whole artwork sways and swells gently' },
+  { id: 'grow-wither', label: 'Open and settle', durationSeconds: 6, description: 'Whole artwork opens, then settles back' },
+  { id: 'typed', label: 'Reveal', durationSeconds: 5, description: 'Artwork reveals left to right' },
+  { id: 'gust', label: 'Gust', durationSeconds: 4, description: 'Whole artwork leans like a gust' },
+  { id: 'reach', label: 'Reach', durationSeconds: 6, description: 'Whole artwork stretches upward' },
+  { id: 'scatter', label: 'Drift and fade', durationSeconds: 6, description: 'Whole artwork drifts and fades' },
+  { id: 'visitor', label: 'Visitor sway', durationSeconds: 7, description: 'Visitor in preview, gentle sway in saved loop' },
 ];
 
 export interface PosterFrame {
@@ -47,65 +48,6 @@ export interface PosterFrame {
   reveal: number;
   /** Butterfly perch step for Visitor, 0 otherwise. */
   perchStep: number;
-}
-
-export interface PosterMotionPace {
-  durationSeconds: number;
-  amplitude: number;
-}
-
-/** Poster loops follow the same motion controls as the stage.
- * Duration is pace, amplitude is how far the loop travels. */
-export function posterMotionPace(
-  preset: PosterPresetId,
-  world: WorldId,
-  controls: ThemeControls,
-): PosterMotionPace {
-  const base = POSTER_PRESETS.find((item) => item.id === preset)?.durationSeconds ?? 3;
-  const bloom = controls.bloom;
-  const cosmic = controls.cosmic;
-  const pace = world === 'cosmic'
-    ? {
-      breathe: cosmic.drift,
-      'grow-wither': cosmic.birthSpeed,
-      typed: cosmic.birthSpeed,
-      gust: cosmic.drift,
-      reach: cosmic.orbitSpeed,
-      scatter: cosmic.cometSpeed,
-      visitor: cosmic.cometSpeed * cosmic.visitorCall / 100,
-    }[preset]
-    : {
-      breathe: bloom.sway,
-      'grow-wither': bloom.growthSpeed,
-      typed: bloom.growthSpeed,
-      gust: bloom.sway,
-      reach: bloom.growthSpeed,
-      scatter: bloom.shed * 2,
-      visitor: bloom.butterflyFlight * bloom.visitorCall / 100,
-    }[preset];
-  const amplitude = world === 'cosmic'
-    ? {
-      breathe: cosmic.drift / 100,
-      'grow-wither': cosmic.birthSpeed / 100,
-      typed: 1,
-      gust: cosmic.drift / 100,
-      reach: cosmic.orbitSpeed / 100,
-      scatter: cosmic.cometSpeed / 100,
-      visitor: cosmic.cometSpeed / 100 * cosmic.visitorCall / 100,
-    }[preset]
-    : {
-      breathe: bloom.sway / 100,
-      'grow-wither': bloom.bloomPop / 100,
-      typed: 1,
-      gust: bloom.sway / 100,
-      reach: bloom.growthSpeed / 100,
-      scatter: bloom.shed / 50,
-      visitor: bloom.butterflyFlight / 100 * bloom.visitorCall / 100,
-    }[preset];
-  return {
-    durationSeconds: Math.round(base * 100 / Math.max(25, pace) * 10) / 10,
-    amplitude: Math.max(0, Math.min(2, amplitude)),
-  };
 }
 
 const TAU = Math.PI * 2;

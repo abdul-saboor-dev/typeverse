@@ -1,4 +1,3 @@
-import type { ThemeControls } from './themeControls';
 import type { WorldId } from './world';
 
 export type ExportFrameId = 'screen' | '1:1' | '4:5' | '9:16' | '16:9';
@@ -34,34 +33,13 @@ export function frameSpec(id: ExportFrameId): ExportFrameSpec {
 }
 
 /** Loop duration scales with text length around the measured
- * 12-character reference durations. */
-export interface ExportMotionPace {
-  pacePercent: number;
-  amplitude: number;
-}
-
-/** Export loops follow stage motion: sway or drift, growth or birth. */
-export function exportMotionPace(
-  motion: ExportMotionId,
-  world: WorldId,
-  controls: ThemeControls,
-): ExportMotionPace {
-  if (motion === 'sway') {
-    const pace = world === 'cosmic' ? controls.cosmic.drift : controls.bloom.sway;
-    return { pacePercent: pace, amplitude: Math.max(0, Math.min(2, pace / 100)) };
-  }
-  const pace = world === 'cosmic' ? controls.cosmic.birthSpeed : controls.bloom.growthSpeed;
-  const amplitude = motion === 'grow'
-    ? (world === 'cosmic' ? controls.cosmic.birthSpeed : controls.bloom.bloomPop) / 100
-    : 1;
-  return { pacePercent: pace, amplitude: Math.max(0, Math.min(2, amplitude)) };
-}
-
-export function exportDuration(motion: ExportMotionId, text: string, pacePercent = 100): number {
+ * 12-character reference durations. Timing is authored: nothing
+ * else stretches or shrinks a saved loop. */
+export function exportDuration(motion: ExportMotionId, text: string): number {
   const base = EXPORT_MOTIONS.find((item) => item.id === motion)?.baseSeconds ?? 3.4;
   const chars = Math.max(1, [...text.trim()].length);
   const factor = Math.min(1.8, Math.max(0.55, chars / 12));
-  return Math.round(base * factor * 100 / Math.max(25, pacePercent) * 10) / 10;
+  return Math.round(base * factor * 10) / 10;
 }
 
 export interface ExportMotionFrame {
@@ -79,9 +57,9 @@ const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
 export function exportMotionLabel(motion: ExportMotionId, world: WorldId): string {
   if (world === 'cosmic') {
-    return { sway: 'Orbit drift', grow: 'Birth', typed: 'Orbit typed' }[motion];
+    return { sway: 'Orbit drift', grow: 'Open and settle', typed: 'Reveal' }[motion];
   }
-  return { sway: 'Garden sway', grow: 'Grow', typed: 'Typed' }[motion];
+  return { sway: 'Garden sway', grow: 'Open and settle', typed: 'Reveal' }[motion];
 }
 
 export function exportMotionFrame(
@@ -197,11 +175,10 @@ export function exportSpecLine(
   frame: ExportFrameId,
   motion: ExportMotionId,
   text: string,
-  pacePercent = 100,
 ): string {
   const spec = frameSpec(frame);
   if (mode === 'loop') {
-    return `${spec.width} \u00d7 ${spec.height} \u00b7 ${exportDuration(motion, text, pacePercent).toFixed(1)}s \u00b7 ${EXPORT_FPS}fps`;
+    return `${spec.width} \u00d7 ${spec.height} \u00b7 ${exportDuration(motion, text).toFixed(1)}s \u00b7 ${EXPORT_FPS}fps`;
   }
   if (mode === 'still') {
     return `${spec.width * PNG_SCALE} \u00d7 ${spec.height * PNG_SCALE} \u00b7 PNG`;

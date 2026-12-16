@@ -16,7 +16,6 @@ import {
   exportDuration,
   exportMotionFrame,
   exportMotionLabel,
-  exportMotionPace,
   exportSaveButtonLabel,
   exportSaveLabel,
   exportSpecLine,
@@ -35,9 +34,6 @@ import { EXPORT_FORMAT_HELP, EXPORT_MOTION_HELP, exportStatusLine } from '../eng
 import {
   QUALITY_PROFILES, loopCanvasSize, stillPngScale, type QualityProfile,
 } from '../engine/quality';
-import {
-  DEFAULT_THEME_CONTROLS, type ThemeControls,
-} from '../engine/themeControls';
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
@@ -55,7 +51,6 @@ interface Props {
   prunedIds?: string[];
   world?: WorldId;
   quality?: QualityProfile;
-  themeControls?: ThemeControls;
   onClose: () => void;
 }
 
@@ -78,7 +73,7 @@ function downloadBlob(blob: Blob, filename: string) {
 export function ExportPanel({
   text, seed, theme, backgroundMode = 'themed', styleMode, styleParams, reducedMotion,
   glyphVersion, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
-  themeControls = DEFAULT_THEME_CONTROLS, onClose,
+  onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
   const [motion, setMotion] = useState<ExportMotionId>('sway');
@@ -96,8 +91,7 @@ export function ExportPanel({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const spec = frameSpec(frameId);
-  const motionPace = exportMotionPace(motion, world, themeControls);
-  const duration = exportDuration(motion, text, motionPace.pacePercent);
+  const duration = exportDuration(motion, text);
   const hasWords = text.trim().length > 0;
   const lines = useMemo(() => wrapForFrame(text, frameId), [text, frameId]);
 
@@ -163,7 +157,7 @@ export function ExportPanel({
   }, [duration, motion, reducedMotion, saveMode, quality.previewFps, previewPaused, previewNonce]);
 
   const frame = saveMode === 'loop'
-    ? exportMotionFrame(motion, progress, motionPace.amplitude, world)
+    ? exportMotionFrame(motion, progress, 1, world)
     : { scale: 1, rotateDeg: 0, translateX: 0, translateY: 0, opacity: 1, reveal: 1 };
 
   const lineScenes = useMemo(() => lines.map((line, index) => {
@@ -356,7 +350,7 @@ export function ExportPanel({
         signal: controller.signal,
         onProgress: setExportPercent,
         draw: (at) => {
-          const motionFrame = exportMotionFrame(motion, at, motionPace.amplitude, world);
+          const motionFrame = exportMotionFrame(motion, at, 1, world);
           context.save();
           context.fillStyle = theme.page;
           context.fillRect(0, 0, loopSize.width, loopSize.height);
@@ -450,7 +444,6 @@ export function ExportPanel({
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
-                controls={themeControls.cosmic}
               />
               ) : (
               <BloomScene
@@ -476,7 +469,6 @@ export function ExportPanel({
                 backdropIndex={index}
                 backgroundMode={backgroundMode}
                 quality={quality}
-                controls={themeControls.bloom}
               />
               )}
             </div>
@@ -537,7 +529,7 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-        {saveMode !== 'loop' && <p className="export-help">Motion applies to Loop video. {exportSaveLabel(saveMode)} saves the settled artwork.</p>}
+        {saveMode !== 'loop' && <p className="export-help">Motion applies to Loop video. {exportSaveLabel(saveMode)} saves the settled artwork, with no motion.</p>}
         {saveMode === 'loop' && (
           <>
           <p className="export-group-label" aria-hidden="true">motion</p>
@@ -549,14 +541,14 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                title={world === 'cosmic' ? { sway: 'Elliptical orbit drift, best for a calm loop', grow: 'Systems are born left to right, then hold', typed: 'Letters orbit in like typing across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
+                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
                 onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
                 {exportMotionLabel(item.id, world)}
               </button>
             ))}
           </div>
-          <p className="export-help">{world === 'cosmic' ? { sway: 'Elliptical orbit drift, best for a calm loop', grow: 'Systems are born left to right, then hold', typed: 'Letters orbit in like typing across the frame' }[motion] : EXPORT_MOTION_HELP[motion]}</p>
+          <p className="export-help">{world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals left to right across the frame' }[motion] : EXPORT_MOTION_HELP[motion]}</p>
           <div className="export-preview-actions">
             <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : previewPaused ? 'Resume motion preview' : 'Pause motion preview'} onClick={() => setPreviewPaused((paused) => !paused)}>{previewPaused ? 'Play preview' : 'Pause preview'}</button>
             <button type="button" className="pill" disabled={Boolean(exporting)} title="Restart motion preview from the beginning" onClick={() => { setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
@@ -573,7 +565,7 @@ export function ExportPanel({
               ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps · ${world === 'cosmic' ? 'typeverse-cosmic' : 'typeverse-garden'}.${mp4Supported ? 'mp4' : 'webm'}`
               : saveMode === 'still'
                 ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG · ${world === 'cosmic' ? 'typeverse-cosmic.png' : 'typeverse-garden.png'}`
-                : `${exportSpecLine(saveMode, frameId, motion, text, motionPace.pacePercent)} · ${world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg'}`,
+                : `${exportSpecLine(saveMode, frameId, motion, text)} · ${world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg'}`,
           })}
         </p>
         <button
