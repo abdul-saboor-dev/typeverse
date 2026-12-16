@@ -104,6 +104,7 @@ function allGrowthIds(text: string, seed: number): string[] {
     ids.push(`comet-tail-${seed}-${index}-1`, `comet-tail-${seed}-${index}--1`);
     ids.push(`ocean-${seed}-${index}-${char}`);
     ids.push(`ocean-wave-${seed}-${index}`);
+    ids.push(`ocean-reef-${seed}-${index}`);
   });
   return ids;
 }
