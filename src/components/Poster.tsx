@@ -63,8 +63,8 @@ function posterLines(value: string, seed: number, size: number): PosterLine[] {
     const scene = generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense));
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
-      lineWidth > 0 ? (size * 0.86) / lineWidth : fitInfo.scale,
-      bandHeight * 0.0059,
+      lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,
+      bandHeight * 0.0051,
     );
     return {
       line,
@@ -408,8 +408,8 @@ export function Poster({
                   <span
                     className="poster-swatch"
                     style={{
-                      background: `radial-gradient(circle, ${option.dotFlower} 0 38%, transparent 40%)`,
-                      borderColor: option.dotVine,
+                      background: `linear-gradient(90deg, ${option.dotFlower} 0 50%, ${option.dotVine} 50% 100%)`,
+                      borderColor: 'rgba(0, 0, 0, 0.38)',
                     }}
                     aria-hidden="true"
                   />
