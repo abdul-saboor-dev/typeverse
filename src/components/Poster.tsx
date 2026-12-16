@@ -13,6 +13,8 @@ import { mapPrunedIdsForLine, wrapForFrame } from '../engine/exportPanel';
 import { MAX_TEXT_LENGTH } from '../engine/urlState';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from '../themes/backgrounds';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
+import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
+import { recordLoop } from '../engine/recordLoop';
 
 interface Props {
   text: string;
@@ -156,7 +158,25 @@ export function Poster({
       clone.setAttribute('width', String(EXPORT_SIZE));
       clone.setAttribute('height', String(Math.round(bandHeight * 1.6)));
       clone.setAttribute('viewBox', `0 ${Math.round(-bandHeight * 0.3)} ${EXPORT_SIZE} ${Math.round(bandHeight * 1.6)}`);
+      clone.setAttribute('overflow', 'visible');
       clone.removeAttribute('class');
+      // The outer frame rect is the ground. A per-line ground
+      // rect would paint over the line above it, so only the
+      // transparent pattern rect expands to cover the frame.
+      clone.querySelectorAll(':scope > rect').forEach((rect) => {
+        if ((rect.getAttribute('fill') ?? '').startsWith('url(')) {
+          rect.setAttribute('y', String(-2000));
+          rect.setAttribute('height', '4000');
+        } else {
+          rect.remove();
+        }
+      });
+      clone.querySelectorAll(':scope > line').forEach((line) => {
+        if (line.getAttribute('x1') === line.getAttribute('x2')) {
+          line.setAttribute('y1', String(-EXPORT_SIZE));
+          line.setAttribute('y2', String(EXPORT_SIZE * 2));
+        }
+      });
       clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
       const fitGroup = clone.querySelector('.scene-fit');
       if (fitGroup) {
@@ -170,13 +190,15 @@ export function Poster({
       parts.push(new XMLSerializer().serializeToString(clone));
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${EXPORT_SIZE} ${EXPORT_SIZE}" width="${EXPORT_SIZE}" height="${EXPORT_SIZE}">`
+      + `<defs><clipPath id="frame-clip"><rect width="${EXPORT_SIZE}" height="${EXPORT_SIZE}"/></clipPath></defs>`
       + `<rect width="${EXPORT_SIZE}" height="${EXPORT_SIZE}" fill="${theme.page}"/>`
-      + parts.join('')
+      + `<g clip-path="url(#frame-clip)">` + parts.join('') + '</g>'
       + '</svg>';
   };
 
   const loadExportImage = async (): Promise<HTMLImageElement> => {
-    const markup = serialiseExportSvg();
+    const raw = serialiseExportSvg();
+    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss()) : null;
     if (!markup) throw new Error('Poster not ready');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
     try {
@@ -249,78 +271,33 @@ export function Poster({
     canvas.width = EXPORT_SIZE;
     canvas.height = EXPORT_SIZE;
     const context = canvas.getContext('2d');
-    const capture = (canvas as HTMLCanvasElement & {
-      captureStream?: (fps: number) => MediaStream;
-    }).captureStream;
-    if (!context || !capture || typeof MediaRecorder === 'undefined') {
+    if (!context) {
       announce('Video export is not supported in this browser. PNG frames still work');
       return;
     }
-    const mime = [
-      'video/mp4;codecs=avc1.42E01E',
-      'video/mp4',
-      'video/webm;codecs=vp9',
-      'video/webm',
-    ].find((candidate) => MediaRecorder.isTypeSupported(candidate));
-    if (!mime) {
-      announce('Video export is not supported in this browser. PNG frames still work');
-      return;
-    }
-    const isMp4 = mime.startsWith('video/mp4');
-    setExporting(isMp4 ? 'MP4 loop' : 'WebM loop');
+    setExporting('Loop video');
     setExportPercent(0);
-    let stream: MediaStream | null = null;
     try {
       const image = await loadExportImage();
-      stream = capture.call(canvas, 0);
-      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunks.push(event.data);
-      };
-      const stopped = new Promise<void>((resolve, reject) => {
-        recorder.onstop = () => resolve();
-        recorder.onerror = () => reject(new Error('Recorder failed'));
+      const recorded = await recordLoop({
+        canvas,
+        durationMs: preset.durationSeconds * 1000,
+        fps: 30,
+        isMounted: () => mountedRef.current,
+        onProgress: setExportPercent,
+        draw: (at) => drawFrame(context, image, EXPORT_SIZE, at),
       });
-      const durationMs = preset.durationSeconds * 1000;
-      const startedAt = performance.now();
-      recorder.start(200);
-      const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
-      await new Promise<void>((resolve) => {
-        let lastPercent = -1;
-        const tick = () => {
-          const now = performance.now();
-          if (!mountedRef.current) { resolve(); return; }
-          const elapsed = now - startedAt;
-          const at = Math.min(1, elapsed / durationMs);
-          drawFrame(context, image, EXPORT_SIZE, at);
-          track.requestFrame?.();
-          const percent = Math.round(at * 100);
-          if (percent !== lastPercent && percent % 5 === 0) {
-            lastPercent = percent;
-            setExportPercent(percent);
-          }
-          if (elapsed < durationMs) window.setTimeout(tick, 1000 / 30);
-          else resolve();
-        };
-        tick();
-      });
-      if (!mountedRef.current) {
-        if (recorder.state !== 'inactive') recorder.stop();
-        await stopped.catch(() => undefined);
-        return;
+      downloadBlob(recorded.blob, recorded.isMp4 ? 'typeverse-poster.mp4' : 'typeverse-poster.webm');
+      announce(recorded.isMp4
+        ? 'Poster MP4 saved'
+        : 'Poster WebM saved, MP4 recording is not supported here');
+    } catch (error) {
+      if (mountedRef.current) {
+        announce(error instanceof Error && error.message.includes('hidden')
+          ? 'Video export stopped because the tab was hidden. Keep Typeverse in front and try again'
+          : 'Video export failed. PNG frames still work');
       }
-      recorder.stop();
-      await stopped;
-      downloadBlob(
-        new Blob(chunks, { type: mime }),
-        isMp4 ? 'typeverse-poster.mp4' : 'typeverse-poster.webm',
-      );
-      announce(isMp4 ? 'Poster MP4 saved' : 'Poster WebM saved, MP4 is not supported here');
-    } catch {
-      if (mountedRef.current) announce('Video export failed. PNG frames still work');
     } finally {
-      stream?.getTracks().forEach((track) => track.stop());
       if (mountedRef.current) { setExporting(''); setExportPercent(0); }
     }
   };
@@ -341,6 +318,7 @@ export function Poster({
       if (!context) throw new Error('Canvas unavailable');
       const entries = [];
       for (let i = 0; i < frameCount; i += 1) {
+        if (!mountedRef.current) return;
         drawFrame(context, image, size, i / frameCount);
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error('Frame export failed');
@@ -376,13 +354,14 @@ export function Poster({
             className="poster-words"
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
+            disabled={Boolean(exporting)}
             maxLength={MAX_TEXT_LENGTH}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
             placeholder="Type a word"
           />
-          <button type="button" className="pill poster-regrow" onClick={onRegrow}>
+          <button type="button" className="pill poster-regrow" onClick={onRegrow} disabled={Boolean(exporting)}>
             Regrow garden
           </button>
           {!hasWords && (
@@ -399,6 +378,7 @@ export function Poster({
                 type="button"
                 className={item.id === presetId ? 'poster-card selected' : 'poster-card'}
                 aria-pressed={item.id === presetId}
+                disabled={Boolean(exporting)}
                 onClick={() => setPresetId(item.id)}
               >
                 <span className="poster-card-label">{item.label}</span>
@@ -423,6 +403,7 @@ export function Poster({
                   className={id === background ? 'poster-card selected' : 'poster-card'}
                   aria-pressed={id === background}
                   aria-label={`${option.label} palette: ${option.description}`}
+                  disabled={Boolean(exporting)}
                   onClick={() => onBackgroundChange(id)}
                 >
                   <span
@@ -508,6 +489,7 @@ export function Poster({
                   ambientPhase="idle"
                   ambientCycle={0}
                   perchIndex={frame.perchStep}
+                  butterflyPoses={[]}
                   styleMode={styleMode}
                   styleParams={styleParams}
                   hideCaret
@@ -535,6 +517,7 @@ export function Poster({
               ambientPhase="idle"
               ambientCycle={0}
               perchIndex={0}
+              butterflyPoses={[]}
               styleMode={styleMode}
               styleParams={styleParams}
               hideCaret

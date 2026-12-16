@@ -336,18 +336,18 @@ describe('background palettes', () => {
       'rose-noir', 'paper', 'midnight', 'citrus', 'orchid',
       'moss', 'tomato', 'butter', 'blush', 'mono',
     ]);
-    // Sampled reference values: stage, type, stem, rose, contour.
+    // V35 richer values: stage, type, stem, rose, contour.
     const sampled: Record<string, string[]> = {
-      'rose-noir': ['#000000', '#ffffff', '#3257ff', '#ff1400', '#ffb4a8'],
-      paper: ['#f3eee4', '#111111', '#1c2b8f', '#ff3b1f', '#fff8ee'],
-      midnight: ['#0d1b4c', '#ffffff', '#9fb4ff', '#ff5a4e', '#fff3e8'],
-      citrus: ['#0e1a12', '#fff6e8', '#1fa463', '#ff8a00', '#fff3e0'],
-      orchid: ['#140a1f', '#ffffff', '#2fb8a6', '#e63cff', '#ffffff'],
-      moss: ['#133a2a', '#f6f1e7', '#7fd18b', '#ffb7c5', '#ffffff'],
-      tomato: ['#ff1400', '#000000', '#0b0b0b', '#fff1e0', '#ff1400'],
-      butter: ['#ffe9a8', '#1a1a1a', '#0f5132', '#e4002b', '#fff8ee'],
-      blush: ['#fad4d8', '#1a1a1a', '#274690', '#c8102e', '#ffffff'],
-      mono: ['#000000', '#ffffff', '#6e6e6e', '#f2f2f2', '#000000'],
+      'rose-noir': ['#000000', '#ffffff', '#5b7bff', '#ff2a1a', '#ffc2b4'],
+      paper: ['#f3eee4', '#111111', '#2a3fa8', '#f43a1e', '#fff3e2'],
+      midnight: ['#0d1b4c', '#ffffff', '#a9bfff', '#ff6a55', '#fff0e2'],
+      citrus: ['#0e1a12', '#fff6e8', '#2fbf7f', '#ff9518', '#fff0d6'],
+      orchid: ['#140a1f', '#ffffff', '#3fd2ba', '#ec55ff', '#ffe9ff'],
+      moss: ['#133a2a', '#f6f1e7', '#8fdc9a', '#ffa8bc', '#ffffff'],
+      tomato: ['#f92c12', '#000000', '#141414', '#fff3df', '#e8260c'],
+      butter: ['#ffe9a8', '#1a1a1a', '#176b44', '#e8112d', '#fff6e8'],
+      blush: ['#fad4d8', '#1a1a1a', '#2d4fa3', '#d11136', '#ffeef2'],
+      mono: ['#000000', '#ffffff', '#9a9a9a', '#f4f4f4', '#111111'],
     };
     for (const id of BACKGROUND_ORDER) {
       const theme = BACKGROUNDS[id];
@@ -360,6 +360,9 @@ describe('background palettes', () => {
       // Artwork hues stay visible against the stage.
       expect(contrast(theme.flower, theme.page)).toBeGreaterThanOrEqual(2.4);
       expect(contrast(theme.vine, theme.page)).toBeGreaterThanOrEqual(2.4);
+      expect(contrast(theme.leaf, theme.page)).toBeGreaterThanOrEqual(1.9);
+      // Deep shade separates from the flower fill it shades.
+      expect(contrast(theme.flowerDeep, theme.flower)).toBeGreaterThanOrEqual(1.25);
       // Contour lines read on the flower they sit inside.
       expect(contrast(theme.contour, theme.flower)).toBeGreaterThanOrEqual(1.6);
     }

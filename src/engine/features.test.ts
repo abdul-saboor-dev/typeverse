@@ -34,6 +34,8 @@ import {
 } from './life';
 import { generateBloomScene } from './scene';
 import { decodeSharedState, encodeSharedState, removeLastCodePoint, sanitiseText } from './urlState';
+import { LOOP_MIME_CANDIDATES, loopBitrate, loopExtension } from './recordLoop';
+import { embedFontInSvg } from './fontEmbed';
 
 describe('style modes and URL params', () => {
   it('parses the Midnight reference URL', () => {
@@ -41,19 +43,26 @@ describe('style modes and URL params', () => {
     expect(parsed.background).toBe('midnight');
     expect(parsed.params.spx).toBe(20);
     expect(parsed.params.crw).toBeCloseTo(0.018);
-    expect(parsed.params.tw).toBeCloseTo(0.022);
     expect(parsed.style).toBe('original');
   });
 
+  it('lands legacy Thread links on Original and drops tw', () => {
+    const parsed = parseStyleUrl('?p=rose-noir&style=thread&tw=0.0220');
+    expect(parsed.style).toBe('original');
+    const url = applyStyleUrl('https://example.com/?style=thread&tw=0.0220',
+      'rose-noir', parsed.style, parsed.params);
+    const rewritten = new URL(url);
+    expect(rewritten.searchParams.get('style')).toBe('original');
+    expect(rewritten.searchParams.has('tw')).toBe(false);
+  });
+
   it('clamps out-of-range slider values and resets invalid ones', () => {
-    const clamped = clampStyleParams({ spx: 99, crw: 0, tw: 1, pw: Number.NaN });
+    const clamped = clampStyleParams({ spx: 99, crw: 0, pw: Number.NaN });
     expect(clamped.spx).toBe(36);
     expect(clamped.crw).toBe(0.018);
-    expect(clamped.tw).toBe(0.022);
     expect(clamped.pw).toBe(0.011);
     expect(clampStyleParams({ spx: 1 }).spx).toBe(4);
     expect(clampStyleParams({ crw: 0.09 }).crw).toBe(0.04);
-    expect(clampStyleParams({ tw: 0.001 }).tw).toBe(0.009);
     expect(clampStyleParams({ pw: 0.001 }).pw).toBe(0.007);
     expect(clampStyleParams({ pw: 0.09 }).pw).toBe(0.018);
   });
@@ -63,7 +72,7 @@ describe('style modes and URL params', () => {
       'https://example.com/typeverse?t=bloom&seed=42',
       'midnight',
       'crayon',
-      { spx: 12, crw: 0.03, tw: 0.015, pw: 0.011 },
+      { spx: 12, crw: 0.03, pw: 0.011 },
     );
     const parsed = new URL(url);
     expect(parsed.searchParams.get('t')).toBe('bloom');
@@ -72,7 +81,7 @@ describe('style modes and URL params', () => {
     expect(parsed.searchParams.get('style')).toBe('crayon');
     expect(parsed.searchParams.get('spx')).toBe('12.0');
     expect(parsed.searchParams.get('crw')).toBe('0.030');
-    expect(parsed.searchParams.get('tw')).toBe('0.0150');
+    expect(parsed.searchParams.has('tw')).toBe(false);
     expect(parsed.searchParams.get('pw')).toBe('0.0110');
     expect(parsed.searchParams.has('pen')).toBe(false);
     const roundTrip = parseStyleUrl(parsed.search);
@@ -84,7 +93,7 @@ describe('style modes and URL params', () => {
     expect(parseStyleUrl('?pen=0.014').params.pw).toBeCloseTo(0.014);
     expect(parseStyleUrl('?pw=0.009&pen=0.014').params.pw).toBeCloseTo(0.009);
     const url = applyStyleUrl('https://example.com/?pen=0.014', 'midnight', 'ink',
-      { spx: 20, crw: 0.018, tw: 0.022, pw: 0.014 });
+      { spx: 20, crw: 0.018, pw: 0.014 });
     const parsed = new URL(url);
     expect(parsed.searchParams.get('pw')).toBe('0.0140');
     expect(parsed.searchParams.has('pen')).toBe(false);
@@ -96,8 +105,6 @@ describe('style modes and URL params', () => {
     expect(sliderForStyle('cross-stitch')?.ariaLabel).toBe('Stitches per x-height');
     expect(sliderForStyle('cross-stitch')?.showValue).toBe(true);
     expect(sliderForStyle('cross-stitch')?.format(20)).toBe('20.0');
-    expect(sliderForStyle('thread')?.label).toBe('Thread');
-    expect(sliderForStyle('thread')?.showValue).toBe(true);
     expect(sliderForStyle('ink')?.label).toBe('Pen');
     expect(sliderForStyle('ink')?.key).toBe('pw');
     expect(sliderForStyle('ink')?.showValue).toBe(true);
@@ -105,7 +112,6 @@ describe('style modes and URL params', () => {
     expect(sliderForStyle('crayon')?.showValue).toBe(true);
     expect(hintForStyle('original')).toContain('type to grow      space cuts      backspace withers      enter clears');
     expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
-    expect(hintForStyle('thread')).toContain('backspace unstitches');
     expect(hintForStyle('ink')).toContain('backspace erases');
     expect(hintForStyle('crayon')).toContain('backspace rubs out');
   });
@@ -124,8 +130,6 @@ describe('style modes and URL params', () => {
     const crayon = sliderForStyle('crayon')!;
     expect(crayon.step).toBe(0.001);
     expect(sliderParamValue(crayon, crayon.min + crayon.step)).toBeCloseTo(0.019);
-    const thread = sliderForStyle('thread')!;
-    expect(sliderInputValue(thread, 0.022)).toBe(thread.max);
   });
 });
 
@@ -153,7 +157,7 @@ describe('export panel specs', () => {
   it('wraps portrait frames and keeps wide frames on one line', () => {
     expect(wrapForFrame('ABDUL SABOOR', 'screen')).toEqual(['ABDUL SABOOR']);
     expect(wrapForFrame('ABDUL SABOOR', '1:1')).toEqual(['ABDUL', 'SABOOR']);
-    expect(wrapForFrame('ABDUL SABOOR', '4:5')).toEqual(['ABDUL SABOOR']);
+    expect(wrapForFrame('ABDUL SABOOR', '4:5')).toEqual(['ABDUL', 'SABOOR']);
     expect(wrapForFrame('ABDUL SABOOR', '9:16')).toEqual(['ABDUL', 'SABOOR']);
     expect(wrapForFrame('blooming gardens everywhere', '9:16').length).toBeGreaterThan(2);
   });
@@ -196,6 +200,28 @@ describe('export panel specs', () => {
       expect(typed.rotateDeg).toBe(0);
       expect(typed.translateY).toBe(0);
     }
+  });
+});
+
+describe('loop recorder helpers', () => {
+  it('tries MP4 candidates before WebM and labels by real mime', () => {
+    const firstWebm = LOOP_MIME_CANDIDATES.findIndex((m) => m.startsWith('video/webm'));
+    expect(LOOP_MIME_CANDIDATES.slice(0, firstWebm).every((m) => m.startsWith('video/mp4'))).toBe(true);
+    expect(loopExtension('video/mp4;codecs=avc1.640028')).toBe('mp4');
+    expect(loopExtension('video/webm;codecs=vp9')).toBe('webm');
+  });
+
+  it('scales bitrate by frame size within sane bounds', () => {
+    expect(loopBitrate(1080, 1080)).toBeGreaterThan(2_500_000);
+    expect(loopBitrate(1080, 1920)).toBeLessThanOrEqual(8_000_000);
+    expect(loopBitrate(320, 240)).toBe(2_500_000);
+  });
+
+  it('embeds the font css into export svg markup', () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+    expect(embedFontInSvg(svg, "@font-face{font-family:'Playfair Display'}"))
+      .toContain("<style>@font-face{font-family:'Playfair Display'}</style><rect/>");
+    expect(embedFontInSvg(svg, '')).toBe(svg);
   });
 });
 
