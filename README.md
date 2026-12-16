@@ -11,7 +11,7 @@ Typeverse is a living-typography experience by **DevJunex**. Type a word or phra
 
 - On first load only, TYPEVERSE types itself on a blank screen. The moment the word is complete the whole screen UI pops up, then it backspaces away. Tap or press any key to skip. Changing the background switches the palette instantly and never replays the intro.
 - There is no type box. A blinking caret waits on the stage: just start typing, caps included, or tap the stage on mobile to open the keyboard.
-- Press **Space** to separate words; vines do not connect across spaces.
+- Press **Space** to separate words; the runner is cut before the gap and a fresh flower grows after it.
 - Press **Backspace** to remove characters.
 - Press **Enter** to clear the garden. **Undo** brings it back.
 - Drag across stems with the scissors cursor to prune them quietly.
@@ -51,17 +51,17 @@ That separation will allow future combinations such as Cosmic on Paper or Neon R
 
 ### Seeded scene generation
 
-The engine creates a structured scene model from the text and seed. Each character owns one stable plant system seeded by its index, character and the garden seed, generated at a fixed type size in local coordinates. Appending or deleting characters never reshuffles existing plants; the whole garden, letters and plants together, is fitted to the viewport with a single smoothly transitioning transform. The same text and seed produce the same Bloom composition; Regrow changes the seed.
+The engine creates a structured scene model from the text and seed. Each character owns one stable plant system seeded by its index, character and the garden seed, generated at a fixed type size in local coordinates. Appending or deleting characters never reshuffles existing plants; the whole garden, letters and plants together, is fitted to the viewport with a single near-instant transform, so recentring completes within about 120ms. The same text and seed produce the same Bloom composition; Regrow changes the seed.
 
 ### SVG rendering and growth choreography
 
-Typography and artwork are structured SVG, keeping the scene crisp and exportable as vector graphics. Each letter appears instantly with stems already extending and curling, the rose scales open within a second, and leaves unfold staggered after it, all with a soft ease-out and no bounce. Idle sway is barely there, a few pixels over about 3.5 seconds. Backspace withers the removed plant, and pruning cuts individual stems or runner segments, which fall and fade.
+Typography and artwork are structured SVG, keeping the scene crisp and exportable as vector graphics. Each letter appears instantly with its stems, runner, tendrils and leaves already at full size in their final positions. The rose is the only slow element: it pops from a bud dot at the stem tip, reaching about 90 percent of final area by 300ms, overshooting slightly near 550ms, and settling by about 1.1s, with its contour arcs fading in across 500 to 1200ms. A space cuts the runner and grows a fresh flower after the gap. Idle sway is barely there, a few pixels over about 3.5 seconds. Backspace, Enter and pruning remove growth instantly and simultaneously, with no wither, fall or fade; Undo restores instantly too.
 
 Animation respects `prefers-reduced-motion`.
 
 ### Sharing and export
 
-Share links encode text, background and seed in the URL. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene, with animation classes and transient falling/withering growth stripped, and with its flat colours and font-family styling.
+Share links encode text, background and seed in the URL. PNG export rasterises the SVG scene at a higher resolution. SVG export serialises the final grown scene, with animation classes stripped, and with its flat colours and font-family styling.
 
 ## Roadmap
 

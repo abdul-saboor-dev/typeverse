@@ -238,7 +238,9 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
   let direction: -1 | 1 = (anchor.index + (seed % 2)) % 2 === 0 ? -1 : 1;
   if (DESCENDERS.has(anchor.char) && direction === 1 && rng() < 0.4) direction = -1;
 
-  const side = rng() < 0.5 ? -1 : 1;
+  let side = rng() < 0.5 ? -1 : 1;
+  // A space flower grows after the gap, never leaning back into it.
+  if (anchor.char === ' ') side = 1;
   // Stems root near the baseline or lower x-height and travel a long
   // way, so heads sit far above the ascenders or well below the line.
   const base: Point = {
@@ -246,7 +248,8 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
     y: direction === -1 ? -X_HEIGHT * range(rng, 0.04, 0.3) : -X_HEIGHT * range(rng, 0.3, 0.62),
   };
 
-  const hasFlower = rng() < 0.86;
+  // A space grows a flower with no letter: always a rose, never a bud.
+  const hasFlower = rng() < 0.86 || anchor.char === ' ';
   // Large round roses, mixed sizes, plain buds where there is no rose.
   const sizeRoll = rng();
   const flowerDiameter = (sizeRoll < 0.55 ? range(rng, 1.12, 1.5) : range(rng, 0.85, 1.12)) * X_HEIGHT;
@@ -284,8 +287,9 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
     tendrilPaths.push(tendrilPath(tendrilStart, direction, -side, rng));
   }
 
-  // Three or four large leaves in pairs along the tall stem,
-  // unfolding staggered after the rose opens.
+  // Three or four large leaves in pairs along the tall stem. In the
+  // reference they are present at full size in the first frame, so
+  // they carry no intro delay or stagger.
   const leafCount = rng() < 0.5 ? 4 : 3;
   const leaves: LeafSpec[] = Array.from({ length: leafCount }, (_, i) => {
     const t = 0.16 + (i / Math.max(1, leafCount - 1)) * 0.68 + range(rng, -0.03, 0.03);
@@ -297,7 +301,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
       y: point.y,
       length: range(rng, 0.55, 0.9) * X_HEIGHT,
       rotation: leafSide * range(rng, 30, 68) + (direction === 1 ? 180 - leafSide * range(rng, 4, 22) : 0),
-      delay: 620 + i * 210 + Math.floor(rng() * 130),
+      delay: 0,
       layer: rng() < 0.4 ? 'front' : 'back',
       phase: range(rng, 0, Math.PI * 2),
     };
@@ -310,7 +314,8 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
         y: headCentre.y - base.y,
         diameter: flowerDiameter,
         rotation: range(rng, -20, 20),
-        delay: 200 + Math.floor(rng() * 240),
+        // The rose pop starts on the keystroke itself, from a bud dot.
+        delay: 0,
         // Most roses sit in front, overlapping the letter edges.
         layer: rng() < 0.72 ? 'front' : 'back',
         lobes: Array.from({ length: lobeCount }, () => range(rng, 0.95, 1.05)),
@@ -325,7 +330,7 @@ function generatePlant(anchor: CharacterAnchor, seed: number): PlantSystem {
         y: headCentre.y - base.y,
         length: range(rng, 0.34, 0.56) * X_HEIGHT,
         rotation: side * range(rng, 8, 30) + (direction === 1 ? 180 : 0),
-        delay: 300 + Math.floor(rng() * 200),
+        delay: 0,
         layer: rng() < 0.6 ? 'front' : 'back',
       };
 
@@ -362,7 +367,11 @@ function runnerPoint(anchor: CharacterAnchor, seed: number): Point {
   // one stable height, so joined segments read as one continuous vine.
   const wave = Math.sin((anchor.index + (seed % 7)) * 2.05) * 0.2;
   return {
-    x: anchor.x + range(rng, -0.16, 0.16) * anchor.width,
+    // A space system starts after the gap, at its right edge, so the
+    // runner into the next word never crosses the empty gap.
+    x: anchor.char === ' '
+      ? anchor.x + anchor.width / 2
+      : anchor.x + range(rng, -0.16, 0.16) * anchor.width,
     y: (-0.44 + wave + range(rng, -0.06, 0.06)) * X_HEIGHT,
   };
 }
@@ -388,7 +397,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
       kind,
       length: range(rng, kind === 'bud' ? 0.26 : 0.42, kind === 'bud' ? 0.4 : 0.62) * X_HEIGHT,
       rotation: kind === 'bud' ? nodeSide * range(rng, 8, 30) : nodeSide * range(rng, 44, 80),
-      delay: 700 + Math.floor(rng() * 260),
+      delay: 0,
       phase: range(rng, 0, Math.PI * 2),
     });
   }
@@ -409,10 +418,12 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
  * The runner does not stop at the word edges. It runs on past the first
  * and last letters and ends in a spiral curl, like a vine still growing.
  */
-function generateTail(anchor: CharacterAnchor, seed: number, side: -1 | 1): RunnerTail {
+function generateTail(anchor: CharacterAnchor, seed: number, side: -1 | 1, beforeGap = false): RunnerTail {
   const rng = rngFor(['bloom-tail', seed, anchor.index, anchor.char, side]);
   const start = runnerPoint(anchor, seed);
-  const reach = range(rng, 1.0, 1.45) * X_HEIGHT;
+  // Before a space the runner is cut and curls up short of the gap,
+  // instead of trailing across it.
+  const reach = beforeGap ? range(rng, 0.5, 0.62) * X_HEIGHT : range(rng, 1.0, 1.45) * X_HEIGHT;
   const curlCentre: Point = {
     x: start.x + side * reach,
     y: start.y + range(rng, -0.22, 0.1) * X_HEIGHT,
@@ -438,28 +449,37 @@ function generateTail(anchor: CharacterAnchor, seed: number, side: -1 | 1): Runn
 
 export function generateBloomScene(text: string, seed: number): BloomScene {
   const anchors = layoutText(text);
-  const plants = anchors
-    .filter((anchor) => anchor.char.trim().length > 0)
-    .map((anchor) => generatePlant(anchor, seed));
+  // Every character grows a plant, spaces included. A space plant is
+  // anchored just after the gap: the gap itself stays empty, and a
+  // fresh stem and rose start where the next word will continue.
+  const plants = anchors.map((anchor) => (anchor.char === ' '
+    ? generatePlant(
+      { ...anchor, x: anchor.x + anchor.width * 0.62, width: BASE_FONT_SIZE * 0.5 },
+      seed,
+    )
+    : generatePlant(anchor, seed)));
 
   const runners: RunnerSegment[] = [];
   for (let i = 0; i < anchors.length - 1; i += 1) {
     const from = anchors[i];
     const to = anchors[i + 1];
-    // Spaces cut the runner: no segment touches or crosses a gap.
-    if (!from.char.trim() || !to.char.trim()) continue;
+    // Space cuts the runner coming into it. The space system then
+    // runs on into the next word, which continues from it.
+    if (!to.char.trim()) continue;
     runners.push(generateRunner(from, to, seed));
   }
 
-  // One tail past each word edge, so spaces break the vine cleanly and
-  // each word carries its own curling ends.
+  // One tail past each outer word edge. Before a space the runner
+  // ends in a short curl ahead of the gap. After a space there is no
+  // left tail, because the space system is already growing there.
   const tails: RunnerTail[] = [];
   anchors.forEach((anchor, i) => {
     if (!anchor.char.trim()) return;
     const prev = anchors[i - 1];
     const next = anchors[i + 1];
-    if (!prev || !prev.char.trim()) tails.push(generateTail(anchor, seed, -1));
-    if (!next || !next.char.trim()) tails.push(generateTail(anchor, seed, 1));
+    if (!prev) tails.push(generateTail(anchor, seed, -1));
+    if (!next) tails.push(generateTail(anchor, seed, 1));
+    else if (!next.char.trim()) tails.push(generateTail(anchor, seed, 1, true));
   });
 
   const contentWidth = anchors.length

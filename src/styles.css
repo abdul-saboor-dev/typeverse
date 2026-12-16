@@ -78,63 +78,36 @@ button:focus-visible {
   display: block;
 }
 
-/* The whole garden glides as one unit when it recentres. */
+/* Recentring is near-instant: the garden is already centred in the
+   first frame after a keystroke, with at most a fast settle. */
 .scene-fit {
   transform-origin: 0 0;
-  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 120ms ease-out;
   will-change: transform;
 }
 
-/* Growth intro: the letter lands instantly with stems already
-   extending and curling, the rose scales open from bud size with its
-   contours appearing, leaves unfold staggered after. Soft ease-out,
-   no bounce, nothing pops at full size. */
-.stem-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0.55;
-  animation: draw-path 780ms cubic-bezier(0.22, 0.8, 0.36, 1) forwards;
-}
-
-.stem-front-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0.6;
-  animation: draw-path 640ms ease-out 180ms forwards;
-}
-
-.tendril-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw-path 720ms ease-out forwards;
-}
-
-.runner-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0.5;
-  animation: draw-path 760ms ease-out 40ms forwards;
-}
-
-.runner-front-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0.65;
-  animation: draw-path 620ms ease-out 280ms forwards;
-}
-
-@keyframes draw-path {
-  to { stroke-dashoffset: 0; }
-}
-
+/* Appear, measured from the reference: letter, stems, runner, tendrils
+   and leaves are all present at full size in the first frame. The rose
+   is the only slow element. It starts as a bud dot at about 0.1x its
+   final diameter, reaches about 90 percent of final area by 300ms,
+   overshoots to about 112 percent of final area near 550ms, then
+   relaxes to final size by about 1.1s. No fade, no rotation. */
 .flower-grow {
   transform-box: fill-box;
-  animation: flower-open 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rose-pop 1100ms linear both;
 }
 
-@keyframes flower-open {
-  from { transform: scale(0.12) rotate(-7deg); opacity: 0; }
-  18% { opacity: 1; }
-  62% { transform: scale(0.86) rotate(-1.5deg); opacity: 1; }
-  to { transform: scale(1) rotate(0deg); opacity: 1; }
+@keyframes rose-pop {
+  0% { transform: scale(0.1); animation-timing-function: cubic-bezier(0.22, 0.75, 0.35, 1); }
+  14% { transform: scale(0.72); animation-timing-function: cubic-bezier(0.25, 0.7, 0.4, 1); }
+  27% { transform: scale(0.95); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
+  50% { transform: scale(1.06); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  100% { transform: scale(1); }
 }
 
+/* Contour arcs lag the rose: they only appear once it is near full
+   size, fading in across roughly 500 to 1200ms after the keystroke.
+   Young buds have no contours. */
 .contour-in {
   animation: contour-in 520ms ease-out both;
 }
@@ -142,18 +115,6 @@ button:focus-visible {
 @keyframes contour-in {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-.leaf-grow {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: leaf-unfold 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes leaf-unfold {
-  from { transform: scale(0.06) rotate(-10deg); opacity: 0; }
-  35% { opacity: 1; }
-  to { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 
 /* Idle sway is barely there: a few pixels over about 3.5 seconds. */
@@ -165,35 +126,6 @@ button:focus-visible {
 @keyframes plant-sway {
   from { transform: rotate(-0.55deg); }
   to { transform: rotate(0.65deg); }
-}
-
-/* Pruning: cut growth falls and fades quietly. */
-.plant-falling,
-.runner-falling {
-  transform-origin: 0 0;
-  animation: plant-fall 820ms cubic-bezier(0.4, 0, 0.7, 0.4) both;
-}
-
-@keyframes plant-fall {
-  from { transform: translateY(0) rotate(0deg); opacity: 1; }
-  45% { opacity: 0.85; }
-  to { transform: translateY(96px) rotate(11deg); opacity: 0; }
-}
-
-/* Disappearing: the orphaned plant lingers a beat, then droops,
-   shrinks and fades over about 1.6 seconds while the rest of the
-   garden glides to recentre. Enter staggers this across the garden. */
-.plant-withering,
-.runner-withering {
-  transform-origin: 0 0;
-  animation: plant-wither 1600ms cubic-bezier(0.33, 0, 0.55, 1) both;
-}
-
-@keyframes plant-wither {
-  0% { transform: rotate(0deg) translateY(0) scale(1); opacity: 1; }
-  22% { transform: rotate(2.5deg) translateY(3px) scale(0.985); opacity: 1; }
-  58% { transform: rotate(7deg) translateY(22px) scale(0.9); opacity: 0.55; }
-  100% { transform: rotate(13deg) translateY(74px) scale(0.72); opacity: 0; }
 }
 
 .butterfly-wing-left,
