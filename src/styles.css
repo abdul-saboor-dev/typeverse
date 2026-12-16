@@ -635,6 +635,13 @@ button:focus-visible {
 }
 
 .poster-panel {
+  /* Fixed dark panel: reset palette vars or light palettes
+     paint near-black control text and focus rings on it. */
+  --ui-text: #f2f2f2;
+  --ui-border: rgba(255, 255, 255, 0.45);
+  --ui-muted: rgba(242, 242, 242, 0.78);
+  --selected-bg: #ffffff;
+  --selected-fg: #111111;
   width: 340px;
   flex: 0 0 340px;
   overflow-y: auto;
@@ -950,7 +957,7 @@ button:focus-visible {
 .style-slider input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--ui-text) var(--slider-fill, 0%), rgba(127, 127, 127, 0.45) var(--slider-fill, 0%));
+  background: linear-gradient(to right, var(--ui-text) var(--slider-fill, 0%), color-mix(in srgb, var(--ui-text) 45%, transparent) var(--slider-fill, 0%));
 }
 
 .style-slider input[type="range"]::-webkit-slider-thumb {
@@ -966,7 +973,7 @@ button:focus-visible {
 .style-slider input[type="range"]::-moz-range-track {
   height: 4px;
   border-radius: 999px;
-  background: rgba(127, 127, 127, 0.45);
+  background: color-mix(in srgb, var(--ui-text) 45%, transparent);
 }
 
 .style-slider input[type="range"]::-moz-range-progress {
@@ -1523,7 +1530,7 @@ button:focus-visible {
   font-size: 0.62rem;
   letter-spacing: 0.08em;
   color: var(--ui-text);
-  opacity: 0.75;
+  opacity: 0.88;
 }
 .export-chip-row { margin-top: 5px; }
 .export-controls .pill { min-height: 44px; }
@@ -2002,7 +2009,7 @@ button:focus-visible {
   color: var(--selected-fg);
   font-weight: 700;
 }
-.segmented button[aria-disabled="true"] { opacity: 0.62; }
+.segmented button[aria-disabled="true"] { opacity: 0.78; }
 .segmented button:active:not(:disabled),
 .pill:active:not(:disabled),
 .theme-dot:active { transform: translateY(1px); }
@@ -2058,12 +2065,13 @@ button:focus-visible {
 .export-help {
   margin: 6px 2px 0;
   color: var(--ui-text);
-  opacity: 0.78;
+  opacity: 0.9;
   font-size: 0.7rem;
   line-height: 1.4;
 }
 .export-spec { white-space: normal; overflow: visible; text-overflow: clip; }
-.export-error { color: #ffd7d7; opacity: 1; font-weight: 600; }
+/* Palette-derived: pale pink was invisible on light stages. */
+.export-error { color: var(--ui-text); opacity: 1; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .export-preview-actions { display: flex; gap: 6px; margin-top: 8px; }
 .export-preview-actions .pill { flex: 1; }
 .export-cancel { width: 100%; margin-top: 8px; }
@@ -2130,7 +2138,7 @@ button:focus-visible {
   font-size: 0.72rem;
   font-weight: 600;
 }
-.visitor-trigger[aria-disabled="true"] { opacity: 0.62; }
+.visitor-trigger[aria-disabled="true"] { opacity: 0.78; }
 @media (max-width: 760px) {
   .chrome-second-row {
     display: flex;
@@ -2415,7 +2423,7 @@ button:active:not(:disabled),
   font-size: 0.8rem;
 }
 .more-menu button:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-text) 10%, transparent); }
-.more-menu button[aria-disabled="true"] { opacity: 0.55; }
+.more-menu button[aria-disabled="true"] { opacity: 0.78; }
 .more-credit {
   margin: 4px 12px 6px;
   color: var(--ui-muted);
@@ -2846,4 +2854,23 @@ button:active:not(:disabled),
 .export-frame[data-preview-paused] *,
 .poster-square[data-preview-paused] * {
   animation-play-state: paused !important;
+}
+
+/* Windows High Contrast: keep selected states and focus visible
+   when fills and shadows are stripped. Dot faces keep their
+   palette colours because the colour is the information. */
+@media (forced-colors: active) {
+  button:focus-visible, input:focus-visible, .help-dialog:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .segmented button.selected, .pill-primary, .theme-dot.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .dot-face { forced-color-adjust: none; }
+}
+.help-dialog:focus-visible {
+  outline: 2px solid var(--ui-text);
+  outline-offset: -2px;
 }

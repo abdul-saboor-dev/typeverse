@@ -52,11 +52,27 @@ import {
 // Code splitting: the first paint only needs the active world.
 // Poster, Export and the inactive world load on intent, or on
 // idle when the device and connection can afford prefetching.
-const loadBloomScene = () => import('./components/BloomScene');
-const loadCosmicScene = () => import('./components/CosmicScene');
-const loadEmberScene = () => import('./components/EmberScene');
-const loadPoster = () => import('./components/Poster');
-const loadExportPanel = () => import('./components/ExportPanel');
+// A deploy can retire the hashed chunk an open tab is about to
+// request. One reload lands on the new build; a second failure
+// is real and reaches the error boundary.
+function loadChunk<T>(load: () => Promise<T>): Promise<T> {
+  return load().catch((error: unknown) => {
+    const key = 'typeverse-chunk-reload';
+    try {
+      if (!window.sessionStorage.getItem(key)) {
+        window.sessionStorage.setItem(key, '1');
+        window.location.reload();
+        return new Promise<T>(() => {});
+      }
+    } catch { /* storage blocked: fall through to the boundary */ }
+    throw error;
+  });
+}
+const loadBloomScene = () => loadChunk(() => import('./components/BloomScene'));
+const loadCosmicScene = () => loadChunk(() => import('./components/CosmicScene'));
+const loadEmberScene = () => loadChunk(() => import('./components/EmberScene'));
+const loadPoster = () => loadChunk(() => import('./components/Poster'));
+const loadExportPanel = () => loadChunk(() => import('./components/ExportPanel'));
 const BloomScene = lazy(() => loadBloomScene().then((m) => ({ default: m.BloomScene })));
 const CosmicScene = lazy(() => loadCosmicScene().then((m) => ({ default: m.CosmicScene })));
 const EmberScene = lazy(() => loadEmberScene().then((m) => ({ default: m.EmberScene })));
@@ -220,6 +236,7 @@ export default function App() {
     }
     return '';
   });
+  const [toastNonce, setToastNonce] = useState(0);
   // Growth restored by undo appears at final size instantly. Ids stay
   // in this set only while that growth is on stage, so deleting and
   // retyping the same letter pops again like a fresh keystroke.
@@ -305,6 +322,7 @@ export default function App() {
   const toastTimer = useRef<number | undefined>(undefined);
   const helpCloseRef = useRef<HTMLButtonElement | null>(null);
   const helpReturnFocusRef = useRef<HTMLElement | null>(null);
+  const exportReturnFocusRef = useRef<HTMLElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ pointerId: number; pointerType: string; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
@@ -315,6 +333,7 @@ export default function App() {
   const cometSummonTimerRef = useRef(0);
   const fireflySummonTimerRef = useRef(0);
   const windTrailRef = useRef<Point[]>([]);
+  const lastWindPaintRef = useRef(0);
   const lastSnipAtRef = useRef(0);
   const pendingGravityRef = useRef<Point | null>(null);
   const gravityRafRef = useRef(0);
@@ -725,6 +744,7 @@ export default function App() {
 
   const announce = useCallback((message: string) => {
     setToast(message);
+    setToastNonce((current) => current + 1);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 3200);
   }, []);
@@ -782,8 +802,11 @@ export default function App() {
         if (cancelled) return;
         const delta = now - last;
         last = now;
-        if (delta > 0 && delta < 100) frames.push(delta);
-        if (frames.length >= 90) {
+        // Cap, never discard: a 120ms-frame device is exactly
+        // the one that must downgrade, and discarding its frames
+        // meant it never collected enough evidence.
+        if (delta > 0 && delta < 1000) frames.push(Math.min(delta, 100));
+        if (frames.length >= 60) {
           setQualityTier((current) => qualityAfterFrames(current, frames));
           timer = window.setTimeout(sample, 25000);
           return;
@@ -804,6 +827,11 @@ export default function App() {
   // which already covers data saver and tiny-memory devices.
   useEffect(() => {
     if (!quality.prefetch || preloader || mode !== 'type') return;
+    const connection = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    if (connection?.saveData || connection?.effectiveType === '2g'
+      || connection?.effectiveType === 'slow-2g') return;
     const load = () => {
       void (isCosmic ? loadBloomScene() : loadCosmicScene());
       void loadEmberScene();
@@ -982,7 +1010,7 @@ export default function App() {
   // keeps one static perched butterfly and no visitor.
   const hasButterflyGarden = !isCosmic && !isEmber && Boolean(scene?.butterfly);
   useEffect(() => {
-    if (preloader || mode !== 'type') return;
+    if (preloader || mode !== 'type' || exportOpen || helpOpen) return;
     if (reducedMotion) {
       duoRef.current = null;
       const perch = perchesRef.current[0];
@@ -1006,7 +1034,8 @@ export default function App() {
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      butterflyClock += dt;
+      // Hidden time must not jump the wander phase on return.
+      butterflyClock += Math.min(dt, 0.05);
       if (duoRef.current) {
         duoRef.current = stepButterflyDuo(
           duoRef.current,
@@ -1016,9 +1045,16 @@ export default function App() {
           butterflyClock,
           Math.random,
         );
-        if (now - lastPaint >= qualityRef.current.frameIntervalMs) {
+        const poses = duoPoses(duoRef.current);
+        // A perched butterfly barely moves: paint it at 8fps
+        // instead of re-rendering the whole garden per frame.
+        const interval = poses.length > 0
+          && poses.every((pose) => pose.mode === 'perch')
+          ? Math.max(120, qualityRef.current.frameIntervalMs)
+          : qualityRef.current.frameIntervalMs;
+        if (now - lastPaint >= interval) {
           lastPaint = now;
-          setButterflyPoses(duoPoses(duoRef.current));
+          setButterflyPoses(poses);
         }
         // Both away with no garden: stop until words regrow.
         if (!hasButterflyGarden && duoPoses(duoRef.current).length === 0) {
@@ -1033,11 +1069,11 @@ export default function App() {
     // Seed only picks the first entry side; the duo then lives
     // across scene changes so nobody teleports.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasButterflyGarden, preloader, mode, reducedMotion]);
+  }, [hasButterflyGarden, preloader, mode, reducedMotion, exportOpen, helpOpen]);
 
   // Popped roses and drops fall under gravity, then clear.
   useEffect(() => {
-    if ((fallingRoses.length === 0 && popDrops.length === 0) || reducedMotion) return;
+    if ((fallingRoses.length === 0 && popDrops.length === 0) || reducedMotion || exportOpen || helpOpen) return;
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
@@ -1051,12 +1087,12 @@ export default function App() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [fallingRoses.length, popDrops.length, reducedMotion]);
+  }, [fallingRoses.length, popDrops.length, reducedMotion, exportOpen, helpOpen]);
 
   // Ambient shedding: every so often one rose pops a copy of
   // itself off with drops while the garden stays intact.
   useEffect(() => {
-    if (reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic || isEmber) return;
+    if (reducedMotion || preloader || mode !== 'type' || exportOpen || helpOpen || documentPaused || isCosmic || isEmber) return;
     if (!scene?.plants.some((plant) => plant.flower)) return;
     let timer = 0;
     const schedule = () => {
@@ -1073,7 +1109,7 @@ export default function App() {
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, [reducedMotion, preloader, mode, exportOpen, scene, prunedSet, fit, detachHead, isCosmic, isEmber]);
+  }, [reducedMotion, preloader, mode, exportOpen, helpOpen, documentPaused, scene, prunedSet, fit, detachHead, isCosmic, isEmber]);
 
   // Ambient bloom: after a quiet wait the garden swells a little,
   // holds, then settles at the authored pace. Interaction
@@ -1127,12 +1163,26 @@ export default function App() {
    * refocuses the hidden input, and the key handler below also
    * catches keystrokes aimed at buttons and sliders. */
   const focusStage = useCallback(() => {
+    // Keyboard activation keeps focus on the control used, so
+    // tabbing to Cosmic and pressing Enter does not teleport
+    // focus to the hidden input and restart the tab journey.
+    // Pointer activation still refocuses, keeping the mobile
+    // keyboard open.
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== inputRef.current
+      && active.matches('button, input[type="range"], a[href]')
+      && active.matches(':focus-visible')) return;
     inputRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
     const onWindowFocus = () => {
-      if (mode === 'type' && !exportOpen) focusStage();
+      // Alt-Tab back must not steal focus out of Help, the More
+      // menu or a slider into the hidden input behind them.
+      if (mode !== 'type' || exportOpen || helpOpen || moreOpen) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== inputRef.current) return;
+      focusStage();
     };
     const onPointerDown = (event: PointerEvent) => {
       if (mode !== 'type' || exportOpen) return;
@@ -1147,7 +1197,7 @@ export default function App() {
       window.removeEventListener('focus', onWindowFocus);
       window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [mode, exportOpen, focusStage]);
+  }, [mode, exportOpen, helpOpen, moreOpen, focusStage]);
 
   const pushHistory = useCallback((snapshot: Snapshot) => {
     setHistory((current) => [...current.slice(-49), snapshot]);
@@ -1255,6 +1305,11 @@ export default function App() {
         if (!helpOpen) helpReturnFocusRef.current = document.activeElement as HTMLElement | null;
         setMoreOpen(false);
         setHelpOpen((open) => !open);
+        if (helpOpen) {
+          window.setTimeout(
+            () => helpReturnFocusRef.current?.focus({ preventScroll: true }), 0,
+          );
+        }
         return;
       }
       if (moreOpen && event.key === 'Escape') {
@@ -1274,7 +1329,11 @@ export default function App() {
       // Alt shortcuts never steal plain typing: every letter
       // still grows the garden unless Alt is held deliberately.
       if (event.altKey && !event.ctrlKey && !event.metaKey && !exportOpen) {
-        const key = event.key.toLowerCase();
+        // event.code, not key: macOS Option+B types a glyph,
+        // so key matching killed every Alt shortcut on Mac.
+        const key = event.code.startsWith('Key')
+          ? event.code.slice(3).toLowerCase()
+          : event.key.toLowerCase();
         // Panel controls disable during a Poster export, so Alt
         // shortcuts must not bypass them: changing world or
         // regrowing mid-export would leave the preview showing
@@ -1283,7 +1342,7 @@ export default function App() {
         if (posterExporting) {
           // Share included: the native sheet can hide the tab
           // and trip the recorder hidden-tab abort.
-          if (['b', 'c', 'f', 'e', 'm', 'p', 'r', 's', 'v'].includes(key)) {
+          if (['b', 'c', 'f', 'e', 'm', 'p', 'r', 's', 'v', 'x'].includes(key)) {
             event.preventDefault();
             announce('Wait for the poster export to finish, or cancel it in the Poster panel');
           }
@@ -1299,6 +1358,7 @@ export default function App() {
           r: regrow,
           s: () => { void share(); },
           v: () => { summonVisitor('keyboard'); },
+          x: () => { pruneOneStem(); },
         };
         if (actions[key]) {
           event.preventDefault();
@@ -1359,10 +1419,9 @@ export default function App() {
       const isStageInput = target === inputRef.current;
       if (isStageInput) return; // Native change handling types.
       const isRange = target instanceof HTMLInputElement && target.type === 'range';
-      // Slider arrows keep adjusting the slider. Every other
-      // keystroke types, wherever focus sits: canvas, palette
-      // dot, style button or slider.
-      if (isRange && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
+      // A focused slider owns its keys: Enter there used to
+      // clear the whole garden, Backspace deleted a letter.
+      if (isRange) return;
       const onButton = target?.tagName === 'BUTTON';
       if (event.key === 'Backspace') {
         event.preventDefault();
@@ -1544,6 +1603,11 @@ export default function App() {
     announce(next === 'poster' ? 'Poster studio open. Words, world, style, motion, palette and export are in the panel' : 'Type mode open. Type anywhere on the stage');
     if (next === 'type') {
       window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
+    } else if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      // Keyboard users land in the words field, not on body.
+      window.setTimeout(
+        () => document.getElementById('poster-words')?.focus({ preventScroll: true }), 60,
+      );
     }
   };
 
@@ -2039,6 +2103,39 @@ export default function App() {
     }));
   };
 
+  /** Keyboard pruning: Alt+X snips the last unpruned stem, so
+   * pruning is not pointer-only. Undo restores it, exactly
+   * like a drag snip. */
+  const pruneOneStem = () => {
+    if (mode !== 'type' || exportOpen) return;
+    cancelPreloader();
+    if (isCosmic || isEmber) {
+      announce('Pruning is a Bloom action. Switch to Bloom to snip stems');
+      return;
+    }
+    const candidates = (scene?.plants ?? []).filter(
+      (plant) => !prunedSet.has(plant.id),
+    );
+    const plant = [...candidates].reverse().find((item) => item.flower)
+      ?? candidates[candidates.length - 1];
+    if (!plant || !scene) {
+      announce('Nothing left to prune. Undo or regrow brings stems back');
+      return;
+    }
+    noteInteraction();
+    if (!reducedMotion) {
+      addGhost(scene, [plant.id], fit);
+      detachRoses(scene, [plant.id], fit);
+    }
+    editBurstRef.current = null;
+    pushHistory(state);
+    setState((current) => ({
+      ...current,
+      prunedIds: [...new Set([...current.prunedIds, plant.id])],
+    }));
+    announce('Stem pruned. Undo restores it');
+  };
+
   const queueGravityWell = (point: Point) => {
     pendingGravityRef.current = point;
     if (gravityRafRef.current) return;
@@ -2088,12 +2185,18 @@ export default function App() {
     if (!drag.pruning) return;
     if (isEmber) {
       // Drag stirs a current: a smooth flowing trail that
-      // drifts nearby letters, gone on release.
+      // drifts nearby letters, gone on release. Painted at the
+      // quality frame interval, like Cosmic gravity, so high
+      // frequency pointer events cannot re-render per event.
       const point = toScenePoint(event.clientX, event.clientY);
       if (point) {
         const trail = [...windTrailRef.current, point].slice(-18);
         windTrailRef.current = trail;
-        setWindTrail(trail);
+        const now = performance.now();
+        if (now - lastWindPaintRef.current >= qualityRef.current.frameIntervalMs) {
+          lastWindPaintRef.current = now;
+          setWindTrail(trail);
+        }
       }
       drag.lastX = event.clientX;
       drag.lastY = event.clientY;
@@ -2173,6 +2276,8 @@ export default function App() {
     '--selected-fg': theme.page,
     '--app-height': `${viewport.height}px`,
     '--visual-offset-top': `${viewport.offsetTop}px`,
+    colorScheme: theme.page === '#f3eee4' || theme.page === '#ffe9a8'
+      || theme.page === '#fad4d8' || theme.page === '#f92c12' ? 'light' : 'dark',
   } as React.CSSProperties;
 
   const modeToggle = (
@@ -2246,14 +2351,14 @@ export default function App() {
             setSliderDraft(null);
           }}
         />
-        <output aria-label={`${activeSlider.label} value`}>{activeSlider.format(value)}</output>
+        <output aria-hidden="true">{activeSlider.format(value)}</output>
         <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); setSliderDraft(null); pendingStyleRef.current = null; setStyleParams((current) => ({ ...current, [activeSlider.key]: defaults[activeSlider.key] })); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); }}><span aria-hidden="true">↺</span></button>
       </label>
     );
   })() : null;
 
   return (
-    <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars} data-quality={qualityTier} data-paused={documentPaused || undefined} data-keyboard-open={viewport.keyboardOpen || undefined}>
+    <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars} data-quality={qualityTier} data-paused={documentPaused || exportOpen || helpOpen || undefined} data-keyboard-open={viewport.keyboardOpen || undefined}>
       <h1 className="sr-only">Typeverse: type a word and watch {isCosmic ? 'Cosmic' : isEmber ? 'Ember' : 'Bloom'} grow around it</h1>
       {mode === 'poster' ? (
         <>
@@ -2442,7 +2547,6 @@ export default function App() {
               type="button"
               className="more-button"
               aria-label="More actions"
-              aria-haspopup="menu"
               aria-expanded={moreOpen}
               title="Clear, help and shortcuts"
               onClick={() => setMoreOpen((open) => !open)}
@@ -2454,8 +2558,12 @@ export default function App() {
             <div
               ref={moreMenuRef}
               className="more-menu"
-              role="menu"
+              role="group"
               aria-label="More actions"
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)
+                  && event.relatedTarget !== moreButtonRef.current) setMoreOpen(false);
+              }}
               onPointerDown={(event) => event.stopPropagation()}
               onKeyDown={(event) => {
                 if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -2470,7 +2578,6 @@ export default function App() {
             >
               <button
                 type="button"
-                role="menuitem"
                 aria-disabled={!state.text}
                 title={state.text ? 'Clear the stage. Undo restores your words' : 'Nothing to clear yet'}
                 onClick={() => { setMoreOpen(false); clearGarden(); }}
@@ -2479,7 +2586,6 @@ export default function App() {
               </button>
               <button
                 type="button"
-                role="menuitem"
                 aria-haspopup="dialog"
                 aria-keyshortcuts="Control+/ Meta+/"
                 title="Keyboard shortcuts and help (Ctrl+/)"
@@ -2609,7 +2715,7 @@ export default function App() {
             aria-label={isCosmic ? 'Export system' : isEmber ? 'Export hearth' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(); }}
             onFocus={() => { void loadExportPanel(); }}
-            onClick={() => { cancelPreloader(); clearClickMotion(); setExportOpen(true); }}
+            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; cancelPreloader(); clearClickMotion(); setExportOpen(true); }}
             title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
           >
@@ -2638,7 +2744,14 @@ export default function App() {
           quality={quality}
           onClose={() => {
             setExportOpen(false);
-            window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
+            window.setTimeout(() => {
+              const trigger = exportReturnFocusRef.current;
+              if (trigger?.matches(':focus-visible') || document.activeElement === document.body) {
+                (trigger ?? inputRef.current)?.focus({ preventScroll: true });
+              } else {
+                inputRef.current?.focus({ preventScroll: true });
+              }
+            }, 0);
           }}
         />
         </Suspense>
@@ -2660,6 +2773,7 @@ export default function App() {
             aria-modal="true"
             aria-labelledby="typeverse-help-title"
             aria-describedby="typeverse-help-summary"
+            tabIndex={0}
             onKeyDown={(event) => {
               if (event.key !== 'Tab') return;
               const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>(
@@ -2714,6 +2828,7 @@ export default function App() {
               <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>M</kbd></dt><dd>Minimal / Themed background</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly, comet or firefly visitor</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>X</kbd></dt><dd>Prune one Bloom stem</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels, or cancel a running export</dd></div>
             </dl>
             <p className="help-note">
@@ -2724,8 +2839,10 @@ export default function App() {
       )}
 
       <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite" aria-atomic="true">
-        <span>{toast}</span>
-        {toast && <button type="button" aria-label="Dismiss message" onClick={() => setToast('')}>×</button>}
+        {/* Keyed so a repeated identical message re-announces.
+            No focusable dismiss inside the live region: it
+            expired under keyboard focus and dropped it. */}
+        <span key={toastNonce}>{toast}</span>
       </div>
     </main>
   );

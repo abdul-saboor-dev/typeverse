@@ -672,7 +672,7 @@ export function Poster({
                     }));
                   }}
                 />
-                <output aria-label={`${slider.label} value`}>{slider.format(value)}</output>
+                <output aria-hidden="true">{slider.format(value)}</output>
                 <button
                   type="button"
                   className="slider-reset"

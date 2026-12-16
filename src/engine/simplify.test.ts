@@ -12,8 +12,10 @@ describe('simplify v52', () => {
     for (const copy of ['share', 'regrow', 'undo', 'More actions', 'Clear words', 'Help and shortcuts']) {
       expect(app).toContain(copy);
     }
-    expect(app).toContain('aria-haspopup="menu"');
-    expect(app).toContain('role="menu"');
+    // Plain group, not a menu pattern: two buttons and a credit
+    // line never met menu keyboard expectations.
+    expect(app).not.toContain('aria-haspopup="menu"');
+    expect(app).toContain('role="group"');
     expect(app).toContain('Call butterfly visitor');
     expect(app).toContain('Export');
   });

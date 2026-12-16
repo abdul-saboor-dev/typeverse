@@ -44,8 +44,12 @@
         var bg = palettes[params.get('p')] || palettes[params.get('bg')]
           || (params.get('w') === 'cosmic' ? '#030612' : (params.get('w') === 'ember' || params.get('w') === 'ocean' || params.get('w') === 'neon-rain') ? '#170b06' : '#170a0e');
         document.documentElement.style.background = bg;
+        // Boot text must read on light palettes too: near-white
+        // on Paper/Butter/Blush was invisible while loading.
+        var light = ['#f3eee4', '#ffe9a8', '#fad4d8', '#f92c12'].indexOf(bg) !== -1;
         var style = document.createElement('style');
-        style.textContent = 'body{background:' + bg + '}';
+        style.textContent = 'body{background:' + bg + '}.boot-fallback{color:'
+          + (light ? '#1a1a1a' : '#fffaf2') + '}';
         document.head.appendChild(style);
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', bg);
@@ -59,6 +63,7 @@
     <!-- Self-hosted fonts (SIL OFL): no Google Fonts request, and
          exports can embed Playfair so letters keep their metrics. -->
     <link rel="preload" href="./fonts/playfair-500.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/plex-mono-400.woff2" as="font" type="font/woff2" crossorigin />
     <!-- Mono chrome swaps in; only Playfair blocks first paint. -->
     <style>
       @font-face { font-family: 'Playfair Display'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fonts/playfair-500.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }

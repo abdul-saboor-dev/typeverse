@@ -494,7 +494,10 @@ export function typeFit(
       const raw = TEXT_CONDENSE * (maxWidth / (naturalWidth * scale));
       if (raw < TEXT_CONDENSE) {
         const floor = viewportWidth < 700 ? 1 : 0.62;
-        condense = Math.max(floor, raw);
+        // Quantised to hundredths: resize drags and keyboard
+        // animation otherwise regenerate the whole scene for a
+        // sub-pixel condense change every frame.
+        condense = Math.max(floor, Math.floor(raw * 100) / 100);
         if (raw < floor) scale *= raw / floor;
       }
     }

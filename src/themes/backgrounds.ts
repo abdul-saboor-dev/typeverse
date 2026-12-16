@@ -248,9 +248,9 @@ export function themedGarden(theme: BackgroundTheme): ThemedGarden {
   if (theme.garden) return theme.garden;
   const light = isLightColour(theme.page);
   return {
-    deep: light ? mixHex(theme.page, theme.text, 0.06) : mixHex(theme.page, '#000000', 0.52),
+    deep: light ? mixHex(theme.page, theme.text, 0.04) : mixHex(theme.page, '#000000', 0.52),
     horizon: light
-      ? mixHex(theme.page, theme.leaf, 0.1)
+      ? mixHex(theme.page, theme.leaf, 0.06)
       : mixHex(theme.page, theme.flowerDeep, 0.22),
     roseGlow: theme.flower,
     leafGlow: theme.vine,
@@ -265,8 +265,8 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
   if (theme.sky) return theme.sky;
   const light = isLightColour(theme.page);
   return {
-    deep: light ? mixHex(theme.page, theme.text, 0.1) : mixHex(theme.page, '#000000', 0.58),
-    horizon: mixHex(theme.page, theme.vine, light ? 0.12 : 0.22),
+    deep: light ? mixHex(theme.page, theme.text, 0.06) : mixHex(theme.page, '#000000', 0.58),
+    horizon: mixHex(theme.page, theme.vine, light ? 0.07 : 0.22),
     nebulaA: theme.vine,
     nebulaB: theme.leaf,
     dust: theme.flower,
@@ -282,8 +282,8 @@ export function themedHearth(theme: BackgroundTheme): ThemedHearth {
   if (theme.hearth) return theme.hearth;
   const light = isLightColour(theme.page);
   return {
-    deep: light ? mixHex(theme.page, theme.text, 0.08) : mixHex(theme.page, '#000000', 0.55),
-    smoke: light ? mixHex(theme.page, theme.vine, 0.1) : mixHex(theme.page, theme.leaf, 0.24),
+    deep: light ? mixHex(theme.page, theme.text, 0.05) : mixHex(theme.page, '#000000', 0.55),
+    smoke: light ? mixHex(theme.page, theme.vine, 0.06) : mixHex(theme.page, theme.leaf, 0.24),
     glowA: theme.flower,
     glowB: theme.vine,
     ash: light ? mixHex(theme.page, theme.flower, 0.14) : mixHex(theme.page, theme.vine, 0.26),

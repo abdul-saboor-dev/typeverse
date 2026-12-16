@@ -682,7 +682,9 @@ export function ExportPanel({
           </div>
           </>
         )}
-        <p className={exportError ? 'export-spec export-error' : 'export-spec'} role={exportError ? 'alert' : 'status'} aria-live="polite">
+        {/* Not a live region: percent chatter plus the toast
+              error announcement duplicated every update. */}
+          <p className={exportError ? 'export-spec export-error' : 'export-spec'}>
           {exportStatusLine({
             hasWords,
             exporting,
