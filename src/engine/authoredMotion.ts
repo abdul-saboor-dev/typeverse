@@ -2,7 +2,7 @@
  * Authored motion pace for every world.
  *
  * Animation timing is part of each world's design, not a user
- * setting. Bloom, Cosmic and Ocean keep their signature movement at
+ * setting. Bloom, Cosmic and Ember keep their signature movement at
  * these fixed values on stage, in Poster and in exports, so a
  * saved file always carries the timing its label promises.
  * Values are percentages of the authored base durations in the
@@ -46,25 +46,25 @@ export const BLOOM_MOTION: BloomMotion = {
   visitorCall: 100,
 };
 
-export interface OceanMotion {
-  bubbleSpeed: number;
-  tideSpeed: number;
+export interface EmberMotion {
+  sparkSpeed: number;
+  smokeSpeed: number;
   birthSpeed: number;
-  popSpeed: number;
-  currentSpring: number;
+  ashSpeed: number;
+  windSpring: number;
   visitorSpeed: number;
-  tapRipple: number;
+  tapFlare: number;
   visitorCall: number;
 }
 
-export const OCEAN_MOTION: OceanMotion = {
-  bubbleSpeed: 100,
-  tideSpeed: 100,
+export const EMBER_MOTION: EmberMotion = {
+  sparkSpeed: 100,
+  smokeSpeed: 100,
   birthSpeed: 100,
-  popSpeed: 100,
-  currentSpring: 100,
+  ashSpeed: 100,
+  windSpring: 100,
   visitorSpeed: 100,
-  tapRipple: 100,
+  tapFlare: 100,
   visitorCall: 100,
 };
 

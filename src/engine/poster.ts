@@ -3,7 +3,7 @@
  * the whole square artwork, at its authored duration. Labels say
  * what the saved file does: the artwork sways, opens, reveals,
  * leans, stretches or drifts as one piece, and the Visitor loop
- * is a gentle sway in the file while the butterfly, comet or fish
+ * is a gentle sway in the file while the butterfly, comet or fireflies
  * appears in the preview only. The transform maths is pure so
  * preview, video export and frame export all move the same way.
  */
@@ -68,16 +68,16 @@ export function posterFrame(
     scale: 1, scaleY: 1, rotateDeg: 0, skewXDeg: 0,
     translateX: 0, translateY: 0, opacity: 1, reveal: 1, perchStep: 0,
   };
-  if (world === 'ocean') {
-    // Ocean poster motion rides a tide: horizontal drift leads,
-    // vertical bob follows, with no flicker steps.
+  if (world === 'ember') {
+    // Ember poster motion rises like smoke: vertical drift leads,
+    // horizontal sway follows, with a soft flicker step.
     const step = Math.sin(t * TAU * 2 + 0.7);
     switch (preset) {
       case 'breathe':
         return { ...base, scale: 1 + 0.01 * wave * amplitude, translateX: (7 * wave + 2 * step) * amplitude, translateY: 4 * amplitude * Math.sin(t * TAU + 0.8) };
       case 'grow-wither': {
-        const tide = easeInOut(clamp01(t / 0.45)) * (1 - easeInOut(clamp01((t - 0.62) / 0.38)));
-        return { ...base, scale: 1 + (-0.045 + 0.085 * tide) * amplitude, translateX: 2 * step * amplitude, opacity: 1 + (-0.22 + 0.22 * tide) * amplitude };
+        const kindle = easeInOut(clamp01(t / 0.45)) * (1 - easeInOut(clamp01((t - 0.62) / 0.38)));
+        return { ...base, scale: 1 + (-0.045 + 0.085 * kindle) * amplitude, translateX: 2 * step * amplitude, opacity: 1 + (-0.22 + 0.22 * kindle) * amplitude };
       }
       case 'typed': {
         const reveal = t < 0.7 ? easeInOut(t / 0.7) : 1;

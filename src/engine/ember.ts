@@ -5,29 +5,28 @@ import {
 } from './scene';
 
 /**
- * Ocean: one connected tide weaves through the word.
+ * Ember: one connected smoke ribbon weaves through the word.
  *
  * Bloom has a runner vine and Cosmic has constellation spans.
- * Ocean earns the same depth with a current: a seeded tide
+ * Ember earns the same depth with smoke: a seeded ribbon
  * enters from a curl, threads the glyphs at changing heights,
  * passes behind some letters and in front of others, carries
- * foam nodes, and leaves through a second curl. Hero reef
- * forms grow from tide nodes at letter edges, alternating
+ * spark nodes, and leaves through a second curl. Hero flame
+ * wisps grow from smoke nodes at letter edges, alternating
  * depth, instead of one small ornament pasted by every letter.
- * A space ends the current cleanly. Only a trailing space
- * leaves foam and bubbles waiting in the calm gap.
+ * A space ends the smoke cleanly. Only a trailing space
+ * leaves sparks waiting in the calm gap.
  *
  * Everything is seeded by seed, character index and character,
- * so appending a letter never reshuffles letters or reef forms
- * already on stage. The current path itself extends, exactly
+ * so appending a letter never reshuffles letters or wisps
+ * already on stage. The ribbon itself extends, exactly
  * like Bloom's runner and Cosmic's constellation.
  */
 
-export type OceanReefKind = 'coral' | 'shell' | 'seaweed';
-/** Kept for older imports; bubbles are atmosphere now, not a form. */
-export type OceanOrnamentKind = OceanReefKind | 'bubbles';
+export type EmberWispKind = 'flame' | 'coal' | 'twig';
 
-export interface OceanLetter {
+
+export interface EmberLetter {
   id: string;
   characterIndex: number;
   char: string;
@@ -35,22 +34,22 @@ export interface OceanLetter {
   anchor: Point;
   width: number;
   wordIndex: number;
-  /** Tiny seeded tilt and lift, like letters bobbing on water. */
+  /** Tiny seeded tilt and lift, like heat shimmer over coals. */
   tilt: number;
   lift: number;
   phase: number;
   delay: number;
-  /** 0 far water to 1 near water: bubble parallax and bob depth. */
+  /** 0 far smoke to 1 near smoke: spark parallax and sway depth. */
   depth: number;
-  /** Where the connected tide threads this glyph. */
-  tideNode: Point;
+  /** Where the connected smoke threads this glyph. */
+  smokeNode: Point;
 }
 
-export interface OceanReefForm {
+export interface EmberWisp {
   id: string;
   characterIndex: number;
-  kind: OceanReefKind;
-  /** Root on, or reaching from, a tide node at a glyph edge. */
+  kind: EmberWispKind;
+  /** Root on, or reaching from, a smoke node at a glyph edge. */
   root: Point;
   /** Hero scale in scene units, roughly one x-height. */
   size: number;
@@ -65,25 +64,25 @@ export interface OceanReefForm {
   phase: number;
 }
 
-export interface OceanCurrentSegment {
+export interface EmberSmokeSegment {
   path: string;
   layer: 'back' | 'front';
   fromIndex: number;
   toIndex: number;
 }
 
-export interface OceanWave {
+export interface EmberRibbon {
   id: string;
-  /** Full connected tide through one word on one line. */
+  /** Full connected smoke ribbon through one word on one line. */
   path: string;
-  /** Lower translucent tide ribbon under the word. */
-  ribbonPath: string;
-  /** Fainter echo line under the ribbon. */
+  /** Lower translucent ember-bed ribbon under the word. */
+  bedPath: string;
+  /** Fainter echo line under the bed. */
   echoPath: string;
   /** Alternating weave segments. Front segments cross letters. */
-  segments: OceanCurrentSegment[];
+  segments: EmberSmokeSegment[];
   nodes: Point[];
-  foam: { x: number; y: number; r: number; phase: number }[];
+  sparks: { x: number; y: number; r: number; phase: number }[];
   fromIndex: number;
   toIndex: number;
   /** True when a trailing space left this word in a calm gap. */
@@ -91,7 +90,7 @@ export interface OceanWave {
   gapAt: Point | null;
 }
 
-export interface OceanBubble {
+export interface EmberSpark {
   x: number;
   y: number;
   radius: number;
@@ -99,25 +98,25 @@ export interface OceanBubble {
   depth: number;
 }
 
-export interface OceanCaustic {
+export interface EmberGlowPool {
   x: number;
   y: number;
   rx: number;
   phase: number;
-  /** Branching light arcs, not flat light pads. */
+  /** Branching heat arcs, not flat light pads. */
   paths: string[];
 }
 
-export interface OceanScene {
+export interface EmberScene {
   text: string;
   seed: number;
   fontSize: number;
   anchors: CharacterAnchor[];
-  letters: OceanLetter[];
-  reef: OceanReefForm[];
-  waves: OceanWave[];
-  bubbles: OceanBubble[];
-  caustics: OceanCaustic[];
+  letters: EmberLetter[];
+  wisps: EmberWisp[];
+  ribbons: EmberRibbon[];
+  sparks: EmberSpark[];
+  glowPools: EmberGlowPool[];
   contentWidth: number;
   lineCount: number;
   lineHeight: number;
@@ -125,15 +124,15 @@ export interface OceanScene {
 
 const f = (n: number) => n.toFixed(1);
 
-/** Lower tide ribbon sits this far under the baseline. */
-export const OCEAN_WAVE_DROP = X_HEIGHT * 0.46;
+/** Ember bed sits this far under the baseline. */
+export const EMBER_BED_DROP = X_HEIGHT * 0.46;
 
-const REEF_PATTERN: OceanReefKind[] = ['coral', 'shell', 'seaweed'];
+const WISP_PATTERN: EmberWispKind[] = ['flame', 'coal', 'twig'];
 
-function tideNodeFor(anchor: CharacterAnchor, seed: number): Point {
-  const rng = rngFor(['ocean-tide-node', seed, anchor.index, anchor.char]);
+function smokeNodeFor(anchor: CharacterAnchor, seed: number): Point {
+  const rng = rngFor(['ember-smoke-node', seed, anchor.index, anchor.char]);
   // A four-step shelf rhythm: low counter, mid glyph, near
-  // baseline, upper counter. The tide visibly threads type
+  // baseline, upper counter. Smoke visibly threads type
   // instead of underlining it, while glyph centres stay open.
   const shelf = [0.38, 0.72, 0.18, 0.88][anchor.index % 4];
   return {
@@ -142,8 +141,8 @@ function tideNodeFor(anchor: CharacterAnchor, seed: number): Point {
   };
 }
 
-function generateLetters(anchors: CharacterAnchor[], seed: number): OceanLetter[] {
-  const letters: OceanLetter[] = [];
+function generateLetters(anchors: CharacterAnchor[], seed: number): EmberLetter[] {
+  const letters: EmberLetter[] = [];
   let wordIndex = -1;
   let inWord = false;
   for (const anchor of anchors) {
@@ -155,9 +154,9 @@ function generateLetters(anchors: CharacterAnchor[], seed: number): OceanLetter[
       wordIndex += 1;
       inWord = true;
     }
-    const rng = rngFor(['ocean-letter', seed, anchor.index, anchor.char]);
+    const rng = rngFor(['ember-letter', seed, anchor.index, anchor.char]);
     letters.push({
-      id: `ocean-${seed}-${anchor.index}-${anchor.char}`,
+      id: `ember-${seed}-${anchor.index}-${anchor.char}`,
       characterIndex: anchor.index,
       char: anchor.char,
       centre: { x: anchor.x, y: anchor.y - X_HEIGHT * 0.52 },
@@ -169,38 +168,37 @@ function generateLetters(anchors: CharacterAnchor[], seed: number): OceanLetter[
       phase: range(rng, 0, Math.PI * 2),
       delay: Math.min(anchor.index, 14) * 70,
       depth: Math.min(1, 0.28 + (anchor.index % 3) * 0.27 + range(rng, 0, 0.16)),
-      tideNode: tideNodeFor(anchor, seed),
+      smokeNode: smokeNodeFor(anchor, seed),
     });
   }
   return letters;
 }
 
 /**
- * Hero reef forms on every second letter. Fewer, larger and
+ * Hero wisps on every second letter. Fewer, larger and
  * rooted at glyph edges, with back forms behind type and front
  * forms overlapping only an edge. That is the Bloom rose and
- * Cosmic planet grammar translated into reef material.
+ * Cosmic planet grammar translated into fire material.
  */
-function generateReef(letters: OceanLetter[], seed: number): OceanReefForm[] {
-  const forms: OceanReefForm[] = [];
+function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
+  const forms: EmberWisp[] = [];
   for (const letter of letters) {
     if (letter.characterIndex % 2 !== 0 && letters.length > 1) continue;
     const slot = Math.floor(letter.characterIndex / 2);
-    const rng = rngFor(['ocean-reef', seed, letter.characterIndex, letter.char]);
-    const kind = REEF_PATTERN[(slot + (seed % 3)) % REEF_PATTERN.length];
+    const rng = rngFor(['ember-wisp', seed, letter.characterIndex, letter.char]);
+    const kind = WISP_PATTERN[(slot + (seed % 3)) % WISP_PATTERN.length];
     const above = slot % 2 === 0;
     const side = slot % 4 < 2 ? -1 : 1;
     const depth = Math.min(1, 0.34 + (slot % 3) * 0.24 + range(rng, 0, 0.14));
     const hero = slot % 4 === 0;
     forms.push({
-      id: `ocean-reef-${seed}-${letter.characterIndex}`,
+      id: `ember-wisp-${seed}-${letter.characterIndex}`,
       characterIndex: letter.characterIndex,
       kind,
       root: {
         x: letter.anchor.x + side * letter.width * range(rng, 0.34, 0.52),
-        // Below forms still grow upward from a lower reef shelf.
-        // Flipping them made coral read as roots and seaweed as
-        // icicles in the first v56 render.
+        // Below forms still rise upward from a lower ember shelf,
+        // like flames licking up past the baseline.
         y: letter.anchor.y + (above
           ? -X_HEIGHT * range(rng, 0.72, 0.92)
           : X_HEIGHT * range(rng, 1.16, 1.34)),
@@ -245,14 +243,14 @@ function segmentPath(points: Point[], index: number): string {
   return `M ${f(p1.x)} ${f(p1.y)} C ${f(c1.x)} ${f(c1.y)}, ${f(c2.x)} ${f(c2.y)}, ${f(p2.x)} ${f(p2.y)}`;
 }
 
-function ribbonPath(points: Point[], drop: number): string {
+function bedPath(points: Point[], drop: number): string {
   const lower = points.map((point) => ({ x: point.x, y: point.y + drop }));
   const upper = smoothPath(points);
   const lowerReverse = smoothPath([...lower].reverse()).replace(/^M/, 'L');
   return `${upper} ${lowerReverse} Z`;
 }
 
-function wavePath(x1: number, x2: number, y: number, phase: number): string {
+function echoPath(x1: number, x2: number, y: number, phase: number): string {
   const width = Math.max(40, x2 - x1);
   const segments = Math.max(2, Math.round(width / 150));
   const step = width / segments;
@@ -268,20 +266,20 @@ function wavePath(x1: number, x2: number, y: number, phase: number): string {
   return path;
 }
 
-function generateWaves(
+function generateRibbons(
   anchors: CharacterAnchor[],
-  letters: OceanLetter[],
+  letters: EmberLetter[],
   seed: number,
-): OceanWave[] {
-  const waves: OceanWave[] = [];
+): EmberRibbon[] {
+  const ribbons: EmberRibbon[] = [];
   const byIndex = new Map(letters.map((letter) => [letter.characterIndex, letter]));
-  let run: OceanLetter[] = [];
+  let run: EmberLetter[] = [];
   const flush = (calmGap: boolean) => {
     if (run.length === 0) return;
     const first = run[0];
     const last = run[run.length - 1];
     const baseline = first.anchor.y;
-    const rng = rngFor(['ocean-current', seed, first.characterIndex]);
+    const rng = rngFor(['ember-smoke', seed, first.characterIndex]);
     const start: Point = {
       x: first.anchor.x - first.width * 0.78,
       y: baseline - X_HEIGHT * range(rng, 0.12, 0.34),
@@ -298,8 +296,8 @@ function generateWaves(
       x: last.anchor.x + last.width * 0.62,
       y: baseline - X_HEIGHT * range(rng, 0.44, 0.68),
     };
-    const nodes = [start, curlIn, ...run.map((letter) => letter.tideNode), curlOut, end];
-    const segments: OceanCurrentSegment[] = [];
+    const nodes = [start, curlIn, ...run.map((letter) => letter.smokeNode), curlOut, end];
+    const segments: EmberSmokeSegment[] = [];
     for (let i = 0; i < nodes.length - 1; i += 1) {
       // Whole segments alternate layer. A front segment crosses
       // the next glyph edge; the following segment slips behind.
@@ -310,34 +308,34 @@ function generateWaves(
         toIndex: run[Math.max(0, Math.min(run.length - 1, i))].characterIndex,
       });
     }
-    const ribbonTop = run.map((letter, i) => ({
+    const bedTop = run.map((letter, i) => ({
       x: letter.anchor.x,
-      y: baseline + OCEAN_WAVE_DROP + Math.sin(i * 1.7 + seed) * 5,
+      y: baseline + EMBER_BED_DROP + Math.sin(i * 1.7 + seed) * 5,
     }));
-    const ribbonPoints = [
-      { x: start.x + 18, y: baseline + OCEAN_WAVE_DROP + 4 },
-      ...ribbonTop,
-      { x: end.x - 18, y: baseline + OCEAN_WAVE_DROP + 2 },
+    const bedPoints = [
+      { x: start.x + 18, y: baseline + EMBER_BED_DROP + 4 },
+      ...bedTop,
+      { x: end.x - 18, y: baseline + EMBER_BED_DROP + 2 },
     ];
-    const foam = nodes.slice(1, -1).map((node, i) => ({
+    const sparks = nodes.slice(1, -1).map((node, i) => ({
       x: node.x + range(rng, -7, 7),
       y: node.y + range(rng, -6, 6),
       r: range(rng, 2.6, 5.6) * (i % 3 === 0 ? 1.25 : 1),
       phase: range(rng, 0, Math.PI * 2),
     }));
-    waves.push({
-      id: `ocean-wave-${seed}-${first.characterIndex}`,
+    ribbons.push({
+      id: `ember-ribbon-${seed}-${first.characterIndex}`,
       path: smoothPath(nodes),
-      ribbonPath: ribbonPath(ribbonPoints, X_HEIGHT * 0.16),
-      echoPath: wavePath(
+      bedPath: bedPath(bedPoints, X_HEIGHT * 0.16),
+      echoPath: echoPath(
         start.x + 24,
         end.x - 24,
-        baseline + OCEAN_WAVE_DROP + X_HEIGHT * 0.34,
+        baseline + EMBER_BED_DROP + X_HEIGHT * 0.34,
         range(rng, 0, 2),
       ),
       segments,
       nodes,
-      foam,
+      sparks,
       fromIndex: first.characterIndex,
       toIndex: last.characterIndex,
       calmGap,
@@ -358,14 +356,14 @@ function generateWaves(
     run.push(letter);
   });
   flush(false);
-  return waves;
+  return ribbons;
 }
 
-/** Layered bubbles: far pinpoints, mid pearls, near foreground.
+/** Layered sparks: far pinpoints, mid embers, near foreground.
  * Capped so low-end phones stay smooth. */
-function generateBubbles(seed: number, contentWidth: number, lineCount: number): OceanBubble[] {
+function generateSparks(seed: number, contentWidth: number, lineCount: number): EmberSpark[] {
   if (contentWidth <= 0) return [];
-  const rng = rngFor(['ocean-bubbles', seed]);
+  const rng = rngFor(['ember-sparks', seed]);
   const height = (lineCount - 1) * MOBILE_LINE_HEIGHT;
   const count = Math.min(54, 24 + Math.round(contentWidth / 46));
   return Array.from({ length: count }, () => {
@@ -373,20 +371,20 @@ function generateBubbles(seed: number, contentWidth: number, lineCount: number):
     return {
       x: range(rng, -X_HEIGHT * 1.7, contentWidth + X_HEIGHT * 1.7),
       y: range(rng, -X_HEIGHT * 2.8, height + X_HEIGHT * 2),
-      radius: 2 + depth * depth * 15,
+      radius: 1.6 + depth * depth * 7,
       phase: range(rng, 0, 1),
       depth,
     };
   }).sort((a, b) => a.depth - b.depth);
 }
 
-function generateCaustics(
+function generateGlowPools(
   seed: number,
   contentWidth: number,
   lineCount: number,
-): OceanCaustic[] {
+): EmberGlowPool[] {
   if (contentWidth <= 0) return [];
-  const rng = rngFor(['ocean-caustics', seed]);
+  const rng = rngFor(['ember-glow', seed]);
   const count = Math.min(7, 3 + Math.round(contentWidth / 320));
   return Array.from({ length: count }, () => {
     const x = range(rng, -40, contentWidth + 40);
@@ -402,16 +400,16 @@ function generateCaustics(
   });
 }
 
-export function generateOceanScene(
+export function generateEmberScene(
   text: string,
   seed: number,
   widths?: GlyphWidths,
   maxLineWidth = Number.POSITIVE_INFINITY,
-): OceanScene {
+): EmberScene {
   const anchors = layoutText(text, widths, maxLineWidth);
   const letters = generateLetters(anchors, seed);
-  const reef = generateReef(letters, seed);
-  const waves = generateWaves(anchors, letters, seed);
+  const wisps = generateWisps(letters, seed);
+  const ribbons = generateRibbons(anchors, letters, seed);
   const lineCount = anchors.length
     ? Math.max(...anchors.map((anchor) => anchor.y)) / MOBILE_LINE_HEIGHT + 1
     : 1;
@@ -425,30 +423,30 @@ export function generateOceanScene(
     fontSize: 220,
     anchors,
     letters,
-    reef,
-    waves,
-    bubbles: generateBubbles(seed, contentWidth, lineCount),
-    caustics: generateCaustics(seed, contentWidth, lineCount),
+    wisps,
+    ribbons,
+    sparks: generateSparks(seed, contentWidth, lineCount),
+    glowPools: generateGlowPools(seed, contentWidth, lineCount),
     contentWidth,
     lineCount,
     lineHeight: MOBILE_LINE_HEIGHT,
   };
 }
 
-export function oceanGrowthIds(scene: OceanScene): string[] {
+export function emberGrowthIds(scene: EmberScene): string[] {
   return [
     ...scene.letters.map((letter) => letter.id),
-    ...scene.reef.map((form) => form.id),
-    ...scene.waves.map((wave) => wave.id),
+    ...scene.wisps.map((wisp) => wisp.id),
+    ...scene.ribbons.map((ribbon) => ribbon.id),
   ];
 }
 
-/** Drag current pull: near letters drift with the water, reef
- * forms lean less, far letters barely move, release springs. */
-export function currentPull(point: Point, current: Point | null, strength = 1): Point {
-  if (!current) return { x: 0, y: 0 };
-  const dx = current.x - point.x;
-  const dy = current.y - point.y;
+/** Drag wind pull: near letters drift with the gust, wisps lean
+ * less, far letters barely move, release springs back. */
+export function windPull(point: Point, wind: Point | null, strength = 1): Point {
+  if (!wind) return { x: 0, y: 0 };
+  const dx = wind.x - point.x;
+  const dy = wind.y - point.y;
   const dist = Math.hypot(dx, dy);
   if (dist < 1) return { x: 0, y: 0 };
   const pull = 58 * Math.exp(-dist / 430) * strength;

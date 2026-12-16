@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
-import { OceanScene } from './OceanScene';
+import { EmberScene } from './EmberScene';
 import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
-import { generateOceanScene, oceanGrowthIds } from '../engine/ocean';
+import { generateEmberScene, emberGrowthIds } from '../engine/ember';
 import type { WorldId } from '../engine/world';
 import {
   condenseWidths,
@@ -93,7 +93,7 @@ export function ExportPanel({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const spec = frameSpec(frameId);
-  const fileStem = world === 'cosmic' ? 'typeverse-cosmic' : world === 'ocean' ? 'typeverse-ocean' : 'typeverse-garden';
+  const fileStem = world === 'cosmic' ? 'typeverse-cosmic' : world === 'ember' ? 'typeverse-ember' : 'typeverse-garden';
   const duration = exportDuration(motion, text);
   const hasWords = text.trim().length > 0;
   const lines = useMemo(() => wrapForFrame(text, frameId), [text, frameId]);
@@ -173,8 +173,8 @@ export function ExportPanel({
     const fitInfo = typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42));
     const scene = world === 'cosmic'
       ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
-      : world === 'ocean'
-        ? generateOceanScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
+      : world === 'ember'
+        ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY)
         : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, fitInfo.condense), Number.POSITIVE_INFINITY);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     // Fill the frame width like a poster, capped by band height so
@@ -195,8 +195,8 @@ export function ExportPanel({
       viewBox: { x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) },
       stillIds: new Set(world === 'cosmic'
         ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
-        : world === 'ocean'
-          ? oceanGrowthIds(scene as ReturnType<typeof generateOceanScene>)
+        : world === 'ember'
+          ? emberGrowthIds(scene as ReturnType<typeof generateEmberScene>)
           : growthIds(scene as ReturnType<typeof generateBloomScene>)),
       prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed),
     };
@@ -400,7 +400,7 @@ export function ExportPanel({
       className="export-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={world === 'cosmic' ? 'Export system' : world === 'ocean' ? 'Export reef' : 'Export garden'}
+      aria-label={world === 'cosmic' ? 'Export system' : world === 'ember' ? 'Export hearth' : 'Export garden'}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !exporting) onClose();
       }}
@@ -432,10 +432,10 @@ export function ExportPanel({
                 top: `${(bandTop / spec.height) * 100}%`,
               }}
             >
-              {world === 'ocean' ? (
-              <OceanScene
+              {world === 'ember' ? (
+              <EmberScene
                 ref={(node) => { lineRefs.current[index] = node; }}
-                scene={scene as ReturnType<typeof generateOceanScene>}
+                scene={scene as ReturnType<typeof generateEmberScene>}
                 theme={theme}
                 styleMode={styleMode}
                 styleParams={styleParams}
@@ -567,7 +567,7 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : world === 'ocean' ? { sway: 'Whole artwork rides a gentle tide, best for a calm loop', grow: 'Whole artwork reveals and surfaces, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
+                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : world === 'ember' ? { sway: 'Whole artwork sways like smoke, best for a calm loop', grow: 'Whole artwork reveals and kindles, then settles', typed: 'Artwork reveals left to right across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
                 onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
                 {exportMotionLabel(item.id, world)}
