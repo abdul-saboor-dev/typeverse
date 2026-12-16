@@ -141,11 +141,11 @@ describe('keep going v67', () => {
     expect(indexHtml).toContain('hasOwnProperty.call(palettes, key)');
     expect(indexHtml).toContain("noir: '#170a0e'");
     expect(indexHtml).toContain("forest: '#133a2a'");
-    expect(worker).toContain("const CACHE = 'typeverse-v74'");
+    expect(worker).toContain("const CACHE = 'typeverse-v75'");
     expect(worker).toContain('matchCurrentFirst');
     expect(worker).toContain('connection.saveData');
     expect(emberScene).toContain('coal: lightStage ? theme.text : hearth.ash');
-    expect(emberScene).toContain('strokeWidth={paint.compact ? 30 : 38}');
+    expect(emberScene).toContain('strokeWidth={paint.compact ? 44 : 56}');
     expect(readme).toContain('Bloom, Cosmic and Ember artwork');
     expect(readme).not.toContain('un-grows over about 150ms');
     expect(brandScript).not.toContain('save_png(og, PUBLIC / "og-image.png")');

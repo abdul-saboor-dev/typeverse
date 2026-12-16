@@ -6,7 +6,7 @@ import {
   type CosmicSystem,
 } from '../engine/cosmic';
 import { isLightColour, relativeLuminance, themedSky, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
-import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { DEFAULT_STYLE_PARAMS, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   popDropOpacity, popDropScale, type PopDrop,
 } from '../engine/life';
@@ -715,9 +715,11 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
 ) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const controls = COSMIC_MOTION;
+  const bucketScale = paintScale(fit.scale);
+  const compactStage = viewBox.width < 700;
   const paint = useMemo(
-    () => resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls, viewBox.width < 700),
-    [theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls, viewBox.width],
+    () => resolvePaint(theme, styleMode, styleParams, uid, bucketScale, quality, backgroundMode, controls, compactStage),
+    [theme, styleMode, styleParams, uid, bucketScale, quality, backgroundMode, controls, compactStage],
   );
   const backdropViewBox = useMemo(
     () => (backdrop === 'frame' && backdropFrame

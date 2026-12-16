@@ -46,6 +46,18 @@ export function clampStyleParams(params: Partial<StyleParams>): StyleParams {
   };
 }
 
+/** Fit scale fed to paint resolution, bucketed in 4 percent
+ * steps. The exact scale moves a little on most keystrokes as
+ * the phrase recentres, and a fresh paint object busts every
+ * memoised sublayer even though stitch cells and crayon widths
+ * barely change. Bucketing keeps paint identity stable while
+ * typing; a bucket step shifts widths by at most 4 percent,
+ * far below a visible re-grid. */
+export function paintScale(scale: number): number {
+  const safe = Math.max(0.05, scale);
+  return Math.exp(Math.round(Math.log(safe) / Math.log(1.04)) * Math.log(1.04));
+}
+
 export function isStyleMode(value: string | null): value is StyleMode {
   return value !== null && (STYLE_ORDER as string[]).includes(value);
 }

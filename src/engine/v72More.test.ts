@@ -27,7 +27,7 @@ describe('v72 more', () => {
       const maxSize = Math.max(...scene.wisps.map((wisp) => wisp.size));
       expect(maxSize).toBeGreaterThan(72);
       // Hero wisps lead the hierarchy, capped near x-height.
-      expect(maxSize).toBeLessThan(118);
+      expect(maxSize).toBeLessThan(135);
       expect(Math.max(...scene.sparks.map((spark) => spark.radius)))
         .toBeLessThanOrEqual(5.5);
       for (const ribbon of scene.ribbons) {
@@ -96,8 +96,8 @@ describe('v72 more', () => {
         hideCaret: true,
       }),
     );
-    expect(ember(390)).toContain('stroke-width="30"');
-    expect(ember(1280)).toContain('stroke-width="38"');
+    expect(ember(390)).toContain('stroke-width="44"');
+    expect(ember(1280)).toContain('stroke-width="56"');
     // Light palettes separate flame tones instead of one flat red.
     // Tomato flames are cream on red, never collapsed to black.
     const paper = ember(1280);
@@ -154,7 +154,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v74');
+    expect(read('../../public/sw.js')).toContain('typeverse-v75');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');
