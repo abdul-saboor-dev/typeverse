@@ -399,7 +399,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
           {/* Nebula wash behind the system, two offset gas blobs. */}
           <path d={system.nebulaPath}
             fill={`url(#${paint.uid}-nebula-${system.tone})`}
-            opacity={paint.lightStage ? 0.24 : 0.34}
+            opacity={paint.lightStage ? 0.2 : 0.24}
             className={paint.controls.nebulaDrift > 0 ? 'cosmic-nebula-breathe' : undefined}
             style={paint.controls.nebulaDrift > 0 ? { animationDuration: `${9 * 100 / paint.controls.nebulaDrift}s`, animationDelay: `${-system.phase * 100 / paint.controls.nebulaDrift}s` } : undefined} />
           {paint.quality.tier === 'high' && system.depth > 0.72 && (<path d={system.nebulaPath}
@@ -412,7 +412,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.64 : 0.58}
+            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.64 : 0.68}
             key={tapPulseNonce || undefined}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
             pathLength={1}
@@ -429,7 +429,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
       {part === 'front' && system.orbitStyle !== 'none' && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={(paint.lightStage ? 0.64 : 0.58) + system.depth * 0.24} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={(paint.lightStage ? 0.64 : 0.68) + system.depth * 0.24} strokeLinecap="round"
           key={tapPulseNonce || undefined}
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
           pathLength={1}
@@ -457,7 +457,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                 animationDuration: !tapPulseNonce && paint.controls.drift > 0
                   ? `${(5.2 + (1 - system.depth) * 5.5) * 100 / paint.controls.drift}s`
                   : undefined,
-                opacity: 0.76 + system.depth * 0.24,
+                opacity: 0.88 + system.depth * 0.12,
               }}>
               <PlanetBody system={system} paint={paint} mode={mode} />
               {thinParticles(system.moons, Math.max(0.5, paint.quality.particleScale)).map((moon, i) => (
@@ -472,6 +472,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                   <g transform={`rotate(${f(system.ringTilt + 14)})`}>
                     <g className={mode === 'still' && paint.controls.orbitSpeed > 0 ? 'cosmic-moon-orbit' : undefined}
                       style={paint.controls.orbitSpeed > 0 ? {
+                        transform: `translate(${f(Math.cos(moon.angle) * moon.distance)}px, ${f(Math.sin(moon.angle) * moon.distance * 0.36)}px)`,
                         '--moon-d': `${f(moon.distance)}px`,
                         animationDelay: `${-(moon.phase / (Math.PI * 2)) * (9 + i * 5 + (1 - system.depth) * 7) * 100 / paint.controls.orbitSpeed}s`,
                         animationDuration: `${(9 + i * 5 + (1 - system.depth) * 7) * 100 / paint.controls.orbitSpeed}s`,
@@ -807,8 +808,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         </>)}
         {paint.tones.map((tone, i) => (
           <radialGradient key={`planet-${i}`} id={`${uid}-planet-${i}`} cx="34%" cy="28%" r="82%">
-            <stop offset="0%" stopColor={mixHex(tone, paint.contour, 0.55)} />
-            <stop offset="42%" stopColor={tone} />
+            <stop offset="0%" stopColor={mixHex(tone, paint.contour, 0.32)} />
+            <stop offset="30%" stopColor={tone} />
             <stop offset="100%" stopColor={paint.deepTones[i]} />
           </radialGradient>
         ))}
@@ -906,8 +907,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               <path
                 d={smoothPath(link.points)}
                 fill="none" stroke={paint.orbit}
-                strokeWidth={(paint.compact ? 2.4 : 1.9) * (0.4 + 100 / 167)}
-                strokeOpacity={0.66} strokeLinejoin="round" strokeLinecap="round"
+                strokeWidth={(paint.compact ? 3 : 2.6) * (0.4 + 100 / 167)}
+                strokeOpacity={0.78} strokeLinejoin="round" strokeLinecap="round"
                 className={modeFor(link.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
                 style={orbitMotionStyle(controls, modeFor(link.id))}
                 pathLength={1}

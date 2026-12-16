@@ -158,10 +158,10 @@ function generateSystem(
   const below = shelf === 2 || shelf === 5;
   const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.3, 0.74),
+    x: anchor.x + side * anchor.width * range(rng, 0.28, 0.62),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.6, 0.94)
-      : -X_HEIGHT * range(rng, 1.14, 1.54)),
+      ? X_HEIGHT * range(rng, 0.44, 0.7)
+      : -X_HEIGHT * range(rng, 1, 1.32)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -192,7 +192,7 @@ function generateSystem(
   // Authored size rhythm: narrow seeded ranges made a row of
   // near-equal baubles. Neighbours now differ clearly, small
   // bodies fill gaps, and the hero still leads.
-  const rhythm = [0.78, 1.12, 0.7, 0.94, 0.74, 1.02, 0.84][anchor.index % 7];
+  const rhythm = [0.72, 1.18, 0.62, 0.96, 0.68, 1.08, 0.8][anchor.index % 7];
   const radius = Math.min((kind === 'star'
     ? range(rng, 0.23, 0.34)
     : kind === 'moon'
@@ -263,7 +263,7 @@ function generateSystem(
     // exactly with the below-baseline shelf, so no body ever
     // rendered in front. A seeded share of above-line bodies
     // crosses the type; below-line bodies stay behind.
-    layer: !below && radius < X_HEIGHT * 0.42 && rng() < 0.52 ? 'front' : 'back',
+    layer: !below && radius < X_HEIGHT * 0.46 && rng() < 0.62 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };

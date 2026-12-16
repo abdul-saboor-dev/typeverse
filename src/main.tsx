@@ -6,6 +6,7 @@ import './styles.css';
 declare global {
   interface Window {
     __typeverseRecoveryUrl?: string;
+    __typeverseFlushRecovery?: () => string;
   }
 }
 
@@ -40,9 +41,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
           type="button"
           onClick={() => {
             try {
-              if (window.__typeverseRecoveryUrl) {
+              const recoveryUrl = window.__typeverseFlushRecovery?.() ?? window.__typeverseRecoveryUrl;
+              if (recoveryUrl) {
                 window.history.replaceState(
-                  window.history.state, '', window.__typeverseRecoveryUrl,
+                  window.history.state, '', recoveryUrl,
                 );
               }
             } catch {

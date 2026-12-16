@@ -128,7 +128,7 @@ function resolvePaint(
     && contrast(theme.flower, theme.page) < 2.5
     ? deep(theme.flowerDeep) : theme.flower;
   const amberBase = lightStage ? mixHex(theme.flower, theme.contour, 0.45)
-    : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.flower);
+    : mixHex(theme.flower, theme.contour, 0.35);
   const amber = contrast(amberBase, theme.page) < 2
     ? mixHex(theme.flower, '#ffb056', 0.55) : amberBase;
   const smokeBase = lightStage ? mixHex(theme.flowerDeep, theme.page, 0.35) : theme.vine;
@@ -248,18 +248,18 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
         {form.kind === 'flame' && (
           <g>
             <ellipse cx="0" cy="-52" rx="52" ry="62" fill={paint.amber}
-              opacity={paint.lightStage ? 0.1 : 0.18} />
+              opacity={paint.lightStage ? 0.08 : 0.1} />
             {/* Outer tongue, deep underlay offset like Bloom roses. */}
             <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
               fill={colours.deep} opacity="0.38" transform="translate(3 3)" />
             <path d={`M-40 12 C-52 -34 -30 ${f(-tall * 0.62)} ${f(bend + lean - 6)} ${f(-tall)} C-2 ${f(-tall * 0.7)} 14 -70 22 -38 C34 ${f(-short * 0.55)} 40 ${f(-short * 0.78)} 34 ${f(-short)} C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
               fill={fill} fillOpacity={paint.lightStage ? 0.94 : 0.98}
-              stroke={colours.deep} strokeWidth={paint.lightStage ? 2.8 : 2.2} strokeLinejoin="round" />
+              stroke={colours.deep} strokeWidth={paint.lightStage ? 4 : 3} strokeLinejoin="round" />
             {/* Mid tongue in amber, hot core in ivory. */}
             <path d={`M-24 12 C-30 -24 -16 ${f(-tall * 0.44)} ${f(bend + lean * 0.6)} ${f(-tall * 0.7)} C2 -58 12 -44 16 -20 C24 -40 28 ${f(-short * 0.5)} 25 ${f(-short * 0.66)} C40 -46 38 -12 24 12 C8 20 -12 20 -24 12 Z`}
               fill={paint.amber} opacity={paint.lightStage ? 0.8 : 0.88} />
             <path d={`M-11 12 C-14 -12 -6 ${f(-tall * 0.26)} ${f(bend + lean * 0.4 + 2)} ${f(-tall * 0.44)} C6 -34 12 -22 12 -6 C18 -20 20 ${f(-short * 0.28)} 18 ${f(-short * 0.38)} C28 -22 24 2 13 12 C4 17 -6 17 -11 12 Z`}
-              fill={paint.ivory} opacity={paint.lightStage ? 0.7 : 0.8} />
+              fill={paint.ivory} opacity={paint.lightStage ? 0.45 : 0.52} />
             <g fill={colours.light}>
               <circle cx={f(bend + lean - 18)} cy={f(-tall - 8)} r="4.6" />
               <circle cx="42" cy={f(-short - 6)} r="3.8" />
@@ -437,7 +437,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 3.6 : 3.2;
+    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 3.8 : 3.6;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
@@ -445,7 +445,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
               strokeWidth={mainWidth * 0.78} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.3 : 0.38} />
+              opacity={paint.lightStage ? 0.42 : 0.55} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
@@ -477,7 +477,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.5 : 0.54}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.62 : 0.72}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {
@@ -581,7 +581,7 @@ function FireflyBody({ paint, companion = false }: { paint: Paint; companion?: b
   const glow = companion ? paint.flame : paint.amber;
   return (
     <g data-ember-firefly={companion ? 'companion' : 'visitor'}>
-      <circle r="34" fill={glow} opacity={paint.lightStage ? 0.3 : 0.38} />
+      <circle r="34" fill={glow} opacity={paint.lightStage ? 0.42 : 0.55} />
       <circle r="20" fill={glow} opacity={paint.lightStage ? 0.2 : 0.32} />
       <g className="ember-firefly-wing">
         <ellipse cx="-13" cy="-13" rx="17" ry="8" fill={paint.ivory}

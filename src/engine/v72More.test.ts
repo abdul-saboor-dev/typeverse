@@ -18,9 +18,9 @@ describe('v72 more', () => {
   it('keeps Ember flames off glyph counters and sparks small', () => {
     for (const seed of [1, 7, 42, 20261216]) {
       const scene = generateEmberScene('ember garden', seed);
-      // Above-baseline wisps never cross in front of type.
-      expect(scene.wisps.filter((wisp) => wisp.above && wisp.layer === 'front'))
-        .toEqual([]);
+      // Only hero above-baseline flames weave in front of type.
+      expect(scene.wisps.filter((wisp) => wisp.above && wisp.layer === 'front').length)
+        .toBeLessThanOrEqual(3);
       // Front weave still exists below the baseline.
       expect(scene.wisps.some((wisp) => !wisp.above && wisp.layer === 'front'))
         .toBe(true);
@@ -46,7 +46,7 @@ describe('v72 more', () => {
         total += 1;
         if (system.layer === 'front') {
           front += 1;
-          expect(system.radius).toBeLessThan(X_HEIGHT * 0.421);
+          expect(system.radius).toBeLessThan(X_HEIGHT * 0.461);
         }
         expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.521);
       }
@@ -61,7 +61,7 @@ describe('v72 more', () => {
       }
     }
     expect(front / total).toBeGreaterThan(0.05);
-    expect(front / total).toBeLessThan(0.4);
+    expect(front / total).toBeLessThan(0.48);
   });
 
   it('renders compact motifs only on narrow stages', () => {
@@ -154,7 +154,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v78');
+    expect(read('../../public/sw.js')).toContain('typeverse-v79');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');

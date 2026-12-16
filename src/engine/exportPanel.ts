@@ -348,6 +348,7 @@ export function mapPrunedIdsForLine(
   lines: readonly string[],
   lineIndex: number,
   seed: number,
+  sceneTailIds?: ReadonlySet<string>,
 ): Set<string> {
   const line = lines[lineIndex] ?? '';
   const lineSeed = seed + lineIndex * 7919;
@@ -398,13 +399,16 @@ export function mapPrunedIdsForLine(
       const global = Number(tail[2]);
       const side = tail[3];
       // Every wrapped line carries its own edge tails on stage,
-      // so inner line edges map too, not only the outer pair.
+      // so inner line edges map too. The generated line scene
+      // is the authority on which visual edge each anchor owns:
+      // RTL and mixed lines anchor tails on letters that are
+      // neither local first nor local last.
       const local = global - offset;
-      if (side === '-1' && local === 0) {
-        mapped.add(`tail-${lineSeed}-0--1`);
-      }
-      if (side === '1' && local === lineChars.length - 1) {
-        mapped.add(`tail-${lineSeed}-${lineChars.length - 1}-1`);
+      const candidate = `tail-${lineSeed}-${local}-${side}`;
+      if (sceneTailIds ? sceneTailIds.has(candidate) || sceneTailIds.has(candidate.replace('tail-', 'comet-tail-'))
+        : (side === '-1' && local === 0)
+          || (side === '1' && local === lineChars.length - 1)) {
+        mapped.add(candidate);
       }
     }
   }

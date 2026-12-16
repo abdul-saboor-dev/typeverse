@@ -59,7 +59,7 @@ describe('v78 more', () => {
 
   it('lets Poster words receive dropped text and names file drops', () => {
     const app = read('../App.tsx');
-    expect(app).toContain("closest('textarea, input, [contenteditable=\"true\"]')");
+    expect(app).toContain('input:not([type="range"])');
     expect(app).toContain('Files do not plant here');
     expect(app).toContain('window.history.replaceState(window.history.state, \'\', preShareUrl)');
     expect(app).toContain("announce('Nothing to undo yet')");
@@ -85,6 +85,6 @@ describe('v78 more', () => {
   });
 
   it('ships the v78 offline cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v78'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v79'");
   });
 });

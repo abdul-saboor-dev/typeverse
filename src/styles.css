@@ -1889,6 +1889,19 @@ button:focus-visible {
   letter-spacing: 0.12em;
   text-transform: lowercase;
   z-index: 40;
+  gap: 12px;
+  align-content: center;
+  justify-items: center;
+}
+.panel-loading button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ui-border, currentColor);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
 /* V43 polish: help, fatal fallback and installable shell.

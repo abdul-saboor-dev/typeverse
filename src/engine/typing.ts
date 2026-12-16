@@ -1,4 +1,4 @@
-import { graphemeUnits } from './textUnits';
+import { graphemeUnits, runDirection } from './textUnits';
 
 // Typing comfort rules, kept pure so the stage behaviour is
 // testable without a browser: word deletion, undo burst
@@ -127,59 +127,91 @@ export function stripLeadingSpaces(text: string): string {
 }
 
 /** Pruned growth ids encode seed, letter index and (for plants)
- * the letter itself. After an edit, a cut whose letter moved or
- * changed must not silently prune the new growth in its place:
- * backspacing a pruned letter and retyping it grows fresh.
- * Replace edits clear every cut. */
+ * the letter itself. Edits remap cuts by common prefix/suffix:
+ * fixing a typo before a cut shifts it, editing its own letter
+ * drops it, and an edge tail expires only when a new letter
+ * actually displaces that edge. Inner wrapped-line tails and
+ * RTL outer tails therefore survive ordinary typing. */
 export function livePrunedIds(
   prunedIds: string[],
   previousText: string,
   nextText: string,
   seed: number,
 ): string[] {
-  if (editKind(previousText, nextText) === 'replace') return [];
+  const previousChars = graphemeUnits(previousText);
   const chars = graphemeUnits(nextText);
-  return prunedIds.filter((id) => {
+  let prefix = 0;
+  while (prefix < previousChars.length && prefix < chars.length
+    && previousChars[prefix] === chars[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < previousChars.length - prefix
+    && suffix < chars.length - prefix
+    && previousChars[previousChars.length - 1 - suffix]
+      === chars[chars.length - 1 - suffix]) suffix += 1;
+  const delta = chars.length - previousChars.length;
+  const mapIndex = (index: number): number | null => {
+    if (index < prefix) return index;
+    if (index >= previousChars.length - suffix) return index + delta;
+    return null;
+  };
+  const lettersOf = (units: string[]) => units
+    .map((char, index) => (char === ' ' ? -1 : index)).filter((i) => i >= 0);
+  const previousLetters = lettersOf(previousChars);
+  const nextLetters = lettersOf(chars);
+  const wordAt = (units: string[], index: number) => {
+    let start = index; let end = index;
+    while (start > 0 && units[start - 1] !== ' ') start -= 1;
+    while (end < units.length && units[end] !== ' ') end += 1;
+    return units.slice(start, end).join('');
+  };
+  return prunedIds.flatMap((id) => {
     const plant = id.match(/^plant-(\d+)-(\d+)-([\s\S]+)$/u);
     if (plant) {
-      return Number(plant[1]) === seed
-        && chars[Number(plant[2])] === plant[3];
+      if (Number(plant[1]) !== seed) return [];
+      const local = mapIndex(Number(plant[2]));
+      return local !== null && chars[local] === plant[3]
+        ? [`plant-${seed}-${local}-${plant[3]}`] : [];
     }
     const runner = id.match(/^runner-(\d+)-(\d+)$/);
     if (runner) {
-      if (Number(runner[1]) !== seed) return false;
+      if (Number(runner[1]) !== seed) return [];
       const from = Number(runner[2]);
-      // A runner cut belongs to one endpoint pair. Deleting the
-      // endpoint and retyping a different letter must grow a
-      // fresh connector, not inherit the old snip. The previous
-      // endpoint char is known only when text shrank or grew at
-      // the end, which is exactly the append/backspace grammar.
-      const previousChars = graphemeUnits(previousText);
       let to = from + 1;
       while (to < previousChars.length && previousChars[to] === ' ') to += 1;
-      return from < chars.length && chars[from] !== ' '
-        && to < chars.length && chars[to] !== ' '
-        && previousChars[from] === chars[from]
-        && previousChars[to] === chars[to];
+      const nextFrom = mapIndex(from); const nextTo = mapIndex(to);
+      if (nextFrom === null || nextTo === null) return [];
+      let endpoint = nextFrom + 1;
+      while (endpoint < chars.length && chars[endpoint] === ' ') endpoint += 1;
+      return endpoint === nextTo && chars[nextFrom] !== ' '
+        && previousChars[from] === chars[nextFrom]
+        && previousChars[to] === chars[nextTo]
+        ? [`runner-${seed}-${nextFrom}`] : [];
     }
     const tail = id.match(/^tail-(\d+)-(\d+)-(-?1)$/);
     if (tail) {
-      if (Number(tail[1]) !== seed) return false;
-      const index = Number(tail[2]);
-      const previousChars = graphemeUnits(previousText);
-      if (index >= chars.length || chars[index] === ' '
-        || previousChars[index] !== chars[index]) return false;
-      // Edge tails only: an internal letter has no tail, and a
-      // cut must not resurrect when it becomes an edge again
-      // after append then backspace. Previous edge check does it.
-      const letters = chars.map((char, i) => (char === ' ' ? -1 : i)).filter((i) => i >= 0);
-      const previousLetters = previousChars.map((char, i) => (char === ' ' ? -1 : i)).filter((i) => i >= 0);
-      return tail[3] === '-1'
-        ? letters[0] === index && previousLetters[0] === index
-        : letters[letters.length - 1] === index
-          && previousLetters[previousLetters.length - 1] === index;
+      if (Number(tail[1]) !== seed) return [];
+      const index = Number(tail[2]); const side = tail[3];
+      const nextIndex = mapIndex(index);
+      if (nextIndex === null || chars[nextIndex] === ' '
+        || previousChars[index] !== chars[nextIndex]) return [];
+      const prevFirst = previousLetters[0];
+      const prevLast = previousLetters[previousLetters.length - 1];
+      const nextFirst = nextLetters[0];
+      const nextLast = nextLetters[nextLetters.length - 1];
+      // A new letter beyond an outer edge displaces that tail.
+      // Direction decides which visual side trails: RTL words
+      // grow leftwards, so their trailing tail is side -1.
+      if (index === prevLast && nextLast > nextIndex) {
+        const trailing = runDirection(wordAt(previousChars, index)) === 'rtl' ? '-1' : '1';
+        if (side === trailing) return [];
+      }
+      if (index === prevFirst && nextFirst < nextIndex) {
+        const leading = runDirection(wordAt(previousChars, index)) === 'rtl' ? '1' : '-1';
+        if (side === leading) return [];
+      }
+      return [`tail-${seed}-${nextIndex}-${side}`];
     }
-    return false;
+    return [];
   });
 }
 
