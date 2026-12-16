@@ -39,16 +39,27 @@ function markup(
 }
 
 describe('Ocean scene', () => {
-  it('floats letters on one tide wave per word with sparse ornaments', () => {
+  it('weaves one connected tide through each word with hero reef forms', () => {
     const scene = generateOceanScene('ABDUL SABOOR', 42);
     expect(scene.letters).toHaveLength(11);
     expect(scene.waves).toHaveLength(2);
     expect(scene.waves[0].fromIndex).toBe(0);
     expect(scene.waves[1].fromIndex).toBe(6);
-    expect(scene.bubbles.length).toBeLessThanOrEqual(42);
+    expect(scene.bubbles.length).toBeLessThanOrEqual(54);
     expect(scene.caustics.length).toBeLessThanOrEqual(7);
-    const kinds = new Set(scene.letters.map((letter) => letter.ornament));
-    expect(kinds).toEqual(new Set(['coral', 'shell', 'seaweed', 'bubbles']));
+    const kinds = new Set(scene.reef.map((form) => form.kind));
+    expect(kinds).toEqual(new Set(['coral', 'shell', 'seaweed']));
+    expect(scene.reef.length).toBeGreaterThanOrEqual(5);
+    expect(scene.reef.length).toBeLessThan(scene.letters.length);
+    expect(Math.max(...scene.reef.map((form) => form.size))).toBeGreaterThan(100);
+    expect(new Set(scene.reef.map((form) => form.layer))).toEqual(new Set(['back', 'front']));
+    for (const wave of scene.waves) {
+      expect(wave.segments.some((segment) => segment.layer === 'front')).toBe(true);
+      expect(wave.segments.some((segment) => segment.layer === 'back')).toBe(true);
+      expect(wave.nodes.length).toBeGreaterThan(4);
+      expect(wave.foam.length).toBeGreaterThan(3);
+      expect(wave.ribbonPath).toContain('Z');
+    }
     for (const letter of scene.letters) {
       expect(Math.abs(letter.tilt)).toBeLessThanOrEqual(0.9);
       expect(Math.abs(letter.lift)).toBeLessThanOrEqual(3);
@@ -62,6 +73,7 @@ describe('Ocean scene', () => {
     const before = generateOceanScene('ABDULSABOO', 99);
     const after = generateOceanScene('ABDULSABOOr', 99);
     expect(after.letters.slice(0, before.letters.length)).toEqual(before.letters);
+    expect(after.reef.slice(0, before.reef.length)).toEqual(before.reef);
     expect(after.waves[0].path).not.toBe(before.waves[0].path);
   });
 
@@ -169,14 +181,19 @@ describe('Ocean world state', () => {
 });
 
 describe('Ocean rendering', () => {
-  it('renders pearl letters, tide waves, ornaments and Deep Reef themed', () => {
+  it('renders pearl letters, woven tide, hero reef and Deep Reef themed', () => {
     const html = markup();
     expect(html).toContain('data-ocean-reef="deep-reef"');
     expect(html).toContain('Ocean reef spelling ABDUL SABOOR');
     expect(html).toContain('data-ocean-letter="true"');
     expect(html).toContain('data-ocean-wave="true"');
-    expect(html).toContain('data-ocean-ornament="coral"');
-    expect(html).toContain('data-ocean-ornament="shell"');
+    expect(html).toContain('data-ocean-current="true"');
+    expect(html).toContain('data-ocean-current-front="true"');
+    expect(html).toContain('data-ocean-reef-form="coral"');
+    expect(html).toContain('data-ocean-reef-form="shell"');
+    expect(html).toContain('data-ocean-reef-form="seaweed"');
+    expect(html).toContain('data-ocean-layer="front"');
+    expect(html).toContain('data-ocean-bubbles="back"');
     expect(html).toContain(BACKGROUNDS['deep-reef'].vine);
     expect(html).toContain(BACKGROUNDS['deep-reef'].flower);
   });
@@ -184,7 +201,7 @@ describe('Ocean rendering', () => {
   it('Minimal is flat palette with no reef nodes', () => {
     const html = markup('original', 'minimal');
     expect(html).toContain('data-background-mode="minimal"');
-    expect(html).not.toContain('data-ocean-reef');
+    expect(html).not.toContain('data-ocean-reef=');
     expect(html).not.toContain('reef-base');
     expect(html).toContain(`fill="${BACKGROUNDS['deep-reef'].page}"`);
   });
@@ -214,6 +231,8 @@ describe('Ocean rendering', () => {
       }],
     });
     expect(html).toContain('data-fish-visitor="true"');
+    expect(html).toContain('data-fish-pair="true"');
+    expect(html).toContain('data-ocean-fish="companion"');
     expect(html).toContain('data-current="true"');
     expect(html).toContain('data-click-burst="ocean"');
     expect(html).toContain('data-export-ignore="true"');
