@@ -78,6 +78,13 @@ button:focus-visible {
   display: block;
 }
 
+/* The scissors cursor covers the whole stage, SVG children
+   included, so pruning reads the same wherever the pointer is. */
+.stage .bloom-svg,
+.stage .bloom-svg * {
+  cursor: inherit;
+}
+
 /* Recentring is near-instant: the garden is already centred in the
    first frame after a keystroke, with at most a fast settle. */
 .scene-fit {
@@ -86,30 +93,71 @@ button:focus-visible {
   will-change: transform;
 }
 
-/* Appear, measured from the reference: letter, stems, runner, tendrils
-   and leaves are all present at full size in the first frame. The rose
-   is the only slow element. It starts as a bud dot at about 0.1x its
-   final diameter, reaches about 90 percent of final area by 300ms,
-   overshoots to about 112 percent of final area near 550ms, then
-   relaxes to final size by about 1.1s. No fade, no rotation. */
+/* Appear, measured from the reference: the letter lands instantly.
+   Stems draw along their path over about 190ms and leaves unfold
+   from their attachment over about 220ms with a small stagger, so
+   the plant looks complete by about 250ms yet feels grown. The
+   rose is the slow element: a tiny bud dot first, still small at
+   120ms, near full size around 400ms, overshoot to about 120
+   percent of final area near 650ms, settled by 1.3s. Theirs
+   blooms; it must not simply appear. No fade, no rotation. */
+.stem-draw {
+  stroke-dasharray: 1;
+  animation: stem-draw 190ms cubic-bezier(0.25, 0.7, 0.35, 1) both;
+}
+
+@keyframes stem-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.leaf-grow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: leaf-grow 220ms cubic-bezier(0.25, 0.8, 0.35, 1) both;
+}
+
+@keyframes leaf-grow {
+  0% { transform: scale(0.12); }
+  70% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
 .flower-grow {
   transform-box: fill-box;
-  animation: rose-pop 1100ms linear both;
+  animation: rose-pop 1300ms linear both;
 }
 
 @keyframes rose-pop {
-  0% { transform: scale(0.1); animation-timing-function: cubic-bezier(0.22, 0.75, 0.35, 1); }
-  14% { transform: scale(0.72); animation-timing-function: cubic-bezier(0.25, 0.7, 0.4, 1); }
-  27% { transform: scale(0.95); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
-  50% { transform: scale(1.06); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  0% { transform: scale(0.08); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
+  9% { transform: scale(0.3); animation-timing-function: cubic-bezier(0.25, 0.7, 0.35, 1); }
+  18% { transform: scale(0.7); animation-timing-function: cubic-bezier(0.25, 0.7, 0.4, 1); }
+  30% { transform: scale(0.96); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
+  50% { transform: scale(1.1); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
+  73% { transform: scale(1.02); animation-timing-function: ease-out; }
   100% { transform: scale(1); }
 }
 
 /* Contour arcs lag the rose: they only appear once it is near full
-   size, fading in across roughly 500 to 1200ms after the keystroke.
-   Young buds have no contours. */
+   size, fading in across roughly 600 to 1600ms after the
+   keystroke, still arriving after the rose settles. Young buds
+   have no contours. */
 .contour-in {
-  animation: contour-in 520ms ease-out both;
+  animation: contour-in 650ms ease-out both;
+}
+
+/* Disappearance: a soft pop-off. Removed growth shrinks slightly
+   toward its base and fades over about 170ms while the letter and
+   recentring are already instant. No droop, fall or stagger. */
+.pop-off {
+  transform-box: fill-box;
+  animation: pop-off 170ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes pop-off {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.9); }
 }
 
 @keyframes contour-in {
@@ -117,15 +165,16 @@ button:focus-visible {
   to { opacity: 1; }
 }
 
-/* Idle sway is barely there: a few pixels over about 3.5 seconds. */
+/* Idle sway is barely there: centroid drift of 2 to 3px over
+   about 3 seconds, slower and weaker than a visible oscillation. */
 .plant-sway {
   transform-origin: 0 0;
-  animation: plant-sway 3.5s ease-in-out infinite alternate;
+  animation: plant-sway 5s ease-in-out infinite alternate;
 }
 
 @keyframes plant-sway {
-  from { transform: rotate(-0.55deg); }
-  to { transform: rotate(0.65deg); }
+  from { transform: rotate(-0.3deg); }
+  to { transform: rotate(0.36deg); }
 }
 
 /* Perched butterfly: wings upright, the faintest sway while resting. */

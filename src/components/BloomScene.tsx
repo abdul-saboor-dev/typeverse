@@ -1,6 +1,8 @@
 import { forwardRef } from 'react';
 import {
   ASCENDER,
+  BIRTH_TIMING,
+  caretXFor,
   type AmbientPhase,
   type BloomScene as Scene,
   type BudSpec,
@@ -20,7 +22,20 @@ export interface SceneFit {
   ty: number;
 }
 
+/** Removed growth lingering for the fast pop-off. Rendered at the
+ * fit it had when cut, excluded from exports, gone in about 170ms. */
+export interface GhostLayer {
+  key: number;
+  scene: Scene;
+  ids: ReadonlySet<string>;
+  fit: SceneFit;
+  /** Shrink origin as a percentage of the ghost bounds height:
+   * near the base, so it pops off toward where it grew from. */
+  originY: number;
+}
+
 interface Props {
+  ghosts: GhostLayer[];
   scene: Scene;
   theme: BackgroundTheme;
   prunedIds: ReadonlySet<string>;
@@ -161,9 +176,9 @@ function Flower({ flower, theme, direction, animate, ambientPhase = 'idle', ambi
             <path
               key={i}
               className={animate ? 'contour-in' : undefined}
-              style={animate ? { animationDelay: `${500 + i * 60}ms` } : undefined}
+              style={animate ? { animationDelay: `${BIRTH_TIMING.contourDelayMs + i * BIRTH_TIMING.contourStaggerMs}ms` } : undefined}
               d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy, arc.wavy)}
-              strokeWidth={Math.max(1.7, radius * 0.042)}
+              strokeWidth={Math.max(2.6, radius * 0.07)}
             />
           ))}
         </g>
@@ -175,8 +190,9 @@ function Flower({ flower, theme, direction, animate, ambientPhase = 'idle', ambi
 
 function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }) {
   const l = length;
-  // Narrow lanceolate blade, about a third as wide as long.
-  const w = l * 0.15;
+  // Broad lanceolate blade, a little under half as wide as long,
+  // like the reference leaves paired along its stems.
+  const w = l * 0.22;
   return (
     <>
       {/* Flat vine colour with one thin centre vein cut in the stage
@@ -189,18 +205,28 @@ function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }
         d={`M 0 ${f(-l * 0.06)} C ${f(l * 0.012)} ${f(-l * 0.4)}, ${f(l * 0.008)} ${f(-l * 0.7)}, 0 ${f(-l * 0.93)}`}
         fill="none"
         stroke={theme.page}
-        strokeWidth={Math.max(1.1, l * 0.022)}
+        strokeWidth={Math.max(1.3, l * 0.026)}
         strokeLinecap="round"
       />
     </>
   );
 }
 
-function Leaf({ leaf, theme }: { leaf: LeafSpec; theme: BackgroundTheme }) {
-  // Leaves are formed at full size in the first frame.
+function Leaf({ leaf, theme, animate = false }: {
+  leaf: LeafSpec;
+  theme: BackgroundTheme;
+  animate?: boolean;
+}) {
+  // Leaves unfold from their attachment on the stem with a small
+  // stagger, complete within about 250ms of the keystroke.
   return (
     <g transform={`translate(${f(leaf.x)} ${f(leaf.y)}) rotate(${f(leaf.rotation)})`}>
-      <LeafShape length={leaf.length} theme={theme} />
+      <g
+        className={animate ? 'leaf-grow' : undefined}
+        style={animate ? { animationDelay: `${leaf.delay}ms` } : undefined}
+      >
+        <LeafShape length={leaf.length} theme={theme} />
+      </g>
     </g>
   );
 }
@@ -248,7 +274,12 @@ function PlantLayer({ plant, theme, layer, animate, ambientPhase }: {
       >
         {showBack && (
           <>
+            {/* Stems draw along their path over about 190ms, fast
+                enough to look complete almost immediately, slow
+                enough to feel grown rather than pasted. */}
             <path
+              className={animate ? 'stem-draw' : undefined}
+              pathLength={1}
               d={plant.stemPath}
               fill="none"
               stroke={theme.vine}
@@ -258,20 +289,24 @@ function PlantLayer({ plant, theme, layer, animate, ambientPhase }: {
             {plant.branchPaths.map((branch, i) => (
               <path
                 key={`branch-${i}`}
+                className={animate ? 'stem-draw' : undefined}
+                pathLength={1}
                 d={branch}
                 fill="none"
                 stroke={theme.vine}
-                strokeWidth={plant.stemWidth * 0.82}
+                strokeWidth={plant.stemWidth * 0.9}
                 strokeLinecap="round"
               />
             ))}
             {plant.tendrilPaths.map((tendril, i) => (
               <path
                 key={i}
+                className={animate ? 'stem-draw' : undefined}
+                pathLength={1}
                 d={tendril}
                 fill="none"
                 stroke={theme.vine}
-                strokeWidth={3}
+                strokeWidth={3.8}
                 strokeLinecap="round"
               />
             ))}
@@ -279,7 +314,7 @@ function PlantLayer({ plant, theme, layer, animate, ambientPhase }: {
               <circle cx={f(plant.tipDot.x)} cy={f(plant.tipDot.y)} r="4.2" fill={theme.vine} />
             )}
             {plant.leaves.filter((leaf) => leaf.layer === 'back').map((leaf) => (
-              <Leaf key={leaf.id} leaf={leaf} theme={theme} />
+              <Leaf key={leaf.id} leaf={leaf} theme={theme} animate={animate} />
             ))}
             {plant.flower?.layer === 'back' && (
               <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} ambientPhase={ambientPhase} />
@@ -294,6 +329,8 @@ function PlantLayer({ plant, theme, layer, animate, ambientPhase }: {
           <>
             {plant.stemFrontPath && (
               <path
+                className={animate ? 'stem-draw' : undefined}
+                pathLength={1}
                 d={plant.stemFrontPath}
                 fill="none"
                 stroke={theme.vine}
@@ -302,7 +339,7 @@ function PlantLayer({ plant, theme, layer, animate, ambientPhase }: {
               />
             )}
             {plant.leaves.filter((leaf) => leaf.layer === 'front').map((leaf) => (
-              <Leaf key={leaf.id} leaf={leaf} theme={theme} />
+              <Leaf key={leaf.id} leaf={leaf} theme={theme} animate={animate} />
             ))}
             {plant.flower?.layer === 'front' && (
               <Flower flower={plant.flower} theme={theme} direction={plant.direction} animate={animate} ambientPhase={ambientPhase} />
@@ -340,6 +377,7 @@ function RunnerNodeMark({ node, theme, animate }: { node: RunnerNode; theme: Bac
   }
   return (
     <Leaf
+      animate={animate}
       leaf={{
         id: node.id,
         x: node.x,
@@ -367,6 +405,8 @@ function Runner({ runner, theme, part, animate }: {
     <g>
       {showMain && (
         <path
+          className={animate ? 'stem-draw' : undefined}
+          pathLength={1}
           d={runner.path}
           fill="none"
           stroke={theme.vine}
@@ -379,6 +419,8 @@ function Runner({ runner, theme, part, animate }: {
       ))}
       {showFront && runner.frontPath && (
         <path
+          className={animate ? 'stem-draw' : undefined}
+          pathLength={1}
           d={runner.frontPath}
           fill="none"
           stroke={theme.vine}
@@ -426,16 +468,17 @@ function Butterfly({ scene, theme, perchIndex }: {
 }
 
 export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex },
   ref,
 ) {
-  // Removal is instant and simultaneous: pruned or deleted growth is
-  // simply not rendered. There are no ghosts, falls or fades.
+  // The letter and recentring are instant on removal. The removed
+  // plant alone lingers as a pop-off ghost for about 170ms,
+  // shrinking slightly toward its base and fading. No droop, no
+  // fall, no stagger.
   const livePlants = scene.plants.filter((plant) => !prunedIds.has(plant.id));
   const liveRunners = scene.runners.filter((runner) => !prunedIds.has(runner.id));
   const liveTails = scene.tails.filter((tail) => !prunedIds.has(tail.id));
-  const lastAnchor = scene.anchors[scene.anchors.length - 1];
-  const caretX = lastAnchor ? lastAnchor.x + lastAnchor.width / 2 + 16 : 0;
+  const caretX = caretXFor(scene);
 
   return (
     <svg
@@ -458,6 +501,8 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           {liveTails.map((tail) => (
             <path
               key={tail.id}
+              className={!stillIds.has(tail.id) ? 'stem-draw' : undefined}
+              pathLength={1}
               d={tail.path}
               fill="none"
               stroke={theme.vine}
@@ -535,6 +580,43 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         />
         <Butterfly scene={scene} theme={theme} perchIndex={perchIndex} />
       </g>
+      {/* Pop-off ghosts: removed growth at the fit it was cut from,
+          shrinking toward its base and fading over about 170ms.
+          Never exported, never interactive. */}
+      {ghosts.map((ghost) => (
+        <g
+          key={ghost.key}
+          aria-hidden="true"
+          data-export-ignore="true"
+          data-ghost="true"
+          transform={`translate(${f(ghost.fit.tx)} ${f(ghost.fit.ty)}) scale(${ghost.fit.scale})`}
+        >
+          <g className="pop-off" style={{ transformOrigin: `50% ${ghost.originY}%` }}>
+            {ghost.scene.tails.filter((tail) => ghost.ids.has(tail.id)).map((tail) => (
+              <path
+                key={tail.id}
+                d={tail.path}
+                fill="none"
+                stroke={theme.vine}
+                strokeWidth={tail.stemWidth}
+                strokeLinecap="round"
+              />
+            ))}
+            {ghost.scene.runners.filter((runner) => ghost.ids.has(runner.id)).map((runner) => (
+              <Runner key={`${runner.id}-ghost`} runner={runner} theme={theme} part="main" animate={false} />
+            ))}
+            {ghost.scene.plants.filter((plant) => ghost.ids.has(plant.id)).map((plant) => (
+              <PlantLayer key={`${plant.id}-ghost-back`} plant={plant} theme={theme} layer="back" animate={false} ambientPhase="idle" />
+            ))}
+            {ghost.scene.runners.filter((runner) => ghost.ids.has(runner.id)).map((runner) => (
+              <Runner key={`${runner.id}-ghost-front`} runner={runner} theme={theme} part="front" animate={false} />
+            ))}
+            {ghost.scene.plants.filter((plant) => ghost.ids.has(plant.id)).map((plant) => (
+              <PlantLayer key={`${plant.id}-ghost-front`} plant={plant} theme={theme} layer="front" animate={false} ambientPhase="idle" />
+            ))}
+          </g>
+        </g>
+      ))}
     </svg>
   );
 });
