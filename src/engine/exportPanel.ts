@@ -1,0 +1,121 @@
+export type ExportFrameId = 'screen' | '1:1' | '4:5' | '9:16' | '16:9';
+export type ExportMotionId = 'sway' | 'grow' | 'typed';
+
+export interface ExportFrameSpec {
+  id: ExportFrameId;
+  label: string;
+  width: number;
+  height: number;
+}
+
+export const EXPORT_FRAMES: ExportFrameSpec[] = [
+  { id: 'screen', label: 'Screen', width: 1920, height: 960 },
+  { id: '1:1', label: '1:1', width: 1080, height: 1080 },
+  { id: '4:5', label: '4:5', width: 1080, height: 1350 },
+  { id: '9:16', label: '9:16', width: 1080, height: 1920 },
+  { id: '16:9', label: '16:9', width: 1920, height: 1080 },
+];
+
+export const EXPORT_MOTIONS: { id: ExportMotionId; label: string; baseSeconds: number }[] = [
+  { id: 'sway', label: 'Sway', baseSeconds: 3.4 },
+  { id: 'grow', label: 'Grow', baseSeconds: 6 },
+  { id: 'typed', label: 'Typed', baseSeconds: 5.5 },
+];
+
+export const EXPORT_FPS = 30;
+/** Still PNG renders at twice the frame spec. */
+export const PNG_SCALE = 2;
+
+export function frameSpec(id: ExportFrameId): ExportFrameSpec {
+  return EXPORT_FRAMES.find((frame) => frame.id === id) ?? EXPORT_FRAMES[2];
+}
+
+/** Loop duration scales with text length around the measured
+ * 12-character reference durations. */
+export function exportDuration(motion: ExportMotionId, text: string): number {
+  const base = EXPORT_MOTIONS.find((item) => item.id === motion)?.baseSeconds ?? 3.4;
+  const chars = Math.max(1, [...text.trim()].length);
+  const factor = Math.min(1.8, Math.max(0.55, chars / 12));
+  return Math.round(base * factor * 10) / 10;
+}
+
+export interface ExportMotionFrame {
+  scale: number;
+  rotateDeg: number;
+  translateY: number;
+  opacity: number;
+  /** Typed reveal fraction, 1 for other motions at settle. */
+  reveal: number;
+}
+
+const easeInOut = (t: number) => t * t * (3 - 2 * t);
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+
+export function exportMotionFrame(motion: ExportMotionId, progress: number): ExportMotionFrame {
+  const t = ((progress % 1) + 1) % 1;
+  const wave = Math.sin(t * Math.PI * 2);
+  switch (motion) {
+    case 'sway':
+      return {
+        scale: 1 + 0.014 * wave,
+        rotateDeg: 0.55 * Math.sin(t * Math.PI * 2 + 0.9),
+        translateY: 6 * Math.sin(t * Math.PI * 2 + 1.7),
+        opacity: 1,
+        reveal: 1,
+      };
+    case 'grow': {
+      const bloom = easeInOut(clamp01(t / 0.5)) * (1 - easeInOut(clamp01((t - 0.68) / 0.32)));
+      return {
+        scale: 0.92 + 0.1 * bloom,
+        rotateDeg: 0.4 * wave,
+        translateY: -8 * bloom,
+        opacity: 0.78 + 0.22 * bloom,
+        reveal: 1,
+      };
+    }
+    case 'typed': {
+      const reveal = t < 0.72 ? easeInOut(t / 0.72) : 1;
+      return {
+        scale: 1 + 0.008 * wave,
+        rotateDeg: 0.3 * wave,
+        translateY: 0,
+        opacity: 1,
+        reveal,
+      };
+    }
+  }
+}
+
+/**
+ * Wrap text into garden lines for a frame. Portrait frames wrap
+ * by words first, then by character chunks, so the garden reflows
+ * inside the frame instead of shrinking to a ribbon.
+ */
+export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [''];
+  const aspect = frameSpec(frame).width / frameSpec(frame).height;
+  const maxChars = aspect >= 1.6 ? 30 : aspect >= 0.95 ? 13 : aspect >= 0.75 ? 10 : 7;
+  if ([...trimmed].length <= maxChars) return [trimmed];
+  const lines: string[] = [];
+  let current = '';
+  for (const word of trimmed.split(/\s+/)) {
+    if ([...word].length > maxChars) {
+      if (current) lines.push(current);
+      const chars = [...word];
+      for (let i = 0; i < chars.length; i += maxChars) {
+        lines.push(chars.slice(i, i + maxChars).join(''));
+      }
+      current = '';
+    } else if (!current) {
+      current = word;
+    } else if ([...current].length + 1 + [...word].length <= maxChars) {
+      current = `${current} ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, 6);
+}
