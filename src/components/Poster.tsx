@@ -497,6 +497,8 @@ export function Poster({
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
+                    backdrop="band"
+                    backdropIndex={index}
                   />
                 ) : (
                   <BloomScene
@@ -542,6 +544,8 @@ export function Poster({
                 styleMode={styleMode}
                 styleParams={styleParams}
                 hideCaret
+                backdrop="band"
+                backdropIndex={index}
               />
             ) : (
               <BloomScene

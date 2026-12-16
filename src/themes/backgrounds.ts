@@ -1,4 +1,5 @@
 export type BackgroundId =
+  | 'void-nebula'
   | 'rose-noir'
   | 'paper'
   | 'midnight'
@@ -31,6 +32,17 @@ export interface BackgroundTheme {
   /** Two-tone theme dot: flower half and vine half. */
   dotFlower: string;
   dotVine: string;
+  /** Optional signature sky for Cosmic. Other palettes derive a
+   * quieter sky from their own colour roles in CosmicScene. */
+  sky?: {
+    deep: string;
+    horizon: string;
+    nebulaA: string;
+    nebulaB: string;
+    dust: string;
+    aurora: string;
+    star: string;
+  };
 }
 
 function rgba(hex: string, alpha: number): string {
@@ -73,15 +85,27 @@ function palette(
 
 /**
  * Background themes are independent from world themes. A world decides
- * what grows and how it behaves; a background is a flat palette that
- * remaps colour roles for readable contrast. Ten palettes aligned to
- * sampled reference values (stage, type, stem, rose, contour), each
- * checked for type and chrome contrast on its stage. V35 deepened
- * each palette with a leaf tone and a rose shade so the artwork
- * reads richer on phones without losing stage contrast. Rose noir
- * is the default: black stage, white type, red roses, blue vines.
+ * what grows and how it behaves; a background remaps colour roles for
+ * readable contrast. Ten palettes keep their sampled reference values.
+ * Void Nebula is the eleventh, Cosmic's signature deep-space stage:
+ * blue-black void, warm starlight, coral planets and blue orbits.
+ * It is only the untouched Cosmic default. Once a background is
+ * explicitly chosen, switching world preserves that choice.
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
+  'void-nebula': {
+    ...palette('void-nebula', 'Void Nebula', 'Deep space, coral planets, blue orbits',
+      '#030612', '#f7f3ff', '#8fb7ff', '#4968d8', '#ff6b57', '#c93b5f', '#ffe8d6'),
+    sky: {
+      deep: '#01020a',
+      horizon: '#101a3d',
+      nebulaA: '#3157c9',
+      nebulaB: '#1f8a8c',
+      dust: '#d98a5f',
+      aurora: '#35d0ba',
+      star: '#fff3df',
+    },
+  },
   'rose-noir': palette('rose-noir', 'Rose noir', 'Black stage, red roses, blue vines',
     '#000000', '#ffffff', '#5b7bff', '#3350d6', '#ff2a1a', '#c40f04', '#ffc2b4'),
   paper: palette('paper', 'Paper', 'Warm paper, scarlet roses, deep blue vines',
@@ -105,6 +129,7 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
 };
 
 export const BACKGROUND_ORDER: BackgroundId[] = [
+  'void-nebula',
   'rose-noir',
   'paper',
   'midnight',
@@ -133,4 +158,18 @@ export function resolveBackgroundId(value: string | null): BackgroundId | null {
   if (isBackgroundId(value)) return value;
   if (value !== null && value in LEGACY_BACKGROUNDS) return LEGACY_BACKGROUNDS[value];
   return null;
+}
+
+export const BLOOM_DEFAULT_BACKGROUND: BackgroundId = 'rose-noir';
+export const COSMIC_DEFAULT_BACKGROUND: BackgroundId = 'void-nebula';
+
+/** Signature defaults apply only before an explicit background
+ * choice. After that, world and background stay independent. */
+export function backgroundForWorldSwitch(
+  current: BackgroundId,
+  world: 'bloom' | 'cosmic',
+  explicitlyChosen: boolean,
+): BackgroundId {
+  if (explicitlyChosen) return current;
+  return world === 'cosmic' ? COSMIC_DEFAULT_BACKGROUND : BLOOM_DEFAULT_BACKGROUND;
 }

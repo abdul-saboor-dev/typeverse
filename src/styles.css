@@ -1722,3 +1722,30 @@ button:focus-visible {
   .hint-full { display: none; }
   .hint-compact { display: inline; }
 }
+
+/* Cosmic sky: the Milky Way drifts almost imperceptibly and the
+   aurora breathes. Reduced motion stills both through the global
+   reduced-motion rule. */
+.cosmic-sky-drift {
+  animation: cosmic-sky-drift 42s ease-in-out infinite alternate;
+}
+@keyframes cosmic-sky-drift {
+  from { transform: translate(-12px, 4px); }
+  to { transform: translate(14px, -6px); }
+}
+.cosmic-aurora {
+  animation: cosmic-aurora 11s ease-in-out infinite alternate;
+}
+@keyframes cosmic-aurora {
+  from { opacity: 0.34; transform: translateY(5px); }
+  to { opacity: 0.62; transform: translateY(-7px); }
+}
+
+/* Eleven background dots, Void Nebula included, still fit the
+   bottom dock on a 320px phone beside Export. */
+@media (max-width: 380px) {
+  .theme-dots { padding: 0 3px; }
+  .theme-dot { min-width: 19px; }
+  .dot-face { width: 17px; height: 17px; }
+  .export-pill { min-width: 60px; padding: 0 7px; }
+}

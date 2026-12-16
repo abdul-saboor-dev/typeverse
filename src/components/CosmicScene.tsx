@@ -10,6 +10,7 @@ import { DEFAULT_STYLE_PARAMS, type StyleMode, type StyleParams } from '../engin
 import {
   popDropOpacity, popDropScale, type PopDrop,
 } from '../engine/life';
+import { range, rngFor } from '../engine/rng';
 import type { SceneFit, StageViewBox } from './BloomScene';
 
 /** Removed Cosmic system lingering while it collapses to stardust. */
@@ -41,6 +42,9 @@ interface Props {
   /** Comet visitor crossing the stage. Stage only, never exported. */
   comet?: boolean;
   birthStartIndex?: number;
+  /** Full stage sky, or one band of a stacked export/poster frame. */
+  backdrop?: 'full' | 'band';
+  backdropIndex?: number;
 }
 
 interface Paint {
@@ -59,6 +63,16 @@ interface Paint {
   crayonW: number;
   stitchCell: number;
   lightStage: boolean;
+  signatureSky: boolean;
+  sky: {
+    deep: string;
+    horizon: string;
+    nebulaA: string;
+    nebulaB: string;
+    dust: string;
+    aurora: string;
+    star: string;
+  };
 }
 
 function luminance(hex: string): number {
@@ -85,6 +99,7 @@ function resolvePaint(
   fitScale: number,
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
+  const lightStage = luminance(theme.page) > 150;
   return {
     mode, uid,
     page: theme.page,
@@ -111,7 +126,20 @@ function resolvePaint(
     penW: params.pw * unit * 1.35,
     crayonW: params.crw * unit * 1.1,
     stitchCell: (X_HEIGHT / params.spx) * 1.9 * (fitScale < 0.6 ? 1.45 : 1),
-    lightStage: luminance(theme.page) > 150,
+    lightStage,
+    signatureSky: Boolean(theme.sky),
+    // Void Nebula carries the authored deep-space sky. Every other
+    // background derives a quieter version from its own roles, so
+    // Cosmic on Paper, Tomato or Mono still belongs to that palette.
+    sky: theme.sky ?? {
+      deep: lightStage ? mixHex(theme.page, theme.text, 0.1) : mixHex(theme.page, '#000000', 0.58),
+      horizon: mixHex(theme.page, theme.vine, lightStage ? 0.12 : 0.22),
+      nebulaA: theme.vine,
+      nebulaB: theme.leaf,
+      dust: theme.flower,
+      aurora: theme.leaf,
+      star: luminance(theme.contour) > 90 ? theme.contour : theme.text,
+    },
   };
 }
 
@@ -141,7 +169,7 @@ function Sparkle({ x, y, size, fill, phase = 0, still = false }: {
 function bodyFill(paint: Paint, system?: CosmicSystem): string {
   if (paint.mode === 'cross-stitch') return `url(#${paint.uid}-stitch-planet)`;
   if (paint.mode === 'ink') return 'none';
-  return system ? paint.tones[system.tone] : paint.planet;
+  return `url(#${paint.uid}-planet-${system?.tone ?? 0})`;
 }
 
 function bodyStroke(paint: Paint): { stroke: string; strokeWidth: number } {
@@ -172,7 +200,7 @@ function PlanetBody({ system, paint }: { system: CosmicSystem; paint: Paint }) {
     return (
       <g>
         <circle r={f(r)} fill={paint.mode === 'cross-stitch' ? `url(#${paint.uid}-stitch-moon)`
-          : paint.mode === 'ink' ? 'none' : mixHex(paint.contour, paint.moon, system.tone * 0.16)}
+          : paint.mode === 'ink' ? 'none' : `url(#${paint.uid}-moon)`}
           stroke={paint.mode === 'ink' ? paint.orbit : paint.mode === 'crayon' ? paint.contour : 'none'}
           strokeWidth={paint.mode === 'ink' ? paint.penW : paint.crayonW * 0.55}
           filter={rough} />
@@ -229,6 +257,10 @@ function PlanetBody({ system, paint }: { system: CosmicSystem; paint: Paint }) {
             fill={paint.deepTones[system.tone]} opacity={paint.mode === 'ink' ? 0.12 : 0.28} />
         ))}
       </g>
+      {/* Atmosphere rim catches the light on the lit limb. */}
+      <circle r={f(r * 0.985)} fill="none" stroke={paint.orbit}
+        strokeOpacity={paint.mode === 'ink' ? 0.35 : 0.42}
+        strokeWidth={Math.max(1.4, r * 0.045)} />
       {ring && (
         <g transform={`rotate(${f(system.ringTilt)})`}>
           <path d={`M ${f(-ringRx)} 0 A ${f(ringRx)} ${f(ringRy)} 0 0 0 ${f(ringRx)} 0`}
@@ -267,6 +299,11 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
   birthStartIndex: number;
 }) {
   const pull = gravityPull(system.body, gravityWell, 0.55 + system.depth * 0.85);
+  const pullDistance = Math.hypot(pull.x, pull.y);
+  const gravityScale = 1 + Math.min(0.045, pullDistance / 2600);
+  const gravityTilt = gravityWell
+    ? Math.max(-3, Math.min(3, (pull.x * 0.018) + (pull.y * 0.008)))
+    : 0;
   const delay = Math.max(0, system.characterIndex - birthStartIndex) * 130;
   const orbitPaint = paint.mode === 'cross-stitch'
     ? { stroke: `url(#${paint.uid}-stitch-orbit)`, strokeWidth: Math.max(2.4, paint.stitchCell * 0.55) }
@@ -280,7 +317,8 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
     <g
       data-growth-id={system.id}
       style={{
-        transform: `translate(${f(pull.x)}px, ${f(pull.y)}px)`,
+        transform: `translate(${f(pull.x)}px, ${f(pull.y)}px) rotate(${f(gravityTilt)}deg) scale(${gravityScale})`,
+        transformOrigin: `${f(system.body.x)}px ${f(system.body.y)}px`,
         transition: gravityWell ? 'none' : 'transform 650ms cubic-bezier(0.22, 1.2, 0.36, 1)',
       }}
     >
@@ -362,12 +400,148 @@ function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }
   );
 }
 
+
+/**
+ * Deep-space backdrop, rendered inside the SVG so the stage,
+ * Poster and every export carry the same sky. The recipe follows
+ * real galactic structure rather than a generic purple wash:
+ * a blue-black void, a diagonal Milky Way band of unresolved
+ * starlight, a dark dust lane cutting through it, reflection
+ * and emission nebula washes at the edges, a faint aurora arc,
+ * distant galaxies, layered star magnitudes, a vignette that
+ * keeps the corners quiet for chrome, and fine grain so the
+ * dark gradient never bands. Light palettes get the same
+ * structure at paper strength from their own colour roles.
+ */
+function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
+  paint: Paint;
+  viewBox: StageViewBox;
+  seed: number;
+  band: boolean;
+  index: number;
+}) {
+  const { x, y, width: w, height: h } = viewBox;
+  const rng = rngFor(['cosmic-sky', seed, index]);
+  const areaScale = Math.max(0.75, Math.min(1.8, Math.sqrt((w * h) / 900000)));
+  const starCount = Math.round(Math.max(90, Math.min(240, (w * h) / 5200)));
+  const stars = Array.from({ length: starCount }, (_, i) => ({
+    x: x + rng() * w,
+    y: y + rng() * h,
+    r: range(rng, 0.55, 1.9) * areaScale,
+    opacity: range(rng, 0.18, 0.92),
+    warm: rng() < 0.24,
+    twinkle: i % 5 === 0,
+    phase: range(rng, 0, 6),
+  }));
+  const galaxies = Array.from({ length: 5 }, () => ({
+    x: x + range(rng, 0.08, 0.92) * w,
+    y: y + range(rng, 0.1, 0.9) * h,
+    rx: range(rng, 0.018, 0.042) * w,
+    tilt: range(rng, -42, 42),
+    opacity: range(rng, 0.16, 0.34),
+  }));
+  const styleFactor = paint.mode === 'ink' ? 0.42
+    : paint.mode === 'cross-stitch' ? 0.45
+      : paint.mode === 'crayon' ? 0.84 : 1;
+  const strength = (paint.signatureSky ? 1 : 0.72)
+    * (paint.lightStage ? 0.42 : 1) * styleFactor;
+  const centreX = x + w / 2;
+  const centreY = y + h * (band ? 0.5 + (index % 3 - 1) * 0.18 : 0.46);
+  const bandAngle = -17 + (index % 3) * 4;
+  const milky = [-0.52, -0.34, -0.16, 0.02, 0.2, 0.38, 0.54].map((offset, i) => ({
+    cx: centreX + offset * w,
+    cy: centreY + Math.sin(i * 1.35) * h * 0.035,
+    rx: w * (0.16 + (i % 3) * 0.035),
+    ry: h * (0.045 + (i % 2) * 0.018),
+    tone: i % 3,
+  }));
+  return (
+    <g aria-hidden="true" data-cosmic-sky={paint.signatureSky ? 'void-nebula' : 'derived'}>
+      <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-sky-base)`} />
+      {/* Horizon glow low in the frame, the one lit direction. */}
+      <ellipse cx={centreX} cy={y + h * 1.04} rx={w * 0.72} ry={h * 0.34}
+        fill={`url(#${paint.uid}-sky-nebula-a)`} opacity={0.5 * strength} />
+      {/* Nebula washes parked at the edges, never behind glyphs. */}
+      <ellipse cx={x + w * 0.08} cy={y + h * 0.16} rx={w * 0.34} ry={h * 0.3}
+        fill={`url(#${paint.uid}-sky-nebula-a)`} opacity={0.62 * strength} />
+      <ellipse cx={x + w * 0.94} cy={y + h * 0.24} rx={w * 0.3} ry={h * 0.34}
+        fill={`url(#${paint.uid}-sky-nebula-b)`} opacity={0.52 * strength} />
+      <ellipse cx={x + w * 0.82} cy={y + h * 0.9} rx={w * 0.36} ry={h * 0.28}
+        fill={`url(#${paint.uid}-sky-dust)`} opacity={0.34 * strength} />
+      {/* Milky Way: unresolved starlight along a diagonal band,
+          drifting almost imperceptibly, with a dark dust lane. */}
+      <g className="cosmic-sky-drift">
+        <g transform={`rotate(${bandAngle} ${f(centreX)} ${f(centreY)})`}>
+          {milky.map((cloud, i) => (
+            <ellipse key={i} cx={f(cloud.cx)} cy={f(cloud.cy)}
+              rx={f(cloud.rx)} ry={f(cloud.ry)}
+              fill={`url(#${paint.uid}-sky-${cloud.tone === 0 ? 'nebula-a' : cloud.tone === 1 ? 'dust' : 'nebula-b'})`}
+              opacity={(cloud.tone === 1 ? 0.34 : 0.46) * strength}
+              filter={`url(#${paint.uid}-sky-blur-lg)`} />
+          ))}
+          <path
+            d={`M ${f(x - w * 0.12)} ${f(centreY + h * 0.018)} C ${f(x + w * 0.24)} ${f(centreY - h * 0.045)}, ${f(x + w * 0.58)} ${f(centreY + h * 0.052)}, ${f(x + w * 1.12)} ${f(centreY - h * 0.02)}`}
+            fill="none" stroke={paint.sky.deep}
+            strokeWidth={Math.max(10, h * 0.035)} strokeLinecap="round"
+            opacity={paint.lightStage ? 0.14 : 0.5}
+            filter={`url(#${paint.uid}-sky-blur-md)`} />
+          <path
+            d={`M ${f(x - w * 0.08)} ${f(centreY - h * 0.055)} C ${f(x + w * 0.3)} ${f(centreY - h * 0.1)}, ${f(x + w * 0.66)} ${f(centreY - h * 0.018)}, ${f(x + w * 1.08)} ${f(centreY - h * 0.075)}`}
+            fill="none" stroke={paint.sky.star}
+            strokeWidth={Math.max(5, h * 0.016)} strokeLinecap="round"
+            opacity={0.16 * strength}
+            filter={`url(#${paint.uid}-sky-blur-md)`} />
+        </g>
+      </g>
+      {/* Aurora arc high in the frame, breathing slowly. */}
+      <g className="cosmic-aurora" opacity={0.34 * strength}>
+        <path
+          d={`M ${f(x - w * 0.06)} ${f(y + h * 0.2)} C ${f(x + w * 0.24)} ${f(y + h * 0.04)}, ${f(x + w * 0.52)} ${f(y + h * 0.24)}, ${f(x + w * 0.78)} ${f(y + h * 0.08)} C ${f(x + w * 0.9)} ${f(y + h * 0.02)}, ${f(x + w * 1.02)} ${f(y + h * 0.1)}, ${f(x + w * 1.08)} ${f(y + h * 0.16)}`}
+          fill="none" stroke={paint.sky.aurora}
+          strokeWidth={Math.max(5, h * 0.014)} strokeLinecap="round"
+          filter={`url(#${paint.uid}-sky-blur-md)`} />
+        <path
+          d={`M ${f(x - w * 0.04)} ${f(y + h * 0.27)} C ${f(x + w * 0.28)} ${f(y + h * 0.12)}, ${f(x + w * 0.56)} ${f(y + h * 0.3)}, ${f(x + w * 0.86)} ${f(y + h * 0.15)}`}
+          fill="none" stroke={paint.sky.nebulaA}
+          strokeWidth={Math.max(4, h * 0.01)} strokeLinecap="round"
+          opacity="0.7" filter={`url(#${paint.uid}-sky-blur-md)`} />
+      </g>
+      {/* Distant galaxies: tilted discs with a bright core. */}
+      {galaxies.map((galaxy, i) => (
+        <g key={i} transform={`translate(${f(galaxy.x)} ${f(galaxy.y)}) rotate(${f(galaxy.tilt)})`}
+          opacity={galaxy.opacity * 0.55 * (paint.lightStage ? 0.55 : 1)}>
+          <ellipse rx={f(galaxy.rx)} ry={f(galaxy.rx * 0.34)}
+            fill="none" stroke={paint.sky.star} strokeWidth={Math.max(0.8, galaxy.rx * 0.04)} strokeDasharray="2 5" />
+          <ellipse rx={f(galaxy.rx * 0.62)} ry={f(galaxy.rx * 0.2)}
+            fill={paint.sky.dust} opacity="0.35" filter={`url(#${paint.uid}-sky-blur-sm)`} />
+          <circle r={f(Math.max(1.6, galaxy.rx * 0.1))} fill={paint.sky.star} />
+        </g>
+      ))}
+      {/* Layered star magnitudes across the whole frame. */}
+      {stars.map((star, i) => (
+        <circle key={i} cx={f(star.x)} cy={f(star.y)} r={f(star.r)}
+          fill={star.warm ? paint.sky.dust : paint.sky.star}
+          opacity={star.opacity * (paint.lightStage ? 0.5 : 1)}
+          className={star.twinkle ? 'cosmic-twinkle' : undefined}
+          style={star.twinkle ? { animationDelay: `${-star.phase}s` } : undefined} />
+      ))}
+      <rect x={x} y={y} width={w} height={h}
+        fill={`url(#${paint.uid}-sky-vignette)`}
+        opacity={band ? 0.55 : 1} />
+      {/* Fine grain breaks up dark-gradient banding. */}
+      <rect x={x} y={y} width={w} height={h} fill="#ffffff"
+        opacity={paint.lightStage ? 0.025 : 0.04}
+        filter={`url(#${paint.uid}-sky-grain)`} />
+    </g>
+  );
+}
+
 export const CosmicScene = forwardRef<SVGSVGElement, Props>(function CosmicScene(
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
-    comet = false, birthStartIndex = 0,
+    comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0,
   },
   ref,
 ) {
@@ -422,6 +596,59 @@ export const CosmicScene = forwardRef<SVGSVGElement, Props>(function CosmicScene
             <stop offset="100%" stopColor={tone} stopOpacity="0" />
           </radialGradient>
         ))}
+
+        <linearGradient id={`${uid}-sky-base`} x1="0" y1="0" x2="0.38" y2="1">
+          <stop offset="0%" stopColor={paint.sky.deep} />
+          <stop offset="42%" stopColor={paint.page} />
+          <stop offset="78%" stopColor={paint.sky.horizon} />
+          <stop offset="100%" stopColor={paint.sky.deep} />
+        </linearGradient>
+        {([
+          ['nebula-a', paint.sky.nebulaA],
+          ['nebula-b', paint.sky.nebulaB],
+          ['dust', paint.sky.dust],
+        ] as const).map(([name, color]) => (
+          <radialGradient key={name} id={`${uid}-sky-${name}`}>
+            <stop offset="0%" stopColor={color} stopOpacity={paint.lightStage ? 0.3 : 0.5} />
+            <stop offset="55%" stopColor={color} stopOpacity={paint.lightStage ? 0.13 : 0.22} />
+            <stop offset="100%" stopColor={color} stopOpacity="0" />
+          </radialGradient>
+        ))}
+        <radialGradient id={`${uid}-sky-vignette`} cx="50%" cy="46%" r="78%">
+          <stop offset="52%" stopColor={paint.sky.deep} stopOpacity="0" />
+          <stop offset="80%" stopColor={paint.sky.deep} stopOpacity={paint.lightStage ? 0.08 : 0.2} />
+          <stop offset="100%" stopColor={paint.sky.deep} stopOpacity={paint.lightStage ? 0.16 : 0.52} />
+        </radialGradient>
+        {paint.tones.map((tone, i) => (
+          <radialGradient key={`planet-${i}`} id={`${uid}-planet-${i}`} cx="34%" cy="28%" r="82%">
+            <stop offset="0%" stopColor={mixHex(tone, paint.contour, 0.55)} />
+            <stop offset="42%" stopColor={tone} />
+            <stop offset="100%" stopColor={paint.deepTones[i]} />
+          </radialGradient>
+        ))}
+        <radialGradient id={`${uid}-moon`} cx="34%" cy="28%" r="82%">
+          <stop offset="0%" stopColor={paint.contour} />
+          <stop offset="58%" stopColor={mixHex(paint.contour, paint.moon, 0.34)} />
+          <stop offset="100%" stopColor={paint.moon} />
+        </radialGradient>
+        <linearGradient id={`${uid}-comet-tail`} x1="1" y1="0.5" x2="0" y2="0.5">
+          <stop offset="0%" stopColor={paint.contour} stopOpacity="0.95" />
+          <stop offset="45%" stopColor={paint.orbit} stopOpacity="0.45" />
+          <stop offset="100%" stopColor={paint.orbit} stopOpacity="0" />
+        </linearGradient>
+        <filter id={`${uid}-sky-blur-lg`} x="-35%" y="-35%" width="170%" height="170%">
+          <feGaussianBlur stdDeviation="34" />
+        </filter>
+        <filter id={`${uid}-sky-blur-md`} x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="16" />
+        </filter>
+        <filter id={`${uid}-sky-blur-sm`} x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+        <filter id={`${uid}-sky-grain`}>
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" stitchTiles="stitch" />
+          <feColorMatrix type="saturate" values="0" />
+        </filter>
         <filter id={`${uid}-text-glow`} x="-18%" y="-18%" width="136%" height="136%">
           <feGaussianBlur stdDeviation="7" result="blur" />
           <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
@@ -431,7 +658,8 @@ export const CosmicScene = forwardRef<SVGSVGElement, Props>(function CosmicScene
           <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(1.2, paint.crayonW * 1.25)} />
         </filter>
       </defs>
-      <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={paint.page} />
+      <CosmicBackdrop paint={paint} viewBox={viewBox} seed={scene.seed}
+        band={backdrop === 'band'} index={backdropIndex} />
       {paint.mode === 'cross-stitch' && (
         <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={`url(#${uid}-aida)`} />
       )}
@@ -520,7 +748,7 @@ export const CosmicScene = forwardRef<SVGSVGElement, Props>(function CosmicScene
                 </g>
               ) : (
                 <g transform={`translate(${f(tail.comet.x)} ${f(tail.comet.y)}) rotate(${f(tail.cometAngle)})`}>
-                  <path d="M 0 0 L -92 -14 M 0 0 L -118 1 M 0 0 L -84 17" stroke={paint.contour}
+                  <path d="M 0 0 L -92 -14 M 0 0 L -118 1 M 0 0 L -84 17" stroke={`url(#${uid}-comet-tail)`}
                     strokeWidth="3.4" strokeLinecap="round" opacity="0.8" />
                   {[-34, -58, -82].map((x, i) => (
                     <circle key={x} cx={x} cy={i - 1} r={5.5 - i * 1.2} fill={paint.contour} opacity={0.42 - i * 0.11} />
@@ -573,8 +801,13 @@ export const CosmicScene = forwardRef<SVGSVGElement, Props>(function CosmicScene
             <g key={`${anchor.index}-${anchor.char}`} aria-hidden="true"
               style={{ transform, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
               {paint.mode === 'original' && (
-                <text {...common} fill="none" stroke={paint.orbit} strokeWidth="2.4"
-                  opacity={paint.lightStage ? 0.22 : 0.42} filter={`url(#${uid}-text-glow)`}>{glyph}</text>
+                <>
+                  {/* Quiet halo lifts glyphs off the busy sky. */}
+                  <text {...common} fill="none" stroke={paint.sky.deep} strokeWidth="7"
+                    opacity={paint.lightStage ? 0.18 : 0.42}>{glyph}</text>
+                  <text {...common} fill="none" stroke={paint.orbit} strokeWidth="2.4"
+                    opacity={paint.lightStage ? 0.22 : 0.5} filter={`url(#${uid}-text-glow)`}>{glyph}</text>
+                </>
               )}
               <text {...common} {...textPaint}>{glyph}</text>
             </g>
@@ -634,7 +867,7 @@ export const CosmicScene = forwardRef<SVGSVGElement, Props>(function CosmicScene
           edge, crosses high over the words, leaves the other edge. */}
       {comet && (
         <g aria-hidden="true" data-export-ignore="true" data-comet-visitor="true" className="cosmic-comet">
-          <path d="M 0 0 L -210 -38 M 0 0 L -286 -6 M 0 0 L -196 30" stroke={paint.contour}
+          <path d="M 0 0 L -210 -38 M 0 0 L -286 -6 M 0 0 L -196 30" stroke={`url(#${uid}-comet-tail)`}
             strokeWidth="5" strokeLinecap="round" opacity="0.78" />
           {[-52, -96, -142, -190, -238].map((x, i) => (
             <circle key={x} cx={x} cy={(i % 3 - 1) * 7} r={8 - i * 1.15}

@@ -392,6 +392,8 @@ export function ExportPanel({
                 exportFit={fit}
                 caretStill
                 hideCaret
+                backdrop="band"
+                backdropIndex={index}
               />
               ) : (
               <BloomScene
