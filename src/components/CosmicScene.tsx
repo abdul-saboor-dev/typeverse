@@ -1014,7 +1014,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               : 4.14 + 18.86 * 100 / Math.max(10, controls.visitorCall)) * 100 / controls.cometSpeed}s`,
             animationDelay: cometSummoned
               ? '0s'
-              : `${3 * 100 / Math.max(10, controls.visitorCall) * 100 / controls.cometSpeed}s`,
+              : `${1.4 * 100 / Math.max(10, controls.visitorCall) * 100 / controls.cometSpeed}s`,
           }}>
           <g transform={`scale(${0.55 + 100 / 111} 1)`}>
           <path d="M 0 0 L -210 -38 M 0 0 L -286 -6 M 0 0 L -196 30" stroke={`url(#${uid}-comet-tail)`}

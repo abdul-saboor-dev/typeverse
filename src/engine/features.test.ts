@@ -112,7 +112,7 @@ describe('style modes and URL params', () => {
     expect(sliderForStyle('cross-stitch')?.format(20)).toBe('20.0');
     expect(sliderForStyle('crayon')?.label).toBe('Crayon');
     expect(sliderForStyle('crayon')?.showValue).toBe(true);
-    expect(hintForStyle('original')).toContain('type to grow      tap a rose      space cuts      backspace withers      enter clears');
+    expect(hintForStyle('original')).toContain('type a word to grow · tap a rose · drag to prune · backspace withers · enter clears');
     expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
     expect(hintForStyle('crayon')).toContain('backspace rubs out');
   });
@@ -287,7 +287,8 @@ describe('butterfly lifecycle', () => {
 
   it('flies out when the garden clears and returns when it regrows', () => {
     let duo = initialButterflyDuo(perches, bounds, 4);
-    duo = step(duo, 14);
+    // First perch is short now, so the visitor arrives sooner.
+    duo = step(duo, 9);
     expect(duo.lonely.pose.mode).toBe('perch');
     for (let i = 0; i < 60 * 20 && duo.lonely.pose.mode !== 'away'; i += 1) {
       duo = stepButterflyDuo(duo, [], bounds, 1 / 60, 14 + i / 60, () => 0.5);

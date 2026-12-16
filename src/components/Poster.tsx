@@ -53,6 +53,7 @@ interface Props {
   onStyleParamsChange?: (params: StyleParams) => void;
   onShare?: () => void;
   shareBusy?: boolean;
+  shareDone?: '' | 'copied' | 'shared';
   onUndo?: () => void;
   onClear?: () => void;
   canUndo?: boolean;
@@ -151,7 +152,7 @@ function posterLines(
  */
 export function Poster({
   text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
-  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onShare, shareBusy = false, onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
+  onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high,
 }: Props) {
   const [presetId, setPresetId] = useState<PosterPresetId>(savedPresetId);
   const [progress, setProgress] = useState(0);
@@ -161,6 +162,8 @@ export function Poster({
   const [exportError, setExportError] = useState('');
   const [previewPaused, setPreviewPaused] = useState(false);
   const [previewNonce, setPreviewNonce] = useState(0);
+  const [visitorLoop, setVisitorLoop] = useState(0);
+  const lastPosterSummonRef = useRef(0);
   useEffect(() => { savedPresetId = presetId; }, [presetId]);
   const abortRef = useRef<AbortController | null>(null);
   const cancelFramesRef = useRef(false);
@@ -234,6 +237,9 @@ export function Poster({
       if (!document.hidden && now - lastPaint >= interval) {
         lastPaint = now;
         setProgress((previewElapsedRef.current / 1000 / durationSeconds) % 1);
+        // One visitor crossing per preview loop, restarted by
+        // key so it never sits in its invisible phase.
+        setVisitorLoop(Math.floor(previewElapsedRef.current / 1000 / durationSeconds));
       }
       raf = requestAnimationFrame(tick);
     };
@@ -249,11 +255,17 @@ export function Poster({
   const summonVisitor = () => {
     if (exporting) return;
     if (summonBlocker) { announce(summonBlocker); return; }
+    if (Date.now() - lastPosterSummonRef.current < 4000) {
+      announce('The visitor is already crossing the preview');
+      return;
+    }
+    lastPosterSummonRef.current = Date.now();
     setPresetId('visitor');
     setExportError('');
     setPreviewPaused(false);
     setProgress(0);
     setPreviewNonce((n) => n + 1);
+    setVisitorLoop((n) => n + 1);
     announce(world === 'cosmic'
       ? 'Comet visitor called into the poster preview'
       : world === 'ember'
@@ -622,7 +634,7 @@ export function Poster({
             </button>
             <button type="button" className="pill" onClick={onClear} disabled={Boolean(exporting) || !text} title={text ? 'Clear poster words. Undo restores them' : 'Nothing to clear yet'}>Clear</button>
             <button type="button" className="pill" onClick={onUndo} disabled={Boolean(exporting) || !canUndo} title={canUndo ? 'Undo the last change' : 'Nothing to undo yet'}>Undo</button>
-            <button type="button" className="pill" onClick={onShare} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} title={hasWords ? 'Share these words and look' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : 'Share'}</button>
+            <button type="button" className="pill" onClick={onShare} disabled={Boolean(exporting) || shareBusy} aria-busy={shareBusy} aria-disabled={!hasWords} title={hasWords ? 'Share these words and look' : 'Add a word first, then share'}>{shareBusy ? 'Sharing' : shareDone === 'copied' ? 'Copied' : shareDone === 'shared' ? 'Shared' : 'Share link'}</button>
           </div>
           {!hasWords && (
             <p className="poster-note">Add a word to export.</p>
@@ -861,7 +873,9 @@ export function Poster({
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
-                    fireflies={presetId === 'visitor' && !reducedMotion}
+                    fireflies={presetId === 'visitor' && !reducedMotion && hasWords}
+                    fireflyKey={previewNonce * 1000 + visitorLoop}
+                    fireflySummoned={presetId === 'visitor'}
                   />
                 ) : world === 'cosmic' ? (
                   <CosmicScene
@@ -881,7 +895,9 @@ export function Poster({
                     backdropIndex={index}
                     backgroundMode={backgroundMode}
                     quality={quality}
-                    comet={presetId === 'visitor' && !reducedMotion}
+                    comet={presetId === 'visitor' && !reducedMotion && hasWords}
+                    cometKey={previewNonce * 1000 + visitorLoop}
+                    cometSummoned={presetId === 'visitor'}
                   />
                 ) : (
                   <BloomScene
@@ -898,7 +914,7 @@ export function Poster({
                     ambientPhase="idle"
                     ambientCycle={0}
                     perchIndex={frame.perchStep}
-                    butterflyPoses={presetId === 'visitor' ? undefined : EMPTY_POSES}
+                    butterflyPoses={presetId === 'visitor' && hasWords ? undefined : EMPTY_POSES}
                     styleMode={styleMode}
                     styleParams={styleParams}
                     hideCaret
@@ -911,6 +927,11 @@ export function Poster({
               </div>
             ))}
           </div>
+          {!hasWords && (
+            <p className="poster-empty-invite" aria-hidden="true" style={{ color: theme.uiText }}>
+              type a word
+            </p>
+          )}
         </div>
         {/* Full-word artwork kept offscreen for export serialisation. */}
         {exportSourceReady && (

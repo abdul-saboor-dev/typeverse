@@ -301,7 +301,7 @@ export function stepButterflyDuo(
   const toPerch = () => {
     next.phase = 'lonely-perch';
     next.phaseTime = 0;
-    next.phaseFor = 6 + random() * 5;
+    next.phaseFor = next.events === 0 ? 3.5 + random() * 2 : 6 + random() * 5;
     setMode(lonely, 'perch');
     lonely.vx = 0;
     lonely.vy = 0;

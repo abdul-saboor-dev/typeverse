@@ -745,11 +745,11 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
           data-firefly-summoned={fireflySummoned || undefined} className="ember-firefly"
           style={{
             animationDuration: `${(fireflySummoned
-              ? 15
+              ? 25
               : 4.5 + 19.5 * 100 / Math.max(10, controls.visitorCall)) * 100 / controls.visitorSpeed}s`,
             animationDelay: fireflySummoned
               ? '0s'
-              : `${2.5 * 100 / Math.max(10, controls.visitorCall) * 100 / controls.visitorSpeed}s`,
+              : `${1.2 * 100 / Math.max(10, controls.visitorCall) * 100 / controls.visitorSpeed}s`,
           }}>
           <g className="ember-firefly-body">
             <FireflyBody paint={paint} />

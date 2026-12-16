@@ -64,3 +64,31 @@ export function isComposingEvent(event: {
 export function stripLeadingSpaces(text: string): string {
   return text.replace(/^ +/, '');
 }
+
+/** Pruned growth ids encode seed, letter index and (for plants)
+ * the letter itself. After an edit, a cut whose letter moved or
+ * changed must not silently prune the new growth in its place:
+ * backspacing a pruned letter and retyping it grows fresh.
+ * Replace edits clear every cut. */
+export function livePrunedIds(
+  prunedIds: string[],
+  previousText: string,
+  nextText: string,
+  seed: number,
+): string[] {
+  if (editKind(previousText, nextText) === 'replace') return [];
+  const chars = [...nextText];
+  return prunedIds.filter((id) => {
+    const plant = id.match(/^plant-(\d+)-(\d+)-([\s\S])$/u);
+    if (plant) {
+      return Number(plant[1]) === seed
+        && chars[Number(plant[2])] === plant[3];
+    }
+    const other = id.match(/^(?:runner|tail)-(\d+)-(\d+)(?:-|$)/);
+    if (other) {
+      return Number(other[1]) === seed
+        && Number(other[2]) < chars.length;
+    }
+    return false;
+  });
+}

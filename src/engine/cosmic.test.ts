@@ -85,7 +85,7 @@ describe('Cosmic world state', () => {
     expect(hintForWorldStyle('cosmic', 'original')).toContain('drag bends gravity');
     expect(hintForWorldStyle('cosmic', 'crayon')).toContain('backspace rubs out');
     expect(hintForWorldStyle('bloom', 'original'))
-      .toBe('type to grow      tap a rose      space cuts      backspace withers      enter clears');
+      .toBe('type a word to grow · tap a rose · drag to prune · backspace withers · enter clears');
   });
 });
 

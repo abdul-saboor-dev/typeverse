@@ -24,12 +24,12 @@ import {
 } from './engine/preloader';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, removeLastCodePoint, sanitiseText } from './engine/urlState';
 import {
-  deleteLastWord, editKind, isComposingEvent, shouldCoalesceEdit,
+  deleteLastWord, editKind, isComposingEvent, livePrunedIds, shouldCoalesceEdit,
   stripLeadingSpaces, type EditBurst,
 } from './engine/typing';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
 import { generateEmberScene, emberGrowthIds, type EmberScene as EmberSceneModel } from './engine/ember';
-import { hintForWorldStyle, isRetiredWorldParam, type WorldId } from './engine/world';
+import { hintForWorldStyle, isRetiredWorldParam, shortHintForWorld, type WorldId } from './engine/world';
 import { pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
@@ -46,7 +46,7 @@ import {
 } from './engine/authoredMotion';
 import {
   clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap, nearestEmberTap,
-  visitorSummonReady, type ClickBurst,
+  isVisitorWord, visitorSummonReady, type ClickBurst,
 } from './engine/clickMotion';
 
 // Code splitting: the first paint only needs the active world.
@@ -276,6 +276,9 @@ export default function App() {
       : parseStyleUrl(window.location.search).params);
   const [exportOpen, setExportOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
+  const [shareDone, setShareDone] = useState<'' | 'copied' | 'shared'>('');
+  const shareDoneTimerRef = useRef(0);
+  const [hasTyped, setHasTyped] = useState(() => Boolean(state.text.trim()));
   const [posterExporting, setPosterExporting] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -340,6 +343,13 @@ export default function App() {
   const lastGravityPaintRef = useRef(0);
   const sceneRef = useRef<Scene | null>(null);
   const previousSceneRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
+  const previousCosmicRef = useRef<{ scene: CosmicSceneModel; fit: SceneFit; seed: number } | null>(null);
+  const previousEmberRef = useRef<{ scene: EmberSceneModel; fit: SceneFit; seed: number } | null>(null);
+  const previousBirthTextRef = useRef<{ text: string; seed: number } | null>(null);
+  const previousTextRef = useRef(state.text);
+  const posterEditHistoryRef = useRef(false);
+  const helpOpenRef = useRef(false);
+  const moreOpenRef = useRef(false);
   const suppressGhostRef = useRef(false);
   const ghostKeyRef = useRef(0);
   const preloaderLettersRef = useRef(0);
@@ -638,7 +648,6 @@ export default function App() {
   // Cosmic collapse on backspace and preloader backspacing: the
   // removed system shrinks into its anchor while stardust shards
   // burst off the body. Letter and recentring stay instant.
-  const previousCosmicRef = useRef<{ scene: CosmicSceneModel; fit: SceneFit; seed: number } | null>(null);
   useEffect(() => {
     if (!cosmicScene) return;
     const previous = previousCosmicRef.current;
@@ -660,7 +669,6 @@ export default function App() {
   }, [cosmicScene, fit, state.seed, reducedMotion, isCosmic, addCosmicGhost, burstStardust]);
 
   // Ember ash pop on backspace and preloader backspacing.
-  const previousEmberRef = useRef<{ scene: EmberSceneModel; fit: SceneFit; seed: number } | null>(null);
   useEffect(() => {
     if (!emberScene) return;
     const previous = previousEmberRef.current;
@@ -683,13 +691,13 @@ export default function App() {
 
   // Birth pops too: a few drops jump off each new rose as it
   // blooms open, timed to the rose delay rather than the key.
-  const previousBirthRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
   useEffect(() => {
     if (!scene && !cosmicScene && !emberScene) return;
-    const previous = previousBirthRef.current;
-    if (scene) previousBirthRef.current = { scene, fit, seed: state.seed };
+    const previous = previousBirthTextRef.current;
+    const previousScene = previousSceneRef.current?.scene;
+    previousBirthTextRef.current = { text: displayText, seed: state.seed };
     if (!previous || reducedMotion || previous.seed !== state.seed) return;
-    const before = previous.scene.text;
+    const before = previous.text;
     const after = displayText;
     if (after.length <= before.length || !after.startsWith(before)) return;
     if (isEmber) {
@@ -721,7 +729,7 @@ export default function App() {
       }, motionDuration(760, COSMIC_MOTION.birthSpeed));
       return () => window.clearTimeout(timer);
     }
-    const beforeIds = new Set(previous.scene.plants.map((plant) => plant.id));
+    const beforeIds = new Set((previousScene?.plants ?? []).map((plant) => plant.id));
     if (!scene) return;
     const fresh = scene.plants.filter(
       (plant) => !beforeIds.has(plant.id) && !stillIds.has(plant.id) && plant.flower,
@@ -749,9 +757,28 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 3200);
   }, []);
 
+  // A retired-link landing toast is initial state, so announce
+  // never started its expiry timer. Give it one.
   useEffect(() => {
-    if (helpOpen) helpCloseRef.current?.focus({ preventScroll: true });
+    if (!toast) return;
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(''), 5200);
+    return () => window.clearTimeout(toastTimer.current);
+    // Mount only: later toasts run on announce's own timer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (state.text.trim()) setHasTyped(true);
+    setShareDone('');
+  }, [state.text, state.world]);
+
+  useEffect(() => {
+    helpOpenRef.current = helpOpen;
+    if (helpOpen) { dragRef.current = null; helpCloseRef.current?.focus({ preventScroll: true }); }
   }, [helpOpen]);
+
+  useEffect(() => { moreOpenRef.current = moreOpen; }, [moreOpen]);
 
   // Secondary actions live in one More menu. It closes on an
   // outside tap or Escape and returns focus to its trigger.
@@ -833,7 +860,8 @@ export default function App() {
     if (connection?.saveData || connection?.effectiveType === '2g'
       || connection?.effectiveType === 'slow-2g') return;
     const load = () => {
-      void (isCosmic ? loadBloomScene() : loadCosmicScene());
+      void loadBloomScene();
+      void loadCosmicScene();
       void loadEmberScene();
       void loadExportPanel();
     };
@@ -843,7 +871,7 @@ export default function App() {
       if (idle !== undefined) window.cancelIdleCallback?.(idle);
       window.clearTimeout(timer);
     };
-  }, [quality.prefetch, preloader, mode, isCosmic]);
+  }, [quality.prefetch, preloader, mode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -969,7 +997,8 @@ export default function App() {
         preloaderSettlingRef.current = false;
         setPreloader(null);
         preloaderLettersRef.current = 0;
-        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        if (!helpOpenRef.current && !moreOpenRef.current
+          && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
           inputRef.current?.focus({ preventScroll: true });
         }
       } else {
@@ -993,7 +1022,7 @@ export default function App() {
   // The chrome pop plays once, when the whole screen appears.
   useEffect(() => {
     if (!chromePop) return;
-    const timer = window.setTimeout(() => setChromePop(false), 700);
+    const timer = window.setTimeout(() => setChromePop(false), 900);
     return () => window.clearTimeout(timer);
   }, [chromePop]);
 
@@ -1070,6 +1099,14 @@ export default function App() {
     // across scene changes so nobody teleports.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasButterflyGarden, preloader, mode, reducedMotion, exportOpen, helpOpen]);
+
+  // Toggling reduced motion mid-fall used to freeze roses and
+  // drops on stage forever. Clear them instead.
+  useEffect(() => {
+    if (!reducedMotion) return;
+    setFallingRoses([]);
+    setPopDrops([]);
+  }, [reducedMotion]);
 
   // Popped roses and drops fall under gravity, then clear.
   useEffect(() => {
@@ -1216,6 +1253,8 @@ export default function App() {
     cancelPreloader();
     noteInteraction();
     editBurstRef.current = null;
+    posterEditHistoryRef.current = false;
+    dragRef.current = null;
     setHistory((current) => current.slice(0, -1));
     setFuture((current) => [...current.slice(-49), state]);
     // Undo restores instantly: anything coming back is marked still,
@@ -1257,7 +1296,7 @@ export default function App() {
     setPopDrops([]);
     clearClickMotion();
     setState(previous);
-    announce(previous.text.trim() ? 'Undone. Previous words and settings restored' : 'Undone. Stage restored');
+    announce(previous.text.trim() ? 'Undone. Previous words restored' : 'Undone. Stage restored');
     if (mode === 'type') focusStage();
   }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode]);
 
@@ -1267,6 +1306,8 @@ export default function App() {
     cancelPreloader();
     noteInteraction();
     editBurstRef.current = null;
+    posterEditHistoryRef.current = false;
+    dragRef.current = null;
     setFuture((current) => current.slice(0, -1));
     setHistory((current) => [...current.slice(-49), state]);
     setStillIds(new Set(allGrowthIds(next.text, next.seed)));
@@ -1281,7 +1322,7 @@ export default function App() {
     setPopDrops([]);
     clearClickMotion();
     setState(next);
-    announce(next.text.trim() ? 'Redone. Words and settings restored' : 'Redone. Stage restored');
+    announce(next.text.trim() ? 'Redone. Words restored' : 'Redone. Stage restored');
     if (mode === 'type') focusStage();
   }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode]);
 
@@ -1525,7 +1566,7 @@ export default function App() {
     // retyping grows a fresh garden instead of a canned repeat.
     const seed = seedForNewWord(state.text, nextText, state.seed);
     pruneStillIds(nextText, seed);
-    const next = { ...state, text: nextText, seed, prunedIds: seed === state.seed ? state.prunedIds : [] };
+    const next = { ...state, text: nextText, seed, prunedIds: seed === state.seed ? livePrunedIds(state.prunedIds, state.text, nextText, seed) : [] };
     // One undo step per typing burst. A paste is its own step
     // and never absorbs the keystrokes after it.
     const kind = editKind(state.text, nextText);
@@ -1548,7 +1589,6 @@ export default function App() {
 
   // Poster words update live without a history entry per keystroke.
   // Starting from empty rerolls the seed, same as typing on stage.
-  const posterEditHistoryRef = useRef(false);
   const handlePosterText = (value: string) => {
     const nextText = stripLeadingSpaces(sanitiseText(value));
     if ([...value].length > MAX_TEXT_LENGTH
@@ -1581,6 +1621,7 @@ export default function App() {
     }
     cancelPreloader();
     noteInteraction();
+    dragRef.current = null;
     setFallingRoses([]);
     setPopDrops([]);
     clearClickMotion();
@@ -1617,6 +1658,8 @@ export default function App() {
     // every flower pops off with drops and falls away. The
     // butterflies fly out through the edges on their own.
     suppressGhostRef.current = true;
+    posterEditHistoryRef.current = false;
+    dragRef.current = null;
     setGhosts([]);
     setCosmicGhosts([]);
     setEmberGhosts([]);
@@ -1697,6 +1740,8 @@ export default function App() {
       return;
     }
     noteInteraction();
+    posterEditHistoryRef.current = false;
+    dragRef.current = null;
     suppressGhostRef.current = true;
     setGhosts([]);
     setCosmicGhosts([]);
@@ -1715,7 +1760,17 @@ export default function App() {
   };
 
   const changeBackground = (background: BackgroundId) => {
-    if (background === state.background) return;
+    cancelPreloader();
+    if (background === state.background) {
+      // Clicking the signature dot pins it as an explicit
+      // choice, so a world switch keeps it.
+      if (!state.backgroundChosen) {
+        noteInteraction();
+        updateWithHistory({ ...state, backgroundChosen: true });
+        announce(`${BACKGROUNDS[background].label} palette pinned`);
+      }
+      return;
+    }
     // Palette switches instantly, garden preserved, like the
     // reference. The preloader only ever runs once, on load.
     noteInteraction();
@@ -1725,6 +1780,7 @@ export default function App() {
   };
 
   const changeBackgroundMode = (backgroundMode: BackgroundMode) => {
+    cancelPreloader();
     if (backgroundMode === state.backgroundMode) return;
     // Palette colour stays the base theme either way. Minimal
     // removes the signature motifs; Themed tints them by palette.
@@ -1737,6 +1793,7 @@ export default function App() {
   };
 
   const changeStyle = (next: StyleMode) => {
+    cancelPreloader();
     if (next === styleMode) return;
     noteInteraction();
     // Complete garden, instant crossfade: existing growth is marked
@@ -1751,13 +1808,24 @@ export default function App() {
     windTrailRef.current = [];
     setSliderDraft(null);
     pendingStyleRef.current = null;
+    setFuture([]);
     setStyleMode(next);
     announce(`${STYLE_LABELS[next]} style selected${next === 'original' ? '' : '. Adjust its slider under the style choices'}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
   const changeWorld = (world: WorldId) => {
+    cancelPreloader();
     if (world === state.world) return;
+    // A drag never survives into another world, where the same
+    // pointer would be reinterpreted as scissors or gravity.
+    dragRef.current = null;
+    posterEditHistoryRef.current = false;
+    // Stale per-world scenes must not un-grow on return.
+    previousSceneRef.current = null;
+    previousCosmicRef.current = null;
+    previousEmberRef.current = null;
+    previousBirthTextRef.current = null;
     // World and background are separate choices. An explicit
     // palette is preserved exactly. Before any palette choice,
     // Cosmic lands on Void Nebula, Ember on Ember Night and
@@ -1818,6 +1886,9 @@ export default function App() {
           url,
         });
         announce('Shared from the share sheet');
+        setShareDone('shared');
+        window.clearTimeout(shareDoneTimerRef.current);
+        shareDoneTimerRef.current = window.setTimeout(() => setShareDone(''), 1800);
         setShareBusy(false);
         if (mode === 'type') focusStage();
         return;
@@ -1834,7 +1905,10 @@ export default function App() {
     }
     try {
       await navigator.clipboard.writeText(url);
-      announce('Share link copied');
+      announce(isCosmic ? 'System link copied' : isEmber ? 'Hearth link copied' : 'Garden link copied');
+      setShareDone('copied');
+      window.clearTimeout(shareDoneTimerRef.current);
+      shareDoneTimerRef.current = window.setTimeout(() => setShareDone(''), 1800);
     } catch {
       announce('Copy was blocked. The share link is ready in the address bar');
     } finally {
@@ -1877,12 +1951,23 @@ export default function App() {
     return null;
   }
 
-  function summonVisitor(source: 'button' | 'tap' | 'keyboard'): boolean {
+  function summonVisitor(source: 'button' | 'tap' | 'keyboard' | 'word'): boolean {
     if (mode !== 'type' || exportOpen) return false;
     cancelPreloader();
     const blocker = visitorSummonBlocker();
     if (blocker) {
       if (source !== 'tap') announce(blocker);
+      return false;
+    }
+    // Spam clicks restart nothing: a visitor already crossing
+    // finishes its crossing, and the toast fires once.
+    const alreadyVisiting = isEmber ? fireflySummoned
+      : isCosmic ? cometSummoned
+        : butterflyVisitorActive(duoRef.current);
+    if (alreadyVisiting && Date.now() - lastVisitorSummonRef.current < 9000) {
+      if (source !== 'tap') announce(isEmber
+        ? 'Fireflies are already crossing'
+        : isCosmic ? 'The comet is already crossing' : 'The butterfly visitor is already here');
       return false;
     }
     noteInteraction();
@@ -1921,6 +2006,19 @@ export default function App() {
     if (source !== 'tap') announce('Butterfly visitor called. It flies in from the edge');
     return true;
   }
+
+  // Typing a visitor word exactly calls the visitor. Shared
+  // links start with previous text set, so they never trigger.
+  useEffect(() => {
+    const previous = previousTextRef.current;
+    previousTextRef.current = state.text;
+    if (mode !== 'type' || preloader || exportOpen) return;
+    if (!isVisitorWord(state.text) || isVisitorWord(previous)) return;
+    if (Date.now() - lastVisitorSummonRef.current < 4000) return;
+    summonVisitor('word');
+    // summonVisitor reads current state; text change is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.text, mode, preloader, exportOpen]);
 
   function addClickBurst(burst: Omit<ClickBurst, 'id'>) {
     clickBurstIdRef.current += 1;
@@ -2381,6 +2479,7 @@ export default function App() {
             onStyleParamsChange={setStyleParams}
             onShare={() => { void share(); }}
             shareBusy={shareBusy}
+            shareDone={shareDone}
             onUndo={undo}
             onClear={clearGarden}
             canUndo={history.length > 0}
@@ -2410,6 +2509,12 @@ export default function App() {
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onClick={onStageClick}
+        onLostPointerCapture={() => {
+          dragRef.current = null;
+          clearGravityWell();
+          setWindTrail([]);
+          windTrailRef.current = [];
+        }}
         onPointerCancel={(event) => {
           if (dragRef.current?.pointerId !== event.pointerId) return;
           if (dragRef.current.pruning) lastPruneAtRef.current = Date.now();
@@ -2539,7 +2644,7 @@ export default function App() {
         <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
           <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : isEmber ? 'Hearth actions' : 'Garden actions'}>
-            <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-label={isCosmic ? 'Share system' : isEmber ? 'Share hearth' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isEmber ? 'Share this exact hearth (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : 'share'}</button>
+            <button type="button" className="action-primary" onClick={share} disabled={shareBusy} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : isEmber ? 'Share hearth' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isEmber ? 'Share this exact hearth (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
             <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : isEmber ? 'Regrow hearth' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
             <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
             <button
@@ -2658,9 +2763,9 @@ export default function App() {
         </div>
 
         {!state.text && (
-        <p className={`hint${chromeClass}`} role="note" aria-label={`Keyboard hints: ${hintForWorldStyle(state.world, styleMode).replace(/\s+/g, ' ')}`}>
-          <span className="hint-full">{hintForWorldStyle(state.world, styleMode)}</span>
-          <span className="hint-compact">{hintForWorldStyle(state.world, styleMode, true)}</span>
+        <p className={`hint${chromeClass}`} role="note" aria-label={`Keyboard hints: ${(hasTyped ? shortHintForWorld(state.world) : hintForWorldStyle(state.world, styleMode)).replace(/\s+/g, ' ')}`}>
+          <span className="hint-full">{hasTyped ? shortHintForWorld(state.world) : hintForWorldStyle(state.world, styleMode)}</span>
+          <span className="hint-compact">{hasTyped ? shortHintForWorld(state.world, true) : hintForWorldStyle(state.world, styleMode, true)}</span>
         </p>
         )}
 
