@@ -121,7 +121,7 @@ export function applyStyleUrl(
 export function hintForStyle(style: StyleMode): string {
   const verb = {
     original: 'withers',
-    'cross-stitch': 'unpicks',
+    'cross-stitch': 'unstitches',
     thread: 'unstitches',
     ink: 'erases',
     crayon: 'rubs out',

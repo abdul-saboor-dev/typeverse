@@ -97,7 +97,7 @@ describe('style modes and URL params', () => {
     expect(sliderForStyle('crayon')?.label).toBe('Crayon');
     expect(sliderForStyle('crayon')?.showValue).toBe(false);
     expect(hintForStyle('original')).toContain('type to grow      space cuts      backspace withers      enter clears');
-    expect(hintForStyle('cross-stitch')).toContain('backspace unpicks');
+    expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
     expect(hintForStyle('thread')).toContain('backspace unstitches');
     expect(hintForStyle('ink')).toContain('backspace erases');
     expect(hintForStyle('crayon')).toContain('backspace rubs out');
@@ -166,6 +166,11 @@ describe('export panel specs', () => {
       expect(end.scale).toBeCloseTo(start.scale, 5);
       expect(end.reveal).toBeGreaterThanOrEqual(start.reveal);
     }
+    // Grow reveals sequentially, then holds full.
+    expect(exportMotionFrame('grow', 0).reveal).toBe(0);
+    expect(exportMotionFrame('grow', 0.26).reveal).toBeGreaterThan(0.3);
+    expect(exportMotionFrame('grow', 0.26).reveal).toBeLessThan(0.8);
+    expect(exportMotionFrame('grow', 0.7).reveal).toBe(1);
     expect(exportMotionFrame('typed', 0.36).reveal).toBeGreaterThan(0.3);
     expect(exportMotionFrame('typed', 0.36).reveal).toBeLessThan(0.8);
     expect(exportMotionFrame('typed', 0.9).reveal).toBe(1);

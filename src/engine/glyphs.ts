@@ -35,7 +35,7 @@ function measureContext(): CanvasRenderingContext2D | null {
   if (context !== undefined) return context;
   try {
     context = document.createElement('canvas').getContext('2d');
-    if (context) context.font = `400 ${BASE_FONT_SIZE}px ${FONT_STACK}`;
+    if (context) context.font = `500 ${BASE_FONT_SIZE}px ${FONT_STACK}`;
   } catch {
     context = null;
   }

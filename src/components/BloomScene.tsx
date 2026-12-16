@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useRef } from 'react';
+import { forwardRef, useId, useRef } from 'react';
 import {
   ASCENDER,
   BIRTH_TIMING,
@@ -124,6 +124,17 @@ function resolveRenderStyle(
     crayonW: params.crw * unit,
     stitchCell: X_HEIGHT / params.spx,
   };
+  if (mode === 'crayon') {
+    // Crayon at its lightest weight still reads bright: white type
+    // and red-orange roses on dark stages, full opacity.
+    const darkStage = shade(theme.page, 1).match(/\d+/g)
+      ?.reduce((sum, channel) => sum + Number(channel), 0) ?? 0;
+    if (darkStage < 330) {
+      base.text = '#ffffff';
+      base.flower = '#ff4b24';
+      base.contour = '#fff3e8';
+    }
+  }
   // Ink keeps the selected palette ground and ink colours. Only
   // the drawing language changes: hatched type, contour roses and
   // sparse ruled lines over the palette stage.
@@ -278,7 +289,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
             : rs.mode === 'crayon' ? rs.flower
             : theme.flower
           }
-          fillOpacity={rs.mode === 'crayon' ? 0.78 : 1}
+          fillOpacity={1}
           stroke={rs.mode === 'thread' || rs.mode === 'ink' || rs.mode === 'crayon' ? rs.flower : 'none'}
           strokeWidth={rs.mode === 'thread' ? rs.threadW : rs.mode === 'ink' ? rs.penW : rs.crayonW * 1.5}
           strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.6} ${rs.threadW * 1.7}` : undefined}
@@ -338,11 +349,30 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
   );
 }
 
+/** Thread keeps one smooth coral arc where each rose sat: the
+ * spiral contour in dashed thread, no solid head, no letter. */
+function ThreadArc({ flower, rs }: { flower: FlowerSpec; rs: RenderStyle }) {
+  const radius = flower.diameter / 2;
+  return (
+    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 ${f(flower.squash)})`}
+      fill="none" stroke={rs.flower} strokeLinecap="round">
+      {flower.contours.slice(0, 3).map((arc, i) => (
+        <path
+          key={i}
+          d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy, arc.wavy)}
+          strokeWidth={rs.threadW * 0.92}
+          strokeDasharray={`${rs.threadW * 2.6} ${rs.threadW * 1.6}`}
+        />
+      ))}
+    </g>
+  );
+}
+
 function LeafShape({ length, theme, rs }: { length: number; theme: BackgroundTheme; rs: RenderStyle }) {
   const l = length;
   // Narrow lanceolate blade, widest below the middle with a
   // pointed curved tip, staying in negative space.
-  const w = l * 0.25;
+  const w = l * 0.34;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
@@ -423,7 +453,7 @@ function Bud({ bud, theme, rs, direction, mode, delayOverride }: {
             : rs.mode === 'thread' || rs.mode === 'ink' ? 'none'
             : rs.flower
           }
-          fillOpacity={rs.mode === 'crayon' ? 0.78 : 1}
+          fillOpacity={1}
           stroke={rs.mode === 'thread' || rs.mode === 'ink' || rs.mode === 'crayon' ? rs.flower : 'none'}
           strokeWidth={rs.mode === 'thread' ? rs.threadW : rs.mode === 'ink' ? rs.penW : rs.crayonW}
           strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.4} ${rs.threadW * 1.6}` : undefined}
@@ -505,6 +535,10 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
             {!threadOnly && plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />}
             {!threadOnly && plant.extraHeads.filter((head) => head.layer === 'back').map((head, i) => (
               <Flower key={`extra-back-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} />
+            ))}
+            {threadOnly && plant.flower && <ThreadArc flower={plant.flower} rs={rs} />}
+            {threadOnly && plant.extraHeads.map((head, i) => (
+              <ThreadArc key={`thread-arc-${i}`} flower={head} rs={rs} />
             ))}
           </>
         )}
@@ -706,32 +740,19 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const rs = resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale);
   const svgNodeRef = useRef<SVGSVGElement | null>(null);
-  const previousStyleRef = useRef(styleMode);
-  // Style switches crossfade the complete garden instantly. The
-  // scene never remounts, so no partial word or stray growth can
-  // appear while the new rendering takes over.
-  useEffect(() => {
-    if (previousStyleRef.current === styleMode) return;
-    previousStyleRef.current = styleMode;
-    if (caretStill) return;
-    svgNodeRef.current?.animate(
-      [{ opacity: 0.28 }, { opacity: 1 }],
-      { duration: 220, easing: 'ease-out' },
-    );
-  }, [styleMode, caretStill]);
+  // Style switches are instant: same seed, same layout, colours
+  // swap in one frame with no crossfade dimming the white and
+  // coral. The scene never remounts.
   const setSvgRef = (node: SVGSVGElement | null) => {
     svgNodeRef.current = node;
     if (typeof ref === 'function') ref(node);
     else if (ref) (ref as { current: SVGSVGElement | null }).current = node;
   };
   const stitch = (color: string) => (
-    <>
-      {/* A soft thread-colour ground under bright crosses keeps
-          coarse spx values filled instead of lattice-like. */}
-      <rect width={rs.stitchCell} height={rs.stitchCell} fill={color} opacity="0.42" />
-      <path d={`M ${f(rs.stitchCell * 0.08)} ${f(rs.stitchCell * 0.08)} L ${f(rs.stitchCell * 0.92)} ${f(rs.stitchCell * 0.92)} M ${f(rs.stitchCell * 0.92)} ${f(rs.stitchCell * 0.08)} L ${f(rs.stitchCell * 0.08)} ${f(rs.stitchCell * 0.92)}`}
-        stroke={color} strokeWidth={Math.max(2, rs.stitchCell * 0.52)} strokeLinecap="round" />
-    </>
+    // True sampled crosses on the aida grid. No colour ground
+    // under them, so the pattern never reads as halftone dots.
+    <path d={`M ${f(rs.stitchCell * 0.06)} ${f(rs.stitchCell * 0.06)} L ${f(rs.stitchCell * 0.94)} ${f(rs.stitchCell * 0.94)} M ${f(rs.stitchCell * 0.94)} ${f(rs.stitchCell * 0.06)} L ${f(rs.stitchCell * 0.06)} ${f(rs.stitchCell * 0.94)}`}
+      stroke={color} strokeWidth={Math.max(2.4, rs.stitchCell * 0.8)} strokeLinecap="round" />
   );
 
   return (
@@ -741,7 +762,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label={displayText ? `The word ${displayText} surrounded by generated flowers and leaves` : 'An empty Typeverse garden waiting for a word'}
+      aria-label={displayText ? `Garden spelling ${displayText}` : 'Empty garden, type a word'}
       xmlns="http://www.w3.org/2000/svg"
       style={rs.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' } : undefined}
     >
@@ -759,7 +780,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           {stitch(rs.contour)}
         </pattern>
         <pattern id={`${uid}-aida`} width={rs.stitchCell} height={rs.stitchCell} patternUnits="userSpaceOnUse">
-          <circle cx={rs.stitchCell / 2} cy={rs.stitchCell / 2} r={Math.max(0.7, rs.stitchCell * 0.085)} fill={rs.text} opacity="0.16" />
+          <circle cx={rs.stitchCell / 2} cy={rs.stitchCell / 2} r={Math.max(0.7, rs.stitchCell * 0.08)} fill={rs.text} opacity="0.18" />
         </pattern>
         <pattern id={`${uid}-hatch`} width="3.6" height="3.6" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
           <rect width="3.6" height="3.6" fill="none" />
@@ -767,7 +788,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         </pattern>
         <filter id={`${uid}-rough`} x="-8%" y="-8%" width="116%" height="116%">
           <feTurbulence type="fractalNoise" baseFrequency="0.055" numOctaves="2" seed="7" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(2, (rs.mode === 'ink' ? rs.penW : rs.crayonW) * 1.9)} />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(1.2, (rs.mode === 'ink' ? rs.penW : rs.crayonW) * 0.95)} />
         </filter>
       </defs>
       <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={rs.page} />
@@ -840,7 +861,9 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             className: 'scene-text',
             fontFamily: "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif",
             fontSize: scene.fontSize,
-            fontWeight: 300,
+            // Sturdier serif: weight 500 thickens the horizontals
+            // and hairlines at stage scale.
+            fontWeight: 500,
             textAnchor: 'middle' as const,
           };
           const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px) scale(${fit.condense}, ${glyphY})`;

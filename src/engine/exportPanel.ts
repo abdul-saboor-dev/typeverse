@@ -64,13 +64,17 @@ export function exportMotionFrame(motion: ExportMotionId, progress: number): Exp
         reveal: 1,
       };
     case 'grow': {
+      // Sequential reveal left to right across the first half,
+      // hold full, then settle back for the loop. Six seconds at
+      // twelve characters.
+      const reveal = t < 0.52 ? easeInOut(t / 0.52) : 1;
       const bloom = easeInOut(clamp01(t / 0.5)) * (1 - easeInOut(clamp01((t - 0.68) / 0.32)));
       return {
-        scale: 0.92 + 0.1 * bloom,
-        rotateDeg: 0.4 * wave,
-        translateY: -8 * bloom,
-        opacity: 0.78 + 0.22 * bloom,
-        reveal: 1,
+        scale: 0.96 + 0.05 * bloom,
+        rotateDeg: 0,
+        translateY: -4 * bloom,
+        opacity: 1,
+        reveal,
       };
     }
     case 'typed': {
