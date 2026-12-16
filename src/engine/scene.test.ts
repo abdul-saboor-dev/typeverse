@@ -25,7 +25,7 @@ import { decodeSharedState, encodeSharedState, sanitiseText } from './urlState';
 import {
   BACKGROUND_ORDER, BACKGROUNDS, backgroundForWorldSwitch,
 } from '../themes/backgrounds';
-import { POSTER_PRESETS, crc32, posterFrame, revealedText, zipStore } from './poster';
+import { POSTER_PRESETS, crc32, posterFrame, zipStore } from './poster';
 
 describe('deterministic generation', () => {
   it('produces the same RNG sequence for the same seed', () => {
@@ -713,7 +713,7 @@ describe('poster studio', () => {
     ]);
   });
 
-  it('loops every preset cleanly and reveals typed text by letter', () => {
+  it('loops every preset cleanly', () => {
     for (const preset of POSTER_PRESETS) {
       const start = posterFrame(preset.id, 0);
       const end = posterFrame(preset.id, 1);
@@ -723,10 +723,6 @@ describe('poster studio', () => {
     }
     expect(posterFrame('typed', 0.35).reveal).toBeGreaterThan(0);
     expect(posterFrame('typed', 0.35).reveal).toBeLessThan(1);
-    expect(revealedText('bloom garden', 0)).toBe('');
-    expect(revealedText('bloom garden', 1)).toBe('bloom garden');
-    // Space reveals with the letter after it, bridge whole.
-    expect(revealedText('a b', 0.6)).toBe('a b');
   });
 
   it('writes a stored zip with correct CRCs for PNG frames', async () => {

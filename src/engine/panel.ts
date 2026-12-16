@@ -55,6 +55,6 @@ export const EXPORT_FORMAT_HELP = {
 
 export const EXPORT_MOTION_HELP = {
   sway: 'Gentle drift, best for a calm loop',
-  grow: 'Whole artwork reveals and opens, then settles',
-  typed: 'Artwork reveals in reading direction across the frame',
+  grow: 'Artwork reveals and opens over a still backdrop, then settles',
+  typed: 'Artwork reveals over a still backdrop in reading direction',
 } as const;

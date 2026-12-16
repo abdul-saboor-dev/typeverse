@@ -49,6 +49,8 @@ interface Props {
   birthStartIndex?: number;
   /** Full stage sky, or one band of a stacked export/poster frame. */
   backdrop?: 'full' | 'band' | 'frame' | 'none';
+  /** False renders the still backdrop layer alone for Reveal. */
+  artwork?: boolean;
   /** Frame geometry when this line carries the one continuous
    * backdrop for a stacked Export or Poster frame. */
   backdropFrame?: { top: number; height: number };
@@ -216,7 +218,9 @@ function bodyStroke(paint: Paint): { stroke: string; strokeWidth: number } {
 
 function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; paint: Paint; mode?: 'grow' | 'still' | 'ungrow' }) {
   const r = system.radius;
-  const clipId = `${paint.uid}-clip-${system.characterIndex}`;
+  // Mode and radius keep a collapsing ghost from sharing the
+  // clip of a fresh planet typed at the same index.
+  const clipId = `${paint.uid}-clip-${system.characterIndex}-${mode}-${Math.round(r * 10)}`;
   const rough = paint.mode === 'crayon' && paint.quality.crayonWarp ? `url(#${paint.uid}-rough)` : undefined;
   if (system.kind === 'star') {
     return (
@@ -502,7 +506,7 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
   if (paint.backgroundMode === 'minimal') {
     return (
       <rect x={x} y={y} width={w} height={h} fill={paint.page}
-        data-background-mode="minimal" />
+        data-background-mode="minimal" data-layer="backdrop" />
     );
   }
   const rng = rngFor(['cosmic-sky', seed, index]);
@@ -548,7 +552,7 @@ function CosmicBackdrop({ paint, viewBox, seed, band, index }: {
     tone: i % 3,
   }));
   return (
-    <g aria-hidden="true" data-background-mode="themed" data-cosmic-sky={paint.signatureSky ? 'void-nebula' : 'derived'}>
+    <g aria-hidden="true" data-background-mode="themed" data-layer="backdrop" data-cosmic-sky={paint.signatureSky ? 'void-nebula' : 'derived'}>
       <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-sky-base)`} opacity={band ? 0.5 : 1} />
       {/* Horizon glow low in the frame, the one lit direction. */}
       <ellipse cx={centreX} cy={y + h * 1.04} rx={w * 0.72} ry={h * 0.34}
@@ -675,7 +679,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
-    comet = false, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
+    comet = false, birthStartIndex = 0, backdrop = 'full', artwork = true, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     clickBursts = [], tappedSystem = null,
     cometKey = 0, cometSummoned = false,
   },
@@ -699,8 +703,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       className="bloom-svg cosmic-svg"
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
-      role="img"
-      aria-label={displayText ? `Cosmic system spelling ${displayText}` : 'Empty orbit, type a word'}
+      role={artwork ? "img" : "presentation"}
+      aria-label={artwork ? (displayText ? `Cosmic system spelling ${displayText}` : 'Empty orbit, type a word') : undefined}
       xmlns="http://www.w3.org/2000/svg"
       style={{
         ...(paint.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
@@ -814,8 +818,9 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           band={backdrop === 'band'} index={backdropIndex} />
       )}
       {paint.mode === 'cross-stitch' && backdrop !== 'none' && (
-        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} />
+        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} data-layer="backdrop" />
       )}
+      {artwork && (<>
       <g
         className="scene-fit"
         data-export-transform={`translate(${f(exportFit.tx)} ${f(exportFit.ty)}) scale(${exportFit.scale})`}
@@ -1061,6 +1066,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           />
         </g>
       )}
+      </>)}
     </svg>
   );
 }));

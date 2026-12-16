@@ -46,6 +46,8 @@ interface Props {
   fireflies?: boolean;
   birthStartIndex?: number;
   backdrop?: 'full' | 'band' | 'frame' | 'none';
+  /** False renders the still backdrop layer alone for Reveal. */
+  artwork?: boolean;
   /** Frame geometry when this line carries the one continuous
    * backdrop for a stacked Export or Poster frame. */
   backdropFrame?: { top: number; height: number };
@@ -441,8 +443,8 @@ function SmokeLayer({ ribbon, paint, mode, layer }: {
         <g fill={paint.amber}
           className={paint.quality.tier !== 'low' ? 'ember-gap-sparks' : undefined}>
           <circle cx={f(ribbon.gapAt.x)} cy={f(ribbon.gapAt.y)} r="6" opacity="0.9" />
-          <circle cx={f(ribbon.gapAt.x + 24)} cy={f(ribbon.gapAt.y - 20)} r="4.4" opacity="0.75" />
-          <circle cx={f(ribbon.gapAt.x + 9)} cy={f(ribbon.gapAt.y - 38)} r="3" opacity="0.6" />
+          <circle cx={f(ribbon.gapAt.x + ribbon.gapSide * 24)} cy={f(ribbon.gapAt.y - 20)} r="4.4" opacity="0.75" />
+          <circle cx={f(ribbon.gapAt.x + ribbon.gapSide * 9)} cy={f(ribbon.gapAt.y - 38)} r="3" opacity="0.6" />
         </g>
       )}
     </g>
@@ -458,14 +460,14 @@ function EmberBackdrop({ paint, viewBox, band }: {
   if (paint.backgroundMode === 'minimal') {
     return (
       <rect x={x} y={y} width={w} height={h} fill={paint.page}
-        data-background-mode="minimal" />
+        data-background-mode="minimal" data-layer="backdrop" />
     );
   }
   const strength = (paint.signatureHearth ? 0.76 : 0.5)
     * (paint.lightStage ? 0.38 : 1)
     * (paint.mode === 'cross-stitch' ? 0.45 : paint.mode === 'crayon' ? 0.75 : 1);
   return (
-    <g aria-hidden="true" data-background-mode="themed" data-ember-hearth={paint.signatureHearth ? 'ember-night' : 'derived'}>
+    <g aria-hidden="true" data-background-mode="themed" data-layer="backdrop" data-ember-hearth={paint.signatureHearth ? 'ember-night' : 'derived'}>
       <rect x={x} y={y} width={w} height={h} fill={`url(#${paint.uid}-hearth-base)`} opacity={band ? 0.5 : 1} />
       <ellipse cx={x + w * 0.24} cy={y + h * 0.4} rx={w * 0.42} ry={h * 0.4}
         fill={`url(#${paint.uid}-hearth-glow-a)`} opacity={0.42 * strength} />
@@ -554,7 +556,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, styleMode = 'original',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], windTrail = [],
-    fireflies = false, birthStartIndex = 0, backdrop = 'full', backdropFrame,
+    fireflies = false, birthStartIndex = 0, backdrop = 'full', artwork = true, backdropFrame,
     backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     clickBursts = [], tappedLetter = null, fireflyKey = 0, fireflySummoned = false,
   },
@@ -599,8 +601,8 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
       className="bloom-svg ember-svg"
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
-      role="img"
-      aria-label={displayText ? `Ember smoke spelling ${displayText}` : 'Cold hearth, type a word'}
+      role={artwork ? "img" : "presentation"}
+      aria-label={artwork ? (displayText ? `Ember smoke spelling ${displayText}` : 'Cold hearth, type a word') : undefined}
       xmlns="http://www.w3.org/2000/svg"
       style={paint.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : undefined}
     >
@@ -665,8 +667,9 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
         <EmberBackdrop paint={paint} viewBox={backdrop === 'frame' && backdropFrame ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height } : viewBox} band={backdrop === 'band'} />
       )}
       {paint.mode === 'cross-stitch' && backdrop !== 'none' && (
-        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} />
+        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} data-layer="backdrop" />
       )}
+      {artwork && (<>
       <g
         className="scene-fit"
         data-export-transform={`translate(${f(exportFit.tx)} ${f(exportFit.ty)}) scale(${exportFit.scale})`}
@@ -806,6 +809,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
           />
         </g>
       )}
+      </>)}
     </svg>
   );
 }));

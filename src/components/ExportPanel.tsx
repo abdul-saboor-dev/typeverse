@@ -32,7 +32,10 @@ import {
 } from '../engine/exportPanel';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
 import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
-import { resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata } from '../engine/svgExport';
+import {
+  pruneCloneForLayer, resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata,
+  type SvgExportLayer,
+} from '../engine/svgExport';
 import { loopRecordingSupported, mp4Claimed, recordLoop } from '../engine/recordLoop';
 import type { BackgroundMode, BackgroundTheme } from '../themes/backgrounds';
 import { EXPORT_FORMAT_HELP, EXPORT_MOTION_HELP, exportStatusLine } from '../engine/panel';
@@ -127,6 +130,7 @@ export function ExportPanel({
   useEffect(() => { savedSaveMode = saveMode; }, [saveMode]);
   const abortRef = useRef<AbortController | null>(null);
   const lineRefs = useRef<(SVGSVGElement | null)[]>([]);
+  const backdropRef = useRef<SVGSVGElement | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -135,6 +139,9 @@ export function ExportPanel({
   const fileStem = exportFileStem(world, text, frameId);
   const duration = exportDuration(motion, text);
   const hasWords = text.trim().length > 0;
+  // Reveal and Grow open the artwork over a still backdrop.
+  // Other motions keep moving the whole frame as authored.
+  const twoLayer = motion === 'typed' || motion === 'grow';
   const lines = useMemo(() => wrapForFrame(text, frameId), [text, frameId]);
 
   const mp4Supported = mp4Claimed();
@@ -290,14 +297,27 @@ export function ExportPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, seed, spec, glyphVersion, world, prunedIds, text]);
 
-  /** Outer SVG at frame spec, one nested garden SVG per line. */
-  const serialiseFrameSvg = (): string | null => {
+  /** Outer SVG at frame spec, one nested garden SVG per line.
+   * Reveal and Grow can ask for the still backdrop or the
+   * artwork alone; composite keeps both for stills and vector. */
+  const serialiseFrameSvg = (layer: SvgExportLayer = 'composite'): string | null => {
+    const sources: { svg: SVGSVGElement | null; index: number; layer: SvgExportLayer }[] =
+      layer === 'backdrop'
+        ? [{ svg: backdropRef.current, index: 0, layer }]
+        : layer === 'artwork'
+          ? lineScenes.map((_, index) => ({ svg: lineRefs.current[index], index, layer }))
+          : twoLayer
+            ? [
+              { svg: backdropRef.current, index: 0, layer: 'backdrop' as const },
+              ...lineScenes.map((_, index) => ({ svg: lineRefs.current[index], index, layer: 'artwork' as const })),
+            ]
+            : lineScenes.map((_, index) => ({ svg: lineRefs.current[index], index, layer }));
     const parts: string[] = [];
-    for (let i = 0; i < lineScenes.length; i += 1) {
-      const svg = lineRefs.current[i];
-      if (!svg) return null;
+    for (const source of sources) {
+      const svg = source.svg;
+      if (!svg || !lineScenes[source.index]) return null;
       const clone = svg.cloneNode(true) as SVGSVGElement;
-      const { bandHeight, bandTop, fit } = lineScenes[i];
+      const { bandTop, fit } = lineScenes[source.index];
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       // Full frame height, offset by the band top: the preview
       // shows overflow up to the frame edge, so the file must
@@ -326,7 +346,7 @@ export function ExportPanel({
           line.setAttribute('y2', String(spec.height * 2));
         }
       });
-      clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
+      pruneCloneForLayer(clone, source.layer);
       const fitGroup = clone.querySelector('.scene-fit');
       if (fitGroup) {
         fitGroup.setAttribute(
@@ -342,10 +362,15 @@ export function ExportPanel({
       stripDeadSvgStyles(clone);
       parts.push(new XMLSerializer().serializeToString(clone));
     }
+    // The artwork layer stays transparent where nothing has
+    // revealed yet, so the still backdrop shows through.
+    const ground = layer === 'artwork'
+      ? ''
+      : `<rect width="${spec.width}" height="${spec.height}" fill="${theme.page}"/>`;
     return withSvgMetadata(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${spec.width} ${spec.height}" width="${spec.width}" height="${spec.height}">`
       + `<defs><clipPath id="frame-clip"><rect width="${spec.width}" height="${spec.height}"/></clipPath></defs>`
-      + `<rect width="${spec.width}" height="${spec.height}" fill="${theme.page}"/>`
+      + ground
       + `<g clip-path="url(#frame-clip)">` + parts.join('') + '</g>'
       + '</svg>',
       `${text.trim() || 'Typeverse'} in Typeverse ${world}`,
@@ -354,10 +379,14 @@ export function ExportPanel({
   };
 
   const fontFallbackRef = useRef(false);
-  const loadFrameImage = async (signal?: AbortSignal): Promise<HTMLImageElement> => {
-    const raw = serialiseFrameSvg();
-    const fontCss = await loadFontEmbedCss(text, signal);
-    fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
+  const loadFrameImage = async (
+    layer: SvgExportLayer = 'composite',
+    signal?: AbortSignal,
+  ): Promise<HTMLImageElement> => {
+    const raw = serialiseFrameSvg(layer);
+    // The backdrop carries no letters, so it skips the font embed.
+    const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal);
+    if (layer !== 'backdrop') fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
     const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
     const markup = embedded ? resizeSvgMarkup(embedded, spec.width * 2, spec.height * 2) : null;
     if (!markup) throw new Error('Frame not ready');
@@ -426,7 +455,7 @@ export function ExportPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const image = await loadFrameImage(controller.signal);
+      const image = await loadFrameImage('composite', controller.signal);
       if (controller.signal.aborted) throw new Error('Export cancelled');
       const canvas = document.createElement('canvas');
       const scale = stillPngScale(spec.width, spec.height, quality);
@@ -479,7 +508,12 @@ export function ExportPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const image = await loadFrameImage(controller.signal);
+      const [backdropImage, image] = twoLayer
+        ? await Promise.all([
+          loadFrameImage('backdrop', controller.signal),
+          loadFrameImage('artwork', controller.signal),
+        ])
+        : [null, await loadFrameImage('composite', controller.signal)];
       setExporting('Loop video');
       setExportPercent(0);
       const recorded = await recordLoop({
@@ -495,6 +529,9 @@ export function ExportPanel({
           context.save();
           context.fillStyle = theme.page;
           context.fillRect(0, 0, loopSize.width, loopSize.height);
+          if (backdropImage) {
+            context.drawImage(backdropImage, 0, 0, loopSize.width, loopSize.height);
+          }
           context.globalAlpha = motionFrame.opacity;
           context.translate(loopSize.width / 2 + motionFrame.translateX * (loopSize.width / spec.width), loopSize.height / 2 + motionFrame.translateY * (loopSize.height / spec.height));
           context.rotate((motionFrame.rotateDeg * Math.PI) / 180);
@@ -529,6 +566,45 @@ export function ExportPanel({
     }
   };
 
+  const renderExportScene = (
+    entry: (typeof lineScenes)[number],
+    index: number,
+    layer: 'composite' | 'backdrop' | 'artwork',
+  ) => {
+    const { line, scene, fit, backdropFrame, viewBox, stillIds, prunedLineIds } = entry;
+    const common = {
+      theme, styleMode, styleParams, stillIds, ghosts: EMPTY_GHOSTS,
+      displayText: line, viewBox, fit, exportFit: fit, caretStill: true,
+      hideCaret: true,
+      backdrop: layer === 'artwork' ? 'none' as const
+        : index === 0 ? 'frame' as const : 'none' as const,
+      backdropFrame, backdropIndex: index, backgroundMode, quality,
+      artwork: layer !== 'backdrop',
+    };
+    const ref = (node: SVGSVGElement | null) => {
+      if (layer === 'backdrop') backdropRef.current = node;
+      else lineRefs.current[index] = node;
+    };
+    if (world === 'ember') {
+      return <EmberScene ref={ref} scene={scene as ReturnType<typeof generateEmberScene>} {...common} />;
+    }
+    if (world === 'cosmic') {
+      return <CosmicScene ref={ref} scene={scene as ReturnType<typeof generateCosmicScene>} {...common} />;
+    }
+    return (
+      <BloomScene
+        ref={ref}
+        scene={scene as ReturnType<typeof generateBloomScene>}
+        prunedIds={prunedLineIds}
+        ambientPhase="idle"
+        ambientCycle={0}
+        perchIndex={0}
+        butterflyPoses={EMPTY_POSES}
+        {...common}
+      />
+    );
+  };
+
   return (
     <div
       ref={overlayRef}
@@ -554,6 +630,18 @@ export function ExportPanel({
         }}
       >
         {!hasWords && <div className="export-empty"><strong>Add a word first</strong><button type="button" className="pill pill-primary" onClick={onClose}>Type words</button></div>}
+        {twoLayer && lineScenes[0] && (
+          <div
+            className="export-line export-backdrop-line"
+            aria-hidden="true"
+            style={{
+              height: `${(lineScenes[0].bandHeight / spec.height) * 100}%`,
+              top: `${(lineScenes[0].bandTop / spec.height) * 100}%`,
+            }}
+          >
+            {renderExportScene(lineScenes[0], 0, 'backdrop')}
+          </div>
+        )}
         <div
           className="export-frame-motion"
           style={{
@@ -562,87 +650,19 @@ export function ExportPanel({
             // at any displayed frame width.
             transform: `translate(${(frame.translateX / spec.width) * 100}%, ${(frame.translateY / spec.height) * 100}%) rotate(${frame.rotateDeg}deg) scale(${frame.scale})`,
             opacity: frame.opacity,
-            clipPath: saveMode === 'loop' && !reducedMotion && (motion === 'typed' || motion === 'grow') ? revealInset(text, frame.reveal) : undefined,
+            clipPath: saveMode === 'loop' && !reducedMotion && twoLayer ? revealInset(text, frame.reveal) : undefined,
           }}
         >
-          {lineScenes.map(({ line, scene, fit, bandHeight, bandTop, backdropFrame, viewBox, stillIds, prunedLineIds }, index) => (
+          {lineScenes.map((entry, index) => (
             <div
-              key={`${index}-${line}`}
+              key={`${index}-${entry.line}`}
               className="export-line"
               style={{
-                height: `${(bandHeight / spec.height) * 100}%`,
-                top: `${(bandTop / spec.height) * 100}%`,
+                height: `${(entry.bandHeight / spec.height) * 100}%`,
+                top: `${(entry.bandTop / spec.height) * 100}%`,
               }}
             >
-              {world === 'ember' ? (
-              <EmberScene
-                ref={(node) => { lineRefs.current[index] = node; }}
-                scene={scene as ReturnType<typeof generateEmberScene>}
-                theme={theme}
-                styleMode={styleMode}
-                styleParams={styleParams}
-                stillIds={stillIds}
-                ghosts={EMPTY_GHOSTS}
-                displayText={line}
-                viewBox={viewBox}
-                fit={fit}
-                exportFit={fit}
-                caretStill
-                hideCaret
-                backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                backdropIndex={index}
-                backgroundMode={backgroundMode}
-                quality={quality}
-              />
-              ) : world === 'cosmic' ? (
-              <CosmicScene
-                ref={(node) => { lineRefs.current[index] = node; }}
-                scene={scene as ReturnType<typeof generateCosmicScene>}
-                theme={theme}
-                styleMode={styleMode}
-                styleParams={styleParams}
-                stillIds={stillIds}
-                ghosts={EMPTY_GHOSTS}
-                displayText={line}
-                viewBox={viewBox}
-                fit={fit}
-                exportFit={fit}
-                caretStill
-                hideCaret
-                backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                backdropIndex={index}
-                backgroundMode={backgroundMode}
-                quality={quality}
-              />
-              ) : (
-              <BloomScene
-                ref={(node) => { lineRefs.current[index] = node; }}
-                scene={scene as ReturnType<typeof generateBloomScene>}
-                theme={theme}
-                styleMode={styleMode}
-                styleParams={styleParams}
-                prunedIds={prunedLineIds}
-                stillIds={stillIds}
-                ghosts={EMPTY_GHOSTS}
-                displayText={line}
-                viewBox={viewBox}
-                fit={fit}
-                exportFit={fit}
-                caretStill
-                ambientPhase="idle"
-                ambientCycle={0}
-                perchIndex={0}
-                butterflyPoses={EMPTY_POSES}
-                hideCaret
-                backdrop={index === 0 ? 'frame' : 'none'}
-                    backdropFrame={backdropFrame}
-                backdropIndex={index}
-                backgroundMode={backgroundMode}
-                quality={quality}
-              />
-              )}
+              {renderExportScene(entry, index, twoLayer ? 'artwork' : 'composite')}
             </div>
           ))}
         </div>
@@ -712,7 +732,7 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Whole artwork reveals and opens, then settles', typed: 'Artwork reveals in reading direction across the frame' }[item.id] : world === 'ember' ? { sway: 'Whole artwork sways like smoke, best for a calm loop', grow: 'Whole artwork reveals and kindles, then settles', typed: 'Artwork reveals in reading direction across the frame' }[item.id] : EXPORT_MOTION_HELP[item.id]}
+                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Artwork reveals and opens over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop in reading direction' }[item.id] : world === 'ember' ? { sway: 'Whole artwork sways like smoke, best for a calm loop', grow: 'Artwork reveals and kindles over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop in reading direction' }[item.id] : EXPORT_MOTION_HELP[item.id]}
                 onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
                 {exportMotionLabel(item.id, world)}

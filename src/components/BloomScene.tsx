@@ -91,6 +91,8 @@ interface Props {
   birthStartIndex?: number;
   /** Full stage garden, or one band of a stacked export frame. */
   backdrop?: 'full' | 'band' | 'frame' | 'none';
+  /** False renders the still backdrop layer alone for Reveal. */
+  artwork?: boolean;
   /** Frame geometry when this line carries the one continuous
    * backdrop for a stacked Export or Poster frame. */
   backdropFrame?: { top: number; height: number };
@@ -749,16 +751,18 @@ function Runner({ runner, theme, rs, part, mode, compact = false }: {
  * body, wing openness driven by the flight simulation so flap
  * rate, glide and perch open-close all read in the pose. Heading
  * and bank come from velocity. Never exported. */
-function Butterfly({ scene, theme, rs, perchIndex, pose, compact = false }: {
+function Butterfly({ scene, theme, rs, perchIndex, pose, compact = false, prunedIds }: {
   scene: Scene;
   theme: BackgroundTheme;
   rs: RenderStyle;
   perchIndex: number;
   pose?: ButterflyPose | null;
   compact?: boolean;
+  prunedIds?: ReadonlySet<string>;
 }) {
   const b = scene.butterfly;
-  const perch = b?.perches[perchIndex % Math.max(1, b.perches.length)] ?? { x: 0, y: -160 };
+  const livePerches = b?.perches.filter((item) => !prunedIds?.has(item.plantId)) ?? [];
+  const perch = livePerches[perchIndex % Math.max(1, livePerches.length)] ?? { x: 0, y: -160 };
   const live: ButterflyPose = pose ?? {
     x: perch.x, y: perch.y, angle: -90, bank: 0,
     wingOpen: 0.3, flapHz: 0.6, mode: 'perch', speed: 0,
@@ -841,7 +845,7 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMod
   if (backgroundMode === 'minimal') {
     return (
       <rect x={x} y={y} width={w} height={h} fill={rs.page}
-        data-background-mode="minimal" />
+        data-background-mode="minimal" data-layer="backdrop" />
     );
   }
   const garden = themedGarden(theme);
@@ -861,7 +865,7 @@ function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMod
     };
   }), quality.particleScale);
   return (
-    <g aria-hidden="true" data-background-mode="themed" data-bloom-garden={theme.id}>
+    <g aria-hidden="true" data-background-mode="themed" data-layer="backdrop" data-bloom-garden={theme.id}>
       <rect x={x} y={y} width={w} height={h} fill={`url(#${rs.uid}-garden-base)`} opacity={band ? 0.5 : 1} />
       <ellipse cx={x + w * 0.12 + shift} cy={y + h * 1.02} rx={w * 0.46} ry={h * 0.34}
         fill={`url(#${rs.uid}-garden-rose)`} opacity={0.62 * strength} />
@@ -918,7 +922,7 @@ function BloomClickBursts({ bursts, rs }: { bursts: ClickBurst[]; rs: RenderStyl
 }
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -960,8 +964,8 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
       data-compact={compact || undefined}
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
-      role="img"
-      aria-label={displayText ? `Garden spelling ${displayText}` : 'Empty garden, type a word'}
+      role={artwork ? "img" : "presentation"}
+      aria-label={artwork ? (displayText ? `Garden spelling ${displayText}` : 'Empty garden, type a word') : undefined}
       xmlns="http://www.w3.org/2000/svg"
       style={{
         ...(rs.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
@@ -1021,8 +1025,9 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
         <BloomBackdrop theme={theme} rs={rs} viewBox={backdrop === 'frame' && backdropFrame ? { x: viewBox.x, y: -backdropFrame.top, width: viewBox.width, height: backdropFrame.height } : viewBox} band={backdrop === 'band'} index={backdropIndex} quality={quality} backgroundMode={backgroundMode} />
       )}
       {rs.mode === 'cross-stitch' && backdrop !== 'none' && (
-        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} />
+        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} data-layer="backdrop" />
       )}
+      {artwork && (<>
       <g
         className="scene-fit"
         data-export-transform={`translate(${f(exportFit.tx)} ${f(exportFit.ty)}) scale(${exportFit.scale})`}
@@ -1162,9 +1167,9 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
         </g>
         {controls.butterflyFlight > 0 && (butterflyPoses
           ? butterflyPoses.map((pose) => (
-            <Butterfly key={pose.role} scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={pose} compact={compact} />
+            <Butterfly key={pose.role} scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={pose} compact={compact} prunedIds={prunedIds} />
           ))
-          : <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} compact={compact} />)}
+          : <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} compact={compact} prunedIds={prunedIds} />)}
        </g>
       </g>
       {/* Removed growth: stem and leaves un-grow fast while the
@@ -1270,6 +1275,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
         />
       </g>
       )}
+      </>)}
     </svg>
   );
 }));

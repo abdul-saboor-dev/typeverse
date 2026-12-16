@@ -34,6 +34,26 @@ export function resizeSvgMarkup(
   );
 }
 
+export type SvgExportLayer = 'composite' | 'backdrop' | 'artwork';
+
+/** Reveal and Grow keep the themed backdrop still while the
+ * artwork opens over it. The backdrop node and cross-stitch
+ * aida field carry data-layer, so each raster can keep only
+ * its half. Definitions stay in both: gradients, patterns and
+ * filters are referenced from either side. */
+export function pruneCloneForLayer(
+  clone: SVGSVGElement,
+  layer: SvgExportLayer,
+): void {
+  clone.querySelectorAll('[data-export-ignore]').forEach((node) => node.remove());
+  if (layer === 'backdrop') {
+    clone.querySelectorAll('.scene-fit').forEach((node) => node.remove());
+  } else if (layer === 'artwork') {
+    clone.querySelectorAll('[data-layer="backdrop"]')
+      .forEach((node) => node.remove());
+  }
+}
+
 /** Classes are stripped from exported artwork, so inline
  * animation and transition declarations are dead weight on
  * hundreds of nodes. Transforms and opacity stay: they are

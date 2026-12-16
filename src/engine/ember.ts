@@ -89,6 +89,7 @@ export interface EmberRibbon {
   /** True when a trailing space left this word in a calm gap. */
   calmGap: boolean;
   gapAt: Point | null;
+  gapSide: 1 | -1;
 }
 
 export interface EmberSpark {
@@ -346,7 +347,8 @@ function generateRibbons(
       fromIndex: first.characterIndex,
       toIndex: last.characterIndex,
       calmGap,
-      gapAt: calmGap ? { x: end.x + X_HEIGHT * 0.3, y: baseline - X_HEIGHT * 0.2 } : null,
+      gapAt: calmGap ? { x: end.x + endSide * X_HEIGHT * 0.3, y: baseline - X_HEIGHT * 0.2 } : null,
+      gapSide: endSide,
     });
     run = [];
   };

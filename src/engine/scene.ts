@@ -240,7 +240,7 @@ export interface BloomScene {
   links: StemLink[];
   tails: RunnerTail[];
   /** Perched butterfly: rose-top perch points it relocates between. */
-  butterfly: { perches: Point[]; scale: number } | null;
+  butterfly: { perches: (Point & { plantId: string })[]; scale: number } | null;
   ambient: AmbientDrop[];
   ambientHeads: AmbientHead[];
   /** Local-coordinate bounds of the whole garden, used for fitting. */
@@ -1386,7 +1386,12 @@ export function generateBloomScene(
   // The butterfly perches on top of a rose, wings upright, and
   // occasionally relocates to another rose. No continuous flutter.
   const butterflyRng = rngFor(['bloom-butterfly', seed]);
-  const perches = headed.slice(0, 10).map((plant) => ({
+  // Sample evenly across the whole phrase, lower lines too,
+  // and carry the plant id so pruned roses lose their perch.
+  const perchPlants = headed.length <= 10 ? headed
+    : Array.from({ length: 10 }, (_, i) => headed[Math.round(i * (headed.length - 1) / 9)]);
+  const perches = perchPlants.map((plant) => ({
+    plantId: plant.id,
     x: plant.base.x + plant.flower!.x,
     y: plant.base.y + plant.flower!.y - plant.flower!.diameter * 0.6,
   }));
