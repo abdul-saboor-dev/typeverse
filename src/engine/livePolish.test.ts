@@ -51,7 +51,7 @@ describe('live polish v65', () => {
     expect(decodeSharedState('?mode=poster&motion=bogus&t=bloom').posterPreset)
       .toBeUndefined();
     expect(app).toContain('presetId={posterPreset}');
-    expect(app).toContain('onPresetChange={setPosterPreset}');
+    expect(app).toContain('onPresetChange={changePosterPreset}');
     expect(poster).not.toContain('savedPresetId');
   });
 
@@ -115,7 +115,7 @@ describe('live polish v65', () => {
       expect(source).toContain('stay adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v80'");
+    expect(worker).toContain("const CACHE = 'typeverse-v81'");
     expect(poster).toContain('controlledFullQuality');
     expect(exporter).toContain('controlledFullQuality');
     expect(app).toContain('fullQualityExport');

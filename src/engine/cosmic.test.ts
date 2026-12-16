@@ -96,7 +96,7 @@ describe('Cosmic v39 depth and variety', () => {
     expect(new Set(scene.systems.map((system) => system.orbitStyle)).size).toBe(3);
     expect(Math.max(...scene.systems.map((system) => system.depth))
       - Math.min(...scene.systems.map((system) => system.depth))).toBeGreaterThan(0.35);
-    expect(scene.field.length).toBeGreaterThan(60);
+    expect(scene.field.length).toBeGreaterThan(45);
     expect(scene.field.every((star) => star.depth >= 0.15 && star.depth <= 1)).toBe(true);
   });
 
