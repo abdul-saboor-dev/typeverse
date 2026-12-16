@@ -33,6 +33,18 @@ export interface PreloaderFrame {
   chromeVisible: boolean;
 }
 
+/**
+ * Whether the intro runs on this load. Shared garden links (a t
+ * parameter) land straight on the shared word, and reduced motion
+ * lands on the stage. Palette and style parameters never skip it:
+ * the app writes those into the address bar itself, so skipping on
+ * them made every reload lose the preloader.
+ */
+export function shouldRunPreloader(search: string, reducedMotion: boolean): boolean {
+  if (reducedMotion) return false;
+  return !new URLSearchParams(search).has('t');
+}
+
 export function preloaderDuration(timing: PreloaderTiming): number {
   const letters = PRELOADER_WORD.length;
   return timing.typeMs * letters + timing.holdMs + timing.backspaceMs * letters + timing.settleMs;

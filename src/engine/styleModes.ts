@@ -135,7 +135,8 @@ export interface StyleSlider {
   label: string;
   /** Full accessible name for the range input. */
   ariaLabel: string;
-  /** Only Cross-stitch shows a numeric readout: Stitch 20.0. */
+  /** Every slider shows its numeric readout, so intensity
+   * changes are visible in the pill as well as on stage. */
   showValue: boolean;
   /** Cross-stitch thumb sits left at spx 20 and moves right as
    * stitches grow chunkier, so ArrowRight lowers spx. */
@@ -160,19 +161,19 @@ export function sliderForStyle(style: StyleMode): StyleSlider | null {
     case 'thread':
       return {
         key: 'tw', label: 'Thread', ariaLabel: 'Thread weight',
-        showValue: false, reversed: false,
+        showValue: true, reversed: false,
         ...STYLE_RANGES.tw, format: (v) => v.toFixed(4),
       };
     case 'ink':
       return {
         key: 'pw', label: 'Pen', ariaLabel: 'Pen weight',
-        showValue: false, reversed: false,
+        showValue: true, reversed: false,
         ...STYLE_RANGES.pw, format: (v) => v.toFixed(4),
       };
     case 'crayon':
       return {
         key: 'crw', label: 'Crayon', ariaLabel: 'Crayon weight',
-        showValue: false, reversed: false,
+        showValue: true, reversed: false,
         ...STYLE_RANGES.crw, format: (v) => v.toFixed(3),
       };
     default:

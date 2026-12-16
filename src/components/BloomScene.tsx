@@ -125,9 +125,12 @@ function resolveRenderStyle(
     page: theme.page, text: theme.text, vine: theme.vine,
     flower: theme.flower, contour: theme.contour,
     vein: shade(theme.vine, 0.45),
-    threadW: params.tw * unit,
-    penW: params.pw * unit,
-    crayonW: params.crw * unit,
+    // Intensity multipliers keep min, default and max clearly
+    // apart on screen. At the raw fraction the Thread and Pen
+    // sliders moved by about a pixel end to end and read as dead.
+    threadW: params.tw * unit * 1.55,
+    penW: params.pw * unit * 1.7,
+    crayonW: params.crw * unit * 1.35,
     stitchCell: (X_HEIGHT / params.spx) * 1.55,
   };
   if (mode === 'crayon') {
@@ -163,9 +166,9 @@ function stemPaint(rs: RenderStyle, width: number) {
         strokeDasharray: '0.05 0.032',
       };
     case 'ink':
-      return { stroke: rs.vine, strokeWidth: Math.max(1, rs.penW * 0.82), strokeDasharray: undefined };
+      return { stroke: rs.vine, strokeWidth: rs.penW * 0.82, strokeDasharray: undefined };
     case 'crayon':
-      return { stroke: rs.vine, strokeWidth: Math.max(1.6, rs.crayonW * 0.82), strokeDasharray: undefined };
+      return { stroke: rs.vine, strokeWidth: rs.crayonW * 0.82, strokeDasharray: undefined };
     default:
       return { stroke: rs.vine, strokeWidth: width, strokeDasharray: undefined };
   }
@@ -773,13 +776,14 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         <pattern id={`${uid}-aida`} width={rs.stitchCell} height={rs.stitchCell} patternUnits="userSpaceOnUse">
           <circle cx={rs.stitchCell / 2} cy={rs.stitchCell / 2} r={Math.max(0.55, rs.stitchCell * 0.07)} fill={rs.text} opacity="0.3" />
         </pattern>
-        <pattern id={`${uid}-hatch`} width="3.6" height="3.6" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
-          <rect width="3.6" height="3.6" fill="none" />
-          <path d="M 0 0 L 0 3.6" stroke={rs.text} strokeWidth={Math.max(0.8, rs.penW * 0.72)} />
+        {/* Pen weight drives hatch density as well as line width:
+            heavier pen, tighter and bolder scribble fill. */}
+        <pattern id={`${uid}-hatch`} width={Math.max(2.6, 5.4 - rs.penW * 0.72)} height={Math.max(2.6, 5.4 - rs.penW * 0.72)} patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+          <path d={`M 0 0 L 0 ${Math.max(2.6, 5.4 - rs.penW * 0.72)}`} stroke={rs.text} strokeWidth={rs.penW * 0.8} />
         </pattern>
         <filter id={`${uid}-rough`} x="-8%" y="-8%" width="116%" height="116%">
           <feTurbulence type="fractalNoise" baseFrequency="0.055" numOctaves="2" seed="7" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(1.2, (rs.mode === 'ink' ? rs.penW : rs.crayonW) * 0.95)} />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(1.2, (rs.mode === 'ink' ? rs.penW : rs.crayonW) * 1.25)} />
         </filter>
       </defs>
       <rect x={viewBox.x} y={viewBox.y} width={viewBox.width} height={viewBox.height} fill={rs.page} />
@@ -879,7 +883,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
                 className="scene-text thread-letter"
                 fill="none"
                 stroke={rs.text}
-                strokeWidth={Math.max(1.4, rs.threadW * 0.92)}
+                strokeWidth={rs.threadW * 0.92}
                 strokeDasharray={`${rs.threadW * 2.5} ${rs.threadW * 1.55}`}
                 style={{
                   transform,
