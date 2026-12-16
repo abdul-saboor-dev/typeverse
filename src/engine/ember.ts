@@ -134,7 +134,7 @@ function smokeNodeFor(anchor: CharacterAnchor, seed: number): Point {
   // Nodes sit at glyph edges, just above x-height or near the
   // baseline. The ribbon weaves around counters instead of
   // striking through them like a rule across the word.
-  const shelf = [1.08, 0.1, 1.18, 0.02][anchor.index % 4];
+  const shelf = [0.92, 0.28, 1.0, 0.18][anchor.index % 4];
   const side = anchor.index % 2 === 0 ? -1 : 1;
   return {
     x: anchor.x + side * anchor.width * range(rng, 0.3, 0.46),
@@ -205,7 +205,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       characterIndex: letter.characterIndex,
       kind,
       root: {
-        x: letter.anchor.x + side * letter.width * range(rng, 0.34, 0.52),
+        x: letter.anchor.x + side * letter.width * range(rng, 0.52, 0.68),
         // Below forms still rise upward from a lower ember shelf,
         // like flames licking up past the baseline.
         y: letter.anchor.y + (above
@@ -216,11 +216,11 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       },
       // Below-baseline flames stay small and rooted at the ember
       // bed. Full-size ones read as hanging droplets on light stages.
-      size: X_HEIGHT * range(rng, 0.78, 0.96) * (hero ? 1.22 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1) * (kind === 'coal' ? 0.62 : kind === 'twig' ? 0.82 : above ? 1 : 0.6),
+      size: X_HEIGHT * range(rng, 0.68, 0.84) * (hero ? 1.1 : 1) * (0.88 + depth * 0.18) * (slot % 3 === 1 ? 0.92 : 1) * (kind === 'coal' ? 0.62 : kind === 'twig' ? 0.82 : above ? 1 : 0.6),
       rotation: side * range(rng, 3, 13) + range(rng, -4, 4),
       bend: range(rng, -1, 1),
       depth,
-      layer: slot % 3 === 1 ? 'front' : 'back',
+      layer: !above && slot % 3 === 1 ? 'front' : 'back',
       above,
       tone: (slot % 3) as 0 | 1 | 2,
       delay: Math.min(letter.characterIndex, 14) * 70 + 180,
@@ -325,7 +325,7 @@ function generateRibbons(
     }
     const bedTop = run.map((letter, i) => ({
       x: letter.anchor.x,
-      y: baseline + EMBER_BED_DROP + Math.sin(i * 1.7 + seed) * 5,
+      y: baseline + EMBER_BED_DROP + Math.sin(i * 1.7 + seed) * 10,
     }));
     const bedPoints = [
       { x: start.x - startSide * 18, y: baseline + EMBER_BED_DROP + 4 },
@@ -335,13 +335,13 @@ function generateRibbons(
     const sparks = nodes.slice(1, -1).map((node, i) => ({
       x: node.x + range(rng, -7, 7),
       y: node.y + range(rng, -6, 6),
-      r: range(rng, 2.6, 5.6) * (i % 3 === 0 ? 1.25 : 1),
+      r: range(rng, 1.8, 3.6) * (i % 3 === 0 ? 1.15 : 1),
       phase: range(rng, 0, Math.PI * 2),
     }));
     ribbons.push({
       id: `ember-ribbon-${seed}-${first.characterIndex}`,
       path: smoothPath(nodes),
-      bedPath: bedPath(bedPoints, X_HEIGHT * 0.16),
+      bedPath: bedPath(bedPoints, X_HEIGHT * 0.11),
       echoPath: echoPath(
         Math.min(start.x, end.x) + 24,
         Math.max(start.x, end.x) - 24,
@@ -382,7 +382,7 @@ function generateSparks(seed: number, contentWidth: number, lineCount: number): 
   // Index-seeded tile band, filtered to width: appending a
   // letter reveals more sparks instead of moving every one.
   const TILE = 680;
-  const PER_TILE = 11;
+  const PER_TILE = 9;
   const sparks: EmberSpark[] = [];
   for (let i = 0; i < PER_TILE * 8; i += 1) {
     const rng = rngFor(['ember-sparks', seed, i]);
@@ -392,7 +392,7 @@ function generateSparks(seed: number, contentWidth: number, lineCount: number): 
     sparks.push({
       x,
       y: range(rng, -X_HEIGHT * 2.8, X_HEIGHT * 2.6),
-      radius: 1.6 + depth * depth * 7,
+      radius: 1.2 + depth * depth * 4.2,
       phase: range(rng, 0, 1),
       depth,
     });
@@ -410,7 +410,7 @@ function generateSparks(seed: number, contentWidth: number, lineCount: number): 
       sparks.push({
         x,
         y: line * MOBILE_LINE_HEIGHT + range(rng, -X_HEIGHT * 2.5, X_HEIGHT * 2.3),
-        radius: 1.6 + depth * depth * 7,
+        radius: 1.2 + depth * depth * 4.2,
         phase: range(rng, 0, 1),
         depth,
       });

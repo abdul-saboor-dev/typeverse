@@ -438,7 +438,7 @@ export function ExportPanel({
       if (controller.signal.aborted) throw new Error('Export cancelled');
       setExportPercent(90);
       downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), `${fileStem}.svg`);
-      announce(`Vector SVG download started, ${spec.width} by ${spec.height} viewBox${fontFallbackRef.current ? ', with fallback serif because Playfair could not load' : ''}`);
+      announce(`Vector SVG download started, ${spec.width} by ${spec.height} viewBox${fontFallbackRef.current ? ', some letters used a fallback serif' : ''}`);
     } catch {
       const message = controller.signal.aborted
         ? 'Vector SVG cancelled. No file was saved'
@@ -481,7 +481,7 @@ export function ExportPanel({
       if (!blob) throw new Error('PNG export failed');
       if (controller.signal.aborted) throw new Error('Export cancelled');
       downloadBlob(blob, `${fileStem}.png`);
-      announce(`Still PNG download started, ${canvas.width} by ${canvas.height}${fontFallbackRef.current ? ', with fallback serif because Playfair could not load' : ''}`);
+      announce(`Still PNG download started, ${canvas.width} by ${canvas.height}${fontFallbackRef.current ? ', some letters used a fallback serif' : ''}`);
     } catch {
       const message = controller.signal.aborted
         ? 'Still PNG cancelled. No file was saved'

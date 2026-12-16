@@ -40,7 +40,7 @@ export function sanitiseText(value: string): string {
     .normalize('NFC')
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
     .replace(/\p{Zs}/gu, ' ')
-    .replace(/[\r\n\t\u0085]+/g, ' ')
+    .replace(/[\r\n\t\u0085\u2028\u2029]+/g, ' ')
     .replace(/[\u0000-\u001f\u007f\u00ad]/g, '')
     // Format and bidi controls grow invisible plants or reorder
     // text against the typer. ZWJ and ZWNJ stay: real words
@@ -51,6 +51,11 @@ export function sanitiseText(value: string): string {
     .replace(/[\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}\u20e3\ufe0e\ufe0f]/gu, '')
     .replace(/\u200d{2,}/g, '\u200d')
     .replace(/(?<![\p{L}\p{Mn}])\u200d|\u200d(?!\p{L})/gu, '')
+    // ZWNJ joins letters inside real words. Standalone or at a
+    // boundary it plants an invisible garden that enables share
+    // and export with nothing on stage.
+    .replace(/\u200c{2,}/g, '\u200c')
+    .replace(/(?<![\p{L}\p{Mn}])\u200c|\u200c(?!\p{L})/gu, '')
     // One trailing space pauses the runner. A run of them used
     // to shrink the whole garden around one visible letter.
     .replace(/ {2,}$/, ' ');

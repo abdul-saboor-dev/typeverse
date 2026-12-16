@@ -84,7 +84,18 @@ interface Paint {
   backgroundMode: BackgroundMode;
   quality: QualityProfile;
   controls: EmberMotion;
+  compact: boolean;
   hearth: ReturnType<typeof themedHearth>;
+}
+
+function mixHex(a: string, b: string, amount: number): string {
+  const parse = (hex: string) => {
+    const value = Number.parseInt(hex.slice(1), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  };
+  const left = parse(a); const right = parse(b);
+  return `#${left.map((channel, i) => Math.round(channel + (right[i] - channel) * amount)
+    .toString(16).padStart(2, '0')).join('')}`;
 }
 
 function resolvePaint(
@@ -96,6 +107,7 @@ function resolvePaint(
   quality: QualityProfile,
   backgroundMode: BackgroundMode,
   controls: EmberMotion,
+  compact = false,
 ): Paint {
   const unit = 139 / Math.max(0.2, fitScale);
   const lightStage = isLightColour(theme.page);
@@ -105,11 +117,11 @@ function resolvePaint(
     mode, uid,
     page: theme.page,
     text: theme.text,
-    smoke: lightStage ? deep(theme.flowerDeep) : theme.vine,
+    smoke: lightStage ? mixHex(theme.flowerDeep, theme.page, 0.35) : theme.vine,
     smokeDeep: lightStage ? deep(theme.flower) : theme.leaf,
-    flame: lightStage ? deep(theme.flowerDeep) : theme.flower,
+    flame: lightStage ? (relativeLuminance(theme.flower) > 0.45 ? deep(theme.flowerDeep) : theme.flower) : theme.flower,
     flameDeep: deep(theme.flowerDeep),
-    amber: lightStage ? deep(theme.flowerDeep) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.flower),
+    amber: lightStage ? mixHex(theme.flower, theme.contour, 0.45) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.flower),
     amberDeep: lightStage ? deep(theme.flower) : theme.flowerDeep,
     // Coals are dark rocks with hot cracks in every palette.
     // Mapping them to the leaf role made brown mounds on Ember
@@ -127,6 +139,7 @@ function resolvePaint(
     backgroundMode,
     quality,
     controls,
+    compact,
     hearth,
   };
 }
@@ -153,7 +166,7 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
   wind: Point | null;
 }) {
   const colours = wispColours(form, paint);
-  const s = form.size / 112;
+  const s = (form.size / 112) * (paint.compact ? 0.86 : 1);
   const direction = 1;
   const pull = windPull(form.root, wind, 0.42 + form.depth * 0.25);
   const stitch = paint.mode === 'cross-stitch';
@@ -205,15 +218,15 @@ const WispForm = memo(function WispForm({ form, paint, mode, wind }: {
           <g>
             {/* Outer tongue, deep underlay offset like Bloom roses. */}
             <path d={`M-40 12 C-52 -34 -30 -78 ${f(bend - 6)} -124 C-2 -88 14 -70 22 -38 C34 -66 40 -92 34 -118 C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
-              fill={colours.deep} opacity="0.66" transform="translate(5 5)" />
+              fill={colours.deep} opacity="0.38" transform="translate(3 3)" />
             <path d={`M-40 12 C-52 -34 -30 -78 ${f(bend - 6)} -124 C-2 -88 14 -70 22 -38 C34 -66 40 -92 34 -118 C58 -76 58 -28 38 12 C16 26 -22 26 -40 12 Z`}
               fill={fill} fillOpacity={paint.lightStage ? 0.78 : 0.92}
-              stroke={colours.deep} strokeWidth="3.6" strokeLinejoin="round" />
+              stroke={colours.deep} strokeWidth="2.2" strokeLinejoin="round" />
             {/* Mid tongue in amber, hot core in ivory. */}
             <path d={`M-24 12 C-30 -24 -16 -54 ${f(bend)} -86 C2 -58 12 -44 16 -20 C24 -40 28 -58 25 -78 C40 -46 38 -12 24 12 C8 20 -12 20 -24 12 Z`}
-              fill={paint.amber} opacity={paint.lightStage ? 0.62 : 0.82} />
+              fill={paint.amber} opacity={paint.lightStage ? 0.55 : 0.7} />
             <path d={`M-11 12 C-14 -12 -6 -32 ${f(bend + 2)} -54 C6 -34 12 -22 12 -6 C18 -20 20 -32 18 -44 C28 -22 24 2 13 12 C4 17 -6 17 -11 12 Z`}
-              fill={paint.ivory} opacity={paint.lightStage ? 0.45 : 0.72} />
+              fill={paint.ivory} opacity={paint.lightStage ? 0.45 : 0.6} />
             <g fill={colours.light}>
               <circle cx={f(bend - 18)} cy="-132" r="4.6" />
               <circle cx="42" cy="-104" r="3.8" />
@@ -338,23 +351,23 @@ const LetterLayer = memo(function LetterLayer({ letter, paint, fit, mode, wind, 
         style={mode === 'grow'
           ? {
             animationDelay: `${motionDelay(delay, paint.controls.birthSpeed)}ms`,
-            animationDuration: `${motionDuration(860, paint.controls.birthSpeed)}ms`,
+            animationDuration: `${motionDuration(620, paint.controls.birthSpeed)}ms`,
           }
           : mode === 'ungrow'
             ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
             : shimmer
               ? {
                 animationDelay: `${-letter.phase * 100 / paint.controls.smokeSpeed}s`,
-                animationDuration: `${(5.2 - letter.depth * 1.1) * 100 / paint.controls.smokeSpeed}s`,
+                animationDuration: `${(7 - letter.depth * 1.4) * 100 / paint.controls.smokeSpeed}s`,
               }
               : undefined}
         filter={rough}
       >
         {paint.mode === 'original' && (<>
-          <text {...common} x={f(3 + letter.depth * 4)} y={f(8 + letter.depth * 5)}
-            fill={paint.smokeDeep} opacity={paint.lightStage ? 0.16 : 0.34}>{letter.char}</text>
+          <text {...common} x="2" y="5"
+            fill={paint.smokeDeep} opacity={paint.lightStage ? 0.14 : 0.22}>{letter.char}</text>
           <text {...common} fill={paint.text} stroke={paint.smoke}
-            strokeWidth="1.7" strokeLinejoin="round">{letter.char}</text>
+            strokeWidth="1.1" strokeLinejoin="round">{letter.char}</text>
           <text {...common} x="-1.2" y="-1.2" fill="none" stroke={paint.ivory}
             strokeWidth="1" opacity={paint.lightStage ? 0.32 : 0.52}>{letter.char}</text>
         </>)}
@@ -389,24 +402,20 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
   const stitch = paint.mode === 'cross-stitch';
   const stroke = stitch ? `url(#${paint.uid}-stitch-smoke)` : paint.smoke;
   const mainWidth = stitch ? paint.stitchCell * 0.58
-    : paint.mode === 'crayon' ? paint.crayonW : 8.5;
+    : paint.mode === 'crayon' ? paint.crayonW : paint.compact ? 4.8 : 5.5;
   if (layer === 'front') {
     return (
       <g aria-hidden="true" data-ember-smoke-front="true">
         {ribbon.segments.filter((segment) => segment.layer === 'front').map((segment, i) => (
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
-              strokeWidth={mainWidth * (paint.lightStage ? 0.45 : 0.72)} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.24 : 0.58} />
-            {paint.mode === 'original' && (
-              <path d={segment.path} fill="none" stroke={paint.ivory}
-                strokeWidth="1.2" strokeLinecap="round" opacity={paint.lightStage ? 0.28 : 0.4} />
-            )}
+              strokeWidth={mainWidth * 0.55} strokeLinecap="round"
+              opacity={paint.lightStage ? 0.2 : 0.34} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
           <circle key={i} cx={f(node.x)} cy={f(node.y)} r={f(node.r)}
-            fill={paint.ivory} opacity={paint.lightStage ? 0.5 : 0.82}
+            fill={paint.amber} opacity={paint.lightStage ? 0.45 : 0.6}
             className={paint.quality.tier !== 'low' ? 'ember-spark-node' : undefined}
             style={{ animationDelay: `${-node.phase}s` }} />
         ))}
@@ -420,15 +429,15 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
         : undefined}>
       <path d={ribbon.bedPath} fill={paint.flame}
-        opacity={paint.lightStage ? 0.06 : 0.09} />
+        opacity={paint.lightStage ? 0.05 : 0.06} />
       {paint.mode === 'original' && (
         // A soft body around the bright core, so the ribbon
         // reads as smoke rather than a single orange line.
-        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth="30"
-          strokeLinecap="round" opacity={paint.lightStage ? 0.1 : 0.26} />
+        <path d={ribbon.path} fill="none" stroke={paint.smoke} strokeWidth={paint.compact ? 16 : 22}
+          strokeLinecap="round" opacity={paint.lightStage ? 0.1 : 0.14} />
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.55 : 0.9}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.62 : 0.82}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {
@@ -436,7 +445,7 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         } : undefined} />
       {ribbon.sparks.filter((_, i) => i % 2 === 0).map((node, i) => (
         <circle key={i} cx={f(node.x)} cy={f(node.y)} r={f(node.r)}
-          fill={paint.ivory} opacity={paint.lightStage ? 0.42 : 0.68}
+          fill={paint.amber} opacity={paint.lightStage ? 0.4 : 0.55}
           className={paint.quality.tier !== 'low' ? 'ember-spark-node' : undefined}
           style={{ animationDelay: `${-node.phase}s` }} />
       ))}
@@ -566,8 +575,8 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const controls = EMBER_MOTION;
   const paint = useMemo(
-    () => resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls),
-    [theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls],
+    () => resolvePaint(theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls, viewBox.width < 700),
+    [theme, styleMode, styleParams, uid, fit.scale, quality, backgroundMode, controls, viewBox.width],
   );
   const backdropViewBox = useMemo(
     () => (backdrop === 'frame' && backdropFrame
@@ -620,7 +629,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
           <circle cx={f(spark.x)} cy={f(spark.y)} r={f(spark.radius)}
             fill={paint.amber} opacity={0.35 + spark.depth * 0.55} />
           <circle cx={f(spark.x)} cy={f(spark.y)} r={f(Math.max(0.9, spark.radius * (paint.lightStage ? 0.3 : 0.45)))}
-            fill={paint.ivory} opacity={paint.lightStage ? 0.35 : 0.55 + spark.depth * 0.45} />
+            fill={paint.ivory} opacity={paint.lightStage ? 0.35 : 0.4 + spark.depth * 0.35} />
         </g>
       ))}
     </g>
@@ -717,7 +726,7 @@ export const EmberScene = memo(forwardRef<SVGSVGElement, Props>(function EmberSc
               {pool.paths.map((path, j) => (
                 <path key={j} d={path} fill="none" stroke={paint.hearth.spark}
                   strokeWidth={j === 1 ? 2.4 : 1.5} strokeLinecap="round"
-                  opacity={paint.lightStage ? 0.08 : 0.13} />
+                  opacity={paint.lightStage ? 0.05 : 0.07} />
               ))}
             </g>
           ))}

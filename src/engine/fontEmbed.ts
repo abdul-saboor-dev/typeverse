@@ -29,10 +29,37 @@ async function fetchAsDataUri(path: string): Promise<string> {
  * when the exported words contain characters from that subset; Resolves to an empty string when the
  * font files are unreachable, so exports still proceed with the
  * serif fallback instead of failing outright. */
+const LATIN_RANGES: [number, number][] = [
+  [0x0000, 0x00ff], [0x0131, 0x0131], [0x0152, 0x0153],
+  [0x02bb, 0x02bc], [0x02c6, 0x02c6], [0x02da, 0x02da],
+  [0x02dc, 0x02dc], [0x0304, 0x0304], [0x0308, 0x0308],
+  [0x0329, 0x0329], [0x2000, 0x201f], [0x2021, 0x206f], [0x20ac, 0x20ac],
+  [0x2122, 0x2122], [0x2191, 0x2191], [0x2193, 0x2193],
+  [0x2212, 0x2212], [0x2215, 0x2215], [0xfeff, 0xfeff],
+  [0xfffd, 0xfffd],
+];
+// Mirrors the ext unicode-range declaration below. One table
+// drives both subset detection and coverage, so characters
+// like the litre sign and lira sign cannot preview in Playfair
+// and export in fallback serif.
+const EXT_RANGES: [number, number][] = [
+  [0x0100, 0x02ba], [0x02bd, 0x02c5], [0x02c7, 0x02cc],
+  [0x02ce, 0x02d7], [0x02dd, 0x02ff], [0x0304, 0x0304],
+  [0x0308, 0x0308], [0x0329, 0x0329], [0x1d00, 0x1dbf],
+  [0x1e00, 0x1e9f], [0x1ef2, 0x1eff], [0x2020, 0x2020],
+  [0x20a0, 0x20ab], [0x20ad, 0x20c4], [0x20b9, 0x20b9],
+  [0x2113, 0x2113], [0x2c60, 0x2c7f], [0xa720, 0xa7ff],
+];
+
+const inRanges = (code: number, ranges: [number, number][]) => (
+  ranges.some(([lo, hi]) => code >= lo && code <= hi)
+);
+
 export function needsLatinExt(text: string): boolean {
-  // Dagger and rupee live only in the ext cmap, despite sitting
-  // outside the obvious latin-ext blocks. U+0329 is ext-only too.
-  return /[\u0100-\u024F\u0300-\u036F\u1E00-\u1EFF\u2020\u20B9\u2C60-\u2C7F\uA720-\uA7FF]/.test(text);
+  return [...text].some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return inRanges(code, EXT_RANGES) && !inRanges(code, LATIN_RANGES);
+  });
 }
 
 /** True when embedded CSS covers every Playfair subset the
@@ -41,31 +68,9 @@ export function needsLatinExt(text: string): boolean {
 export function fontEmbedCovers(text: string, css: string): boolean {
   if (!css) return false;
   const hasExt = css.includes('U+0100-02BA');
-  const inRanges = (code: number, ranges: [number, number][]) => (
-    ranges.some(([lo, hi]) => code >= lo && code <= hi)
-  );
-  // Mirrors the unicode-range declarations below, so covered
-  // punctuation is not reported as fallback serif.
-  const latin: [number, number][] = [
-    [0x0000, 0x00ff], [0x0131, 0x0131], [0x0152, 0x0153],
-    [0x02bb, 0x02bc], [0x02c6, 0x02c6], [0x02da, 0x02da],
-    [0x02dc, 0x02dc], [0x0304, 0x0304], [0x0308, 0x0308],
-    [0x0329, 0x0329], [0x2000, 0x201f], [0x2021, 0x206f], [0x20ac, 0x20ac],
-    [0x2122, 0x2122], [0x2191, 0x2191], [0x2193, 0x2193],
-    [0x2212, 0x2212], [0x2215, 0x2215], [0xfeff, 0xfeff],
-    [0xfffd, 0xfffd],
-  ];
-  const ext: [number, number][] = [
-    [0x0100, 0x02ba], [0x02bd, 0x02c5], [0x02c7, 0x02cc],
-    [0x02ce, 0x02d7], [0x02dd, 0x02ff], [0x0304, 0x0304],
-    [0x0308, 0x0308], [0x0329, 0x0329], [0x1d00, 0x1dbf],
-    [0x1e00, 0x1e9f], [0x1ef2, 0x1eff], [0x2020, 0x2020],
-    [0x20a0, 0x20ab], [0x20ad, 0x20c4], [0x20b9, 0x20b9],
-    [0x2113, 0x2113], [0x2c60, 0x2c7f], [0xa720, 0xa7ff],
-  ];
   return [...text].every((char) => {
     const code = char.codePointAt(0) ?? 0;
-    return inRanges(code, latin) || (hasExt && inRanges(code, ext));
+    return inRanges(code, LATIN_RANGES) || (hasExt && inRanges(code, EXT_RANGES));
   });
 }
 
