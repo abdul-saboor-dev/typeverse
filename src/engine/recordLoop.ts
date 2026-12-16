@@ -291,8 +291,11 @@ export async function recordLoop(options: RecordLoopOptions): Promise<RecordedLo
         if (error.retry === 'family') skippedFamilies.add(family);
       }
       options.onProgress(0);
-      const nextFamily = family === 'mp4' ? 'webm' : 'mp4';
-      if (!skippedFamilies.has(nextFamily)) options.onRetry?.(nextFamily);
+      const next = candidates.slice(candidates.indexOf(mime) + 1)
+        .find((candidate) => !skippedFamilies.has(
+          candidate.startsWith('video/mp4') ? 'mp4' : 'webm',
+        ));
+      if (next) options.onRetry?.(next.startsWith('video/mp4') ? 'mp4' : 'webm');
     }
   }
   throw lastError instanceof Error ? lastError : new Error('Recording failed');

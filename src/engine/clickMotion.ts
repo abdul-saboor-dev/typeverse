@@ -166,3 +166,14 @@ export function clickBurstLimit(tier: 'high' | 'balanced' | 'low'): number {
 export function clickDropCount(tier: 'high' | 'balanced' | 'low'): number {
   return tier === 'low' ? 3 : tier === 'balanced' ? 5 : 7;
 }
+
+const VISITOR_WORDS = new Set([
+  'bloom', 'cosmic', 'ember', 'typeverse', 'devjunex',
+  'butterfly', 'comet', 'firefly', 'fireflies',
+]);
+
+/** Typing a visitor word exactly calls the current world's
+ * visitor. One trailing full stop or exclamation is allowed. */
+export function isVisitorWord(text: string): boolean {
+  return VISITOR_WORDS.has(text.trim().toLowerCase().replace(/[.!]$/, ''));
+}

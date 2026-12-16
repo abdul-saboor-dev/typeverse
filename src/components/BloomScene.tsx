@@ -780,6 +780,7 @@ function Butterfly({ scene, theme, rs, perchIndex, pose, compact = false }: {
   return (
     <g aria-hidden="true" data-export-ignore="true" data-butterfly={live.role} data-butterfly-mode={live.mode}>
       <g
+        className={!pose ? 'butterfly-fallback' : undefined}
         style={{
           transform: `translate(${f(live.x)}px, ${f(live.y)}px) rotate(${f(live.angle + 90)}deg) skewX(${f(live.bank * 0.35)}deg) scale(${(b?.scale ?? 0.78) * (visitor ? 0.86 : 1) * (compact ? 1.45 : 1.25)})`,
         }}

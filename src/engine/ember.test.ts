@@ -175,7 +175,7 @@ describe('Ember world state', () => {
 
   it('names Ember verbs in the hint', () => {
     expect(hintForWorldStyle('ember', 'original')).toContain('tap a letter');
-    expect(hintForWorldStyle('ember', 'original')).toContain('space calms');
+    expect(hintForWorldStyle('ember', 'original')).toContain('drag wind');
     expect(hintForWorldStyle('ember', 'original')).toContain('backspace ashes');
     expect(hintForWorldStyle('ember', 'crayon')).toContain('backspace rubs out');
     expect(hintForWorldStyle('ember', 'original', true)).toContain('drag wind');

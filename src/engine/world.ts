@@ -39,8 +39,8 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
     }[style];
     // Phones need a tap before the keyboard exists, so the
     // compact hint leads with it and stays one line.
-    if (compact) return 'tap, type to grow    tap a rose    drag prune    enter clears';
-    return `type to grow      tap a rose      space cuts      backspace ${verb}      enter clears`;
+    if (compact) return 'tap, type to grow · tap a rose · drag prune · enter clears';
+    return `type a word to grow · tap a rose · drag to prune · backspace ${verb} · enter clears`;
   }
   if (world === 'ember') {
     const verb = {
@@ -48,8 +48,8 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
       'cross-stitch': 'unstitches',
       crayon: 'rubs out',
     }[style];
-    if (compact) return 'tap, type to kindle    tap a letter    drag wind    enter clears';
-    return `type to kindle      tap a letter      space calms      backspace ${verb}      drag wind      enter clears`;
+    if (compact) return 'tap, type to kindle · tap a letter · drag wind · enter clears';
+    return `type a word to kindle · tap a letter · drag wind · backspace ${verb} · enter clears`;
   }
   const verb = {
     original: 'collapses',
@@ -58,8 +58,15 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
   }[style];
   // Phones get the short form so the hint stays one line above
   // the dock; the full verbs live in the aria label.
-  if (compact) return 'tap, type to orbit    tap a planet    drag gravity    enter clears';
-  return `type to orbit      tap a planet      space gaps      backspace ${verb}      drag bends gravity      enter clears`;
+  if (compact) return 'tap, type to orbit · tap a planet · drag gravity · enter clears';
+  return `type a word to orbit · tap a planet · drag bends gravity · backspace ${verb} · enter clears`;
+}
+
+/** After the first word the empty stage only needs the
+ * invitation, not the whole lesson again. */
+export function shortHintForWorld(world: WorldId, compact = false): string {
+  const verb = world === 'cosmic' ? 'orbit' : world === 'ember' ? 'kindle' : 'grow';
+  return compact ? `tap, type to ${verb}` : `type to ${verb}`;
 }
 
 /** True for share links from the retired worlds, so the app

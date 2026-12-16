@@ -1751,7 +1751,7 @@ button:focus-visible {
 }
 .cosmic-comet {
   opacity: 0;
-  animation: cosmic-comet-cross 23s linear 3s infinite both;
+  animation: cosmic-comet-cross 23s linear 1.4s infinite both;
 }
 @keyframes cosmic-comet-cross {
   0% { opacity: 0; transform: translate(-260px, 130px); }
@@ -2621,7 +2621,7 @@ button:active:not(:disabled),
 }
 .ember-firefly {
   opacity: 0;
-  animation: ember-firefly-flight 24s linear 2.5s infinite both;
+  animation: ember-firefly-flight 24s linear 1.2s infinite both;
 }
 @keyframes ember-firefly-flight {
   0% { opacity: 0; transform: translate(-90px, 230px); }
@@ -2873,4 +2873,49 @@ button:active:not(:disabled),
 .help-dialog:focus-visible {
   outline: 2px solid var(--ui-text);
   outline-offset: -2px;
+}
+
+/* v63 delight: the empty caret breathes instead of vanishing,
+   chrome arrives in a short stagger, and a world switch settles
+   instead of hard-cutting. Reduced motion collapses all of it
+   through the global rule. */
+.stage[data-preloader="done"] .stage-caret:not(.still):not(.caret-dim) {
+  animation: caret-breathe 1.6s ease-in-out infinite;
+}
+@keyframes caret-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.32; }
+}
+.chrome-top-right.chrome-pop { animation-delay: 70ms; }
+.chrome-bottom-right.chrome-pop { animation-delay: 140ms; }
+.hint.chrome-pop { animation-delay: 210ms; }
+.stage[data-preloader="done"] > svg {
+  animation: world-settle 340ms ease-out both;
+}
+@keyframes world-settle {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+.segmented button {
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.poster-square {
+  outline: 1px solid rgb(255 255 255 / 0.14);
+  outline-offset: -1px;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.38);
+  transition: background-color 340ms ease;
+}
+.poster-empty-invite {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  opacity: 0.72;
+  pointer-events: none;
+}
+.butterfly-fallback {
+  transition: transform 900ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }

@@ -116,7 +116,7 @@ export function hintForStyle(style: StyleMode): string {
     'cross-stitch': 'unstitches',
     crayon: 'rubs out',
   }[style];
-  return `type to grow      tap a rose      space cuts      backspace ${verb}      enter clears`;
+  return `type a word to grow · tap a rose · drag to prune · backspace ${verb} · enter clears`;
 }
 
 export interface StyleSlider {
