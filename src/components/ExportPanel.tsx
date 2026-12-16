@@ -12,9 +12,7 @@ import {
 import { measureGlyphs } from '../engine/glyphs';
 import {
   EXPORT_FRAMES,
-  EXPORT_FPS,
   EXPORT_MOTIONS,
-  PNG_SCALE,
   exportDuration,
   exportMotionFrame,
   exportSaveButtonLabel,
@@ -31,6 +29,12 @@ import type { StyleMode, StyleParams } from '../engine/styleModes';
 import { embedFontInSvg, loadFontEmbedCss } from '../engine/fontEmbed';
 import { mp4Claimed, recordLoop } from '../engine/recordLoop';
 import type { BackgroundTheme } from '../themes/backgrounds';
+import {
+  QUALITY_PROFILES, loopCanvasSize, stillPngScale, type QualityProfile,
+} from '../engine/quality';
+
+const EMPTY_GHOSTS: never[] = [];
+const EMPTY_POSES: never[] = [];
 
 interface Props {
   text: string;
@@ -43,6 +47,7 @@ interface Props {
   announce: (message: string) => void;
   prunedIds?: string[];
   world?: WorldId;
+  quality?: QualityProfile;
   onClose: () => void;
 }
 
@@ -64,7 +69,7 @@ function downloadBlob(blob: Blob, filename: string) {
  */
 export function ExportPanel({
   text, seed, theme, styleMode, styleParams, reducedMotion,
-  glyphVersion, announce, prunedIds = [], world = 'bloom', onClose,
+  glyphVersion, announce, prunedIds = [], world = 'bloom', quality = QUALITY_PROFILES.high, onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
   const [motion, setMotion] = useState<ExportMotionId>('sway');
@@ -128,18 +133,22 @@ export function ExportPanel({
       return;
     }
     let raf = 0;
-    let last = 0;
-    const startedAt = performance.now();
+    let lastPaint = 0;
+    let lastNow = performance.now();
+    let elapsed = 0;
+    const interval = 1000 / quality.previewFps;
     const tick = (now: number) => {
-      if (now - last >= 33) {
-        last = now;
-        setProgress(((now - startedAt) / 1000 / duration) % 1);
+      if (!document.hidden) elapsed += now - lastNow;
+      lastNow = now;
+      if (!document.hidden && now - lastPaint >= interval) {
+        lastPaint = now;
+        setProgress((elapsed / 1000 / duration) % 1);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [duration, motion, reducedMotion, saveMode]);
+  }, [duration, motion, reducedMotion, saveMode, quality.previewFps]);
 
   const frame = saveMode === 'loop'
     ? exportMotionFrame(motion, progress)
@@ -170,10 +179,17 @@ export function ExportPanel({
       condense: fitInfo.condense,
       capSquash: fitInfo.capSquash,
     };
-    return { line, scene, fit, bandHeight, bandTop };
+    return {
+      line, scene, fit, bandHeight, bandTop,
+      viewBox: { x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) },
+      stillIds: new Set(world === 'cosmic'
+        ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
+        : growthIds(scene as ReturnType<typeof generateBloomScene>)),
+      prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed),
+    };
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [lines, seed, spec, glyphVersion, world]);
+  }), [lines, seed, spec, glyphVersion, world, prunedIds, text]);
 
   /** Outer SVG at frame spec, one nested garden SVG per line. */
   const serialiseFrameSvg = (): string | null => {
@@ -234,7 +250,7 @@ export function ExportPanel({
 
   const loadFrameImage = async (): Promise<HTMLImageElement> => {
     const raw = serialiseFrameSvg();
-    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss()) : null;
+    const markup = raw ? embedFontInSvg(raw, await loadFontEmbedCss(text)) : null;
     if (!markup) throw new Error('Frame not ready');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
     try {
@@ -256,7 +272,7 @@ export function ExportPanel({
       announce('Vector SVG failed. The frame was not ready');
       return;
     }
-    const markup = embedFontInSvg(raw, await loadFontEmbedCss());
+    const markup = embedFontInSvg(raw, await loadFontEmbedCss(text));
     downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), world === 'cosmic' ? 'typeverse-cosmic.svg' : 'typeverse-garden.svg');
     announce(`Vector SVG saved, ${spec.width} by ${spec.height} viewBox`);
   };
@@ -268,8 +284,9 @@ export function ExportPanel({
     try {
       const image = await loadFrameImage();
       const canvas = document.createElement('canvas');
-      canvas.width = spec.width * PNG_SCALE;
-      canvas.height = spec.height * PNG_SCALE;
+      const scale = stillPngScale(spec.width, spec.height, quality);
+      canvas.width = Math.round(spec.width * scale);
+      canvas.height = Math.round(spec.height * scale);
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Canvas unavailable');
       context.fillStyle = theme.page;
@@ -289,9 +306,10 @@ export function ExportPanel({
 
   const saveLoop = async () => {
     if (!hasWords || exporting) return;
+    const loopSize = loopCanvasSize(spec.width, spec.height, quality);
     const canvas = document.createElement('canvas');
-    canvas.width = spec.width;
-    canvas.height = spec.height;
+    canvas.width = loopSize.width;
+    canvas.height = loopSize.height;
     const context = canvas.getContext('2d');
     if (!context) {
       announce('Loop export is not supported in this browser. Still PNG and Vector SVG still work');
@@ -304,31 +322,31 @@ export function ExportPanel({
       const recorded = await recordLoop({
         canvas,
         durationMs: duration * 1000,
-        fps: EXPORT_FPS,
+        fps: quality.loopFps,
         isMounted: () => mountedRef.current,
         onProgress: setExportPercent,
         draw: (at) => {
           const motionFrame = exportMotionFrame(motion, at);
           context.save();
           context.fillStyle = theme.page;
-          context.fillRect(0, 0, spec.width, spec.height);
+          context.fillRect(0, 0, loopSize.width, loopSize.height);
           context.globalAlpha = motionFrame.opacity;
-          context.translate(spec.width / 2, spec.height / 2 + motionFrame.translateY);
+          context.translate(loopSize.width / 2, loopSize.height / 2 + motionFrame.translateY * (loopSize.height / spec.height));
           context.rotate((motionFrame.rotateDeg * Math.PI) / 180);
           context.scale(motionFrame.scale, motionFrame.scale);
           if (motion === 'typed' || motion === 'grow') {
             context.beginPath();
-            context.rect(-spec.width / 2, -spec.height / 2, spec.width * motionFrame.reveal, spec.height);
+            context.rect(-loopSize.width / 2, -loopSize.height / 2, loopSize.width * motionFrame.reveal, loopSize.height);
             context.clip();
           }
-          context.drawImage(image, -spec.width / 2, -spec.height / 2, spec.width, spec.height);
+          context.drawImage(image, -loopSize.width / 2, -loopSize.height / 2, loopSize.width, loopSize.height);
           context.restore();
         },
       });
       downloadBlob(recorded.blob, recorded.isMp4 ? (world === 'cosmic' ? 'typeverse-cosmic.mp4' : 'typeverse-garden.mp4') : (world === 'cosmic' ? 'typeverse-cosmic.webm' : 'typeverse-garden.webm'));
       announce(recorded.isMp4
-        ? 'Loop MP4 saved'
-        : 'Loop WebM saved, MP4 recording is not supported here');
+        ? `Loop MP4 saved, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps`
+        : `Loop WebM saved, ${loopSize.width} by ${loopSize.height} at ${quality.loopFps} fps. MP4 recording is not supported here`);
     } catch (error) {
       if (mountedRef.current) {
         announce(error instanceof Error && error.message.includes('hidden')
@@ -368,7 +386,7 @@ export function ExportPanel({
             clipPath: saveMode === 'loop' && (motion === 'typed' || motion === 'grow') ? `inset(0 ${(1 - frame.reveal) * 100}% 0 0)` : undefined,
           }}
         >
-          {lineScenes.map(({ line, scene, fit, bandHeight, bandTop }, index) => (
+          {lineScenes.map(({ line, scene, fit, bandHeight, bandTop, viewBox, stillIds, prunedLineIds }, index) => (
             <div
               key={`${index}-${line}`}
               className="export-line"
@@ -384,16 +402,17 @@ export function ExportPanel({
                 theme={theme}
                 styleMode={styleMode}
                 styleParams={styleParams}
-                stillIds={new Set(cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>))}
-                ghosts={[]}
+                stillIds={stillIds}
+                ghosts={EMPTY_GHOSTS}
                 displayText={line}
-                viewBox={{ x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) }}
+                viewBox={viewBox}
                 fit={fit}
                 exportFit={fit}
                 caretStill
                 hideCaret
                 backdrop="band"
                 backdropIndex={index}
+                quality={quality}
               />
               ) : (
               <BloomScene
@@ -402,21 +421,22 @@ export function ExportPanel({
                 theme={theme}
                 styleMode={styleMode}
                 styleParams={styleParams}
-                prunedIds={mapPrunedIdsForLine(prunedIds, text, lines, index, seed)}
-                stillIds={new Set(growthIds(scene as ReturnType<typeof generateBloomScene>))}
-                ghosts={[]}
+                prunedIds={prunedLineIds}
+                stillIds={stillIds}
+                ghosts={EMPTY_GHOSTS}
                 displayText={line}
-                viewBox={{ x: 0, y: 0, width: spec.width, height: Math.round(bandHeight) }}
+                viewBox={viewBox}
                 fit={fit}
                 exportFit={fit}
                 caretStill
                 ambientPhase="idle"
                 ambientCycle={0}
                 perchIndex={0}
-                butterflyPoses={[]}
+                butterflyPoses={EMPTY_POSES}
                 hideCaret
                 backdrop="band"
                 backdropIndex={index}
+                quality={quality}
               />
               )}
             </div>
@@ -491,7 +511,11 @@ export function ExportPanel({
           </>
         )}
         <p className="export-spec">
-          {!hasWords ? 'Add a word first' : exportSpecLine(saveMode, frameId, motion, text)}
+          {!hasWords ? 'Add a word first' : saveMode === 'loop'
+            ? `${loopCanvasSize(spec.width, spec.height, quality).width} × ${loopCanvasSize(spec.width, spec.height, quality).height} · ${duration.toFixed(1)}s · ${quality.loopFps}fps`
+            : saveMode === 'still'
+              ? `${Math.round(spec.width * stillPngScale(spec.width, spec.height, quality))} × ${Math.round(spec.height * stillPngScale(spec.width, spec.height, quality))} · PNG`
+              : exportSpecLine(saveMode, frameId, motion, text)}
         </p>
         <button
           type="button"

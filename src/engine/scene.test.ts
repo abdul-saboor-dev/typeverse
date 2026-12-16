@@ -341,7 +341,7 @@ describe('background palettes', () => {
     // V35 richer values: stage, type, stem, rose, contour.
     const sampled: Record<string, string[]> = {
       'void-nebula': ['#030612', '#f7f3ff', '#8fb7ff', '#ff6b57', '#ffe8d6'],
-      'rose-noir': ['#000000', '#ffffff', '#5b7bff', '#ff2a1a', '#ffc2b4'],
+      'rose-noir': ['#170a0e', '#ffffff', '#5b7bff', '#ff2a1a', '#ffc2b4'],
       paper: ['#f3eee4', '#111111', '#2a3fa8', '#f43a1e', '#fff3e2'],
       midnight: ['#0d1b4c', '#ffffff', '#a9bfff', '#ff6a55', '#fff0e2'],
       citrus: ['#0e1a12', '#fff6e8', '#2fbf7f', '#ff9518', '#fff0d6'],
@@ -751,7 +751,7 @@ describe('Cosmic signature background', () => {
     expect(backgroundForWorldSwitch('paper', 'cosmic', true)).toBe('paper');
     expect(backgroundForWorldSwitch('void-nebula', 'bloom', true)).toBe('void-nebula');
     expect(BACKGROUNDS['void-nebula'].sky?.deep).toBe('#01020a');
-    expect(BACKGROUNDS['rose-noir'].garden?.roseGlow).toBe('#8f130d');
+    expect(BACKGROUNDS['rose-noir'].garden?.roseGlow).toBe('#a51c12');
     expect(BACKGROUNDS.paper.garden).toBeUndefined();
     expect(BACKGROUNDS.paper.sky).toBeUndefined();
   });

@@ -17,7 +17,7 @@ body,
 
 body {
   overflow: hidden;
-  background: #000000;
+  background: #170a0e;
 }
 
 button,
@@ -1748,4 +1748,54 @@ button:focus-visible {
   .theme-dot { min-width: 19px; }
   .dot-face { width: 17px; height: 17px; }
   .export-pill { min-width: 60px; padding: 0 7px; }
+}
+
+/* Adaptive quality. Low-end devices keep the same artwork and
+   controls, but lose infinite ambient animation, backdrop blur
+   and large compositor layers. Birth, pop and caret feedback
+   stay, because those carry the interaction. */
+.app[data-paused="true"] *,
+.app[data-paused="true"] *::before,
+.app[data-paused="true"] *::after {
+  animation-play-state: paused !important;
+}
+.app[data-quality="low"] .plant-sway,
+.app[data-quality="low"] .cosmic-drift,
+.app[data-quality="low"] .cosmic-moon-orbit,
+.app[data-quality="low"] .cosmic-twinkle,
+.app[data-quality="low"] .cosmic-sky-drift,
+.app[data-quality="low"] .cosmic-aurora,
+.app[data-quality="low"] .butterfly-perch {
+  animation: none !important;
+}
+.app[data-quality="low"] .scene-fit,
+.app[data-quality="low"] .poster-motion,
+.app[data-quality="low"] .export-frame-motion {
+  will-change: auto;
+  transition-duration: 140ms;
+}
+.app[data-quality="low"] .export-controls {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.app[data-quality="balanced"] .cosmic-sky-drift,
+.app[data-quality="balanced"] .cosmic-aurora {
+  animation-duration: 60s;
+}
+.stage-loading {
+  position: absolute;
+  inset: 0;
+  background: var(--page-bg);
+}
+.panel-loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--page-bg);
+  color: var(--ui-text);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+  z-index: 40;
 }
