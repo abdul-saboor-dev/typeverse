@@ -291,7 +291,7 @@ export type GlyphWidths = Readonly<Record<string, number>>;
  * here depends on the total word length, so existing anchors are
  * identical when a character is appended.
  */
-export const MOBILE_LINE_HEIGHT = 330;
+export const MOBILE_LINE_HEIGHT = 380;
 export const MOBILE_MAX_LINE_WIDTH = 980;
 
 export function layoutText(
@@ -518,6 +518,35 @@ export function condenseWidths(
   return Object.fromEntries(
     Object.entries(widths).map(([char, width]) => [char, width * factor]),
   );
+}
+
+/** Phone garden fit: the whole garden, tails and edge roses
+ * included, stays inside 94 percent of the width with safe
+ * margins, and the wrapped block centres between the two-row
+ * chrome and the hint instead of sinking toward the bottom. */
+export function mobileGardenFit(
+  contentWidth: number,
+  lineCount: number,
+  lineHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  baseScale: number,
+): { scale: number; baseline: number } {
+  const short = viewportHeight < 500;
+  const topReserve = short ? 88 : 108;
+  const bottomReserve = short ? 78 : 114;
+  const available = Math.max(180, viewportHeight - topReserve - bottomReserve);
+  const topExtent = 285;
+  const bottomExtent = (lineCount - 1) * lineHeight + 220;
+  const extentHeight = topExtent + bottomExtent;
+  const widthScale = contentWidth > 0
+    ? (viewportWidth * 0.94) / (contentWidth + 110)
+    : baseScale;
+  const scale = Math.min(baseScale, widthScale, available / extentHeight);
+  const baseline = topReserve
+    + Math.max(0, (available - extentHeight * scale) / 2)
+    + topExtent * scale;
+  return { scale, baseline };
 }
 
 export function fitScale(

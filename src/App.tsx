@@ -13,7 +13,7 @@ import {
   type ButterflyBounds, type ButterflyDuoState, type ButterflyPose,
   type FallingKind, type FallingRose, type PopDrop,
 } from './engine/life';
-import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, growthIds, layoutText, MOBILE_MAX_LINE_WIDTH, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
+import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, growthIds, layoutText, MOBILE_MAX_LINE_WIDTH, mobileGardenFit, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -63,15 +63,15 @@ function fitScene(scene: Scene, viewBox: StageViewBox, fitInfo: TypeFit): SceneF
     : 0;
   // Wrapped mobile lines form one centred block between the top
   // chrome and the hint, at natural glyph proportions.
-  const mobileScale = viewBox.width < 700
-    ? Math.min(
-        fitInfo.scale,
-        Math.max(240, viewBox.height - 330)
-          / ((scene.lineCount - 1) * scene.lineHeight + 430),
+  const mobile = viewBox.width < 700
+    ? mobileGardenFit(
+        scene.contentWidth, scene.lineCount, scene.lineHeight,
+        viewBox.width, viewBox.height, fitInfo.scale,
       )
-    : fitInfo.scale;
-  const baseline = viewBox.width < 700
-    ? viewBox.height * 0.56 - ((scene.lineCount - 1) * scene.lineHeight * mobileScale) / 2
+    : null;
+  const mobileScale = mobile ? mobile.scale : fitInfo.scale;
+  const baseline = mobile
+    ? mobile.baseline
     : viewBox.height * BASELINE_FRACTION;
   return {
     scale: mobileScale,
@@ -1186,6 +1186,7 @@ export default function App() {
             TYPEVERSE is complete. */}
         {chromeVisible && (
         <>
+        <div className="chrome-top">
         <div className={`chrome-top-left${chromeClass}`}>
           <div className="pill-row" aria-label="Garden actions">
             <button type="button" className="pill pill-primary" onClick={share} title="Copy a link to this exact garden">share</button>
@@ -1250,6 +1251,7 @@ export default function App() {
               <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon rain</button>
             </div>
           </div>
+        </div>
         </div>
 
         <p className={`hint${chromeClass}`} role="note" aria-label={`Keyboard hints: ${hintForStyle(styleMode).replace(/\s+/g, ' ')}`}>

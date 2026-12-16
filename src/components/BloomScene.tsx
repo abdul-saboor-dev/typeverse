@@ -181,7 +181,7 @@ const f = (n: number) => n.toFixed(1);
  * midpoints of uneven lobe and valley points, so every lobe is
  * rounded and no sharp point ever forms. Wider than tall, about
  * 1.2 to 1 once the flower group squashes it. */
-function flowerPath(flower: FlowerSpec): string {
+function flowerPath(flower: FlowerSpec, compact = false): string {
   const radius = flower.diameter / 2;
   const count = flower.lobes.length;
   const peakAngle = (i: number) =>
@@ -190,12 +190,31 @@ function flowerPath(flower: FlowerSpec): string {
     const angle = peakAngle(i);
     const nextAngle = peakAngle((i + 1) % count) + (i === count - 1 ? Math.PI * 2 : 0);
     const valleyAngle = angle + (nextAngle - angle) * 0.52;
-    const valleyRadius = radius * lobe.radius * lobe.valley;
+    // Compact stage: damp the seeded extremes toward round. At
+    // phone scale the full spread flattened into square blobs.
+    const peak = compact ? 0.9 + (lobe.radius - 0.95) * 0.42 : lobe.radius;
+    const valley = compact
+      ? 0.84 + (lobe.radius * lobe.valley - 0.84) * 0.45
+      : lobe.radius * lobe.valley;
+    const valleyRadius = radius * valley;
     return [
-      { x: Math.cos(angle) * radius * lobe.radius, y: Math.sin(angle) * radius * lobe.radius },
+      { x: Math.cos(angle) * radius * peak, y: Math.sin(angle) * radius * peak },
       { x: Math.cos(valleyAngle) * valleyRadius, y: Math.sin(valleyAngle) * valleyRadius },
     ];
   });
+  if (compact) {
+    // Catmull-Rom through every peak and valley: round scallops,
+    // no flat quadratic chords squaring the silhouette.
+    let smooth = `M ${f(points[0].x)} ${f(points[0].y)}`;
+    for (let i = 0; i < points.length; i += 1) {
+      const p0 = points[(i - 1 + points.length) % points.length];
+      const p1 = points[i];
+      const p2 = points[(i + 1) % points.length];
+      const p3 = points[(i + 2) % points.length];
+      smooth += ` C ${f(p1.x + (p2.x - p0.x) / 6)} ${f(p1.y + (p2.y - p0.y) / 6)}, ${f(p2.x - (p3.x - p1.x) / 6)} ${f(p2.y - (p3.y - p1.y) / 6)}, ${f(p2.x)} ${f(p2.y)}`;
+    }
+    return `${smooth} Z`;
+  }
   const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
     x: (a.x + b.x) / 2,
     y: (a.y + b.y) / 2,
@@ -249,7 +268,7 @@ function innerArc(
   return path.trim();
 }
 
-function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', ambientExtra = false, delayOverride }: {
+function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', ambientExtra = false, delayOverride, compact = false }: {
   flower: FlowerSpec;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -259,6 +278,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
   /** Extra ambient rose: grows from nothing, shrinks away in place. */
   ambientExtra?: boolean;
   delayOverride?: number;
+  compact?: boolean;
 }) {
   const birthDelay = delayOverride ?? flower.delay;
   const ambientOn = ambientPhase === 'bloom' || ambientPhase === 'hold';
@@ -269,7 +289,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
   // partial spiral arcs winding in. Never complete rings.
   const arcs = flower.contours;
   return (
-    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 ${f(flower.squash)})`}>
+    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(${compact ? 0.9 : 1} ${f((compact ? 0.9 : 1) * (compact ? Math.min(0.94, flower.squash + 0.07) : flower.squash))})`}>
       {/* Ambient idle bloom: roses scale up about 1.4x over 5 to 6
           seconds, hold, then shrink back. Stems and leaves stay. */}
       <g
@@ -292,7 +312,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
         }}
       >
         <path
-          d={flowerPath(flower)}
+          d={flowerPath(flower, compact)}
           fill={
             rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-flower)`
             : rs.mode === 'thread' || rs.mode === 'ink' ? 'none'
@@ -310,7 +330,7 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
         {(rs.mode === 'thread' || rs.mode === 'crayon' || rs.mode === 'ink') && [0.8, 0.6, 0.4, 0.22].map((scale) => (
           <path
             key={scale}
-            d={flowerPath(flower)}
+            d={flowerPath(flower, compact)}
             transform={`scale(${scale})`}
             fill="none"
             stroke={rs.flower}
@@ -359,17 +379,20 @@ function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', amb
   );
 }
 
-function LeafShape({ length, theme, rs }: { length: number; theme: BackgroundTheme; rs: RenderStyle }) {
+function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: number; theme: BackgroundTheme; rs: RenderStyle; compact?: boolean; phase?: number }) {
   const l = length;
   // Broad pointed blade, widest below the middle, so leaves read
   // as leaves on the vine and not blue spikes.
-  const w = l * 0.19;
+  // Compact leaves are slender willow blades, width and tip bend
+  // seeded by phase so pairs never mirror as paddles.
+  const w = l * (compact ? 0.105 + 0.03 * (0.5 + 0.5 * Math.sin(phase)) : 0.19);
+  const bend = compact ? Math.sin(phase * 1.7) * l * 0.07 : 0;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
           stage colour, so no extra navy hue enters the palette. */}
       <path
-        d={`M 0 0 C ${f(-w * 0.95)} ${f(-l * 0.16)}, ${f(-w * 1.05)} ${f(-l * 0.42)}, ${f(-w * 0.55)} ${f(-l * 0.76)} C ${f(-w * 0.3)} ${f(-l * 0.92)}, ${f(-w * 0.08)} ${f(-l * 0.97)}, ${f(w * 0.22)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`}
+        d={`M 0 0 C ${f(-w * 0.95)} ${f(-l * 0.16)}, ${f(-w * 1.05)} ${f(-l * 0.42)}, ${f(-w * 0.55)} ${f(-l * 0.76)} C ${f(-w * 0.3)} ${f(-l * 0.92)}, ${f(-w * 0.08)} ${f(-l * 0.97)}, ${f(w * 0.22 + bend)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`}
         fill={
           rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-vine)`
           : rs.mode === 'thread' || rs.mode === 'ink' ? 'none'
@@ -382,7 +405,7 @@ function LeafShape({ length, theme, rs }: { length: number; theme: BackgroundThe
         strokeDasharray={rs.mode === 'thread' ? `${rs.threadW * 2.4} ${rs.threadW * 1.6}` : undefined}
       />
       <path
-        d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.02)} ${f(-l * 0.38)}, ${f(l * 0.045)} ${f(-l * 0.68)}, ${f(l * 0.055)} ${f(-l * 0.92)}`}
+        d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.02 + bend * 0.3)} ${f(-l * 0.38)}, ${f(l * 0.045 + bend * 0.7)} ${f(-l * 0.68)}, ${f(l * 0.055 + bend)} ${f(-l * 0.92)}`}
         fill="none"
         stroke={rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-contour)` : rs.mode === 'thread' || rs.mode === 'crayon' ? rs.contour : rs.vein}
         strokeWidth={rs.mode === 'cross-stitch' ? Math.max(1.8, rs.stitchCell * 0.5)
@@ -396,23 +419,24 @@ function LeafShape({ length, theme, rs }: { length: number; theme: BackgroundThe
   );
 }
 
-function Leaf({ leaf, theme, rs, mode = 'still', delayOverride }: {
+function Leaf({ leaf, theme, rs, mode = 'still', delayOverride, compact = false }: {
   leaf: LeafSpec;
   theme: BackgroundTheme;
   rs: RenderStyle;
   mode?: GrowthMode;
   delayOverride?: number;
+  compact?: boolean;
 }) {
   // Leaves unfold from their attachment on the stem with a small
   // stagger, complete within about 250ms of the keystroke, and
   // fold back to the attachment when the plant is removed.
   return (
-    <g transform={`translate(${f(leaf.x)} ${f(leaf.y)}) rotate(${f(leaf.rotation)})`}>
+    <g transform={`translate(${f(leaf.x)} ${f(leaf.y)}) rotate(${f(leaf.rotation + (compact ? Math.sin(leaf.phase) * 13 : 0))})`}>
       <g
         className={mode === 'grow' ? 'leaf-grow' : mode === 'ungrow' ? 'leaf-ungrow' : undefined}
         style={mode === 'grow' ? { animationDelay: `${delayOverride ?? leaf.delay}ms` } : undefined}
       >
-        <LeafShape length={leaf.length} theme={theme} rs={rs} />
+        <LeafShape length={leaf.length * (compact ? 0.84 + 0.18 * (0.5 + 0.5 * Math.cos(leaf.phase)) : 1)} theme={theme} rs={rs} compact={compact} phase={leaf.phase} />
       </g>
     </g>
   );
@@ -454,7 +478,7 @@ function Bud({ bud, theme, rs, direction, mode, delayOverride }: {
   );
 }
 
-function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true }: {
+function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true, compact = false }: {
   plant: PlantSystem;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -465,6 +489,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
   /** Ghost layers hide heads: the flower itself pops off as a
    * falling rose with drops, only stem and leaves un-grow. */
   heads?: boolean;
+  compact?: boolean;
 }) {
   const showBack = layer === 'back';
   const showFront = layer === 'front';
@@ -520,14 +545,14 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
               <circle cx={f(plant.tipDot.x)} cy={f(plant.tipDot.y)} r="4.2" fill={rs.vine} />
             )}
             {plant.leaves.filter((leaf) => leaf.layer === 'back').map((leaf) => (
-              <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={leaf.delay} />
+              <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={leaf.delay} compact={compact} />
             ))}
             {heads && plant.flower?.layer === 'back' && (
-              <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} />
+              <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} compact={compact} />
             )}
             {heads && plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />}
             {heads && plant.extraHeads.filter((head) => head.layer === 'back').map((head, i) => (
-              <Flower key={`extra-back-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} />
+              <Flower key={`extra-back-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} compact={compact} />
             ))}
           </>
         )}
@@ -544,16 +569,16 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
               />
             )}
             {plant.leaves.filter((leaf) => leaf.layer === 'front').map((leaf) => (
-              <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={leaf.delay} />
+              <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={leaf.delay} compact={compact} />
             ))}
             {heads && plant.flower?.layer === 'front' && (
-              <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} />
+              <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} compact={compact} />
             )}
             {heads && plant.bud?.layer === 'front' && (
               <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />
             )}
             {heads && plant.extraHeads.filter((head) => head.layer === 'front').map((head, i) => (
-              <Flower key={`extra-front-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} />
+              <Flower key={`extra-front-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} compact={compact} />
             ))}
           </>
         )}
@@ -562,7 +587,7 @@ function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartInd
   );
 }
 
-function RunnerNodeMark({ node, theme, rs, mode }: { node: RunnerNode; theme: BackgroundTheme; rs: RenderStyle; mode: GrowthMode }) {
+function RunnerNodeMark({ node, theme, rs, mode, compact = false }: { node: RunnerNode; theme: BackgroundTheme; rs: RenderStyle; mode: GrowthMode; compact?: boolean }) {
   if (node.kind === 'bud') {
     return (
       <Bud
@@ -583,6 +608,7 @@ function RunnerNodeMark({ node, theme, rs, mode }: { node: RunnerNode; theme: Ba
   }
   return (
     <Leaf
+      compact={compact}
       mode={mode}
       theme={theme}
       rs={rs}
@@ -600,12 +626,13 @@ function RunnerNodeMark({ node, theme, rs, mode }: { node: RunnerNode; theme: Ba
   );
 }
 
-function Runner({ runner, theme, rs, part, mode }: {
+function Runner({ runner, theme, rs, part, mode, compact = false }: {
   runner: RunnerSegment;
   theme: BackgroundTheme;
   rs: RenderStyle;
   part: 'main' | 'front';
   mode: GrowthMode;
+  compact?: boolean;
 }) {
   const showMain = part === 'main';
   const showFront = part === 'front';
@@ -624,7 +651,7 @@ function Runner({ runner, theme, rs, part, mode }: {
         />
       )}
       {showMain && runner.nodes.map((node) => (
-        <RunnerNodeMark key={node.id} node={node} theme={theme} rs={rs} mode={mode} />
+        <RunnerNodeMark key={node.id} node={node} theme={theme} rs={rs} mode={mode} compact={compact} />
       ))}
       {showFront && runner.frontPath && (
         <path
@@ -644,12 +671,13 @@ function Runner({ runner, theme, rs, part, mode }: {
  * body, wing openness driven by the flight simulation so flap
  * rate, glide and perch open-close all read in the pose. Heading
  * and bank come from velocity. Never exported. */
-function Butterfly({ scene, theme, rs, perchIndex, pose }: {
+function Butterfly({ scene, theme, rs, perchIndex, pose, compact = false }: {
   scene: Scene;
   theme: BackgroundTheme;
   rs: RenderStyle;
   perchIndex: number;
   pose?: ButterflyPose | null;
+  compact?: boolean;
 }) {
   const b = scene.butterfly;
   const perch = b?.perches[perchIndex % Math.max(1, b.perches.length)] ?? { x: 0, y: -160 };
@@ -684,7 +712,7 @@ function Butterfly({ scene, theme, rs, perchIndex, pose }: {
     <g aria-hidden="true" data-export-ignore="true" data-butterfly={live.role} data-butterfly-mode={live.mode}>
       <g
         style={{
-          transform: `translate(${f(live.x)}px, ${f(live.y)}px) rotate(${f(live.angle + 90)}deg) skewX(${f(live.bank * 0.35)}deg) scale(${(b?.scale ?? 0.78) * (visitor ? 0.86 : 1)})`,
+          transform: `translate(${f(live.x)}px, ${f(live.y)}px) rotate(${f(live.angle + 90)}deg) skewX(${f(live.bank * 0.35)}deg) scale(${(b?.scale ?? 0.78) * (visitor ? 0.86 : 1) * (compact ? 0.78 : 1)})`,
         }}
       >
         <g style={{ transform: `scale(${f(wingScale)}, 1)`, transformOrigin: '0 0' }}>
@@ -697,7 +725,7 @@ function Butterfly({ scene, theme, rs, perchIndex, pose }: {
             stroke={rs.mode === 'thread' || rs.mode === 'ink' ? rs.vine : wingStroke}
             strokeWidth={wingStrokeWidth} strokeDasharray={wingDash}
             filter={rs.mode === 'crayon' ? `url(#${rs.uid}-rough)` : undefined} />
-          <circle cx="-30" cy="-20" r="4" fill={eye} />
+          <circle cx="-30" cy="-20" r={compact ? 3 : 4} fill={eye} />
         </g>
         <g style={{ transform: `scale(${f(wingScale)}, 1)`, transformOrigin: '0 0' }}>
           <path d="M 0 -4 C 16 -30, 42 -38, 46 -24 C 49 -12, 24 2, 2 4 Z"
@@ -709,7 +737,7 @@ function Butterfly({ scene, theme, rs, perchIndex, pose }: {
             stroke={rs.mode === 'thread' || rs.mode === 'ink' ? rs.vine : wingStroke}
             strokeWidth={wingStrokeWidth} strokeDasharray={wingDash}
             filter={rs.mode === 'crayon' ? `url(#${rs.uid}-rough)` : undefined} />
-          <circle cx="30" cy="-20" r="4" fill={eye} />
+          <circle cx="30" cy="-20" r={compact ? 3 : 4} fill={eye} />
         </g>
         <ellipse cx="0" cy="2" rx="3.4" ry="17" fill={rs.mode === 'thread' || rs.mode === 'ink' ? 'none' : rs.vine}
           stroke={rs.vine} strokeWidth={rs.mode === 'ink' ? rs.penW : 1.4} strokeDasharray={wingDash} />
@@ -735,6 +763,9 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
   const caretY = caretYFor(scene);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const rs = resolveRenderStyle(theme, styleMode, styleParams, uid, fit.scale);
+  // Phone stage only. Poster and export frames are 1080 wide, so
+  // their artwork keeps the desktop proportions untouched.
+  const compact = viewBox.width < 700;
   const svgNodeRef = useRef<SVGSVGElement | null>(null);
   // Style switches are instant: same seed, same layout, colours
   // swap in one frame with no crossfade dimming the white and
@@ -755,6 +786,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
     <svg
       ref={setSvgRef}
       className="bloom-svg"
+      data-compact={compact || undefined}
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"
       role="img"
@@ -842,10 +874,10 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             />
           ))}
           {liveRunners.map((runner) => (
-            <Runner key={`${runner.id}-main`} runner={runner} theme={theme} rs={rs} part="main" mode={stillIds.has(runner.id) ? 'still' : 'grow'} />
+            <Runner key={`${runner.id}-main`} runner={runner} theme={theme} rs={rs} part="main" compact={compact} mode={stillIds.has(runner.id) ? 'still' : 'grow'} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} rs={rs} layer="back" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} />
+            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} rs={rs} layer="back" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} />
           ))}
         </g>
         {/* One text element per glyph so uppercase can squash
@@ -924,10 +956,10 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         })}
         <g aria-hidden="true">
           {liveRunners.map((runner) => (
-            <Runner key={`${runner.id}-front`} runner={runner} theme={theme} rs={rs} part="front" mode={stillIds.has(runner.id) ? 'still' : 'grow'} />
+            <Runner key={`${runner.id}-front`} runner={runner} theme={theme} rs={rs} part="front" compact={compact} mode={stillIds.has(runner.id) ? 'still' : 'grow'} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} rs={rs} layer="front" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} />
+            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} rs={rs} layer="front" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} />
           ))}
         </g>
         {/* Ambient extra roses and falling drops. Both are idle-only
@@ -942,6 +974,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
               direction={head.direction}
               mode="still"
               ambientPhase={ambientPhase}
+              compact={compact}
               ambientExtra
             />
           ))}
@@ -961,9 +994,9 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         </g>
         {butterflyPoses
           ? butterflyPoses.map((pose) => (
-            <Butterfly key={pose.role} scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={pose} />
+            <Butterfly key={pose.role} scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={pose} compact={compact} />
           ))
-          : <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} />}
+          : <Butterfly scene={scene} theme={theme} rs={rs} perchIndex={perchIndex} pose={butterflyPose} compact={compact} />}
        </g>
       </g>
       {/* Removed growth: stem and leaves un-grow fast while the
@@ -980,14 +1013,14 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
         >
           {ghost.scene.plants.filter((plant) => ghost.ids.has(plant.id)).map((plant) => (
             <g key={plant.id}>
-              <PlantLayer plant={plant} theme={theme} rs={rs} layer="back" mode="ungrow" ambientPhase="idle" heads={false} />
-              <PlantLayer plant={plant} theme={theme} rs={rs} layer="front" mode="ungrow" ambientPhase="idle" heads={false} />
+              <PlantLayer plant={plant} theme={theme} rs={rs} layer="back" mode="ungrow" ambientPhase="idle" heads={false} compact={compact} />
+              <PlantLayer plant={plant} theme={theme} rs={rs} layer="front" mode="ungrow" ambientPhase="idle" heads={false} compact={compact} />
             </g>
           ))}
           {ghost.scene.runners.filter((runner) => ghost.ids.has(runner.id)).map((runner) => (
             <g key={runner.id}>
-              <Runner runner={runner} theme={theme} rs={rs} part="main" mode="ungrow" />
-              <Runner runner={runner} theme={theme} rs={rs} part="front" mode="ungrow" />
+              <Runner runner={runner} theme={theme} rs={rs} part="main" mode="ungrow" compact={compact} />
+              <Runner runner={runner} theme={theme} rs={rs} part="front" mode="ungrow" compact={compact} />
             </g>
           ))}
         </g>
@@ -1016,6 +1049,7 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             rs={rs}
             direction={-1}
             mode="still"
+            compact={compact}
           />
         </g>
       ))}
