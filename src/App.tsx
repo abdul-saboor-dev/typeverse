@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type GhostLayer, type SceneFit, type StageViewBox } from './components/BloomScene';
 import { Poster } from './components/Poster';
-import { ambientTiming, BIRTH_TIMING, fitScale, generateBloomScene, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
+import { ambientTiming, BASELINE_FRACTION, BIRTH_TIMING, fitScale, gardenWidthFor, generateBloomScene, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -37,16 +37,15 @@ function stageViewBox(width: number, height: number): StageViewBox {
 }
 
 /**
- * Reference proportions: rendered x-height capped near 17 percent
- * of viewport height however short the word, baseline about 61.5
- * percent down, optically centred. Long words reach about 80
- * percent of the width before shrinking. The caret counts as part
- * of the line so it never leaves the stage.
+ * Reference proportions: rendered x-height capped near 160px at
+ * 959 tall however short the word, baseline about 61.5 percent
+ * down, optically centred. The whole garden, runner tails and
+ * caret included, fits inside 88 percent of the width.
  */
 function fitScene(scene: Scene, viewBox: StageViewBox, glyphXHeight: number): SceneFit {
   const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
-  const scale = fitScale(scene.contentWidth, viewBox.width, viewBox.height, glyphXHeight);
-  const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * 0.615;
+  const scale = fitScale(gardenWidthFor(scene.contentWidth), viewBox.width, viewBox.height, glyphXHeight);
+  const baseline = viewBox.width < 700 ? viewBox.height * 0.54 : viewBox.height * BASELINE_FRACTION;
   return {
     scale,
     tx: viewBox.width / 2 - scale * (lineWidth / 2),

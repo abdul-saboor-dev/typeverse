@@ -196,7 +196,7 @@ function Flower({ flower, theme, direction, mode, ambientPhase = 'idle', ambient
               className={mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined}
               style={mode === 'grow' ? { animationDelay: `${flower.delay + BIRTH_TIMING.contourDelayMs + i * BIRTH_TIMING.contourStaggerMs}ms` } : undefined}
               d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy, arc.wavy)}
-              strokeWidth={Math.max(1.3, radius * 0.038)}
+              strokeWidth={Math.max(1.05, radius * 0.032)}
             />
           ))}
         </g>
@@ -208,19 +208,20 @@ function Flower({ flower, theme, direction, mode, ambientPhase = 'idle', ambient
 
 function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }) {
   const l = length;
-  // Almond blade, widest below the middle, about two fifths as wide
-  // as long. Short and broad, never a willow spear.
-  const w = l * 0.27;
+  // Slender lanceolate blade, about a third as wide as long,
+  // widest below the middle with a pointed curved tip. The broad
+  // tulip blade covered counters; this one stays in negative space.
+  const w = l * 0.18;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
           stage colour, so no extra navy hue enters the palette. */}
       <path
-        d={`M 0 0 C ${f(-w * 0.92)} ${f(-l * 0.14)}, ${f(-w * 1.02)} ${f(-l * 0.4)}, ${f(-w * 0.52)} ${f(-l * 0.78)} C ${f(-w * 0.28)} ${f(-l * 0.93)}, ${f(-w * 0.1)} ${f(-l * 0.98)}, 0 ${f(-l)} C ${f(w * 0.1)} ${f(-l * 0.98)}, ${f(w * 0.28)} ${f(-l * 0.93)}, ${f(w * 0.52)} ${f(-l * 0.78)} C ${f(w * 1.02)} ${f(-l * 0.4)}, ${f(w * 0.92)} ${f(-l * 0.14)}, 0 0 Z`}
+        d={`M 0 0 C ${f(-w * 0.95)} ${f(-l * 0.16)}, ${f(-w * 1.05)} ${f(-l * 0.42)}, ${f(-w * 0.55)} ${f(-l * 0.76)} C ${f(-w * 0.3)} ${f(-l * 0.92)}, ${f(-w * 0.08)} ${f(-l * 0.97)}, ${f(w * 0.22)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`}
         fill={theme.vine}
       />
       <path
-        d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.008)} ${f(-l * 0.38)}, ${f(l * 0.006)} ${f(-l * 0.68)}, 0 ${f(-l * 0.9)}`}
+        d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.02)} ${f(-l * 0.38)}, ${f(l * 0.045)} ${f(-l * 0.68)}, ${f(l * 0.055)} ${f(-l * 0.92)}`}
         fill="none"
         stroke={theme.page}
         strokeWidth={Math.max(0.5, l * 0.009)}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
-import { fitScale, generateBloomScene, growthIds } from '../engine/scene';
+import { fitScale, gardenWidthFor, generateBloomScene, growthIds } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
 import {
   POSTER_PRESETS,
@@ -39,7 +39,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 function posterFit(contentWidth: number, glyphXHeight: number, size: number): SceneFit {
-  const scale = fitScale(contentWidth, size * 0.98, size * 0.95, glyphXHeight);
+  const scale = fitScale(gardenWidthFor(contentWidth), size * 0.98, size * 0.95, glyphXHeight);
   const lineWidth = contentWidth > 0 ? contentWidth + 30 : 0;
   return { scale, tx: size / 2 - scale * (lineWidth / 2), ty: size * 0.56 };
 }
