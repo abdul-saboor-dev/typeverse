@@ -1,0 +1,166 @@
+/** Adaptive rendering quality for low-end phones.
+ *
+ * The artwork is one large SVG, so the expensive parts are not
+ * network bytes alone: full-screen blur/grain filters, hundreds
+ * of independently animated nodes, React state at animation
+ * rate, and multi-megapixel export canvases. Quality therefore
+ * controls all four. It only ever steps down during a session;
+ * a device that starts fast and then thermally throttles should
+ * become calmer, never oscillate between looks. */
+
+export type QualityTier = 'high' | 'balanced' | 'low';
+
+export interface QualityProfile {
+  tier: QualityTier;
+  /** Fraction of decorative particles/stars/pollen to render. */
+  particleScale: number;
+  /** Full-screen SVG blur and grain are the first things to go. */
+  filters: boolean;
+  /** Crayon displacement is per-node; low keeps colour, drops warp. */
+  crayonWarp: boolean;
+  /** Minimum milliseconds between React animation-state updates. */
+  frameIntervalMs: number;
+  /** Preview clocks in Poster/Export, in frames per second. */
+  previewFps: number;
+  /** Export loop frame rate and longest canvas edge. */
+  loopFps: number;
+  loopMaxEdge: number;
+  /** Still PNG pixel budget; scale is derived from frame area. */
+  stillMaxPixels: number;
+  /** Poster video/zip edge. Preview remains 1000 units. */
+  posterExportEdge: number;
+  posterZipFps: number;
+  maxPopDrops: number;
+  maxFalling: number;
+  /** Idle prefetch of inactive worlds/panels. Never on low. */
+  prefetch: boolean;
+}
+
+export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
+  high: {
+    tier: 'high', particleScale: 1, filters: true, crayonWarp: true,
+    frameIntervalMs: 0, previewFps: 30, loopFps: 30, loopMaxEdge: 1920,
+    stillMaxPixels: 9_000_000, posterExportEdge: 1080, posterZipFps: 10,
+    maxPopDrops: 48, maxFalling: 16, prefetch: true,
+  },
+  balanced: {
+    tier: 'balanced', particleScale: 0.62, filters: true, crayonWarp: true,
+    frameIntervalMs: 33, previewFps: 24, loopFps: 24, loopMaxEdge: 1440,
+    stillMaxPixels: 5_200_000, posterExportEdge: 900, posterZipFps: 8,
+    maxPopDrops: 28, maxFalling: 10, prefetch: true,
+  },
+  low: {
+    tier: 'low', particleScale: 0.34, filters: false, crayonWarp: false,
+    frameIntervalMs: 50, previewFps: 15, loopFps: 20, loopMaxEdge: 1080,
+    stillMaxPixels: 2_600_000, posterExportEdge: 720, posterZipFps: 6,
+    maxPopDrops: 16, maxFalling: 6, prefetch: false,
+  },
+};
+
+export interface QualitySignals {
+  deviceMemory?: number;
+  hardwareConcurrency?: number;
+  saveData?: boolean;
+  reducedMotion?: boolean;
+  devicePixelRatio?: number;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  coarsePointer?: boolean;
+}
+
+export function initialQualityTier(signals: QualitySignals): QualityTier {
+  const memory = signals.deviceMemory;
+  const cores = signals.hardwareConcurrency;
+  const pixels = (signals.viewportWidth ?? 0) * (signals.viewportHeight ?? 0)
+    * Math.min(3, signals.devicePixelRatio ?? 1) ** 2;
+  if (
+    signals.saveData
+    || (memory !== undefined && memory <= 2)
+    || (cores !== undefined && cores <= 2)
+    || ((memory !== undefined && memory <= 3) && (cores !== undefined && cores <= 4))
+  ) return 'low';
+  if (
+    signals.reducedMotion
+    || (memory !== undefined && memory <= 4)
+    || (cores !== undefined && cores <= 4)
+    || (signals.coarsePointer && pixels > 2_600_000)
+    || pixels > 5_200_000
+  ) return 'balanced';
+  return 'high';
+}
+
+export function browserQualitySignals(reducedMotion = false): QualitySignals {
+  if (typeof window === 'undefined') return { reducedMotion };
+  const nav = navigator as Navigator & {
+    deviceMemory?: number;
+    connection?: { saveData?: boolean };
+  };
+  return {
+    deviceMemory: nav.deviceMemory,
+    hardwareConcurrency: nav.hardwareConcurrency,
+    saveData: nav.connection?.saveData,
+    reducedMotion,
+    devicePixelRatio: window.devicePixelRatio,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+    coarsePointer: window.matchMedia?.('(pointer: coarse)').matches,
+  };
+}
+
+/** Downgrade from measured frame times. Averages hide jank, so
+ * the 75th percentile decides: sustained p75 above 26ms steps
+ * high to balanced, above 38ms steps straight to low. */
+export function qualityAfterFrames(
+  current: QualityTier,
+  frameTimesMs: readonly number[],
+): QualityTier {
+  if (current === 'low' || frameTimesMs.length < 45) return current;
+  const sorted = [...frameTimesMs].sort((a, b) => a - b);
+  const p75 = sorted[Math.floor(sorted.length * 0.75)];
+  if (p75 > 38) return 'low';
+  if (p75 > 26 && current === 'high') return 'balanced';
+  return current;
+}
+
+/** Deterministic thinning: keep every nth decorative item in a
+ * stable pattern instead of slicing, so the whole stage thins
+ * evenly and exports match the stage composition. */
+export function thinParticles<T>(items: readonly T[], scale: number): T[] {
+  if (scale >= 1) return [...items];
+  if (scale <= 0) return [];
+  const kept: T[] = [];
+  let credit = 0;
+  for (const item of items) {
+    credit += scale;
+    if (credit >= 1) {
+      kept.push(item);
+      credit -= 1;
+    }
+  }
+  return kept;
+}
+
+/** Still PNG scale from a pixel budget, never above the authored
+ * 2x and never below 1x, rounded down to a tidy quarter step so
+ * the announced dimensions are exact. */
+export function stillPngScale(
+  width: number,
+  height: number,
+  profile: QualityProfile,
+): number {
+  const budgetScale = Math.sqrt(profile.stillMaxPixels / Math.max(1, width * height));
+  const capped = Math.min(2, Math.max(1, budgetScale));
+  return Math.max(1, Math.floor(capped * 4) / 4);
+}
+
+export function loopCanvasSize(
+  width: number,
+  height: number,
+  profile: QualityProfile,
+): { width: number; height: number } {
+  const scale = Math.min(1, profile.loopMaxEdge / Math.max(width, height));
+  // H.264 encoders prefer even dimensions; odd sizes are a known
+  // Android MediaRecorder failure mode.
+  const even = (value: number) => Math.max(2, Math.round(value * scale / 2) * 2);
+  return { width: even(width), height: even(height) };
+}

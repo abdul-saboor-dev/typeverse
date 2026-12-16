@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BloomScene, type GhostLayer, type SceneFit, type StageViewBox } from './components/BloomScene';
-import { CosmicScene, type CosmicGhostLayer } from './components/CosmicScene';
-import { Poster } from './components/Poster';
-import { ExportPanel } from './components/ExportPanel';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { GhostLayer, SceneFit, StageViewBox } from './components/BloomScene';
+import type { CosmicGhostLayer } from './components/CosmicScene';
 import {
   STYLE_GLYPHS, STYLE_LABELS, STYLE_ORDER, applyStyleUrl, clampStyleParams,
   parseStyleUrl, sliderForStyle, sliderInputValue, sliderParamValue,
@@ -14,7 +12,7 @@ import {
   type ButterflyBounds, type ButterflyDuoState, type ButterflyPose,
   type FallingKind, type FallingRose, type PopDrop,
 } from './engine/life';
-import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, growthIds, layoutText, MOBILE_MAX_LINE_WIDTH, mobileGardenFit, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
+import { BASELINE_FRACTION, BIRTH_TIMING, condenseWidths, generateBloomScene, layoutText, MOBILE_MAX_LINE_WIDTH, mobileGardenFit, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, typeFit, type AmbientPhase, type BloomScene as Scene, type Point, type TypeFit } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -31,6 +29,29 @@ import {
   BACKGROUND_ORDER, BACKGROUNDS, backgroundForWorldSwitch,
   type BackgroundId,
 } from './themes/backgrounds';
+import {
+  QUALITY_PROFILES, browserQualitySignals, initialQualityTier,
+  qualityAfterFrames, type QualityTier,
+} from './engine/quality';
+
+// Code splitting: the first paint only needs the active world.
+// Poster, Export and the inactive world load on intent, or on
+// idle when the device and connection can afford prefetching.
+const loadBloomScene = () => import('./components/BloomScene');
+const loadCosmicScene = () => import('./components/CosmicScene');
+const loadPoster = () => import('./components/Poster');
+const loadExportPanel = () => import('./components/ExportPanel');
+const BloomScene = lazy(() => loadBloomScene().then((m) => ({ default: m.BloomScene })));
+const CosmicScene = lazy(() => loadCosmicScene().then((m) => ({ default: m.CosmicScene })));
+const Poster = lazy(() => loadPoster().then((m) => ({ default: m.Poster })));
+const ExportPanel = lazy(() => loadExportPanel().then((m) => ({ default: m.ExportPanel })));
+
+// Start the active world chunk beside the App chunk instead of
+// after first render, so splitting never delays the preloader.
+if (typeof window !== 'undefined') {
+  const world = new URLSearchParams(window.location.search).get('w');
+  void (world === 'cosmic' ? loadCosmicScene() : loadBloomScene());
+}
 
 interface Snapshot {
   text: string;
@@ -53,6 +74,23 @@ interface PreloaderState {
 
 const DEFAULT_SEED = 20261216;
 
+/** Every growth id a word can carry in either world, derived
+ * from the id grammar. Switching world or style marks growth
+ * still without generating the inactive world's scene. */
+function allGrowthIds(text: string, seed: number): string[] {
+  const ids: string[] = [];
+  [...text].forEach((char, index) => {
+    if (char === ' ') return;
+    ids.push(`plant-${seed}-${index}-${char}`);
+    ids.push(`runner-${seed}-${index}`);
+    ids.push(`cosmic-${seed}-${index}-${char}`);
+    ids.push(`constellation-${seed}-${index}`);
+    ids.push(`tail-${seed}-${index}-1`, `tail-${seed}-${index}--1`);
+    ids.push(`comet-tail-${seed}-${index}-1`, `comet-tail-${seed}-${index}--1`);
+  });
+  return ids;
+}
+
 function stageViewBox(width: number, height: number): StageViewBox {
   // The viewBox is the viewport itself, so scene fitting works in real
   // pixels and the stage proportions match the reference exactly.
@@ -65,7 +103,7 @@ function stageViewBox(width: number, height: number): StageViewBox {
  * 57.5 percent. Scale is case-aware (see typeFit); width
  * overflow condenses glyphs instead of shrinking type.
  */
-function fitScene(scene: Scene, viewBox: StageViewBox, fitInfo: TypeFit, sliderRow = false): SceneFit {
+function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, sliderRow = false): SceneFit {
   // Desktop leaves room for the right runner tail. On narrow
   // stages that padding pushed the first letter off the left edge.
   const lineWidth = scene.contentWidth > 0
@@ -149,6 +187,18 @@ export default function App() {
   const [cosmicGhosts, setCosmicGhosts] = useState<CosmicGhostLayer[]>([]);
   const [gravityWell, setGravityWell] = useState<Point | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [qualityTier, setQualityTier] = useState<QualityTier>(() => initialQualityTier(
+    browserQualitySignals(
+      typeof window !== 'undefined'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    ),
+  ));
+  const quality = QUALITY_PROFILES[qualityTier];
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+  const [documentPaused, setDocumentPaused] = useState(
+    () => typeof document !== 'undefined' && document.hidden,
+  );
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
   // Ambient idle bloom cycle. Any interaction resets the wait.
   const [ambientPhase] = useState<AmbientPhase>('idle');
@@ -164,6 +214,9 @@ export default function App() {
       ? clampStyleParams({})
       : parseStyleUrl(window.location.search).params);
   const [exportOpen, setExportOpen] = useState(false);
+  const [sliderDraft, setSliderDraft] = useState<number | null>(null);
+  const pendingStyleRef = useRef<StyleParams | null>(null);
+  const styleCommitTimerRef = useRef(0);
   // Once a garden arrives by share link or is shared, the address
   // bar keeps t and seed current as it changes, so a reload
   // restores the garden on screen instead of the stale shared one.
@@ -193,6 +246,9 @@ export default function App() {
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const lastSnipAtRef = useRef(0);
+  const pendingGravityRef = useRef<Point | null>(null);
+  const gravityRafRef = useRef(0);
+  const lastGravityPaintRef = useRef(0);
   const sceneRef = useRef<Scene | null>(null);
   const previousSceneRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
   const suppressGhostRef = useRef(false);
@@ -237,41 +293,45 @@ export default function App() {
     () => typeFit(displayText, naturalWidth, viewport.width, viewport.height),
     [displayText, naturalWidth, viewport],
   );
+  const isCosmic = state.world === 'cosmic';
+  // Only the active world generates on each keystroke. The other
+  // world's scene is built when it is actually shown, exported
+  // or posterised, never speculatively on a low-end phone.
   const scene = useMemo(
-    () => generateBloomScene(
+    () => (isCosmic ? null : generateBloomScene(
       displayText,
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
       mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
-    ),
-    [displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+    )),
+    [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
   );
   const cosmicScene = useMemo(
-    () => generateCosmicScene(
+    () => (isCosmic ? generateCosmicScene(
       displayText,
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
       mobileLayout ? MOBILE_MAX_LINE_WIDTH : Number.POSITIVE_INFINITY,
-    ),
-    [displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
+    ) : null),
+    [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, mobileLayout],
   );
-  const isCosmic = state.world === 'cosmic';
+  const activeScene = isCosmic ? cosmicScene : scene;
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
   const fit = useMemo(
-    () => fitScene(scene, viewBox, fitInfo, Boolean(sliderForStyle(styleMode))),
-    [scene, viewBox, fitInfo, styleMode],
+    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, Boolean(sliderForStyle(styleMode))),
+    [activeScene, viewBox, fitInfo, styleMode],
   );
   const exportFit = useMemo(() => {
     const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT);
     return fitScene(
-      scene,
+      activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 },
       { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT },
       { ...stage, condense: stage.condense, capSquash: stage.capSquash },
     );
-  }, [scene, displayText, naturalWidth, fitInfo]);
+  }, [activeScene, displayText, naturalWidth, fitInfo]);
   sceneRef.current = scene;
-  if (scene.butterfly) perchesRef.current = scene.butterfly.perches;
+  if (scene?.butterfly) perchesRef.current = scene.butterfly.perches;
   boundsRef.current = {
     minX: (viewBox.x - fit.tx) / fit.scale,
     maxX: (viewBox.x + viewBox.width - fit.tx) / fit.scale,
@@ -316,7 +376,7 @@ export default function App() {
 
   const spawnDrops = useCallback((drops: PopDrop[]) => {
     if (drops.length === 0) return;
-    setPopDrops((current) => [...current, ...drops].slice(-48));
+    setPopDrops((current) => [...current, ...drops].slice(-qualityRef.current.maxPopDrops));
   }, []);
 
   const detachHead = useCallback((
@@ -331,9 +391,9 @@ export default function App() {
     const fitArg = { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty };
     const rose = makeFallingRose(head, x, y, Math.random, fitArg, kind);
     setFallingRoses((current) => (kind === 'edit'
-      ? [...current.filter((item) => item.kind === 'edit'), rose].slice(-16)
+      ? [...current.filter((item) => item.kind === 'edit'), rose].slice(-qualityRef.current.maxFalling)
       : [...current.filter((item) => item.kind === 'ambient').slice(-1),
-        ...current.filter((item) => item.kind === 'edit'), rose].slice(-18)));
+        ...current.filter((item) => item.kind === 'edit'), rose].slice(-(qualityRef.current.maxFalling + 2))));
     spawnDrops(makePopDrops(x, y, dropCount, Math.random, fitArg));
   }, [spawnDrops]);
 
@@ -355,7 +415,7 @@ export default function App() {
       ];
       for (const head of plantHeads) {
         heads += 1;
-        if (heads > 16) break;
+        if (heads > qualityRef.current.maxFalling) break;
         detachHead(plant.base, head, fromFit, kind, kind === 'edit' ? 4 : 5);
       }
     }
@@ -397,7 +457,7 @@ export default function App() {
   ) => {
     const idSet = new Set(ids);
     const fitArg = { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty };
-    const bodies = fromScene.systems.filter((system) => idSet.has(system.id)).slice(0, 16);
+    const bodies = fromScene.systems.filter((system) => idSet.has(system.id)).slice(0, qualityRef.current.maxFalling);
     spawnDrops(bodies.flatMap((system) => makePopDrops(
       system.body.x, system.body.y, perBody, Math.random, fitArg, 1.05,
     )));
@@ -409,6 +469,7 @@ export default function App() {
   // recentring are already instant. Undo and regrow suppress it:
   // undo restores instantly with no replay either way.
   useEffect(() => {
+    if (!scene) return;
     const previous = previousSceneRef.current;
     previousSceneRef.current = { scene, fit, seed: state.seed };
     if (!previous || reducedMotion || isCosmic) return;
@@ -434,6 +495,7 @@ export default function App() {
   // burst off the body. Letter and recentring stay instant.
   const previousCosmicRef = useRef<{ scene: CosmicSceneModel; fit: SceneFit; seed: number } | null>(null);
   useEffect(() => {
+    if (!cosmicScene) return;
     const previous = previousCosmicRef.current;
     previousCosmicRef.current = { scene: cosmicScene, fit, seed: state.seed };
     if (!previous || reducedMotion || !isCosmic) return;
@@ -456,15 +518,16 @@ export default function App() {
   // blooms open, timed to the rose delay rather than the key.
   const previousBirthRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
   useEffect(() => {
+    if (!scene && !cosmicScene) return;
     const previous = previousBirthRef.current;
-    previousBirthRef.current = { scene, fit, seed: state.seed };
+    if (scene) previousBirthRef.current = { scene, fit, seed: state.seed };
     if (!previous || reducedMotion || previous.seed !== state.seed) return;
     const before = previous.scene.text;
-    const after = scene.text;
+    const after = displayText;
     if (after.length <= before.length || !after.startsWith(before)) return;
     if (isCosmic) {
       const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
-      const freshSystems = cosmicScene.systems
+      const freshSystems = (cosmicScene?.systems ?? [])
         .filter((system) => system.characterIndex >= [...before].length)
         .slice(0, 5);
       if (freshSystems.length === 0) return;
@@ -476,6 +539,7 @@ export default function App() {
       return () => window.clearTimeout(timer);
     }
     const beforeIds = new Set(previous.scene.plants.map((plant) => plant.id));
+    if (!scene) return;
     const fresh = scene.plants.filter(
       (plant) => !beforeIds.has(plant.id) && !stillIds.has(plant.id) && plant.flower,
     ).slice(0, 5);
@@ -492,7 +556,7 @@ export default function App() {
       )));
     }, 980);
     return () => window.clearTimeout(timer);
-  }, [scene, cosmicScene, fit, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic]);
+  }, [scene, cosmicScene, displayText, fit, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -507,6 +571,65 @@ export default function App() {
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
+
+  // Pause CSS animation work in a hidden tab. RAF loops already
+  // stop there; this stops the compositor keeping sway, twinkle
+  // and aurora layers alive for a page nobody can see.
+  useEffect(() => {
+    const update = () => setDocumentPaused(document.hidden);
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+
+  // Measured downgrade: sample real frame times in short windows
+  // and step quality down if the device cannot hold them. It
+  // never steps back up mid-session, so the look never oscillates.
+  useEffect(() => {
+    if (qualityTier === 'low' || preloader || mode !== 'type' || documentPaused) return;
+    let raf = 0;
+    let timer = 0;
+    let cancelled = false;
+    const sample = () => {
+      const frames: number[] = [];
+      let last = performance.now();
+      const tick = (now: number) => {
+        if (cancelled) return;
+        const delta = now - last;
+        last = now;
+        if (delta > 0 && delta < 100) frames.push(delta);
+        if (frames.length >= 90) {
+          setQualityTier((current) => qualityAfterFrames(current, frames));
+          timer = window.setTimeout(sample, 25000);
+          return;
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    };
+    timer = window.setTimeout(sample, 900);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [qualityTier, preloader, mode, documentPaused]);
+
+  // Idle prefetch only where it is free: never on low quality,
+  // which already covers data saver and tiny-memory devices.
+  useEffect(() => {
+    if (!quality.prefetch || preloader || mode !== 'type') return;
+    const load = () => {
+      void (isCosmic ? loadBloomScene() : loadCosmicScene());
+      void loadExportPanel();
+    };
+    const idle = window.requestIdleCallback?.(load, { timeout: 2500 });
+    const timer = idle === undefined ? window.setTimeout(load, 1400) : 0;
+    return () => {
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
+      window.clearTimeout(timer);
+    };
+  }, [quality.prefetch, preloader, mode, isCosmic]);
 
   useEffect(() => {
     let cancelled = false;
@@ -548,11 +671,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const update = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        setViewport((current) => (
+          current.width === window.innerWidth && current.height === window.innerHeight
+            ? current
+            : { width: window.innerWidth, height: window.innerHeight }
+        ));
+      });
+    };
     update();
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
     };
@@ -616,11 +750,11 @@ export default function App() {
             : current;
         });
       }
-    }, 40);
+    }, qualityTier === 'low' ? 80 : qualityTier === 'balanced' ? 50 : 40);
     return () => window.clearInterval(timer);
     // Run once on load; letters update through state inside the interval.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducedMotion, cancelPreloader]);
+  }, [reducedMotion, cancelPreloader, qualityTier]);
 
   // The chrome pop plays once, when the whole screen appears.
   useEffect(() => {
@@ -640,7 +774,7 @@ export default function App() {
   // joins so the two play around the roses before the visitor
   // flies out and the lonely one settles again. Reduced motion
   // keeps one static perched butterfly and no visitor.
-  const hasButterflyGarden = !isCosmic && Boolean(scene.butterfly);
+  const hasButterflyGarden = !isCosmic && Boolean(scene?.butterfly);
   useEffect(() => {
     if (preloader || mode !== 'type') return;
     if (reducedMotion) {
@@ -661,6 +795,7 @@ export default function App() {
     setButterflyPoses(duoPoses(duoRef.current));
     let raf = 0;
     let last = performance.now();
+    let lastPaint = 0;
     const startedAt = last;
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
@@ -673,7 +808,10 @@ export default function App() {
           dt,
           (now - startedAt) / 1000,
         );
-        setButterflyPoses(duoPoses(duoRef.current));
+        if (now - lastPaint >= qualityRef.current.frameIntervalMs) {
+          lastPaint = now;
+          setButterflyPoses(duoPoses(duoRef.current));
+        }
         // Both away with no garden: stop until words regrow.
         if (!hasButterflyGarden && duoPoses(duoRef.current).length === 0) {
           duoRef.current = null;
@@ -695,10 +833,12 @@ export default function App() {
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      const dt = (now - last) / 1000;
-      last = now;
-      setFallingRoses((current) => stepFallingRoses(current, dt));
-      setPopDrops((current) => stepPopDrops(current, dt));
+      if (now - last >= qualityRef.current.frameIntervalMs) {
+        const dt = (now - last) / 1000;
+        last = now;
+        setFallingRoses((current) => stepFallingRoses(current, dt));
+        setPopDrops((current) => stepPopDrops(current, dt));
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -709,7 +849,7 @@ export default function App() {
   // itself off with drops while the garden stays intact.
   useEffect(() => {
     if (reducedMotion || preloader || mode !== 'type' || exportOpen || isCosmic) return;
-    if (!scene.butterfly) return;
+    if (!scene?.butterfly) return;
     let timer = 0;
     const schedule = () => {
       timer = window.setTimeout(() => {
@@ -725,7 +865,7 @@ export default function App() {
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, [reducedMotion, preloader, mode, exportOpen, scene.butterfly, prunedSet, fit, detachHead, isCosmic]);
+  }, [reducedMotion, preloader, mode, exportOpen, scene?.butterfly, prunedSet, fit, detachHead, isCosmic]);
 
   /** Typing always registers: every route back to the stage
    * refocuses the hidden input, and the key handler below also
@@ -893,14 +1033,7 @@ export default function App() {
   const pruneStillIds = (nextText: string, nextSeed: number) => {
     setStillIds((current) => {
       if (current.size === 0) return current;
-      const nextScene = generateBloomScene(nextText, nextSeed);
-      const present = new Set([
-        ...nextScene.plants.map((plant) => plant.id),
-        ...nextScene.runners.map((runner) => runner.id),
-        ...nextScene.links.map((link) => link.id),
-        ...nextScene.tails.map((tail) => tail.id),
-        ...cosmicGrowthIds(generateCosmicScene(nextText, nextSeed)),
-      ]);
+      const present = new Set(allGrowthIds(nextText, nextSeed));
       const kept = [...current].filter((id) => present.has(id));
       return kept.length === current.size ? current : new Set(kept);
     });
@@ -957,10 +1090,7 @@ export default function App() {
     setButterflyPoses([]);
     if (next === 'type') {
       // Returning from Poster shows the complete garden at once.
-      setStillIds(new Set([
-        ...growthIds(sceneRef.current ?? scene),
-        ...cosmicGrowthIds(cosmicScene),
-      ]));
+      setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     }
     setMode(next);
     if (next === 'type') {
@@ -976,10 +1106,10 @@ export default function App() {
     suppressGhostRef.current = true;
     setGhosts([]);
     setCosmicGhosts([]);
-    if (!reducedMotion && isCosmic) {
+    if (!reducedMotion && isCosmic && cosmicScene) {
       burstStardust(cosmicScene, cosmicScene.systems.map((system) => system.id), fit, 6);
     }
-    if (!reducedMotion && !isCosmic) {
+    if (!reducedMotion && !isCosmic && scene) {
       detachRoses(
         scene,
         scene.plants.filter((plant) => !prunedSet.has(plant.id)).map((plant) => plant.id),
@@ -1040,11 +1170,13 @@ export default function App() {
     noteInteraction();
     // Complete garden, instant crossfade: existing growth is marked
     // still so nothing replays, and shed roses never carry over.
-    setStillIds(new Set([...growthIds(scene), ...cosmicGrowthIds(cosmicScene)]));
+    setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     setFallingRoses([]);
     setPopDrops([]);
     setGhosts([]);
     setCosmicGhosts([]);
+    setSliderDraft(null);
+    pendingStyleRef.current = null;
     setStyleMode(next);
     focusStage();
     window.setTimeout(focusStage, 0);
@@ -1056,7 +1188,7 @@ export default function App() {
     // palette is preserved exactly. Before any palette choice,
     // Cosmic lands on Void Nebula and Bloom returns to Rose noir.
     noteInteraction();
-    setStillIds(new Set([...growthIds(scene), ...cosmicGrowthIds(cosmicScene)]));
+    setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     setGhosts([]);
     setCosmicGhosts([]);
     setGravityWell(null);
@@ -1106,7 +1238,7 @@ export default function App() {
   };
 
   const pruneAt = (point: Point) => {
-    if (preloader) return;
+    if (preloader || !scene) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
     // Scissors snip only the plant whose stem is actually crossed:
@@ -1174,6 +1306,30 @@ export default function App() {
     }));
   };
 
+  const queueGravityWell = (point: Point) => {
+    pendingGravityRef.current = point;
+    if (gravityRafRef.current) return;
+    const paint = () => {
+      gravityRafRef.current = 0;
+      const wait = qualityRef.current.frameIntervalMs
+        - (performance.now() - lastGravityPaintRef.current);
+      if (wait > 0) {
+        gravityRafRef.current = window.setTimeout(paint, wait);
+        return;
+      }
+      lastGravityPaintRef.current = performance.now();
+      if (pendingGravityRef.current) setGravityWell(pendingGravityRef.current);
+    };
+    gravityRafRef.current = requestAnimationFrame(paint);
+  };
+  const clearGravityWell = () => {
+    pendingGravityRef.current = null;
+    cancelAnimationFrame(gravityRafRef.current);
+    window.clearTimeout(gravityRafRef.current);
+    gravityRafRef.current = 0;
+    setGravityWell(null);
+  };
+
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if ((event.target as HTMLElement).closest('button, input, a')) return;
     noteInteraction();
@@ -1199,7 +1355,7 @@ export default function App() {
       // Drag is a gravity well, not scissors: systems lean toward
       // the pointer and spring back on release.
       const point = toScenePoint(event.clientX, event.clientY);
-      if (point) setGravityWell(point);
+      if (point) queueGravityWell(point);
       drag.lastX = event.clientX;
       drag.lastY = event.clientY;
       return;
@@ -1221,7 +1377,7 @@ export default function App() {
   const onStagePointerUp = (event: React.PointerEvent<HTMLElement>) => {
     const drag = dragRef.current;
     dragRef.current = null;
-    setGravityWell(null);
+    clearGravityWell();
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (drag.pruning) lastPruneAtRef.current = Date.now();
     if (preloader) {
@@ -1274,6 +1430,8 @@ export default function App() {
         aria-pressed={mode === 'poster'}
         className={mode === 'poster' ? 'selected' : undefined}
         title="Poster studio: square artwork with motion presets"
+        onMouseEnter={() => { void loadPoster(); }}
+        onFocus={() => { void loadPoster(); }}
         onClick={() => switchMode('poster')}
       >
         Poster
@@ -1286,7 +1444,7 @@ export default function App() {
   // replaces or hides the world toggle.
   const activeSlider = sliderForStyle(styleMode);
   const styleSlider = activeSlider ? (() => {
-    const value = styleParams[activeSlider.key];
+    const value = sliderDraft ?? styleParams[activeSlider.key];
     const inputValue = sliderInputValue(activeSlider, value);
     const fill = ((inputValue - activeSlider.min) / (activeSlider.max - activeSlider.min)) * 100;
     return (
@@ -1304,10 +1462,26 @@ export default function App() {
           value={inputValue}
           style={{ '--slider-fill': `${fill}%` } as React.CSSProperties}
           onChange={(event) => {
-            setStyleParams((current) => clampStyleParams({
-              ...current,
-              [activeSlider.key]: sliderParamValue(activeSlider, Number.parseFloat(event.target.value)),
-            }));
+            const nextValue = sliderParamValue(activeSlider, Number.parseFloat(event.target.value));
+            setSliderDraft(nextValue);
+            pendingStyleRef.current = clampStyleParams({
+              ...(pendingStyleRef.current ?? styleParams),
+              [activeSlider.key]: nextValue,
+            });
+            if (!styleCommitTimerRef.current) {
+              styleCommitTimerRef.current = window.setTimeout(() => {
+                styleCommitTimerRef.current = 0;
+                if (pendingStyleRef.current) setStyleParams(pendingStyleRef.current);
+                pendingStyleRef.current = null;
+              }, Math.max(16, quality.frameIntervalMs));
+            }
+          }}
+          onBlur={() => {
+            window.clearTimeout(styleCommitTimerRef.current);
+            styleCommitTimerRef.current = 0;
+            if (pendingStyleRef.current) setStyleParams(pendingStyleRef.current);
+            pendingStyleRef.current = null;
+            setSliderDraft(null);
           }}
         />
         <output aria-hidden="true">{activeSlider.format(value)}</output>
@@ -1316,9 +1490,10 @@ export default function App() {
   })() : null;
 
   return (
-    <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars}>
+    <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars} data-quality={qualityTier} data-paused={documentPaused || undefined}>
       {mode === 'poster' ? (
         <>
+          <Suspense fallback={<div className="panel-loading" role="status">Loading poster studio</div>}>
           <Poster
             text={state.text}
             seed={state.seed}
@@ -1333,7 +1508,9 @@ export default function App() {
             announce={announce}
             prunedIds={state.prunedIds}
             world={state.world}
+            quality={quality}
           />
+          </Suspense>
           <div className="poster-toggle-wrap">{modeToggle}</div>
         </>
       ) : (
@@ -1350,9 +1527,10 @@ export default function App() {
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onClick={onStageClick}
-        onPointerCancel={() => { dragRef.current = null; setGravityWell(null); }}
+        onPointerCancel={() => { dragRef.current = null; clearGravityWell(); }}
       >
-        {isCosmic ? (
+        <Suspense fallback={<div className="stage-loading" aria-hidden="true" />}>
+        {isCosmic && cosmicScene ? (
         <CosmicScene
           scene={cosmicScene}
           theme={theme}
@@ -1368,10 +1546,11 @@ export default function App() {
           styleParams={styleParams}
           popDrops={popDrops}
           gravityWell={gravityWell}
-          comet={!preloader && !reducedMotion && state.text.trim().length >= 3}
+          comet={!preloader && !reducedMotion && qualityTier !== 'low' && state.text.trim().length >= 3}
+          quality={quality}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
-        ) : (
+        ) : scene ? (
         <BloomScene
           ref={svgRef}
           scene={scene}
@@ -1395,9 +1574,10 @@ export default function App() {
           caretDim={caretDim}
           showCaret={Boolean(preloader) || state.text.length === 0}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
+          quality={quality}
         />
-
-        )}
+        ) : null}
+        </Suspense>
 
         {/* Typing lives on the stage. This real input stays visually
             hidden so mobile keyboards open on tap, with its label and
@@ -1470,8 +1650,8 @@ export default function App() {
             <div className="chrome-group chrome-group-right">
               <span className="group-label" aria-hidden="true">world</span>
               <div className="segmented world-toggle" role="group" aria-label="World">
-                <button type="button" aria-pressed={!isCosmic} className={!isCosmic ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines" onClick={() => changeWorld('bloom')}>bloom</button>
-                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations" onClick={() => changeWorld('cosmic')}>cosmic</button>
+                <button type="button" aria-pressed={!isCosmic} className={!isCosmic ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines" onMouseEnter={() => { void loadBloomScene(); }} onFocus={() => { void loadBloomScene(); }} onClick={() => changeWorld('bloom')}>bloom</button>
+                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations" onMouseEnter={() => { void loadCosmicScene(); }} onFocus={() => { void loadCosmicScene(); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
                 <button type="button" disabled title="Neon Rain is coming soon" aria-label="Neon Rain world, coming soon">neon rain</button>
               </div>
             </div>
@@ -1518,6 +1698,8 @@ export default function App() {
             type="button"
             className="pill pill-primary export-pill"
             aria-label={isCosmic ? 'Export system' : 'Export garden'}
+            onMouseEnter={() => { void loadExportPanel(); }}
+            onFocus={() => { void loadExportPanel(); }}
             onClick={() => { cancelPreloader(); setExportOpen(true); }}
             disabled={Boolean(preloader)}
             title={preloader ? 'Wait for the intro to finish, or tap to skip it' : 'Export loop, still or vector'}
@@ -1531,6 +1713,7 @@ export default function App() {
       )}
 
       {exportOpen && mode === 'type' && (
+        <Suspense fallback={<div className="panel-loading" role="status">Loading export</div>}>
         <ExportPanel
           text={state.text}
           seed={state.seed}
@@ -1542,11 +1725,13 @@ export default function App() {
           announce={announce}
           prunedIds={state.prunedIds}
           world={state.world}
+          quality={quality}
           onClose={() => {
             setExportOpen(false);
             window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
           }}
         />
+        </Suspense>
       )}
 
       <div className={toast ? 'toast visible' : 'toast'} role="status" aria-live="polite">
