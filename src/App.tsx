@@ -30,6 +30,7 @@ import {
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
 import { generateEmberScene, emberGrowthIds, type EmberScene as EmberSceneModel } from './engine/ember';
 import { hintForWorldStyle, type WorldId } from './engine/world';
+import { pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
@@ -278,9 +279,13 @@ export default function App() {
   // Bumps when the display font finishes loading, so glyph widths
   // and the x-height cap re-measure against the real serif.
   const [glyphVersion, setGlyphVersion] = useState(0);
-  const [viewport, setViewport] = useState(() => ({
-    width: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
-    height: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
+  const [viewport, setViewport] = useState(() => viewportFit({
+    innerWidth: typeof window === 'undefined' ? STAGE_WIDTH : window.innerWidth,
+    innerHeight: typeof window === 'undefined' ? STAGE_HEIGHT : window.innerHeight,
+    visualWidth: typeof window === 'undefined' ? undefined : window.visualViewport?.width,
+    visualHeight: typeof window === 'undefined' ? undefined : window.visualViewport?.height,
+    visualOffsetTop: typeof window === 'undefined' ? undefined : window.visualViewport?.offsetTop,
+    visualScale: typeof window === 'undefined' ? undefined : window.visualViewport?.scale,
   }));
   const inputRef = useRef<HTMLInputElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -290,7 +295,7 @@ export default function App() {
   const helpReturnFocusRef = useRef<HTMLElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
+  const dragRef = useRef<{ pointerId: number; pointerType: string; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const clickBurstIdRef = useRef(0);
   const tapNonceRef = useRef(0);
@@ -846,13 +851,20 @@ export default function App() {
         // zoom reports a scale and is ignored, so zooming never
         // refits the word under the fingers.
         const visual = window.visualViewport;
-        const height = visual && visual.scale <= 1.01
-          ? Math.round(visual.height)
-          : window.innerHeight;
+        const next = viewportFit({
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          visualWidth: visual?.width,
+          visualHeight: visual?.height,
+          visualOffsetTop: visual?.offsetTop,
+          visualScale: visual?.scale,
+        });
         setViewport((current) => (
-          current.width === window.innerWidth && current.height === height
+          current.width === next.width && current.height === next.height
+            && current.offsetTop === next.offsetTop
+            && current.keyboardOpen === next.keyboardOpen
             ? current
-            : { width: window.innerWidth, height }
+            : next
         ));
       });
     };
@@ -860,11 +872,13 @@ export default function App() {
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
     window.visualViewport?.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('scroll', update);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
       window.visualViewport?.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('scroll', update);
     };
   }, []);
 
@@ -1903,16 +1917,17 @@ export default function App() {
     }
   }
 
-  const pruneAt = (point: Point) => {
+  const pruneAt = (point: Point, pointerType = 'mouse') => {
     if (preloader || !scene) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
     // Scissors snip only the plant whose stem is actually crossed:
-    // stem polylines only, tight 6px tolerance, no flower, leaf or
+    // stem polylines only, tight mouse tolerance and a wider
+    // finger tolerance, no flower, leaf or
     // bud radius allowances. One snip per crossing, with a short
     // cooldown so one drag cannot strip the whole garden.
     if (Date.now() - lastSnipAtRef.current < 90) return;
-    const threshold = 6 / (fit.scale * (rect.width / viewBox.width));
+    const threshold = pruneTolerancePx(pointerType) / (fit.scale * (rect.width / viewBox.width));
     let bestId: string | null = null;
     let bestScore = threshold;
 
@@ -1998,10 +2013,12 @@ export default function App() {
   };
 
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    if (!event.isPrimary || dragRef.current) return;
     if ((event.target as HTMLElement).closest('button, input, a')) return;
     noteInteraction();
     dragRef.current = {
       pointerId: event.pointerId,
+      pointerType: event.pointerType,
       startX: event.clientX,
       startY: event.clientY,
       lastX: event.clientX,
@@ -2016,7 +2033,7 @@ export default function App() {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-    if (distance > 9) drag.pruning = true;
+    if (distance > tapSlopPx(drag.pointerType)) drag.pruning = true;
     if (!drag.pruning) return;
     if (isEmber) {
       // Drag stirs a current: a smooth flowing trail that
@@ -2048,7 +2065,7 @@ export default function App() {
         drag.lastX + ((event.clientX - drag.lastX) * i) / steps,
         drag.lastY + ((event.clientY - drag.lastY) * i) / steps,
       );
-      if (point) pruneAt(point);
+      if (point) pruneAt(point, drag.pointerType);
     }
     drag.lastX = event.clientX;
     drag.lastY = event.clientY;
@@ -2103,6 +2120,8 @@ export default function App() {
     '--ui-muted': theme.muted,
     '--selected-bg': theme.text,
     '--selected-fg': theme.page,
+    '--app-height': `${viewport.height}px`,
+    '--visual-offset-top': `${viewport.offsetTop}px`,
   } as React.CSSProperties;
 
   const modeToggle = (
@@ -2183,7 +2202,7 @@ export default function App() {
   })() : null;
 
   return (
-    <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars} data-quality={qualityTier} data-paused={documentPaused || undefined}>
+    <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars} data-quality={qualityTier} data-paused={documentPaused || undefined} data-keyboard-open={viewport.keyboardOpen || undefined}>
       <h1 className="sr-only">Typeverse: type a word and watch {isCosmic ? 'Cosmic' : isEmber ? 'Ember' : 'Bloom'} grow around it</h1>
       {mode === 'poster' ? (
         <>
@@ -2234,7 +2253,14 @@ export default function App() {
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onClick={onStageClick}
-        onPointerCancel={() => { dragRef.current = null; clearGravityWell(); setWindTrail([]); windTrailRef.current = []; }}
+        onPointerCancel={(event) => {
+          if (dragRef.current?.pointerId !== event.pointerId) return;
+          if (dragRef.current.pruning) lastPruneAtRef.current = Date.now();
+          dragRef.current = null;
+          clearGravityWell();
+          setWindTrail([]);
+          windTrailRef.current = [];
+        }}
       >
         <Suspense fallback={<div className="stage-loading" aria-hidden="true" />}>
         {isEmber && emberScene ? (
@@ -2334,6 +2360,8 @@ export default function App() {
           onKeyDown={handleInputKeyDown}
           autoComplete="off"
           autoCapitalize="off"
+          inputMode="text"
+          enterKeyHint="enter"
           autoCorrect="off"
           spellCheck={false}
           aria-describedby="typeverse-help"
@@ -2431,6 +2459,7 @@ export default function App() {
                     onClick={() => changeStyle(id)}
                   >
                     <span aria-hidden="true">{STYLE_GLYPHS[id]}</span>
+                    {styleMode === id && <span className="style-selected-name" aria-hidden="true">{id === 'cross-stitch' ? 'stitch' : id}</span>}
                   </button>
                 ))}
               </div>
@@ -2463,6 +2492,7 @@ export default function App() {
                 onClick={() => { summonVisitor('button'); focusStage(); }}
               >
                 <span aria-hidden="true">{isCosmic ? '☄' : isEmber ? '✦' : '✿'}</span>
+                <span className="visitor-label" aria-hidden="true">visitor</span>
               </button>
             </div>
           </div>
@@ -2483,6 +2513,7 @@ export default function App() {
             type="button"
             className="pill background-mode-toggle"
             aria-pressed={state.backgroundMode === 'themed'}
+            data-mode={state.backgroundMode}
             aria-label={`Background mode: ${BACKGROUND_MODE_LABELS[state.backgroundMode]}. Switch to ${state.backgroundMode === 'minimal' ? 'Themed' : 'Minimal'}`}
             aria-keyshortcuts="Alt+M"
             title={state.backgroundMode === 'minimal'
@@ -2613,11 +2644,16 @@ export default function App() {
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
               and Enter clears. Tap {isCosmic ? 'a planet to pulse its orbit and call the comet' : isEmber ? 'a letter to flare it and call the fireflies' : 'a rose to pop drops and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : isEmber ? 'stir the wind' : 'prune stems'}.
             </p>
+            <h3>On touch</h3>
+            <p className="help-touch">
+              Tap the stage to open the keyboard and type. Tap {isCosmic ? 'a planet' : isEmber ? 'a letter' : 'a rose'} to play, drag to {isCosmic ? 'bend gravity' : isEmber ? 'stir the wind' : 'prune stems'}.
+              The dots change background, the glyphs change style, and bloom / cosmic / ember change world. Your words stay put.
+            </p>
             <h3>Shortcuts</h3>
             <dl className="shortcut-list">
               <div><dt><kbd>Ctrl</kbd> + <kbd>/</kbd></dt><dd>Open or close this help</dd></div>
               <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo one typing burst</dd></div>
-              <div><dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>Redo</dd></div>
+              <div><dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd></dt><dd>Redo</dd></div>
               <div><dt><kbd>Ctrl</kbd> + <kbd>Backspace</kbd></dt><dd>Delete the last word</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>B</kbd> / <kbd>C</kbd> / <kbd>F</kbd></dt><dd>Bloom / Cosmic / Ember world</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>S</kbd></dt><dd>Share</dd></div>
@@ -2626,7 +2662,7 @@ export default function App() {
               <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>M</kbd></dt><dd>Minimal / Themed background</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly, comet or firefly visitor</dd></div>
-              <div><dt><kbd>Esc</kbd></dt><dd>Close panels</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd>Close panels, or cancel a running export</dd></div>
             </dl>
             <p className="help-note">
               World, style and background are independent. Changing one keeps your words.

@@ -536,6 +536,8 @@ export function Poster({
             disabled={Boolean(exporting)}
             autoComplete="off"
             autoCapitalize="off"
+            inputMode="text"
+            enterKeyHint="done"
             autoCorrect="off"
             spellCheck={false}
             placeholder="Type a word"
@@ -621,6 +623,7 @@ export function Poster({
             type="button"
             className="pill poster-background-mode"
             aria-pressed={backgroundMode === 'themed'}
+            data-mode={backgroundMode}
             aria-label={`Background mode: ${BACKGROUND_MODE_LABELS[backgroundMode]}. Switch to ${backgroundMode === 'minimal' ? 'Themed' : 'Minimal'}`}
             title={backgroundMode === 'minimal'
               ? `Minimal: flat ${theme.label}. Switch to Themed`

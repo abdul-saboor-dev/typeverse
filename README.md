@@ -12,10 +12,10 @@ Typeverse is a living-typography experience by **DevJunex**. Type a word or phra
 ## Try it
 
 - On first load only, TYPEVERSE types itself on a blank screen. The moment the word is complete the whole screen UI pops up, then it backspaces away. Tap or press any key to skip. Changing the background switches the palette instantly and never replays the intro.
-- There is no type box. A blinking caret waits on the stage: just start typing, caps included, or tap the stage on mobile to open the keyboard.
+- There is no type box. A blinking caret waits on the stage: just start typing, caps included, or tap the stage on mobile to open the keyboard. The stage refits above the keyboard, landscape keeps controls inside the safe area, and the selected style is named beside its glyphs so nothing important hides behind hover.
 - Press **Space** to separate words. In Bloom the runner is cut before the gap; in Cosmic the space leaves an orbital gap and the next letter bridges it; in Ember the space leaves a calm gap in the smoke and the next word starts its own ribbon.
 - Press **Backspace** to remove characters, or **Ctrl+Backspace** to remove the last word. Typing always appends at the stage caret, caps and digits included, and the first letter typed during the intro lands instead of being spent skipping it.
-- Press **Enter** to clear the garden. **Undo** (Ctrl+Z) brings back one typing burst at a time, and **Ctrl+Shift+Z** redoes it.
+- Press **Enter** to clear the garden. **Undo** (Ctrl+Z) brings back one typing burst at a time, and **Ctrl+Shift+Z** or **Ctrl+Y** redoes it.
 - Tap a Bloom rose to pop it with drops and call the butterfly visitor in from an edge. Tap a Cosmic planet to pulse it, ripple its orbit and call the comet visitor across the stage. Tap an Ember letter to flare it and call the fireflies. A tap never edits the words and typing stays ready.
 - In Bloom, drag across stems with the scissors cursor to prune them. In Cosmic, drag to bend gravity: systems lean toward the pointer and spring back on release. In Ember, drag to stir the wind that drifts nearby letters. Backspace collapses a Cosmic system into stardust and ashes an Ember letter into sparks.
 - Use **Regrow** to keep the same words with a new composition.
