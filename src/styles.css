@@ -85,11 +85,11 @@ button:focus-visible {
   cursor: inherit;
 }
 
-/* Recentring is near-instant: the garden is already centred in the
-   first frame after a keystroke, with at most a fast settle. */
+/* Recentring glides continuously as letters land, one smooth
+   motion for word and garden together, never a step. */
 .scene-fit {
   transform-origin: 0 0;
-  transition: transform 120ms ease-out;
+  transition: transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
   will-change: transform;
 }
 

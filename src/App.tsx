@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type GhostLayer, type SceneFit, type StageViewBox } from './components/BloomScene';
-import { ambientTiming, BIRTH_TIMING, fitScale, generateBloomScene, removedGrowthIds, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
+import { ambientTiming, BIRTH_TIMING, fitScale, generateBloomScene, removedGrowthIds, seedForNewWord, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -9,7 +9,7 @@ import {
   type PreloaderPhase,
 } from './engine/preloader';
 import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
-import { clearGlyphCache, measureGlyphs } from './engine/glyphs';
+import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
 
 interface Snapshot {
@@ -222,7 +222,18 @@ export default function App() {
       clearGlyphCache();
       setGlyphVersion((current) => current + 1);
     };
-    document.fonts?.load('400 220px "Playfair Display"').then(remeasure).catch(() => {});
+    // Only a resolved load with actual faces means Playfair is
+    // rendering. An empty result means the stylesheet never
+    // arrived, and measuring the fallback serif would oversize
+    // the garden, so the Playfair table keeps holding proportions.
+    document.fonts?.load('400 220px "Playfair Display"')
+      .then((faces) => {
+        if (faces.length > 0) {
+          setPlayfairReady(true);
+          remeasure();
+        }
+      })
+      .catch(() => {});
     document.fonts?.addEventListener?.('loadingdone', remeasure);
     return () => {
       cancelled = true;
@@ -465,9 +476,12 @@ export default function App() {
     if (nextText === state.text) return;
     // Backspace: the letter and recentring are instant. The removed
     // plant alone un-grows over about 150ms, handled by the ghost
-    // effect above. No droop, fall or wither.
-    pruneStillIds(nextText, state.seed);
-    updateWithHistory({ ...state, text: nextText });
+    // effect above. No droop, fall or wither. A new word starting
+    // from an empty stage rerolls the seed, so clearing and
+    // retyping grows a fresh garden instead of a canned repeat.
+    const seed = seedForNewWord(state.text, nextText, state.seed);
+    pruneStillIds(nextText, seed);
+    updateWithHistory({ ...state, text: nextText, seed, prunedIds: seed === state.seed ? state.prunedIds : [] });
   };
 
   const clearGarden = () => {

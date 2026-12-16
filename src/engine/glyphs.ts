@@ -19,6 +19,17 @@ export interface GlyphMetrics {
 let context: CanvasRenderingContext2D | null | undefined;
 const widthCache = new Map<string, number>();
 let cachedXHeight: number | null = null;
+/** True only once the Playfair Display face itself has loaded.
+ * Canvas measurement before that reads whatever fallback serif the
+ * system substitutes, whose wider advances and smaller x-height
+ * inflate the fit scale and oversize the whole garden. Until the
+ * face arrives, the Playfair advance table and design x-height
+ * hold the reference proportions. */
+let playfairReady = false;
+
+export function setPlayfairReady(ready: boolean): void {
+  playfairReady = ready;
+}
 
 function measureContext(): CanvasRenderingContext2D | null {
   if (context !== undefined) return context;
@@ -47,7 +58,7 @@ export function clearGlyphCache(): void {
  * to the Playfair advance table when canvas is unavailable.
  */
 export function measureGlyphs(text: string): GlyphMetrics {
-  const ctx = measureContext();
+  const ctx = playfairReady ? measureContext() : null;
   const widths: Record<string, number> = {};
   for (const char of new Set(text)) {
     let width = widthCache.get(char);
