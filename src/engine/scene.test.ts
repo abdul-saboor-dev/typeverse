@@ -333,14 +333,14 @@ describe('background palettes', () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
-  it('ships twelve palettes with Neon Alley first and readable type', () => {
+  it('ships twelve palettes with Deep Reef first and readable type', () => {
     expect(BACKGROUND_ORDER).toEqual([
-      'neon-alley', 'void-nebula', 'rose-noir', 'paper', 'midnight', 'citrus',
+      'deep-reef', 'void-nebula', 'rose-noir', 'paper', 'midnight', 'citrus',
       'orchid', 'moss', 'tomato', 'butter', 'blush', 'mono',
     ]);
     // V35 richer values: stage, type, stem, rose, contour.
     const sampled: Record<string, string[]> = {
-      'neon-alley': ['#05070f', '#f4f7ff', '#22d3ee', '#ff2e88', '#ffe3f1'],
+      'deep-reef': ['#04161d', '#f2fbff', '#2dd4bf', '#ff7a59', '#ffe8d6'],
       'void-nebula': ['#030612', '#f7f3ff', '#8fb7ff', '#ff6b57', '#ffe8d6'],
       'rose-noir': ['#170a0e', '#ffffff', '#5b7bff', '#ff2a1a', '#ffc2b4'],
       paper: ['#f3eee4', '#111111', '#2a3fa8', '#f43a1e', '#fff3e2'],

@@ -3,7 +3,7 @@
  * the whole square artwork, at its authored duration. Labels say
  * what the saved file does: the artwork sways, opens, reveals,
  * leans, stretches or drifts as one piece, and the Visitor loop
- * is a gentle sway in the file while the butterfly, comet or storm
+ * is a gentle sway in the file while the butterfly, comet or fish
  * appears in the preview only. The transform maths is pure so
  * preview, video export and frame export all move the same way.
  */
@@ -68,35 +68,35 @@ export function posterFrame(
     scale: 1, scaleY: 1, rotateDeg: 0, skewXDeg: 0,
     translateX: 0, translateY: 0, opacity: 1, reveal: 1, perchStep: 0,
   };
-  if (world === 'neon-rain') {
-    // Neon poster motion shudders like a sign in rain: small
-    // horizontal flicker steps over a slow sway, never smooth orbit.
-    const step = Math.sin(t * TAU * 3) > 0.86 ? 1 : 0;
+  if (world === 'ocean') {
+    // Ocean poster motion rides a tide: horizontal drift leads,
+    // vertical bob follows, with no flicker steps.
+    const step = Math.sin(t * TAU * 2 + 0.7);
     switch (preset) {
       case 'breathe':
-        return { ...base, scale: 1 + 0.01 * wave * amplitude, translateX: (5 * wave + 3 * step) * amplitude, translateY: 4 * amplitude * Math.sin(t * TAU + 0.8) };
+        return { ...base, scale: 1 + 0.01 * wave * amplitude, translateX: (7 * wave + 2 * step) * amplitude, translateY: 4 * amplitude * Math.sin(t * TAU + 0.8) };
       case 'grow-wither': {
-        const lit = easeInOut(clamp01(t / 0.45)) * (1 - easeInOut(clamp01((t - 0.62) / 0.38)));
-        return { ...base, scale: 1 + (-0.045 + 0.085 * lit) * amplitude, translateX: 3 * step * amplitude, opacity: 1 + (-0.22 + 0.22 * lit) * amplitude };
+        const tide = easeInOut(clamp01(t / 0.45)) * (1 - easeInOut(clamp01((t - 0.62) / 0.38)));
+        return { ...base, scale: 1 + (-0.045 + 0.085 * tide) * amplitude, translateX: 2 * step * amplitude, opacity: 1 + (-0.22 + 0.22 * tide) * amplitude };
       }
       case 'typed': {
         const reveal = t < 0.7 ? easeInOut(t / 0.7) : 1;
-        return { ...base, reveal, translateX: 2.5 * step * amplitude };
+        return { ...base, reveal, translateX: 2 * step * amplitude };
       }
       case 'gust': {
         const gust = Math.max(0, Math.sin(t * TAU)) ** 2;
-        return { ...base, skewXDeg: -3.4 * gust * amplitude, translateX: (14 * gust + 3 * step) * amplitude, translateY: 5 * gust * amplitude };
+        return { ...base, skewXDeg: -3.4 * gust * amplitude, translateX: (14 * gust + 2 * step) * amplitude, translateY: 5 * gust * amplitude };
       }
       case 'reach': {
         const reach = easeInOut(clamp01(t / 0.55)) * (1 - easeInOut(clamp01((t - 0.7) / 0.3)));
-        return { ...base, scaleY: 1 + 0.05 * reach * amplitude, translateY: -10 * reach * amplitude, translateX: 2.5 * step * amplitude };
+        return { ...base, scaleY: 1 + 0.05 * reach * amplitude, translateY: -10 * reach * amplitude, translateX: 2 * step * amplitude };
       }
       case 'scatter': {
         const scatter = easeInOut(clamp01((t - 0.35) / 0.4)) * (1 - easeInOut(clamp01((t - 0.85) / 0.15)));
-        return { ...base, scale: 1 + 0.04 * scatter * amplitude, translateX: (16 * scatter + 8 * step) * amplitude, translateY: 14 * scatter * amplitude, opacity: 1 - 0.4 * scatter * amplitude };
+        return { ...base, scale: 1 + 0.04 * scatter * amplitude, translateX: (16 * scatter + 4 * step) * amplitude, translateY: 14 * scatter * amplitude, opacity: 1 - 0.4 * scatter * amplitude };
       }
       case 'visitor':
-        return { ...base, scale: 1 + 0.008 * wave * amplitude, translateX: (9 * wave + 3 * step) * amplitude, perchStep: Math.floor(t * 3) };
+        return { ...base, scale: 1 + 0.008 * wave * amplitude, translateX: (9 * wave + 2 * step) * amplitude, perchStep: Math.floor(t * 3) };
     }
   }
   if (world === 'cosmic') {
