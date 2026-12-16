@@ -62,9 +62,10 @@ interface Props {
 
 const f = (n: number) => n.toFixed(1);
 
-/** Irregular scalloped rose silhouette from deterministic uneven
- * lobes: uneven radii, uneven spacing, uneven valley depth, so the
- * outline is an organic blob and never a regular disc. */
+/** Smooth scalloped rose silhouette: a quadratic spline through the
+ * midpoints of uneven lobe and valley points, so every lobe is
+ * rounded and no sharp point ever forms. Wider than tall, about
+ * 1.2 to 1 once the flower group squashes it. */
 function flowerPath(flower: FlowerSpec): string {
   const radius = flower.diameter / 2;
   const count = flower.lobes.length;
@@ -80,15 +81,16 @@ function flowerPath(flower: FlowerSpec): string {
       { x: Math.cos(valleyAngle) * valleyRadius, y: Math.sin(valleyAngle) * valleyRadius },
     ];
   });
-  let path = `M ${f(points[0].x)} ${f(points[0].y)}`;
+  const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+  });
+  const start = mid(points[points.length - 1], points[0]);
+  let path = `M ${f(start.x)} ${f(start.y)}`;
   for (let i = 0; i < points.length; i += 1) {
-    const p0 = points[(i - 1 + points.length) % points.length];
-    const p1 = points[i];
-    const p2 = points[(i + 1) % points.length];
-    const p3 = points[(i + 2) % points.length];
-    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
-    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
-    path += ` C ${f(c1.x)} ${f(c1.y)}, ${f(c2.x)} ${f(c2.y)}, ${f(p2.x)} ${f(p2.y)}`;
+    const control = points[i];
+    const end = mid(points[i], points[(i + 1) % points.length]);
+    path += ` Q ${f(control.x)} ${f(control.y)} ${f(end.x)} ${f(end.y)}`;
   }
   return `${path} Z`;
 }
@@ -105,13 +107,19 @@ function innerArc(
   wavy = false,
 ): string {
   if (!wavy) {
-    const start = (startDeg * Math.PI) / 180;
-    const end = ((startDeg + sweepDeg) * Math.PI) / 180;
-    const x0 = cx + Math.cos(start) * radius;
-    const y0 = cy + Math.sin(start) * radius;
-    const x1 = cx + Math.cos(end) * radius;
-    const y1 = cy + Math.sin(end) * radius;
-    return `M ${f(x0)} ${f(y0)} A ${f(radius)} ${f(radius)} 0 ${sweepDeg > 180 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`;
+    // Central spiral: about 1.5 turns winding out from near the
+    // centre, sampled so the curve stays smooth.
+    const steps = 44;
+    let spiral = '';
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const angle = ((startDeg + sweepDeg * t) * Math.PI) / 180;
+      const r = radius * (0.22 + 0.78 * t);
+      const x = cx + Math.cos(angle) * r;
+      const y = cy + Math.sin(angle) * r;
+      spiral += `${i === 0 ? 'M' : 'L'} ${f(x)} ${f(y)} `;
+    }
+    return spiral.trim();
   }
   const steps = 26;
   let path = '';
@@ -143,7 +151,7 @@ function Flower({ flower, theme, direction, mode, ambientPhase = 'idle', ambient
   // partial spiral arcs winding in. Never complete rings.
   const arcs = flower.contours;
   return (
-    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 0.8)`}>
+    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(1 0.83)`}>
       {/* Ambient idle bloom: roses scale up about 1.4x over 5 to 6
           seconds, hold, then shrink back. Stems and leaves stay. */}
       <g
@@ -186,7 +194,7 @@ function Flower({ flower, theme, direction, mode, ambientPhase = 'idle', ambient
               className={mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined}
               style={mode === 'grow' ? { animationDelay: `${flower.delay + BIRTH_TIMING.contourDelayMs + i * BIRTH_TIMING.contourStaggerMs}ms` } : undefined}
               d={innerArc(radius * arc.r, arc.start, arc.sweep, radius * arc.cx, radius * arc.cy, arc.wavy)}
-              strokeWidth={Math.max(1.9, radius * 0.052)}
+              strokeWidth={Math.max(1.35, radius * 0.04)}
             />
           ))}
         </g>
@@ -198,22 +206,22 @@ function Flower({ flower, theme, direction, mode, ambientPhase = 'idle', ambient
 
 function LeafShape({ length, theme }: { length: number; theme: BackgroundTheme }) {
   const l = length;
-  // Lanceolate blade about two fifths as wide as long, like the
-  // reference leaves paired along its stems.
-  const w = l * 0.2;
+  // Almond blade, widest below the middle, about two fifths as wide
+  // as long. Short and broad, never a willow spear.
+  const w = l * 0.22;
   return (
     <>
-      {/* Flat vine colour with one thin centre vein cut in the stage
-          colour, so no extra navy hue enters the palette. */}
+      {/* Flat vine colour with one hairline centre vein cut in the
+          stage colour, so no extra navy hue enters the palette. */}
       <path
-        d={`M 0 0 C ${f(-w * 1.05)} ${f(-l * 0.26)}, ${f(-w * 0.78)} ${f(-l * 0.7)}, 0 ${f(-l)} C ${f(w * 0.78)} ${f(-l * 0.7)}, ${f(w * 1.05)} ${f(-l * 0.26)}, 0 0 Z`}
+        d={`M 0 0 C ${f(-w * 0.92)} ${f(-l * 0.14)}, ${f(-w * 1.02)} ${f(-l * 0.4)}, ${f(-w * 0.52)} ${f(-l * 0.78)} C ${f(-w * 0.28)} ${f(-l * 0.93)}, ${f(-w * 0.1)} ${f(-l * 0.98)}, 0 ${f(-l)} C ${f(w * 0.1)} ${f(-l * 0.98)}, ${f(w * 0.28)} ${f(-l * 0.93)}, ${f(w * 0.52)} ${f(-l * 0.78)} C ${f(w * 1.02)} ${f(-l * 0.4)}, ${f(w * 0.92)} ${f(-l * 0.14)}, 0 0 Z`}
         fill={theme.vine}
       />
       <path
-        d={`M 0 ${f(-l * 0.06)} C ${f(l * 0.012)} ${f(-l * 0.4)}, ${f(l * 0.008)} ${f(-l * 0.7)}, 0 ${f(-l * 0.93)}`}
+        d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.008)} ${f(-l * 0.38)}, ${f(l * 0.006)} ${f(-l * 0.68)}, 0 ${f(-l * 0.9)}`}
         fill="none"
         stroke={theme.page}
-        strokeWidth={Math.max(1.3, l * 0.026)}
+        strokeWidth={Math.max(0.65, l * 0.012)}
         strokeLinecap="round"
       />
     </>
@@ -253,9 +261,9 @@ function Bud({ bud, theme, direction, mode }: {
         className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
         style={{ transformOrigin: direction === -1 ? '50% 100%' : '50% 0%' }}
       >
-        {/* Plain bud: flat teardrop, no contours. */}
+        {/* Plain bud: small scalloped teardrop, no contours. */}
         <path
-          d={`M 0 ${f(l * 0.34)} C ${f(-l * 0.38)} ${f(l * 0.02)}, ${f(-l * 0.26)} ${f(-l * 0.46)}, 0 ${f(-l * 0.72)} C ${f(l * 0.26)} ${f(-l * 0.46)}, ${f(l * 0.38)} ${f(l * 0.02)}, 0 ${f(l * 0.34)} Z`}
+          d={`M 0 ${f(l * 0.36)} C ${f(-l * 0.4)} ${f(l * 0.1)}, ${f(-l * 0.42)} ${f(-l * 0.18)}, ${f(-l * 0.3)} ${f(-l * 0.34)} C ${f(-l * 0.22)} ${f(-l * 0.52)}, ${f(-l * 0.1)} ${f(-l * 0.44)}, 0 ${f(-l * 0.62)} C ${f(l * 0.1)} ${f(-l * 0.44)}, ${f(l * 0.22)} ${f(-l * 0.52)}, ${f(l * 0.3)} ${f(-l * 0.34)} C ${f(l * 0.42)} ${f(-l * 0.18)}, ${f(l * 0.4)} ${f(l * 0.1)}, 0 ${f(l * 0.36)} Z`}
           fill={theme.flower}
         />
       </g>
@@ -304,7 +312,7 @@ function PlantLayer({ plant, theme, layer, mode, ambientPhase }: {
                 d={branch}
                 fill="none"
                 stroke={theme.vine}
-                strokeWidth={plant.stemWidth * 0.9}
+                strokeWidth={plant.stemWidth * 0.78}
                 strokeLinecap="round"
               />
             ))}
@@ -316,7 +324,7 @@ function PlantLayer({ plant, theme, layer, mode, ambientPhase }: {
                 d={tendril}
                 fill="none"
                 stroke={theme.vine}
-                strokeWidth={3.4}
+                strokeWidth={3.2}
                 strokeLinecap="round"
               />
             ))}
@@ -579,18 +587,6 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
             />
           ))}
         </g>
-        {/* Tall white caret after the last letter, dead centre when empty.
-            Hard blink, steady under reduced motion, never exported. */}
-        <rect
-          aria-hidden="true"
-          data-export-ignore="true"
-          className={caretStill ? 'stage-caret still' : 'stage-caret'}
-          x={f(caretX)}
-          y={f(-ASCENDER * 1.06)}
-          width="4.2"
-          height={f(ASCENDER * 1.06)}
-          fill={theme.text}
-        />
         <Butterfly scene={scene} theme={theme} perchIndex={perchIndex} />
       </g>
       {/* Un-grow ghosts: removed growth at the fit it was cut from,
@@ -632,6 +628,25 @@ export const BloomScene = forwardRef<SVGSVGElement, Props>(function BloomScene(
           </g>
         </g>
       ))}
+      {/* Tall white caret after the last letter, dead centre when
+          empty. Rendered last, above artwork and un-grow ghosts, so
+          it is visible in every settled frame outside its blink.
+          Hard blink, steady under reduced motion, never exported. */}
+      <g
+        aria-hidden="true"
+        data-export-ignore="true"
+        className="scene-fit"
+        style={{ transform: `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.scale})` }}
+      >
+        <rect
+          className={caretStill ? 'stage-caret still' : 'stage-caret'}
+          x={f(caretX)}
+          y={f(-ASCENDER * 1.06)}
+          width="4.2"
+          height={f(ASCENDER * 1.06)}
+          fill={theme.text}
+        />
+      </g>
     </svg>
   );
 });
