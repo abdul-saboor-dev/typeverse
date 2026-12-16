@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BloomScene, type SceneFit, type StageViewBox } from './components/BloomScene';
-import { ambientTiming, fitScale, generateBloomScene, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
+import { BloomScene, type GhostLayer, type SceneFit, type StageViewBox } from './components/BloomScene';
+import { ambientTiming, BIRTH_TIMING, fitScale, generateBloomScene, removedGrowthIds, STAGE_HEIGHT, STAGE_WIDTH, type AmbientPhase, type BloomScene as Scene, type Point } from './engine/scene';
 import {
   INTRO_TIMING,
   PRELOADER_WORD,
@@ -109,6 +109,8 @@ export default function App() {
   // in this set only while that growth is on stage, so deleting and
   // retyping the same letter pops again like a fresh keystroke.
   const [stillIds, setStillIds] = useState<ReadonlySet<string>>(new Set());
+  // Removed growth lingering for the fast pop-off, about 170ms.
+  const [ghosts, setGhosts] = useState<GhostLayer[]>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [preloader, setPreloader] = useState<PreloaderState | null>(initialPreloader);
   // Ambient idle bloom cycle. Any interaction resets the wait.
@@ -128,6 +130,9 @@ export default function App() {
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const sceneRef = useRef<Scene | null>(null);
+  const previousSceneRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
+  const suppressGhostRef = useRef(false);
+  const ghostKeyRef = useRef(0);
   const preloaderLettersRef = useRef(0);
 
   const theme = BACKGROUNDS[state.background];
@@ -143,6 +148,46 @@ export default function App() {
     [scene],
   );
   sceneRef.current = scene;
+
+  const addGhost = useCallback((ghostScene: Scene, ids: string[], ghostFit: SceneFit, originY: number) => {
+    if (ids.length === 0) return;
+    ghostKeyRef.current += 1;
+    const key = ghostKeyRef.current;
+    setGhosts((current) => [
+      ...current.slice(-3),
+      { key, scene: ghostScene, ids: new Set(ids), fit: ghostFit, originY },
+    ]);
+    window.setTimeout(() => {
+      setGhosts((current) => current.filter((ghost) => ghost.key !== key));
+    }, BIRTH_TIMING.popOffMs + 60);
+  }, []);
+
+  // Pop-off on backspace, enter and preloader backspacing: when the
+  // new text is a shorter prefix of the old, the removed plant
+  // lingers about 170ms shrinking toward its base while the letter
+  // and recentring are already instant. Undo and regrow suppress
+  // it: undo restores instantly with no replay either way.
+  useEffect(() => {
+    const previous = previousSceneRef.current;
+    previousSceneRef.current = { scene, fit, seed: state.seed };
+    if (!previous || reducedMotion) return;
+    if (suppressGhostRef.current) {
+      suppressGhostRef.current = false;
+      return;
+    }
+    if (previous.seed !== state.seed) return;
+    const before = previous.scene.text;
+    const after = scene.text;
+    if (after.length >= before.length || !before.startsWith(after)) return;
+    const removed = removedGrowthIds(previous.scene, scene)
+      .filter((id) => !prunedSet.has(id));
+    if (removed.length === 0) return;
+    const removedPlants = previous.scene.plants.filter((plant) => removed.includes(plant.id));
+    const originY = removedPlants.length === 1
+      ? (removedPlants[0].direction === -1 ? 92 : 8)
+      : 55;
+    addGhost(previous.scene, removed, previous.fit, originY);
+  }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost]);
 
   const announce = useCallback((message: string) => {
     setToast(message);
@@ -307,6 +352,9 @@ export default function App() {
     const beforeIds = visibleIds(state);
     const restored = [...visibleIds(previous)].filter((id) => !beforeIds.has(id));
     setStillIds((current) => new Set([...current, ...restored]));
+    // Undo is instant both ways: no pop-off, no birth replay.
+    suppressGhostRef.current = true;
+    setGhosts([]);
     setState(previous);
   }, [cancelPreloader, history, state, noteInteraction]);
 
@@ -388,16 +436,17 @@ export default function App() {
     }
     const nextText = sanitiseText(value);
     if (nextText === state.text) return;
-    // Backspace is instant and simultaneous: letter, rose, leaves,
-    // stem and runner segment are gone in the same frame, and the
-    // garden is already recentred. No wither animation.
+    // Backspace: the letter and recentring are instant. The removed
+    // plant alone pops off over about 170ms, handled by the ghost
+    // effect above. No droop, fall or wither.
     pruneStillIds(nextText, state.seed);
     updateWithHistory({ ...state, text: nextText });
   };
 
   const clearGarden = () => {
     if (!state.text) return;
-    // Enter: instant total clear to the lone caret. Undo restores.
+    // Enter: instant clear to the lone caret, garden popping off
+    // over about 170ms. Undo restores instantly.
     pruneStillIds('', state.seed);
     updateWithHistory({ ...state, text: '', prunedIds: [] });
   };
@@ -416,6 +465,8 @@ export default function App() {
   const regrow = () => {
     cancelPreloader();
     noteInteraction();
+    suppressGhostRef.current = true;
+    setGhosts([]);
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
@@ -520,8 +571,10 @@ export default function App() {
     if (preloader) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
-    // Stem hit-testing with a small tolerance, like scissors on a stem.
-    const threshold = 14 / (fit.scale * (rect.width / viewBox.width));
+    // Stem-crossing hit-testing with a tight tolerance, like
+    // scissors on a stem. Crossing a flower or leaf edge alone is
+    // not enough to take the whole cluster.
+    const threshold = 9 / (fit.scale * (rect.width / viewBox.width));
     let bestId: string | null = null;
     let bestScore = threshold;
 
@@ -530,19 +583,19 @@ export default function App() {
       let score = distanceToPolyline(point, plant.hitPoints);
       if (plant.flower) {
         const centre = { x: plant.base.x + plant.flower.x, y: plant.base.y + plant.flower.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.flower.diameter * 0.42));
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.flower.diameter * 0.28));
       }
       if (plant.bud) {
         const centre = { x: plant.base.x + plant.bud.x, y: plant.base.y + plant.bud.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.bud.length * 0.5));
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - plant.bud.length * 0.3));
       }
       for (const head of plant.extraHeads) {
         const centre = { x: plant.base.x + head.x, y: plant.base.y + head.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - head.diameter * 0.42));
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - head.diameter * 0.28));
       }
       for (const leaf of plant.leaves) {
         const centre = { x: plant.base.x + leaf.x, y: plant.base.y + leaf.y };
-        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - leaf.length * 0.45));
+        score = Math.min(score, Math.max(0, Math.hypot(point.x - centre.x, point.y - centre.y) - leaf.length * 0.22));
       }
       if (score < bestScore) {
         bestScore = score;
@@ -555,7 +608,7 @@ export default function App() {
       for (const node of runner.nodes) {
         score = Math.min(
           score,
-          Math.max(0, Math.hypot(point.x - node.x, point.y - node.y) - node.length * 0.45),
+          Math.max(0, Math.hypot(point.x - node.x, point.y - node.y) - node.length * 0.22),
         );
       }
       if (score < bestScore) {
@@ -574,12 +627,18 @@ export default function App() {
     if (!bestId) return;
     noteInteraction();
     const cutId = bestId;
+    // The cut growth pops off over about 170ms where it was cut.
+    if (!reducedMotion) {
+      const cutPlant = scene.plants.find((plant) => plant.id === cutId);
+      addGhost(scene, [cutId], fit, cutPlant ? (cutPlant.direction === -1 ? 92 : 8) : 55);
+    }
     if (dragRef.current && !dragRef.current.historyPushed) {
       pushHistory(state);
       dragRef.current.historyPushed = true;
     }
-    // Cut growth vanishes the moment the scissors path crosses it,
-    // mid-drag. No falling piece, fade, particles or toast.
+    // Cut growth leaves the live garden the moment the scissors
+    // path crosses it, mid-drag, popping off as a ghost. No falling
+    // piece, particles or toast.
     setState((current) => ({
       ...current,
       prunedIds: [...new Set([...current.prunedIds, cutId])],
@@ -676,6 +735,7 @@ export default function App() {
           theme={theme}
           prunedIds={prunedSet}
           stillIds={stillIds}
+          ghosts={ghosts}
           displayText={displayText}
           viewBox={viewBox}
           fit={fit}
