@@ -1,5 +1,8 @@
 # Typeverse
 
+
+**Live preview:** https://devjunex.github.io/typeverse/
+
 **Type. Watch worlds grow.**
 
 Typeverse is a living-typography experience by **DevJunex**. Type a word or phrase and a generated world grows around the letters. This first prototype implements the **Bloom** world: flowers, roses, tulips, leaves, ferns, vines and occasional butterflies arranged deterministically around your text.
