@@ -22,7 +22,7 @@ import {
   shouldRunPreloader,
   type PreloaderPhase,
 } from './engine/preloader';
-import { decodeSharedState, encodeSharedState, MAX_TEXT_LENGTH, sanitiseText } from './engine/urlState';
+import { decodeSharedState, encodeSharedState, removeLastCodePoint, sanitiseText } from './engine/urlState';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import { BACKGROUND_ORDER, BACKGROUNDS, type BackgroundId } from './themes/backgrounds';
 
@@ -96,7 +96,7 @@ function initialState(): Snapshot {
     text: shared.text ?? '',
     seed: shared.seed ?? DEFAULT_SEED,
     background: shared.background ?? 'rose-noir',
-    prunedIds: [],
+    prunedIds: shared.text?.trim() ? (shared.prunedIds ?? []) : [],
   };
 }
 
@@ -142,7 +142,7 @@ export default function App() {
   // Plain loads never gain t, so reload still runs the preloader.
   const [sharedSync, setSharedSync] = useState(() =>
     typeof window !== 'undefined'
-    && Boolean(new URLSearchParams(window.location.search).get('t')?.trim()));
+    && Boolean(sanitiseText(new URLSearchParams(window.location.search).get('t') ?? '').trim()));
   const [butterflyPoses, setButterflyPoses] = useState<ButterflyPose[]>([]);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
   const [popDrops, setPopDrops] = useState<PopDrop[]>([]);
@@ -222,12 +222,21 @@ export default function App() {
     let url = applyStyleUrl(window.location.href, state.background, styleMode, styleParams);
     if (sharedSync) {
       url = encodeSharedState(
-        { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams },
+        { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds },
         url,
       );
+    } else {
+      // Invalid or empty shared parameters never linger. A stale
+      // t=++ or seed=-5 used to survive the preloader, then a
+      // reload discarded whatever the user had typed.
+      const cleaned = new URL(url);
+      cleaned.searchParams.delete('t');
+      cleaned.searchParams.delete('seed');
+      cleaned.searchParams.delete('cut');
+      url = cleaned.toString();
     }
     window.history.replaceState(null, '', url);
-  }, [state.background, state.text, state.seed, styleMode, styleParams, preloader, sharedSync]);
+  }, [state.background, state.text, state.seed, state.prunedIds, styleMode, styleParams, preloader, sharedSync]);
 
   // Caret hides once a word settles, full strength while typing
   // and on the empty stage. A trailing space keeps a subtle caret.
@@ -663,7 +672,7 @@ export default function App() {
           // Shift plus a letter is a deliberate first keystroke:
           // it lands immediately instead of being consumed by
           // the intro skip.
-          if (event.shiftKey && /^[A-Z]$/.test(event.key)) {
+          if (event.shiftKey && /^\p{Lu}$/u.test(event.key)) {
             const seed = seedForNewWord(state.text, event.key, state.seed);
             setBirthStartIndex(0);
             updateWithHistory({ ...state, text: event.key, seed, prunedIds: [] });
@@ -687,7 +696,7 @@ export default function App() {
       if (event.key === 'Backspace') {
         event.preventDefault();
         focusStage();
-        handleTextChange(state.text.slice(0, -1));
+        handleTextChange(removeLastCodePoint(state.text));
       } else if (event.key === 'Enter' && !onButton) {
         event.preventDefault();
         focusStage();
@@ -757,7 +766,7 @@ export default function App() {
       suppressGhostRef.current = true;
     }
     if (nextText.length > state.text.length) {
-      setBirthStartIndex(state.text.length);
+      setBirthStartIndex([...state.text].length);
     }
     // Backspace: the letter and recentring are instant. The
     // removed flower pops off with drops, handled by the ghost
@@ -820,6 +829,14 @@ export default function App() {
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Backspace') {
+      // Native deletion works in UTF-16 units and can leave a
+      // lone surrogate behind for astral letters.
+      event.preventDefault();
+      if (preloader) { cancelPreloader(); return; }
+      handleTextChange(removeLastCodePoint(state.text));
+      return;
+    }
     if (event.key === 'Enter') {
       event.preventDefault();
       if (preloader) {
@@ -877,7 +894,7 @@ export default function App() {
     }
     setSharedSync(true);
     const url = encodeSharedState(
-      { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams },
+      { text: state.text, background: state.background, seed: state.seed, style: styleMode, styleParams, prunedIds: state.prunedIds },
       window.location.href,
     );
     window.history.replaceState(null, '', url);
@@ -1078,6 +1095,7 @@ export default function App() {
             onRegrow={regrow}
             onBackgroundChange={changeBackground}
             announce={announce}
+            prunedIds={state.prunedIds}
           />
           <div className="poster-toggle-wrap">{modeToggle}</div>
         </>
@@ -1131,7 +1149,6 @@ export default function App() {
           value={state.text}
           onChange={(event) => handleTextChange(event.target.value)}
           onKeyDown={handleInputKeyDown}
-          maxLength={MAX_TEXT_LENGTH}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -1268,6 +1285,7 @@ export default function App() {
           reducedMotion={reducedMotion}
           glyphVersion={glyphVersion}
           announce={announce}
+          prunedIds={state.prunedIds}
           onClose={() => {
             setExportOpen(false);
             window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);

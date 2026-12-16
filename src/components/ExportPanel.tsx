@@ -18,6 +18,7 @@ import {
   exportSaveLabel,
   exportSpecLine,
   frameSpec,
+  mapPrunedIdsForLine,
   wrapForFrame,
   type ExportFrameId,
   type ExportMotionId,
@@ -35,6 +36,7 @@ interface Props {
   reducedMotion: boolean;
   glyphVersion: number;
   announce: (message: string) => void;
+  prunedIds?: string[];
   onClose: () => void;
 }
 
@@ -56,7 +58,7 @@ function downloadBlob(blob: Blob, filename: string) {
  */
 export function ExportPanel({
   text, seed, theme, styleMode, styleParams, reducedMotion,
-  glyphVersion, announce, onClose,
+  glyphVersion, announce, prunedIds = [], onClose,
 }: Props) {
   const [frameId, setFrameId] = useState<ExportFrameId>('4:5');
   const [motion, setMotion] = useState<ExportMotionId>('sway');
@@ -65,6 +67,8 @@ export function ExportPanel({
   const [exporting, setExporting] = useState('');
   const [exportPercent, setExportPercent] = useState(0);
   const lineRefs = useRef<(SVGSVGElement | null)[]>([]);
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const spec = frameSpec(frameId);
@@ -190,12 +194,13 @@ export function ExportPanel({
         fitGroup.removeAttribute('style');
         fitGroup.removeAttribute('data-export-transform');
       }
+      clone.querySelectorAll('text').forEach((node) => node.setAttribute('font-family', "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif"));
       clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
       clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
       parts.push(new XMLSerializer().serializeToString(clone));
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${spec.width} ${spec.height}" width="${spec.width}" height="${spec.height}">`
-      + `<style>.scene-text { font-family: 'Playfair Display', Didot, 'Bodoni MT', Georgia, serif; }</style>`
+      + `<rect width="${spec.width}" height="${spec.height}" fill="${theme.page}"/>`
       + parts.join('')
       + '</svg>';
   };
@@ -235,6 +240,8 @@ export function ExportPanel({
       canvas.height = spec.height * PNG_SCALE;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Canvas unavailable');
+      context.fillStyle = theme.page;
+      context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG export failed');
@@ -274,9 +281,10 @@ export function ExportPanel({
     const isMp4 = mime.startsWith('video/mp4');
     setExporting(isMp4 ? 'Loop MP4' : 'Loop WebM');
     setExportPercent(0);
+    let stream: MediaStream | null = null;
     try {
       const image = await loadFrameImage();
-      const stream = capture.call(canvas, EXPORT_FPS);
+      stream = capture.call(canvas, 0);
       const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10_000_000 });
       const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => {
@@ -289,8 +297,12 @@ export function ExportPanel({
       const durationMs = duration * 1000;
       const startedAt = performance.now();
       recorder.start(200);
+      const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
       await new Promise<void>((resolve) => {
-        const tick = (now: number) => {
+        let lastPercent = -1;
+        const tick = () => {
+          const now = performance.now();
+          if (!mountedRef.current) { resolve(); return; }
           const elapsed = now - startedAt;
           const at = Math.min(1, elapsed / durationMs);
           const motionFrame = exportMotionFrame(motion, at);
@@ -308,25 +320,34 @@ export function ExportPanel({
           }
           context.drawImage(image, -spec.width / 2, -spec.height / 2, spec.width, spec.height);
           context.restore();
-          setExportPercent(Math.round(at * 100));
-          if (elapsed < durationMs) requestAnimationFrame(tick);
+          track.requestFrame?.();
+          const percent = Math.round(at * 100);
+          if (percent !== lastPercent && percent % 5 === 0) {
+            lastPercent = percent;
+            setExportPercent(percent);
+          }
+          if (elapsed < durationMs) window.setTimeout(tick, 1000 / 30);
           else resolve();
         };
-        requestAnimationFrame(tick);
+        tick();
       });
+      if (!mountedRef.current) {
+        if (recorder.state !== 'inactive') recorder.stop();
+        await stopped.catch(() => undefined);
+        return;
+      }
       recorder.stop();
       await stopped;
-      stream.getTracks().forEach((track) => track.stop());
       downloadBlob(
         new Blob(chunks, { type: mime }),
         isMp4 ? 'typeverse-garden.mp4' : 'typeverse-garden.webm',
       );
       announce(isMp4 ? 'Loop MP4 saved' : 'Loop WebM saved, MP4 is not supported here');
     } catch {
-      announce('Loop export failed. Still PNG and Vector SVG still work');
+      if (mountedRef.current) announce('Loop export failed. Still PNG and Vector SVG still work');
     } finally {
-      setExporting('');
-      setExportPercent(0);
+      stream?.getTracks().forEach((track) => track.stop());
+      if (mountedRef.current) { setExporting(''); setExportPercent(0); }
     }
   };
 
@@ -346,6 +367,7 @@ export function ExportPanel({
         style={{
           aspectRatio: `${spec.width} / ${spec.height}`,
           width: `min(38vw, calc(62dvh * ${spec.width / spec.height}))`,
+          ['--frame-ratio' as string]: String(spec.width / spec.height),
           background: theme.page,
         }}
       >
@@ -372,7 +394,7 @@ export function ExportPanel({
                 theme={theme}
                 styleMode={styleMode}
                 styleParams={styleParams}
-                prunedIds={new Set()}
+                prunedIds={mapPrunedIdsForLine(prunedIds, text, lines, index, seed)}
                 stillIds={new Set(growthIds(scene))}
                 ghosts={[]}
                 displayText={line}

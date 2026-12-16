@@ -1157,3 +1157,81 @@ button:focus-visible {
     flex-wrap: wrap;
   }
 }
+
+/* V32 audit fixes: visible stage focus, honest export aspect,
+   small-phone chrome that stays on screen, short-landscape hint
+   clear of the palette pill, reduced motion with no delay. */
+.stage:has(.stage-input:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--ui-text);
+}
+
+.world-toggle {
+  transform: scale(0.9);
+}
+
+.world-toggle button {
+  min-height: 34px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .export-frame {
+    width: min(92vw, 520px, calc((100dvh - 430px) * var(--frame-ratio, 0.8))) !important;
+    max-height: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .chrome-bottom-right {
+    right: 8px;
+    gap: 4px;
+    max-width: calc(100vw - 16px);
+  }
+
+  .theme-dots {
+    padding: 3px 4px;
+    gap: 0;
+  }
+
+  .theme-dot {
+    width: 21px;
+    height: 30px;
+  }
+
+  .dot-face {
+    width: 18px;
+    height: 18px;
+  }
+
+  .chrome-bottom-right .pill {
+    width: 48px;
+    min-width: 48px;
+    font-size: 0.68rem;
+  }
+
+  .hint {
+    max-width: 62vw;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 761px) {
+  .hint {
+    max-width: 34vw;
+    font-size: 0.68rem;
+    bottom: 10px;
+  }
+
+  .chrome-bottom-right {
+    bottom: 10px;
+    transform: scale(0.92);
+    transform-origin: right bottom;
+  }
+}

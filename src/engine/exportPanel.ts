@@ -157,3 +157,58 @@ export function exportSpecLine(
   }
   return `${spec.width} \u00d7 ${spec.height} \u00b7 SVG`;
 }
+
+/**
+ * Map pruned growth from the one-line stage scene into a wrapped
+ * export or poster line. Export lines use derived seeds, so the
+ * stage ids cannot be passed through unchanged once text wraps.
+ * A pruned plant stays pruned in the file the user saves.
+ */
+export function mapPrunedIdsForLine(
+  prunedIds: readonly string[],
+  originalText: string,
+  lines: readonly string[],
+  lineIndex: number,
+  seed: number,
+): Set<string> {
+  const line = lines[lineIndex] ?? '';
+  const lineSeed = seed + lineIndex * 7919;
+  let cursor = 0;
+  let offset = 0;
+  for (let i = 0; i <= lineIndex; i += 1) {
+    const found = originalText.indexOf(lines[i], cursor);
+    offset = found >= 0 ? [...originalText.slice(0, found)].length : cursor;
+    cursor = found >= 0 ? found + lines[i].length : cursor + lines[i].length;
+  }
+  const lineChars = [...line];
+  const mapped = new Set<string>();
+  for (const id of prunedIds) {
+    const plant = id.match(/^plant-\d+-(\d+)-([\s\S]+)$/);
+    if (plant) {
+      const local = Number(plant[1]) - offset;
+      if (local >= 0 && local < lineChars.length && lineChars[local] === plant[2]) {
+        mapped.add(`plant-${lineSeed}-${local}-${plant[2]}`);
+      }
+      continue;
+    }
+    const runner = id.match(/^runner-\d+-(\d+)$/);
+    if (runner) {
+      const local = Number(runner[1]) - offset;
+      if (local >= 0 && local < lineChars.length - 1) mapped.add(`runner-${lineSeed}-${local}`);
+      continue;
+    }
+    const tail = id.match(/^tail-\d+-(\d+)-(-?1)$/);
+    if (tail) {
+      const global = Number(tail[1]);
+      const side = tail[2];
+      if (side === '-1' && lineIndex === 0 && global === offset) {
+        mapped.add(`tail-${lineSeed}-0--1`);
+      }
+      if (side === '1' && lineIndex === lines.length - 1
+        && global === offset + lineChars.length - 1) {
+        mapped.add(`tail-${lineSeed}-${lineChars.length - 1}-1`);
+      }
+    }
+  }
+  return mapped;
+}
