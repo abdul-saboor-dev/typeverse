@@ -1,27 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Typeverse">
   <title>Typeverse</title>
-  <!-- Split mark: Bloom left, Cosmic right, one letter across both. -->
-  <rect width="256" height="512" fill="#2a0f1c"/>
-  <rect x="256" width="256" height="512" fill="#070918"/>
-  <circle cx="52" cy="420" r="7" fill="#ffb4a8" opacity=".65"/>
-  <circle cx="96" cy="462" r="5" fill="#ffb4a8" opacity=".5"/>
-  <g fill="#eaf0ff">
-    <circle cx="446" cy="330" r="6"/>
-    <circle cx="404" cy="424" r="5"/>
-    <circle cx="466" cy="452" r="4"/>
-    <path d="m438 196 6 17 17 6-17 6-6 17-6-17-17-6 17-6z" fill="#fff4d6"/>
+  <!-- Approved half Bloom, half Cosmic mark. Transparent ground, dual outlines keep it visible on light and dark tabs. -->
+  <defs>
+    <clipPath id="planet"><circle cx="368" cy="256" r="112"/></clipPath>
+  </defs>
+  <g stroke="#11163a" stroke-width="5">
+    <circle cx="92" cy="62" r="9" fill="#ffc94d"/>
+    <circle cx="48" cy="112" r="8" fill="#ffc94d"/>
+    <circle cx="34" cy="180" r="8" fill="#ffc94d"/>
   </g>
-  <!-- Hand-drawn T, no font dependency. -->
-  <path d="M104 112h304v72H292v184l32 32H188l32-32V184H104z" fill="#fff8eb"/>
-  <!-- Bloom rose over the left end of the bar. -->
-  <path d="M128 52c10-18 44-20 56-4 22-6 44 14 38 36 18 12 14 44-6 54 4 24-22 44-44 36-12 18-46 16-56-4-24 0-40-28-28-48-18-14-12-46 10-54 0-22 18-34 30-16z" fill="#e83a2c"/>
-  <path d="M104 104a34 28 0 1 1 44 30" fill="none" stroke="#ffc4ae" stroke-width="9" stroke-linecap="round"/>
-  <circle cx="130" cy="112" r="8" fill="#ffc4ae"/>
-  <path d="M62 226c30-26 66-36 100-32-20 26-56 38-100 32z" fill="#4669ff"/>
-  <!-- Cosmic planet and ring over the right end of the bar. -->
-  <ellipse cx="392" cy="116" rx="86" ry="25" fill="none" stroke="#9fb4ff" stroke-width="10" transform="rotate(-16 392 116)"/>
-  <circle cx="392" cy="116" r="50" fill="#ff6a55"/>
-  <path d="M348 96h88M344 124h96" stroke="#d63c2a" stroke-width="13"/>
-  <circle cx="374" cy="94" r="12" fill="#ffe0ca" opacity=".85"/>
-  <path d="M306 116a86 25 0 0 0 172 0" fill="none" stroke="#d5e1ff" stroke-width="10" transform="rotate(-16 392 116)"/>
+  <g fill="#11163a">
+    <path d="m456 78 7 20 20 7-20 7-7 20-7-20-20-7 20-7z"/>
+    <path d="m462 374 6 17 17 6-17 6-6 17-6-17-17-6 17-6z"/>
+    <path d="m420 438 5 14 14 5-14 5-5 14-5-14-14-5 14-5z"/>
+  </g>
+  <g fill="#fff8eb">
+    <circle cx="456" cy="105" r="5"/>
+    <circle cx="462" cy="397" r="4"/>
+    <circle cx="420" cy="457" r="3"/>
+  </g>
+  <ellipse cx="368" cy="262" rx="140" ry="34" fill="none" stroke="#11163a" stroke-width="24" transform="rotate(-7 368 262)"/>
+  <ellipse cx="368" cy="262" rx="140" ry="34" fill="none" stroke="#fff3d9" stroke-width="13" transform="rotate(-7 368 262)"/>
+  <g clip-path="url(#planet)">
+    <rect x="250" y="140" width="240" height="48" fill="#ff9a4d"/>
+    <rect x="250" y="188" width="240" height="52" fill="#ff5148"/>
+    <rect x="250" y="240" width="240" height="46" fill="#e83a2c"/>
+    <rect x="250" y="286" width="240" height="52" fill="#ffb84d"/>
+    <rect x="250" y="338" width="240" height="44" fill="#ff7a55"/>
+    <ellipse cx="414" cy="318" rx="34" ry="27" fill="#ffe0ca"/>
+  </g>
+  <circle cx="368" cy="256" r="112" fill="none" stroke="#11163a" stroke-width="11"/>
+  <path d="M232 278a140 34 0 0 0 272-34" fill="none" stroke="#11163a" stroke-width="24" stroke-linecap="round" transform="rotate(-7 368 262)"/>
+  <path d="M232 278a140 34 0 0 0 272-34" fill="none" stroke="#fff3d9" stroke-width="13" stroke-linecap="round" transform="rotate(-7 368 262)"/>
+  <path d="M42 452c22-58 78-82 126-58-8 58-62 84-126 58zM286 452c-22-58-78-82-126-58 8 58 62 84 126 58z" fill="#2748e8" stroke="#11163a" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M44 450 164 416l118 34" fill="none" stroke="#fff8eb" stroke-width="7" stroke-linecap="round"/>
+  <path d="M273 258 L278 268 L275 279 L264 287 L252 293 L243 299 L241 307 L243 319 L244 332 L240 343 L231 349 L217 349 L203 346 L192 346 L185 351 L178 361 L170 372 L159 378 L148 376 L138 368 L129 358 L121 352 L111 351 L99 354 L85 358 L73 357 L65 349 L63 336 L63 323 L62 314 L55 307 L43 303 L30 297 L22 289 L21 279 L28 268 L37 258 L43 250 L42 241 L36 230 L30 219 L29 207 L37 199 L49 194 L63 193 L74 190 L79 182 L82 171 L85 158 L93 149 L104 147 L117 151 L129 158 L139 162 L148 159 L158 152 L170 144 L182 142 L192 147 L199 158 L203 170 L208 179 L217 182 L230 183 L244 184 L255 189 L259 199 L257 211 L252 223 L250 233 L254 241 L263 249 Z" fill="#e8111d" stroke="#11163a" stroke-width="11" stroke-linejoin="round"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M58 238a96 82 0 0 1 168-42" stroke="#ffb4a8" stroke-width="14"/>
+    <path d="M82 246a66 56 0 0 1 104-34" stroke="#ffc4ae" stroke-width="11"/>
+    <path d="M196 224a58 54 0 1 0 8 66 40 38 0 1 1-34-48 24 22 0 1 0 20 28" stroke="#fff3d9" stroke-width="13"/>
+    <path d="M76 318a88 70 0 0 0 132 18" stroke="#ffb4a8" stroke-width="12"/>
+  </g>
+  <path d="M276 18c18 92 8 160-22 238-28 74-48 150-52 238" fill="none" stroke="#11163a" stroke-width="27" stroke-linecap="round"/>
+  <path d="M276 18c18 92 8 160-22 238-28 74-48 150-52 238" fill="none" stroke="#fff8eb" stroke-width="15" stroke-linecap="round"/>
 </svg>
