@@ -73,7 +73,7 @@ describe('v81 more', () => {
 
   it('fits wrapped phrases in short landscape and parks mode focus', () => {
     const app = read('../App.tsx');
-    expect(app).toContain('Math.min(190, Math.max(84, viewBox.height * 0.28))');
+    expect(app).toContain('Math.min(220, Math.max(114, viewBox.height * 0.28 + 30))');
     expect(app).toContain('Math.max(120, viewBox.height - topReserve - bottomReserve)');
     expect(app).toContain('data-mode-toggle="type"');
     expect(app).toContain('data-mode-toggle="poster"');
@@ -81,6 +81,6 @@ describe('v81 more', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('exporting || inert) return;');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v95'");
+    expect(worker).toContain("const CACHE = 'typeverse-v96'");
   });
 });
