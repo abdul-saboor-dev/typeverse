@@ -32,6 +32,20 @@ export interface CosmicCrater {
   r: number;
 }
 
+export interface CosmicCompanion {
+  kind: CosmicBodyKind;
+  /** Offset from the main body, scene units. Companions sit on
+   * the opposite shelf from their main body, so every letter
+   * carries artwork above the cap line and below the baseline
+   * the way Bloom clusters do. */
+  dx: number;
+  dy: number;
+  radius: number;
+  tone: 0 | 1 | 2 | 3;
+  ringTilt: number;
+  phase: number;
+}
+
 export interface CosmicSystem {
   id: string;
   characterIndex: number;
@@ -60,6 +74,9 @@ export interface CosmicSystem {
   /** Ring tilt for ringed planets, degrees. */
   ringTilt: number;
   moons: CosmicMoon[];
+  /** Companion bodies clustered on the opposite shelf: the
+   * density Bloom gets from companion heads, in Cosmic form. */
+  companions: CosmicCompanion[];
   /** Small companion stars pinned near the orbit. */
   sparks: { x: number; y: number; size: number; phase: number }[];
   /** Nebula wash behind this system: an irregular closed blob. */
@@ -164,26 +181,28 @@ function generateSystem(
   // A six-step sky rhythm keeps neighbours on different shelves.
   // Bodies sit clear of glyph centres, so type stays readable and
   // adjacent planets do not merge into one row of balls.
-  const below = anchor.index % 4 === 3;
+  // v104 rehaul: bodies live on the silhouette like Bloom
+  // heads, on or above the cap line or hanging below the
+  // baseline, pushed out over letter edges and gaps. The old
+  // centres sat inside the glyph band, so discs embedded in
+  // counters and revolving carried them through the type.
+  const below = anchor.index % 3 === 2;
   const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
   const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.36, 0.62),
+    x: anchor.x + side * anchor.width * range(rng, 0.5, 0.86),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.52, 0.78)
-      : -X_HEIGHT * range(rng, 0.92, 1.32)),
+      ? X_HEIGHT * range(rng, 0.62, 0.95)
+      : -X_HEIGHT * range(rng, 1.34, 1.68)),
   };
-  // The orbit is centred between the glyph and the body, tilted,
-  // so the ring visibly threads the letter instead of floating.
+  // The orbit circles a shelf anchor beside the letter, not the
+  // glyph centre, so a full revolution stays on the silhouette:
+  // over the top, around the edge, below the baseline.
   const orbitCentre: Point = {
-    x: (anchor.x + centre.x) / 2,
-    y: (anchor.y - X_HEIGHT * 0.42) * 0.32 + centre.y * 0.68,
+    x: anchor.x + side * anchor.width * range(rng, 0.3, 0.48),
+    y: anchor.y + (below ? X_HEIGHT * 0.72 : -X_HEIGHT * 1.42),
   };
-  const orbitScale = 0.35 + 100 / 154;
-  const orbitRx = Math.max(anchor.width * range(rng, 0.52, 0.72), X_HEIGHT * 0.46) * orbitScale;
-  // Taller ellipse than the old 0.18 to 0.3 ratio: bodies climb
-  // and dip around their letter, so the motion reads as
-  // revolving around an anchor instead of sliding side to side.
-  const orbitRy = orbitRx * range(rng, 0.3, 0.44);
+  const orbitRx = Math.max(anchor.width * range(rng, 0.48, 0.66), X_HEIGHT * 0.5);
+  const orbitRy = orbitRx * range(rng, 0.36, 0.48);
   const orbitTilt = range(rng, -18, 18) + (below ? 6 : -6);
   const bodyAngle = Math.atan2(
     (centre.y - orbitCentre.y) / Math.max(1, orbitRy),
@@ -208,13 +227,13 @@ function generateSystem(
   // bodies fill gaps, and the hero still leads.
   const rhythm = [0.82, 1.12, 0.76, 0.98, 0.8, 1.06, 0.88][anchor.index % 7];
   const radius = Math.min((kind === 'star'
-    ? range(rng, 0.31, 0.43)
+    ? range(rng, 0.28, 0.39)
     : kind === 'moon'
-      ? range(rng, 0.35, 0.5)
+      ? range(rng, 0.32, 0.45)
       : kind === 'ringed'
-        ? range(rng, 0.41, 0.55)
-        : range(rng, 0.39, 0.55)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * rhythm * (hero ? 1.16 : 1.0), X_HEIGHT * 0.55);
+        ? range(rng, 0.37, 0.5)
+        : range(rng, 0.35, 0.5)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * rhythm * (hero ? 1.14 : 1.0), X_HEIGHT * 0.52);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -233,24 +252,58 @@ function generateSystem(
     : [];
   // Every system carries companion moons now, planets and ringed
   // bodies two or three, so no letter sits with a lone disc.
-  const moonCount = anchor.index >= 32
+  const moonCount = kind === 'planet' || kind === 'ringed'
     ? 1 + Math.floor(rng() * 2)
-    : kind === 'planet' || kind === 'ringed'
-      ? 2 + Math.floor(rng() * 2)
-      : 1 + Math.floor(rng() * 2);
+    : 1;
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
     distance: radius * range(rng, 1.7, 2.15) + i * radius * 0.62,
-    radius: range(rng, 0.1, 0.155) * X_HEIGHT,
+    radius: range(rng, 0.085, 0.13) * X_HEIGHT,
     phase: range(rng, 0, Math.PI * 2),
   }));
+  // Companion bodies: one on every letter, a second on every
+  // third, sustained at any length (periodic by index, never
+  // tapering, so long phrases stay planted like Bloom). They
+  // sit on the opposite shelf from the main body, out over the
+  // neighbouring gap, and revolve with the system.
+  const companionCount = anchor.index % 3 === 1 ? 2 : 1;
+  const companions: CosmicCompanion[] = Array.from(
+    { length: companionCount },
+    (_, i) => {
+      const kindRoll = rng();
+      // First companion clusters against the main body along
+      // the shelf, like a Bloom companion head. The second, on
+      // every third letter, carries the opposite shelf near
+      // the letter edge. Random opposite placement piled
+      // companions from neighbouring letters into one blob.
+      const clustered = i === 0;
+      const shelfY = below
+        ? -X_HEIGHT * range(rng, 1.32, 1.58)
+        : X_HEIGHT * range(rng, 0.6, 0.88);
+      return {
+        kind: (kindRoll < 0.34 ? 'planet'
+          : kindRoll < 0.58 ? 'moon'
+            : kindRoll < 0.8 ? 'ringed' : 'star') as CosmicBodyKind,
+        dx: clustered
+          ? side * anchor.width * range(rng, 0.62, 0.95)
+          : -side * anchor.width * range(rng, 1.05, 1.35),
+        dy: clustered
+          ? (below ? -1 : 1) * X_HEIGHT * range(rng, 0.18, 0.42)
+          : (anchor.y + shelfY) - body.y,
+        radius: X_HEIGHT * range(rng, 0.15, 0.24) * (i ? 0.82 : 1),
+        tone: ((anchor.index + i + 1) % 4) as CosmicCompanion['tone'],
+        ringTilt: range(rng, -26, -12) * (rng() < 0.5 ? 1 : -1),
+        phase: range(rng, 0, Math.PI * 2),
+      };
+    },
+  );
   const sparks = Array.from({ length: anchor.index >= 24 ? 2 : 3 + Math.floor(rng() * 2) }, () => {
     const angle = range(rng, 0, Math.PI * 2);
     const point = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, angle);
     return {
       x: point.x + range(rng, -14, 14),
       y: point.y + range(rng, -14, 14),
-      size: range(rng, 5, 9.5),
+      size: range(rng, 6, 11),
       phase: range(rng, 0, Math.PI * 2),
     };
   });
@@ -275,12 +328,13 @@ function generateSystem(
     craters,
     ringTilt: range(rng, -24, -10) * (rng() < 0.5 ? 1 : -1),
     moons,
+    companions,
     sparks,
     nebulaPath: nebulaPath(body, radius * range(rng, 1.45, 1.95), rng),
     nebulaTone: rng() < 0.5 ? 0 : 1,
     // Small and medium bodies weave in front on two of three
     // letters; hero discs stay behind so counters stay open.
-    layer: !hero && radius < X_HEIGHT * 0.52 && anchor.index % 3 !== 1 ? 'front' : 'back',
+    layer: !hero && radius < X_HEIGHT * 0.46 && anchor.index % 2 === 0 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -303,12 +357,12 @@ function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number, bridge
   const side = rng() < 0.5 ? -1 : 1;
   for (let i = 1; i <= nodes; i += 1) {
     const t = i / (nodes + 1);
-    const offset = side * (i % 2 ? 1 : -1) * range(rng, 16, 34);
+    const offset = side * (i % 2 ? 1 : -1) * range(rng, 15, 30);
     points.push({
       x: from.body.x + dx * t + perp.x * offset + range(rng, -6, 6),
       y: from.body.y + dy * t + perp.y * offset + range(rng, -6, 6),
     });
-    sizes.push(range(rng, 5, 9.5));
+    sizes.push(range(rng, 6.5, 11.5));
   }
   points.push(to.body);
   sizes.push(7.5);
@@ -375,10 +429,10 @@ function generateField(
     stars.push({
       x,
       y,
-      size: roll < 0.16 ? range(rng, 5, 8) : range(rng, 1.8, 6.2),
+      size: roll < 0.16 ? range(rng, 6, 9.5) : range(rng, 2, 6.8),
       depth: range(rng, 0.15, 1),
       phase: range(rng, 0, Math.PI * 2),
-      shape: (roll < 0.1 ? 1 : roll < 0.2 ? 2 : 0) as FieldStar['shape'],
+      shape: (roll < 0.14 ? 1 : roll < 0.24 ? 2 : 0) as FieldStar['shape'],
     });
   }
   // Wrapped lines get their own quieter field. Line one stays
@@ -592,7 +646,7 @@ export function gravityPull(point: Point, well: Point | null, strength = 1): Poi
  * renderer drives DOM transforms from it without
  * re-rendering the scene. */
 export function revolvePeriod(system: CosmicSystem): number {
-  return 7.2 + (system.characterIndex % 5) * 1.15 + system.depth * 1.2;
+  return 6.2 + (system.characterIndex % 5) * 0.92 + system.depth * 1.05;
 }
 export function revolveDirection(system: CosmicSystem): 1 | -1 {
   return (system.characterIndex + Math.floor(system.phase)) % 3 === 2 ? -1 : 1;
@@ -604,5 +658,5 @@ export function revolvePoint(
     + revolveDirection(system) * (tSeconds / revolvePeriod(system)) * Math.PI * 2;
   const point = orbitPoint(system.anchor, system.orbitRx, system.orbitRy, system.orbitTilt, angle);
   const near = Math.sin(angle) > 0;
-  return { ...point, scale: 1 + Math.sin(angle) * 0.11, near };
+  return { ...point, scale: 1 + Math.sin(angle) * 0.14, near };
 }

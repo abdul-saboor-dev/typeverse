@@ -1769,6 +1769,13 @@ button:focus-visible {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+.cosmic-shooting-star {
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cosmic-shooting-star { display: none !important; }
+}
 .cosmic-comet {
   opacity: 0;
   animation: cosmic-comet-cross 23s linear 1.4s infinite both;

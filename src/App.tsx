@@ -3504,6 +3504,7 @@ export default function App() {
           comet={!preloader && !reducedMotion && state.text.trim().length > 0 && (cometSummoned || (qualityTier !== 'low' && state.text.trim().length >= 3))}
           cometKey={cometKey}
           cometSummoned={cometSummoned}
+          shootingStars={!preloader && !reducedMotion}
           clickBursts={clickBursts}
           tappedSystem={tappedSystem}
           quality={quality}
