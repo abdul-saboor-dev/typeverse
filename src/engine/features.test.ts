@@ -194,7 +194,8 @@ describe('export panel specs', () => {
     expect(exportMotionFrame('grow', 0.7).reveal).toBe(1);
     expect(exportMotionFrame('typed', 0.36).reveal).toBeGreaterThan(0.3);
     expect(exportMotionFrame('typed', 0.36).reveal).toBeLessThan(0.8);
-    expect(exportMotionFrame('typed', 0.9).reveal).toBe(1);
+    expect(exportMotionFrame('typed', 0.75).reveal).toBe(1);
+    expect(exportMotionFrame('typed', 0.99).reveal).toBeLessThan(0.05);
     for (const at of [0, 0.36, 0.9, 1]) {
       const typed = exportMotionFrame('typed', at);
       expect(typed.scale).toBe(1);

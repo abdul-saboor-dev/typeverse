@@ -676,6 +676,8 @@ export function Poster({
     image: HTMLImageElement,
     size: number,
     atProgress: number,
+    blendImage?: HTMLImageElement,
+    blend = 0,
   ) => {
     const motion = posterFrame(presetId, atProgress, 0.35, world);
     context.save();
@@ -693,6 +695,13 @@ export function Poster({
       context.clip();
     }
     context.drawImage(image, -size / 2, -size / 2, size, size);
+    if (blendImage && blend > 0.01) {
+      // Crossfade into the next keyframe (wrapping last to
+      // first) so element motion glides instead of stepping
+      // at keyframe rate, and the seam has no jump.
+      context.globalAlpha = motion.opacity * blend;
+      context.drawImage(blendImage, -size / 2, -size / 2, size, size);
+    }
     context.restore();
     drawVisitor(context, size, atProgress);
   };
@@ -769,9 +778,7 @@ export function Poster({
     setExportPercent(5);
     setExportError('');
     try {
-      const backdropImage = twoLayer
-        ? await loadExportImage('backdrop', controller.signal)
-        : null;
+      const backdropImage = await loadExportImage('backdrop', controller.signal);
       // Element motion is baked into pre-rendered keyframes:
       // plants, systems and wisps move themselves in the file.
       // Keyframes cap at 48 and 720px so a phone never holds
@@ -784,8 +791,7 @@ export function Poster({
       for (let i = 0; i < keyframeCount; i += 1) {
         if (controller.signal.aborted) throw new Error('Export cancelled');
         keyframes.push(await loadExportImage(
-          twoLayer ? 'artwork' : 'composite',
-          controller.signal, i / keyframeCount, keyframeSize,
+          'artwork', controller.signal, i / keyframeCount, keyframeSize,
         ));
         setExportPercent(Math.round(((i + 1) / keyframeCount) * 45));
         if (i % 4 === 3) await new Promise((resolve) => window.setTimeout(resolve, 0));
@@ -799,11 +805,14 @@ export function Poster({
         signal: controller.signal,
         onProgress: (percent) => setExportPercent(45 + Math.round(percent * 0.55)),
         onRetry: (family) => setExporting(`Loop video, retrying as ${family === 'mp4' ? 'MP4' : 'WebM'}`),
-        draw: (at) => drawFrame(
-          context, backdropImage,
-          keyframes[Math.min(keyframeCount - 1, Math.floor(at * keyframeCount))],
-          exportSize, at,
-        ),
+        draw: (at) => {
+          const scaled = at * keyframeCount;
+          const index = Math.floor(scaled) % keyframeCount;
+          drawFrame(
+            context, backdropImage, keyframes[index], exportSize, at,
+            keyframes[(index + 1) % keyframeCount], scaled - Math.floor(scaled),
+          );
+        },
       });
       downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}-${presetId}.mp4` : `${fileStem}-${presetId}.webm`);
       announce(recorded.isMp4
@@ -838,9 +847,7 @@ export function Poster({
     try {
       await flushPendingStyle();
       if (controller.signal.aborted || cancelFramesRef.current) throw new Error('Frames cancelled');
-      const backdropImage = twoLayer
-        ? await loadExportImage('backdrop', controller.signal)
-        : null;
+      const backdropImage = await loadExportImage('backdrop', controller.signal);
       const fps = quality.posterZipFps;
       const size = exportSize;
       const frameCount = Math.round(durationSeconds * fps);
@@ -856,8 +863,7 @@ export function Poster({
         // Each zip frame rasterises the scene at its own time,
         // so element motion is exact in every PNG.
         const image = await loadExportImage(
-          twoLayer ? 'artwork' : 'composite',
-          controller.signal, i / frameCount,
+          'artwork', controller.signal, i / frameCount,
         );
         drawFrame(context, backdropImage, image, size, i / frameCount);
         const blob = await canvasPngBlob(canvas, controller.signal);
@@ -1358,7 +1364,7 @@ export function Poster({
           aria-label={hasWords ? `Poster preview spelling ${text.trim()}` : 'Empty poster preview'}
           style={{ background: theme.page }}
         >
-          {twoLayer && previewLines[0] && (
+          {previewLines[0] && (
             <div
               className="poster-line poster-backdrop-line"
               aria-hidden="true"
@@ -1374,7 +1380,7 @@ export function Poster({
             className="poster-motion"
             style={{
               transform: `translate(${frame.translateX / 28}%, ${frame.translateY / 28}%) rotate(${frame.rotateDeg * 0.35}deg) skewX(${frame.skewXDeg * 0.35}deg) scale(${1 + (frame.scale - 1) * 0.35}, ${1 + (frame.scale * frame.scaleY - 1) * 0.35})`,
-              opacity: frame.opacity,
+              opacity: 1 + (frame.opacity - 1) * 0.35,
               clipPath: presetId === 'typed' && !effectiveSettled
                 ? revealInset(text, frame.reveal)
                 : undefined,
@@ -1389,7 +1395,7 @@ export function Poster({
                   top: `${(entry.bandTop / POSTER_SIZE) * 100}%`,
                 }}
               >
-                {renderPosterScene(entry, index, twoLayer ? 'artwork' : 'composite', { visitor: true })}
+                {renderPosterScene(entry, index, 'artwork', { visitor: true })}
               </div>
             ))}
           </div>

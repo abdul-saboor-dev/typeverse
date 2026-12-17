@@ -15,6 +15,7 @@ import {
   EXPORT_FRAMES,
   EXPORT_MOTIONS,
   exportDuration,
+  exportElementPreset,
   exportFileStem,
   exportMotionFrame,
   exportMotionLabel,
@@ -36,6 +37,10 @@ import {
   type SvgExportLayer,
 } from '../engine/svgExport';
 import { loopRecordingSupported, mp4Claimed, recordLoop } from '../engine/recordLoop';
+import {
+  elementMotionTransform, growthOrdinal, posterElementMotion,
+} from '../engine/posterMotion';
+import { graphemeLength } from '../engine/textUnits';
 import type { BackgroundMode, BackgroundTheme } from '../themes/backgrounds';
 import { EXPORT_FORMAT_HELP, EXPORT_MOTION_HELP, exportStatusLine } from '../engine/panel';
 import {
@@ -44,6 +49,21 @@ import {
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
+
+/** Centre of a growth group in scene coordinates. */
+function growthCentre(el: SVGGraphicsElement): { x: number; y: number } {
+  try {
+    const box = el.getBBox();
+    const match = /translate\(\s*([\-0-9.]+)[ ,]+([\-0-9.]+)\s*\)/
+      .exec(el.getAttribute('transform') ?? '');
+    return {
+      x: box.x + box.width / 2 + (match ? Number(match[1]) : 0),
+      y: box.y + box.height / 2 + (match ? Number(match[2]) : 0),
+    };
+  } catch {
+    return { x: 0, y: 0 };
+  }
+}
 // Frame, format and motion survive closing Export to change
 // world or palette. Session only: a reload starts at defaults.
 let savedFrameId: ExportFrameId = '4:5';
@@ -242,7 +262,7 @@ export function ExportPanel({
   }, [duration, reducedMotion, saveMode, deviceQuality.previewFps, previewPaused, exporting]);
 
   const frame = saveMode === 'loop' && !reducedMotion
-    ? exportMotionFrame(motion, progress, 1, world)
+    ? exportMotionFrame(motion, progress, 0.35, world)
     : { scale: 1, rotateDeg: 0, translateX: 0, translateY: 0, opacity: 1, reveal: 1 };
 
   const lineScenes = useMemo(() => {
@@ -296,10 +316,56 @@ export function ExportPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, seed, spec, glyphVersion, world, prunedIds, text, typeface]);
 
+  // Preview element motion: same maths the saved loop bakes
+  // into keyframes, applied to live growth groups.
+  const previewGroupsRef = useRef<{
+    el: SVGGraphicsElement; centre: { x: number; y: number };
+    base: string | null; styleTransform: string; opacity: string;
+  }[]>([]);
+  useEffect(() => {
+    const root = overlayRef.current;
+    if (!root) return;
+    const groups = [...root.querySelectorAll<SVGGraphicsElement>(
+      '.export-frame-motion [data-growth-id]',
+    )];
+    previewGroupsRef.current = groups.map((el) => ({
+      el, centre: growthCentre(el), base: el.getAttribute('transform'),
+      styleTransform: el.style.transform, opacity: el.style.opacity,
+    }));
+    return () => {
+      for (const item of previewGroupsRef.current) {
+        item.el.style.transform = item.styleTransform;
+        item.el.style.opacity = item.opacity;
+      }
+      previewGroupsRef.current = [];
+    };
+  }, [lineScenes, world, styleMode, saveMode]);
+  useEffect(() => {
+    const groups = previewGroupsRef.current;
+    if (!groups.length) return;
+    const total = Math.max(1, graphemeLength(text.trim()));
+    const settled = saveMode !== 'loop' || reducedMotion;
+    groups.forEach((item, index) => {
+      if (settled) {
+        item.el.style.transform = item.styleTransform;
+        item.el.style.opacity = item.opacity;
+        return;
+      }
+      const ordinal = growthOrdinal(item.el.getAttribute('data-growth-id') ?? '', index);
+      const elementMotion = posterElementMotion(
+        world, exportElementPreset(motion), progress, ordinal, total,
+      );
+      item.el.style.transformBox = 'view-box';
+      item.el.style.transformOrigin = '0 0';
+      item.el.style.transform = elementMotionTransform(elementMotion, item.centre, item.base);
+      item.el.style.opacity = String(elementMotion.opacity);
+    });
+  }, [progress, motion, world, saveMode, reducedMotion, lineScenes, text]);
+
   /** Outer SVG at frame spec, one nested garden SVG per line.
    * Reveal and Grow can ask for the still backdrop or the
    * artwork alone; composite keeps both for stills and vector. */
-  const serialiseFrameSvg = (layer: SvgExportLayer = 'composite'): string | null => {
+  const serialiseFrameSvg = (layer: SvgExportLayer = 'composite', atProgress?: number): string | null => {
     const sources: { svg: SVGSVGElement | null; index: number; layer: SvgExportLayer }[] =
       layer === 'backdrop'
         ? [{ svg: backdropRef.current, index: 0, layer }]
@@ -346,6 +412,32 @@ export function ExportPanel({
         }
       });
       pruneCloneForLayer(clone, source.layer);
+      if (atProgress !== undefined && source.layer !== 'backdrop') {
+        // Per-element motion baked into this keyframe, the
+        // same engine Poster uses: roses sway, systems revolve.
+        const liveGroups = svg.querySelectorAll<SVGGraphicsElement>('[data-growth-id]');
+        const cloneGroups = clone.querySelectorAll('[data-growth-id]');
+        const total = Math.max(1, graphemeLength(text.trim()));
+        cloneGroups.forEach((group, index) => {
+          const ordinal = growthOrdinal(group.getAttribute('data-growth-id') ?? '', index);
+          const elementMotion = posterElementMotion(
+            world, exportElementPreset(motion), atProgress, ordinal, total,
+          );
+          const live = liveGroups[index];
+          const centre = live ? growthCentre(live) : { x: 0, y: 0 };
+          const transform = elementMotionTransform(
+            elementMotion, centre, group.getAttribute('transform'),
+          );
+          group.setAttribute('transform', transform);
+          const styled = group as unknown as HTMLElement;
+          styled.style.transform = transform;
+          styled.style.transformBox = 'view-box';
+          styled.style.transformOrigin = '0 0';
+          const baseOpacity = Number(group.getAttribute('opacity') ?? '1');
+          group.setAttribute('opacity', String(Math.max(0, Math.min(1,
+            (Number.isFinite(baseOpacity) ? baseOpacity : 1) * elementMotion.opacity))));
+        });
+      }
       const fitGroup = clone.querySelector('.scene-fit');
       if (fitGroup) {
         fitGroup.setAttribute(
@@ -382,8 +474,9 @@ export function ExportPanel({
     layer: SvgExportLayer = 'composite',
     signal?: AbortSignal,
     target?: { width: number; height: number },
+    atProgress?: number,
   ): Promise<HTMLImageElement> => {
-    const raw = serialiseFrameSvg(layer);
+    const raw = serialiseFrameSvg(layer, atProgress);
     // The backdrop carries no letters, so it skips the font embed.
     const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal, typeface);
     if (layer !== 'backdrop') fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
@@ -516,31 +609,47 @@ export function ExportPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const [backdropImage, image] = twoLayer
-        ? await Promise.all([
-          loadFrameImage('backdrop', controller.signal, loopSize),
-          loadFrameImage('artwork', controller.signal, loopSize),
-        ])
-        : [null, await loadFrameImage('composite', controller.signal, loopSize)];
+      // Still backdrop plus per-element keyframes for every
+      // motion: the growth moves itself in the saved loop.
+      // Keyframes crossfade into each other (wrapping last to
+      // first) so element motion is smooth at any frame rate
+      // and the seam has no step.
+      const backdropImage = await loadFrameImage('backdrop', controller.signal, loopSize);
+      const keyframeCount = Math.max(16, Math.min(48, Math.round(duration * 12)));
+      const keyframeSize = {
+        width: Math.min(loopSize.width, 960),
+        height: Math.round(Math.min(loopSize.width, 960) * (loopSize.height / loopSize.width)),
+      };
+      const keyframes: HTMLImageElement[] = [];
+      setExporting('Loop video, moving elements');
+      for (let i = 0; i < keyframeCount; i += 1) {
+        if (controller.signal.aborted) throw new Error('Export cancelled');
+        keyframes.push(await loadFrameImage(
+          'artwork', controller.signal, keyframeSize, i / keyframeCount,
+        ));
+        setExportPercent(Math.round(((i + 1) / keyframeCount) * 40));
+        if (i % 4 === 3) await new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
       setExporting('Loop video');
-      setExportPercent(0);
+      setExportPercent(40);
       const recorded = await recordLoop({
         canvas,
         durationMs: duration * 1000,
         fps: quality.loopFps,
         isMounted: () => mountedRef.current,
         signal: controller.signal,
-        onProgress: setExportPercent,
+        onProgress: (percent) => setExportPercent(40 + Math.round(percent * 0.6)),
         onRetry: (family) => setExporting(`Loop video, retrying as ${family === 'mp4' ? 'MP4' : 'WebM'}`),
         draw: (at) => {
-          const motionFrame = exportMotionFrame(motion, at, 1, world);
+          const motionFrame = exportMotionFrame(motion, at, 0.35, world);
+          const scaled = at * keyframeCount;
+          const index = Math.floor(scaled) % keyframeCount;
+          const next = keyframes[(index + 1) % keyframeCount];
+          const blend = scaled - Math.floor(scaled);
           context.save();
           context.fillStyle = theme.page;
           context.fillRect(0, 0, loopSize.width, loopSize.height);
-          if (backdropImage) {
-            context.drawImage(backdropImage, 0, 0, loopSize.width, loopSize.height);
-          }
-          context.globalAlpha = motionFrame.opacity;
+          context.drawImage(backdropImage, 0, 0, loopSize.width, loopSize.height);
           context.translate(loopSize.width / 2 + motionFrame.translateX * (loopSize.width / spec.width), loopSize.height / 2 + motionFrame.translateY * (loopSize.height / spec.height));
           context.rotate((motionFrame.rotateDeg * Math.PI) / 180);
           context.scale(motionFrame.scale, motionFrame.scale);
@@ -549,7 +658,12 @@ export function ExportPanel({
             context.rect(isRtlRun(text) ? loopSize.width / 2 - loopSize.width * motionFrame.reveal : -loopSize.width / 2, -loopSize.height / 2, loopSize.width * motionFrame.reveal, loopSize.height);
             context.clip();
           }
-          context.drawImage(image, -loopSize.width / 2, -loopSize.height / 2, loopSize.width, loopSize.height);
+          context.globalAlpha = motionFrame.opacity;
+          context.drawImage(keyframes[index], -loopSize.width / 2, -loopSize.height / 2, loopSize.width, loopSize.height);
+          if (blend > 0.01) {
+            context.globalAlpha = motionFrame.opacity * blend;
+            context.drawImage(next, -loopSize.width / 2, -loopSize.height / 2, loopSize.width, loopSize.height);
+          }
           context.restore();
         },
       });
@@ -637,7 +751,7 @@ export function ExportPanel({
         }}
       >
         {!hasWords && <div className="export-empty"><strong>Add a word first</strong><button type="button" className="pill pill-primary" onClick={() => onClose('type')}>Type words</button></div>}
-        {twoLayer && lineScenes[0] && (
+        {(twoLayer || saveMode === 'loop') && lineScenes[0] && (
           <div
             className="export-line export-backdrop-line"
             aria-hidden="true"
@@ -669,7 +783,7 @@ export function ExportPanel({
                 top: `${(entry.bandTop / spec.height) * 100}%`,
               }}
             >
-              {renderExportScene(entry, index, twoLayer ? 'artwork' : 'composite')}
+              {renderExportScene(entry, index, twoLayer || saveMode === 'loop' ? 'artwork' : 'composite')}
             </div>
           ))}
         </div>
@@ -727,7 +841,7 @@ export function ExportPanel({
             </button>
           ))}
         </div>
-        {saveMode !== 'loop' ? <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork. Preview is still, exactly as saved.</p> : <p className="export-help">Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; Sway moves the whole frame.{reducedMotion ? ' Reduced motion holds this preview still; the saved loop still moves.' : ''}</p>}
+        {saveMode !== 'loop' ? <p className="export-help">{exportSaveLabel(saveMode)} saves the settled artwork. Preview is still, exactly as saved.</p> : <p className="export-help">Preview matches the saved loop: elements move themselves over a still backdrop, and every loop returns seamlessly to its first frame.{reducedMotion ? ' Reduced motion holds this preview still; the saved loop still moves.' : ''}</p>}
         {saveMode === 'loop' && (
           <>
           <p className="export-group-label" aria-hidden="true">motion</p>

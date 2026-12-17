@@ -58,15 +58,16 @@ export function posterElementMotion(
     if (world === 'cosmic') {
       // Orbit drift: each system travels a small ellipse,
       // moons and rings ride with it, sparkle by scale.
-      m.translateX = 9 * Math.cos(t * TAU + phase);
-      m.translateY = 5.5 * Math.sin(t * TAU + phase);
-      m.scale = 1 + 0.035 * wave2;
+      m.translateX = 17 * Math.cos(t * TAU + phase);
+      m.translateY = 10 * Math.sin(t * TAU + phase);
+      m.scale = 1 + 0.06 * wave2;
     } else {
       // Bloom breathe: plants sway from their roots and roses
       // swell in turn along the word.
-      m.rotateDeg = 2.6 * wave;
-      m.scale = 1 + 0.045 * Math.sin(t * TAU + phase + 0.9);
-      m.translateY = -2.5 * Math.max(0, wave);
+      m.rotateDeg = 4.6 * wave;
+      m.scale = 1 + 0.075 * Math.sin(t * TAU + phase + 0.9);
+      m.translateX = 6 * Math.sin(t * TAU + phase + 0.5);
+      m.translateY = -5 * Math.max(0, wave);
     }
     return m;
   }
@@ -89,8 +90,11 @@ export function posterElementMotion(
 
   if (preset === 'typed') {
     const share = total > 1 ? ordinal / total : 0;
-    const shown = ease((t - share * 0.62) / 0.16);
-    const hold = t > 0.92 ? 1 - ease((t - 0.92) / 0.08) : 1;
+    const shown = ease((t - share * 0.5) / 0.16);
+    // Wither back in reverse order over the last fifth, in
+    // step with the reveal clip, so the loop seam is blank
+    // meeting blank instead of full artwork cutting to blank.
+    const hold = 1 - ease((t - 0.8 - (1 - share) * 0.08) / 0.12);
     const amount = shown * hold;
     m.scale = 0.5 + 0.5 * amount;
     m.opacity = amount;
@@ -105,14 +109,14 @@ export function posterElementMotion(
     const share = total > 1 ? ordinal / (total - 1) : 0;
     const gust = Math.max(0, Math.sin((t - share * 0.35) * TAU)) ** 2;
     if (world === 'cosmic') {
-      m.translateX = 20 * gust;
-      m.translateY = -6 * gust;
-      m.rotateDeg = 2.4 * gust;
+      m.translateX = 30 * gust;
+      m.translateY = -9 * gust;
+      m.rotateDeg = 3.6 * gust;
       m.scale = 1 + 0.03 * gust;
     } else {
-      m.rotateDeg = 8.5 * gust;
-      m.translateX = 10 * gust;
-      m.translateY = -4 * gust;
+      m.rotateDeg = 11 * gust;
+      m.translateX = 15 * gust;
+      m.translateY = -6 * gust;
       m.scale = 1 - 0.04 * gust;
     }
     return m;
@@ -154,12 +158,13 @@ export function posterElementMotion(
   // Visitor: the growth makes room, swaying gently while the
   // visitor crosses; elements near the visitor path lift most.
   if (world === 'cosmic') {
-    m.translateX = 7 * Math.cos(t * TAU + phase);
-    m.translateY = 4 * Math.sin(t * TAU + phase);
-    m.scale = 1 + 0.03 * wave2;
+    m.translateX = 13 * Math.cos(t * TAU + phase);
+    m.translateY = 8 * Math.sin(t * TAU + phase);
+    m.scale = 1 + 0.05 * wave2;
   } else {
-    m.rotateDeg = 2.2 * wave;
-    m.scale = 1 + 0.04 * Math.sin(t * TAU + phase + 0.9);
+    m.rotateDeg = 4 * wave;
+    m.scale = 1 + 0.065 * Math.sin(t * TAU + phase + 0.9);
+    m.translateX = 5 * Math.sin(t * TAU + phase + 0.5);
   }
   return m;
 }
@@ -183,16 +188,16 @@ export function posterVisitorPose(world: WorldId, progress: number): VisitorPose
   const t = ((progress % 1) + 1) % 1;
   const presence = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI);
   if (world === 'cosmic') {
-    const x = -0.12 + 1.24 * t;
-    const y = 0.3 + 0.16 * Math.sin(t * Math.PI * 1.6);
+    const x = -0.14 + 1.28 * t;
+    const y = 0.34 + 0.15 * Math.sin(t * TAU);
     return {
       x, y,
-      angleDeg: 14 * Math.cos(t * Math.PI * 1.6),
+      angleDeg: 16 * Math.cos(t * TAU),
       flap: Math.sin(t * TAU * 3),
       presence,
     };
   }
-  const x = 0.06 + 0.88 * t;
+  const x = -0.08 + 1.16 * t;
   const y = 0.42 + 0.18 * Math.sin(t * TAU * 2);
   return {
     x, y,

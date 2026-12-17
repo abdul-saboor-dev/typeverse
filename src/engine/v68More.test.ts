@@ -51,12 +51,12 @@ describe('v68 more', () => {
     const poster = read('../components/Poster.tsx');
     expect(exporter).toContain("motion === 'typed' || motion === 'grow'");
     expect(exporter).toContain("loadFrameImage('backdrop'");
-    expect(exporter).toContain("loadFrameImage('artwork'");
+    expect(exporter).toContain("'artwork', controller.signal, keyframeSize");
     expect(exporter.indexOf('export-backdrop-line'))
-      .toBeLessThan(exporter.indexOf('export-frame-motion'));
+      .toBeLessThan(exporter.indexOf('className="export-frame-motion"'));
     expect(poster).toContain("presetId === 'typed' || presetId === 'grow-wither'");
     expect(poster).toContain("loadExportImage('backdrop'");
-    expect(poster).toContain("twoLayer ? 'artwork' : 'composite'");
+    expect(poster).toContain("'artwork', controller.signal, i / keyframeCount");
     expect(poster.indexOf('poster-backdrop-line'))
       .toBeLessThan(poster.indexOf('className="poster-motion"'));
   });
