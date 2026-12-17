@@ -43,8 +43,8 @@ describe('v43 polish shell', () => {
 
   it('carries canonical, social, security and fallback metadata', () => {
     const html = text('index.html');
-    expect(html).toContain('rel="canonical" href="https://devjunex.github.io/typeverse/"');
-    expect(html).toContain('property="og:image" content="https://devjunex.github.io/typeverse/og-image.png"');
+    expect(html).toContain('rel="canonical" href="https://typeverse-hazel.vercel.app/"');
+    expect(html).toContain('property="og:image" content="https://typeverse-hazel.vercel.app/og-image.png"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain('rel="manifest" href="./manifest.webmanifest"');
     expect(html).toContain('rel="apple-touch-icon"');
@@ -52,10 +52,10 @@ describe('v43 polish shell', () => {
     expect(html).not.toContain('boot-fallback');
     expect(html).toContain('<noscript>');
     expect(text('public/robots.txt')).toContain(
-      'Sitemap: https://devjunex.github.io/typeverse/sitemap.xml',
+      'Sitemap: https://typeverse-hazel.vercel.app/sitemap.xml',
     );
     expect(text('public/sitemap.xml')).toContain(
-      '<loc>https://devjunex.github.io/typeverse/</loc>',
+      '<loc>https://typeverse-hazel.vercel.app/</loc>',
     );
   });
 

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://devjunex.github.io/typeverse/sitemap.xml
+Sitemap: https://typeverse-hazel.vercel.app/sitemap.xml

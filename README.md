@@ -3,7 +3,7 @@
 ![Typeverse Bloom and Cosmic artwork](public/og-image.png)
 
 
-**Live preview:** https://devjunex.github.io/typeverse/
+**Live preview:** https://typeverse-hazel.vercel.app/
 
 **Type. Watch worlds grow.**
 
