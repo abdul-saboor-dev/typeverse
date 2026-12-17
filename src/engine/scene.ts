@@ -1,5 +1,6 @@
 import { evictOldest, range, rngFor } from './rng';
 import { graphemeDirection, graphemeLength, graphemeUnits, paragraphDirection, runDirection } from './textUnits';
+import { TYPEFACES, type TypefaceId } from './typefaces';
 
 export const STAGE_WIDTH = 1600;
 export const STAGE_HEIGHT = 900;
@@ -658,7 +659,15 @@ export function typeFit(
   naturalWidth: number,
   viewportWidth: number,
   viewportHeight: number,
+  typeface: TypefaceId = 'playfair',
 ): TypeFit {
+  // Per-face optical metrics: the fit targets the same
+  // rendered x-height and cap height whichever face is
+  // selected, so switching typeface changes the voice,
+  // not the size of the composition.
+  const face = TYPEFACES[typeface];
+  const faceXHeight = face.xHeightEm * face.scale * BASE_FONT_SIZE;
+  const faceCapHeight = face.capHeightEm * face.scale * BASE_FONT_SIZE;
   const upperCount = (text.match(/\p{Lu}/gu) ?? []).length;
   const lowerCount = (text.match(/\p{Ll}/gu) ?? []).length;
   // Trace scale: about 17 percent larger than the previous fit.
@@ -676,8 +685,8 @@ export function typeFit(
   // recentre. All-caps and all-lowercase keep their targets.
   const letterCount = upperCount + lowerCount;
   const effectiveHeight = letterCount > 0
-    ? (upperCount * CAP_HEIGHT + lowerCount * X_HEIGHT) / letterCount
-    : CAP_HEIGHT;
+    ? (upperCount * faceCapHeight + lowerCount * faceXHeight) / letterCount
+    : faceCapHeight;
   const baseScale = target / effectiveHeight;
   let scale = baseScale;
   let condense = TEXT_CONDENSE;
@@ -691,11 +700,15 @@ export function typeFit(
       // character from becoming a poster on its own.
       scale = Math.min((viewportWidth * (viewportWidth < 700 ? 0.86 : 0.797)) / naturalWidth, baseScale);
     } else if (!text.trim().includes(' ')) {
-      // One spaceless word scales down whole, never squashed:
-      // condense stays 1 and scale absorbs the overflow, so
-      // each typed letter shrinks the line a little more
-      // instead of collapsing it mid word.
-      scale *= maxWidth / (naturalWidth * scale);
+      // One spaceless word stays one line. A gentle condense
+      // floor of 0.94 absorbs the first overflow so wider
+      // typefaces keep their optical height instead of
+      // shrinking whole; scale absorbs the rest, so each
+      // typed letter shrinks the line a little more instead
+      // of collapsing it mid word. Never a visible squash.
+      const ratio = maxWidth / (naturalWidth * scale);
+      condense = Math.max(0.94, Math.min(1, Math.floor(ratio * 100) / 100));
+      scale *= ratio / condense;
     } else {
       const raw = TEXT_CONDENSE * (maxWidth / (naturalWidth * scale));
       if (raw < TEXT_CONDENSE) {
@@ -708,7 +721,7 @@ export function typeFit(
       }
     }
   }
-  const renderedCap = CAP_HEIGHT * scale;
+  const renderedCap = faceCapHeight * scale;
   const mixedCapTarget = (viewportHeight * 170) / 959;
   // Squash also eases in with the case mix: it only engages once
   // the rendered cap passes the mixed target, which one lowercase

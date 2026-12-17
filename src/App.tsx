@@ -298,10 +298,14 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
         scene.contentWidth, scene.lineCount, scene.lineHeight,
         viewBox.width, viewBox.height, fitInfo.scale,
         52,
-        // Narrow portrait phones carry the two-row palette
-        // tray, so wrapped lines centre above it. Short or
-        // keyboard-open stages keep the compact reserve.
-        viewBox.width <= 463 && viewBox.height >= 560 ? 98 : 48,
+        // The dock is three rows on portrait phones since the
+        // typeface bar joined it (typeface, mode/export,
+        // palette tray), two rows on wider phones. Wrapped
+        // lines centre above the real dock height, never
+        // under it. Short landscape keeps a compact reserve.
+        viewBox.width <= 463 && viewBox.height >= 560 ? 152
+          : viewBox.width < 700 && viewBox.height >= 560 ? 104
+            : viewBox.width > viewBox.height ? 92 : 48,
       )
     : null;
   const wrappedDesktop = !mobile && scene.lineCount > 1
@@ -310,7 +314,7 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
         // floor clipped wrapped phrases in short landscape and
         // split-screen windows wider than the mobile breakpoint.
         const topReserve = Math.min(190, Math.max(84, viewBox.height * 0.28));
-        const bottomReserve = Math.min(96, Math.max(56, viewBox.height * 0.16));
+        const bottomReserve = Math.min(140, Math.max(84, viewBox.height * 0.18));
         const available = Math.max(120, viewBox.height - topReserve - bottomReserve);
         const topExtent = 285;
         const extent = topExtent + (scene.lineCount - 1) * scene.lineHeight + 220;
@@ -694,8 +698,8 @@ export default function App() {
       .reduce((widest, anchor) => Math.max(widest, anchor.x + anchor.width / 2), 0);
   }, [displayText, glyphs, stageLineWidth]);
   const fitInfo = useMemo(
-    () => typeFit(displayText, naturalWidth, viewport.width, viewport.height),
-    [displayText, naturalWidth, viewport],
+    () => typeFit(displayText, naturalWidth, viewport.width, viewport.height, state.typeface),
+    [displayText, naturalWidth, viewport, state.typeface],
   );
   const isCosmic = state.world === 'cosmic';
   // Only the active world generates on each keystroke. The other
@@ -727,7 +731,7 @@ export default function App() {
     [activeScene, viewBox, fitInfo, isCosmic],
   );
   const exportFit = useMemo(() => {
-    const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT);
+    const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT, state.typeface);
     return fitScene(
       activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 },
       { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT },
@@ -1275,6 +1279,10 @@ export default function App() {
       void loadCosmicScene(true).catch(() => {});
       void loadExportPanel(true).catch(() => {});
       void loadPoster(true).catch(() => {});
+      // Typefaces too: a tap on the bar should swap the
+      // voice instantly, never show fallback glyphs first
+      // and jump when the real face arrives.
+      for (const id of TYPEFACE_ORDER) registerTypeface(id);
     };
     const idle = window.requestIdleCallback?.(load, { timeout: 2500 });
     const timer = idle === undefined ? window.setTimeout(load, 1400) : 0;
@@ -2665,6 +2673,7 @@ export default function App() {
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
+  const typefaceRequestRef = useRef(0);
   const changeTypeface = (next: TypefaceId) => {
     cancelPreloader();
     posterEditHistoryRef.current = false;
@@ -2674,10 +2683,24 @@ export default function App() {
     }
     noteInteraction();
     registerTypeface(next);
-    setStillIds(new Set(allGrowthIds(state.text, state.seed)));
-    updateWithHistory({ ...state, typeface: next }, 'typeface');
-    announce(`${TYPEFACES[next].label} typeface selected`);
-    if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
+    const request = typefaceRequestRef.current + 1;
+    typefaceRequestRef.current = request;
+    const apply = () => {
+      if (typefaceRequestRef.current !== request) return;
+      setStillIds(new Set(allGrowthIds(state.text, state.seed)));
+      updateWithHistory({ ...state, typeface: next }, 'typeface');
+      announce(`${TYPEFACES[next].label} typeface selected`);
+      if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
+    };
+    // Apply only once the real face is in, so the word never
+    // renders in a fallback serif and jumps on swap. A slow
+    // or failed load still applies after a short wait, with
+    // the advance table holding proportions meanwhile.
+    const face = TYPEFACES[next];
+    const loaded = document.fonts?.load(`${face.weight} 220px "${face.family}"`)
+      .catch(() => []) ?? Promise.resolve([]);
+    const waited = new Promise((resolve) => { window.setTimeout(resolve, 900); });
+    void Promise.race([loaded, waited]).then(apply);
   };
 
   const handleStyleParamsChange = (next: StyleParams, immediate = false) => {
