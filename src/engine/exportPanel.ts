@@ -91,11 +91,10 @@ export function exportMotionFrame(
       };
     }
     case 'grow': {
-      // Sequential reveal left to right across the first half,
-      // then hold full. The loop restart is an authored reveal
-      // reset, not a seamless sway. Six seconds at
-      // twelve characters.
-      const reveal = t < 0.52 ? easeInOut(t / 0.52) : 1;
+      // Sequential reveal, hold, then wither back over the
+      // last fifth so the loop seam meets blank with blank.
+      const reveal = easeInOut(clamp01(t / 0.52))
+        * (1 - easeInOut(clamp01((t - 0.8) / 0.2)));
       const bloom = easeInOut(clamp01(t / 0.5)) * (1 - easeInOut(clamp01((t - 0.68) / 0.32)));
       return {
         scale: 1 + (-0.04 + 0.05 * bloom) * amplitude,
@@ -107,7 +106,7 @@ export function exportMotionFrame(
       };
     }
     case 'typed': {
-      const reveal = t < 0.72 ? easeInOut(t / 0.72) : 1;
+      const reveal = easeInOut(clamp01(t / 0.62)) * (1 - easeInOut(clamp01((t - 0.8) / 0.2)));
       return {
         // Centred and unscaled, so the reveal clip can never push
         // the artwork past any frame edge.
@@ -421,4 +420,10 @@ export function mapPrunedIdsForLine(
     }
   }
   return mapped;
+}
+
+/** Export motions reuse the Poster per-element engine, so the
+ * growth itself moves in the saved loop, not only the frame. */
+export function exportElementPreset(motion: ExportMotionId): 'breathe' | 'grow-wither' | 'typed' {
+  return motion === 'sway' ? 'breathe' : motion === 'grow' ? 'grow-wither' : 'typed';
 }

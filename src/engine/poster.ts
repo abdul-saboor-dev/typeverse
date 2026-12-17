@@ -94,7 +94,7 @@ export function posterFrame(
         return { ...base, scale: 1 + (-0.055 + 0.105 * birth) * amplitude, rotateDeg: (-1.4 + 2.2 * birth) * amplitude, translateX: 7 * birth * amplitude, translateY: -8 * birth * amplitude, opacity: 1 + (-0.16 + 0.16 * birth) * amplitude };
       }
       case 'typed': {
-        const reveal = t < 0.7 ? easeInOut(t / 0.7) : 1;
+        const reveal = easeInOut(clamp01(t / 0.62)) * (1 - easeInOut(clamp01((t - 0.8) / 0.2)));
         return { ...base, reveal, scale: 1 + 0.006 * wave * amplitude, translateX: 5 * amplitude * orbitX, translateY: 3 * amplitude * orbitY };
       }
       case 'gust': {
@@ -110,7 +110,7 @@ export function posterFrame(
         return { ...base, scale: 1 + 0.035 * scatter * amplitude, rotateDeg: -2.4 * scatter * amplitude, translateX: 22 * scatter * amplitude, translateY: 12 * scatter * amplitude, opacity: 1 - 0.38 * scatter * amplitude };
       }
       case 'visitor':
-        return { ...base, scale: 1 + 0.009 * wave * amplitude, rotateDeg: 0.28 * amplitude * orbitY, translateX: 14 * amplitude * orbitX, translateY: 5 * amplitude * orbitY, perchStep: Math.floor(t * 3) };
+        return { ...base, scale: 1 + 0.009 * wave * amplitude, rotateDeg: 0.28 * amplitude * orbitY, translateX: 14 * amplitude * orbitX, translateY: 5 * amplitude * orbitY, perchStep: 0 };
     }
   }
   switch (preset) {
@@ -121,8 +121,8 @@ export function posterFrame(
       return { ...base, scale: 1 + (-0.06 + 0.1 * bloom) * amplitude, opacity: 1 + (-0.18 + 0.18 * bloom) * amplitude };
     }
     case 'typed': {
-      // Reveal across the first 70 percent, hold, then reset.
-      const reveal = t < 0.7 ? easeInOut(t / 0.7) : 1;
+      // Reveal, hold, then wither back so the loop is seamless.
+      const reveal = easeInOut(clamp01(t / 0.62)) * (1 - easeInOut(clamp01((t - 0.8) / 0.2)));
       return { ...base, reveal, scale: 1 + 0.008 * wave * amplitude };
     }
     case 'gust': {
@@ -148,7 +148,7 @@ export function posterFrame(
         ...base,
         scale: 1 + 0.012 * wave * amplitude,
         rotateDeg: 0.35 * amplitude * Math.sin(t * TAU + 0.6),
-        perchStep: Math.floor(t * 3),
+        perchStep: 0,
       };
   }
 }

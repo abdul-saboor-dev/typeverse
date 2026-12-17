@@ -56,6 +56,18 @@ export function loopRecordingSupported(): boolean {
   });
 }
 
+/** Exact authored frame count for a loop: duration times fps,
+ * never a wall-clock approximation with a duplicated tail. */
+export function loopFrameCount(durationMs: number, fps = 30): number {
+  return Math.max(1, Math.round((durationMs / 1000) * fps));
+}
+
+/** Progress of frame i: i/N, so frame N would be frame 0 of
+ * the next loop and is never drawn as a frozen duplicate. */
+export function loopFrameProgress(frameIndex: number, frameCount: number): number {
+  return frameCount > 0 ? frameIndex / frameCount : 0;
+}
+
 export interface RecordLoopOptions {
   canvas: HTMLCanvasElement;
   durationMs: number;
@@ -150,9 +162,11 @@ async function recordWithMime(
       else signal.addEventListener('abort', onAbort, { once: true });
     });
     aborted.catch(() => {});
+    const frameCount = loopFrameCount(durationMs, fps);
+    const frameInterval = 1000 / fps;
     const tickingDone = new Promise<void>((resolve, reject) => {
       let lastPercent = -1;
-      let nextTickAt = startedAt;
+      let frameIndex = 0;
       const tick = () => {
         if (!ticking) return;
         try {
@@ -165,36 +179,35 @@ async function recordWithMime(
           }
           const elapsed = performance.now() - startedAt;
           if (elapsed > durationMs + Math.max(750, durationMs * 0.25)) {
-            // Frozen or throttled timers can return long after the
-            // authored duration. That file would carry a long
-            // static tail, so fail honestly instead of saving it.
             reject(new RecordError(
               'Recording paused while the tab was hidden', 'never',
             ));
             return;
           }
-          // Never draw progress exactly 1: motion engines wrap
-          // it to 0, so Reveal/Grow videos ended on a blank
-          // frame and sway loops duplicated their first frame.
-          const at = Math.min(0.999, elapsed / durationMs);
-          draw(at);
+          // Frame-indexed drawing: frame i of N at i/N. The
+          // last drawn frame is (N-1)/N, one step before the
+          // seam, so looping back to frame 0 is the next
+          // authored step, not a cut or a frozen duplicate.
+          if (frameIndex >= frameCount) {
+            completedTake = true;
+            resolve();
+            return;
+          }
+          draw(loopFrameProgress(frameIndex, frameCount));
           track.requestFrame?.();
-          const percent = Math.min(100, Math.round((elapsed / durationMs) * 100));
+          const percent = Math.min(100, Math.round(((frameIndex + 1) / frameCount) * 100));
           if (percent !== lastPercent && percent % 5 === 0) {
             lastPercent = percent;
             onProgress(percent);
           }
-          if (elapsed < durationMs) {
-            // Pace from the start clock, not from after each draw,
-            // so draw time does not drag capture below target fps.
-            nextTickAt += 1000 / fps;
-            const now = performance.now();
-            if (nextTickAt < now - 1000 / fps) nextTickAt = now + 1000 / fps;
-            window.setTimeout(tick, Math.max(0, nextTickAt - now));
-          } else {
-            completedTake = true;
-            resolve();
-          }
+          frameIndex += 1;
+          // Pace from the start clock. If a draw ran long, skip
+          // to the frame the clock says is due instead of
+          // stretching the loop past its authored duration.
+          const dueIndex = Math.floor((performance.now() - startedAt) / frameInterval) + 1;
+          if (dueIndex > frameIndex) frameIndex = Math.min(frameCount, dueIndex);
+          const nextAt = startedAt + frameIndex * frameInterval;
+          window.setTimeout(tick, Math.max(0, nextAt - performance.now()));
         } catch (error) {
           reject(error instanceof Error ? error : new Error('Recording failed'));
         }
@@ -220,13 +233,9 @@ async function recordWithMime(
         );
       }
       if (outcome === 'ticked') {
-        // Give timed capture one frame interval to sample the
-        // final near-loop frame before the track stops.
-        draw(0.999);
-        track.requestFrame?.();
-        await new Promise((resolve) => {
-          window.setTimeout(resolve, Math.min(50, 1000 / fps));
-        });
+        // The final frame was drawn at its own tick; the tick
+        // schedule already held it for one frame interval.
+        // No extra near-loop draw: that duplicated the tail.
       }
     } finally {
       ticking = false;
