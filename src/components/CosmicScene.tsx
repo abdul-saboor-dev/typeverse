@@ -424,6 +424,10 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
           )}
           {system.orbitStyle === 'arc' && system.layer !== 'front' && (
           <path
+            data-orbit-arc={system.characterIndex}
+            data-anchor-x={f(system.anchor.x)} data-anchor-y={f(system.anchor.y)}
+            data-orbit-rx={f(system.orbitRx)} data-orbit-ry={f(system.orbitRy)}
+            data-orbit-tilt={f(system.orbitTilt)}
             d={orbitArcPath(system, system.bodyAngle - 1.05, system.bodyAngle + 0.36)}
             fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.45 : 0.52}
             strokeLinecap="round"
@@ -442,6 +446,10 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
       {part === 'front' && system.orbitStyle !== 'none'
         && (system.layer === 'front' || system.orbitStyle === 'full') && (
         <path
+          data-orbit-arc={system.characterIndex}
+            data-anchor-x={f(system.anchor.x)} data-anchor-y={f(system.anchor.y)}
+            data-orbit-rx={f(system.orbitRx)} data-orbit-ry={f(system.orbitRy)}
+            data-orbit-tilt={f(system.orbitTilt)}
           d={orbitArcPath(system, system.bodyAngle - 1.05, system.bodyAngle + 0.36)}
           fill="none" {...orbitPaint} strokeOpacity={Math.min(1, (paint.lightStage ? 0.55 : 0.62) + system.depth * 0.06)} strokeLinecap="round"
           key={tapPulseNonce || undefined}
@@ -497,8 +505,8 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                       style={paint.controls.orbitSpeed > 0 ? {
                         transform: `translate(${f(Math.cos(moon.angle) * moon.distance)}px, ${f(Math.sin(moon.angle) * moon.distance * 0.36)}px)`,
                         '--moon-d': `${f(moon.distance)}px`,
-                        animationDelay: `${-(moon.phase / (Math.PI * 2)) * (7 + i * 4 + (1 - system.depth) * 5) * 100 / paint.controls.orbitSpeed}s`,
-                        animationDuration: `${(7 + i * 4 + (1 - system.depth) * 5) * 100 / paint.controls.orbitSpeed}s`,
+                        animationDelay: `${-(moon.phase / (Math.PI * 2)) * (5.5 + i * 3 + (1 - system.depth) * 3.5) * 100 / paint.controls.orbitSpeed}s`,
+                        animationDuration: `${(5.5 + i * 3 + (1 - system.depth) * 3.5) * 100 / paint.controls.orbitSpeed}s`,
                       } as React.CSSProperties : {
                         transform: `translate(${f(Math.cos(moon.angle) * moon.distance)}px, ${f(Math.sin(moon.angle) * moon.distance * 0.36)}px)`,
                       }}>
@@ -742,7 +750,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   // Constant revolving driver: bodies travel their orbits via
   // direct DOM transforms, no React re-render per frame.
   // Pauses when the tab hides, stills under reduced motion,
-  // and low quality revolves at half rate on alternate systems.
+  // and low quality revolves slower at half frame rate.
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg || typeof window === 'undefined') return undefined;
@@ -750,15 +758,18 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
     let raf = 0;
     let start = performance.now();
     let pausedAt = 0;
+    let frame = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       if (document.hidden) return;
+      frame += 1;
+      if (quality.tier === 'low' && frame % 2 === 1) return;
       const t = (now - start) / 1000;
       const nodes = svg.querySelectorAll<SVGGElement>('[data-revolve]');
       const positions = new Map<string, { x: number; y: number }>();
-      nodes.forEach((node, i) => {
-        if (quality.tier === 'low' && i % 2 === 1) return;
-        const period = Number(node.dataset.revolvePeriod) * (quality.tier === 'low' ? 1.7 : 1);
+      const angles = new Map<string, number>();
+      nodes.forEach((node) => {
+        const period = Number(node.dataset.revolvePeriod) * (quality.tier === 'low' ? 1.6 : 1);
         const angle = Number(node.dataset.bodyAngle)
           + Number(node.dataset.revolveDir) * (t / period) * Math.PI * 2;
         const tilt = Number(node.dataset.orbitTilt) * Math.PI / 180;
@@ -766,19 +777,53 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         const ey = Math.sin(angle) * Number(node.dataset.orbitRy);
         const x = Number(node.dataset.anchorX) + ex * Math.cos(tilt) - ey * Math.sin(tilt);
         const y = Number(node.dataset.anchorY) + ex * Math.sin(tilt) + ey * Math.cos(tilt);
-        const scale = Number(node.dataset.compactScale) * (1 + Math.sin(angle) * 0.07);
+        const scale = Number(node.dataset.compactScale) * (1 + Math.sin(angle) * 0.11);
         node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})`);
-        node.style.opacity = String(0.9 + Math.sin(angle) * 0.1);
+        node.style.opacity = String(0.88 + Math.sin(angle) * 0.12);
         positions.set(node.dataset.charIndex ?? '', { x, y });
+        angles.set(node.dataset.charIndex ?? '', angle);
       });
-      // Chart spans stay attached to their revolving bodies.
+      // Orbit arcs travel with their body instead of being left
+      // behind at the birth angle.
+      svg.querySelectorAll<SVGPathElement>('[data-orbit-arc]').forEach((path) => {
+        const angle = angles.get(path.dataset.orbitArc ?? '');
+        if (angle === undefined) return;
+        const tilt = Number(path.dataset.orbitTilt) * Math.PI / 180;
+        const ax = Number(path.dataset.anchorX);
+        const ay = Number(path.dataset.anchorY);
+        const rx = Number(path.dataset.orbitRx);
+        const ry = Number(path.dataset.orbitRy);
+        let d = '';
+        for (let i = 0; i <= 18; i += 1) {
+          const a = angle - 1.05 + (1.41 * i) / 18;
+          const ex = Math.cos(a) * rx;
+          const ey = Math.sin(a) * ry;
+          const x = ax + ex * Math.cos(tilt) - ey * Math.sin(tilt);
+          const y = ay + ex * Math.sin(tilt) + ey * Math.cos(tilt);
+          d += `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)} `;
+        }
+        path.setAttribute('d', d.trim());
+      });
+      // Chart spans stay attached to their revolving bodies, and
+      // the kink nodes drift with the endpoints so the straight
+      // star-chart segments keep their plotted angles.
       svg.querySelectorAll<SVGPathElement>('[data-link-from]').forEach((path) => {
         const from = positions.get(path.dataset.linkFrom ?? '');
         const to = positions.get(path.dataset.linkTo ?? '');
         if (!from || !to) return;
+        const fromDx = from.x - Number(path.dataset.linkFromX ?? from.x);
+        const fromDy = from.y - Number(path.dataset.linkFromY ?? from.y);
+        const toDx = to.x - Number(path.dataset.linkToX ?? to.x);
+        const toDy = to.y - Number(path.dataset.linkToY ?? to.y);
         const mids = (path.dataset.linkMids ?? '').split(' ').filter(Boolean)
           .map((pair) => pair.split(',').map(Number));
-        const points = [from, ...mids.map(([x, y]) => ({ x, y })), to];
+        const points = [from, ...mids.map(([x, y], i) => {
+          const w = (i + 1) / (mids.length + 1);
+          return {
+            x: x + fromDx * (1 - w) + toDx * w,
+            y: y + fromDy * (1 - w) + toDy * w,
+          };
+        }), to];
         path.setAttribute('d', points
           .map((point, i) => `${i ? 'L' : 'M'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
           .join(' '));
@@ -991,6 +1036,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
             <g key={link.id} data-growth-id={link.id}>
               <path
                 data-link-from={link.fromIndex} data-link-to={link.toIndex}
+                data-link-from-x={f(link.points[0].x)} data-link-from-y={f(link.points[0].y)}
+                data-link-to-x={f(link.points[link.points.length - 1].x)} data-link-to-y={f(link.points[link.points.length - 1].y)}
                 data-link-mids={link.points.slice(1, -1).map((point) => `${f(point.x)},${f(point.y)}`).join(' ')}
                 d={constellationPath(link.points)}
                 fill="none" stroke={paint.orbit}
