@@ -900,9 +900,9 @@ function headDiameter(rng: () => number): number {
   // One size language for every case: a lowercase letter joining
   // a caps word grows the same rose structure, not a smaller one.
   const roll = rng();
-  if (roll < 0.25) return range(rng, 0.98, 1.14) * X_HEIGHT;
-  if (roll < 0.7) return range(rng, 0.85, 1.0) * X_HEIGHT;
-  return range(rng, 0.73, 0.88) * X_HEIGHT;
+  if (roll < 0.25) return range(rng, 1.04, 1.22) * X_HEIGHT;
+  if (roll < 0.7) return range(rng, 0.92, 1.08) * X_HEIGHT;
+  return range(rng, 0.78, 0.94) * X_HEIGHT;
 }
 
 function generatePlant(
@@ -933,9 +933,10 @@ function generatePlant(
   // continuous connected structure with no detached root.
   const base: Point = { x: node.x, y: node.y };
 
-  // Density trellises the type: about 1.4 to 1.7 heads per
-  // character on short words once companions are counted,
-  // tapering by index so long phrases stay readable.
+  // Density trellises the type at a sustained rate: the
+  // companion pattern below is periodic by index, never an
+  // early-letters-only bonus, so letter 40 is planted as
+  // thickly as letter 4 and appending reshuffles nothing.
   const isUpper = /\p{Lu}/u.test(anchor.char);
   // Every letter carries a mature rose. Probability gating left
   // whole halves of a phrase empty on unlucky seeds.
@@ -951,11 +952,16 @@ function generatePlant(
   // crossing the baseline, offset from glyph centres, never over
   // counters or the main stems of the letterforms.
   const headCentre: Point = {
-    // Edges and tops take the overlap. Centres stay readable.
-    x: anchor.x + side * anchor.width * range(rng, 0.34, 0.78),
+    // v99: heads live on the silhouette, not inside it. The
+    // centre sits out over a letter edge or the inter-letter
+    // gap and up on the cap line (or hanging below the
+    // baseline), so the rose breaks the glyph outline and
+    // reads as a plant layer over the type. Centred lower,
+    // heads were embedded in counters and half hidden.
+    x: anchor.x + side * anchor.width * range(rng, 0.42, 0.86),
     y: anchor.y + (direction === -1
-      ? -X_HEIGHT * range(rng, 0.96, 1.28)
-      : X_HEIGHT * range(rng, 0.42, 0.68)),
+      ? -X_HEIGHT * range(rng, 1.18, 1.52)
+      : X_HEIGHT * range(rng, 0.55, 0.85)),
   };
   // The stem ends at the head's attachment edge, not its centre.
   const headSize = hasFlower ? flowerDiameter : range(rng, 0.26, 0.42) * X_HEIGHT;
@@ -979,7 +985,7 @@ function generatePlant(
   // the type for their whole length, roses overlap the edges.
   // Some stems weave in front of their glyph, the rest behind.
   // Either way the stem is drawn once, never duplicated.
-  const stemFrontPath = rng() < 0.46 ? stemPath : null;
+  const stemFrontPath = rng() < 0.56 ? stemPath : null;
   const hitPolylines: Point[][] = [
     Array.from({ length: 17 }, (_, i) => {
       const point = cubicPoint(p0, p1, p2, p3, i / 16);
@@ -1038,21 +1044,22 @@ function generatePlant(
         y: point.y,
         // Reference-length blades, so leaves read as mass in the
         // negative space around glyph tops, not accents.
-        length: range(rng, 0.56, 0.84) * X_HEIGHT,
+        length: range(rng, 0.62, 0.92) * X_HEIGHT,
         rotation: hanging
           ? range(rng, 150, 195)
           : leafSide * range(rng, 34, 64) + range(rng, -8, 8),
         delay: (pair * 2 + (leafSide > 0 ? 1 : 0)) * BIRTH_TIMING.leafStaggerMs,
-        layer: rng() < 0.36 ? 'front' : 'back',
+        layer: rng() < 0.45 ? 'front' : 'back',
         phase: range(rng, 0, Math.PI * 2),
       });
     }
   }
-  // Second spray pair on the lush early letters, from its own
-  // seeded stream so existing geometry never reshuffles. The
-  // index taper keeps 48-character phrases from turning to mush
-  // while short words get the full garden.
-  if (anchor.index < 18) {
+  // Second spray pair on three letters in four, all the way
+  // to character 48, from its own seeded stream so existing
+  // geometry never reshuffles. Periodic by index: the old
+  // early-letters-only spray left long phrases bare at the
+  // tail, which is exactly what Pink flagged.
+  if (anchor.index % 4 !== 3) {
     const spray = rngFor(['bloom-spray', seed, anchor.index, anchor.char]);
     const point = cubicPoint(p0, p1, p2, p3, range(spray, 0.58, 0.82));
     for (const leafSide of [-1, 1] as const) {
@@ -1060,10 +1067,10 @@ function generatePlant(
         id: `leaf-${anchor.index}-1-${leafSide}`,
         x: point.x,
         y: point.y,
-        length: range(spray, 0.46, 0.68) * X_HEIGHT,
-        rotation: leafSide * range(spray, 42, 76) + range(spray, -8, 8),
+        length: range(spray, 0.52, 0.76) * X_HEIGHT,
+        rotation: leafSide * range(spray, 40, 70) + range(spray, -8, 8),
         delay: (2 + (leafSide > 0 ? 1 : 0)) * BIRTH_TIMING.leafStaggerMs,
-        layer: spray() < 0.36 ? 'front' : 'back',
+        layer: spray() < 0.45 ? 'front' : 'back',
         phase: range(spray, 0, Math.PI * 2),
       });
     }
@@ -1077,7 +1084,7 @@ function generatePlant(
         rng,
         { x: headCentre.x - base.x, y: headCentre.y - base.y },
         flowerDiameter,
-        rng() < 0.48 ? 'front' : 'back',
+        rng() < 0.62 ? 'front' : 'back',
         bloomDelay,
       )
     : null;
@@ -1102,17 +1109,18 @@ function generatePlant(
   const branchPaths: string[] = [];
   // Deterministic companion pattern by index, so head count and
   // distribution hold on every seed and appending never changes
-  // an earlier plant. A second cluster head joins the lush early
-  // letters only, so long phrases taper instead of thickening.
+  // an earlier plant. Sustained periodic rate at every length:
+  // roughly 1.9 heads per letter from the first word to
+  // character 48, clusters included. No early-only bonus.
   const baseCompanions = anchor.char === 'X'
     ? 1
     : isUpper
-      ? (anchor.index % 3 !== 2 ? 1 : 0)
-      : (anchor.index % 2 === 1 ? 1 : 0);
+      ? (anchor.index % 4 !== 3 ? 1 : 0)
+      : (anchor.index % 3 !== 2 ? 1 : 0);
   const companionCount = baseCompanions
-    + (anchor.index < 14 && anchor.index % 4 === 2 ? 1 : 0);
+    + (anchor.index % 5 === 2 ? 1 : 0);
   for (let i = 0; i < companionCount; i += 1) {
-    const diameter = (anchor.char === 'X' ? range(rng, 0.42, 0.56) : range(rng, 0.43, 0.63))
+    const diameter = (anchor.char === 'X' ? range(rng, 0.42, 0.56) : range(rng, 0.38, 0.72))
       * X_HEIGHT;
     const clustered = rng() < 0.78;
     let centre: Point;
@@ -1120,10 +1128,14 @@ function generatePlant(
       // Clusters spread sideways along the x-height band, heads
       // overlapping glyph tops, not stacked in rows.
       const angle = (rng() < 0.5 ? 0 : Math.PI) + range(rng, -0.75, 0.75);
-      const dist = (flowerDiameter + diameter) * range(rng, 0.32, 0.46);
+      const dist = (flowerDiameter + diameter) * range(rng, 0.42, 0.58);
       centre = {
         x: headCentre.x - base.x + Math.cos(angle) * dist,
-        y: headCentre.y - base.y + Math.sin(angle) * dist * 0.62,
+        // Pushed a little further past the silhouette than the
+        // main head, so clusters spill over tops and gaps
+        // instead of nesting inside the glyph.
+        y: headCentre.y - base.y + Math.sin(angle) * dist * 0.62
+          + direction * range(rng, 0, 0.3) * X_HEIGHT,
       };
       // Every clustered head gets its own branch from the main
       // stem, so no rose floats unattached beside the cluster.
@@ -1143,8 +1155,8 @@ function generatePlant(
       // Companions stay out on branches in negative space, never
       // inside counters: the letter silhouette stays dominant.
       centre = {
-        x: branchBase.x + branchSide * range(rng, 0.42, 0.72) * X_HEIGHT,
-        y: branchBase.y + direction * range(rng, 0.18, 0.55) * X_HEIGHT,
+        x: branchBase.x + branchSide * range(rng, 0.55, 0.9) * X_HEIGHT,
+        y: branchBase.y + direction * range(rng, 0.3, 0.75) * X_HEIGHT,
       };
       const b1 = { x: branchBase.x + branchSide * 0.18 * X_HEIGHT, y: branchBase.y + direction * 0.06 * X_HEIGHT };
       const b2 = { x: centre.x - branchSide * 0.14 * X_HEIGHT, y: centre.y - direction * diameter * 0.3 };
@@ -1158,7 +1170,7 @@ function generatePlant(
     }
     // Companion heads bloom a beat after the main rose.
     extraHeads.push(makeFlower(
-      rng, centre, diameter, rng() < 0.44 ? 'front' : 'back', bloomDelay + range(rng, 40, 90),
+      rng, centre, diameter, rng() < 0.58 ? 'front' : 'back', bloomDelay + range(rng, 40, 90),
     ));
   }
 
@@ -1178,7 +1190,7 @@ function generatePlant(
     tipDot,
     // About 5px at desktop scale once fitted, like the reference
     // vine work.
-    stemWidth: range(rng, 3.3, 3.9) * (0.45 + 100 / 182),
+    stemWidth: range(rng, 3.6, 4.2) * (0.45 + 100 / 182),
     flower,
     bud,
     extraHeads,
@@ -1195,10 +1207,14 @@ function runnerPoint(anchor: CharacterAnchor, seed: number): Point {
   // There is no straight runner ruling through the counters: each
   // segment arcs in a long S between neighbouring nodes, weaving
   // behind and in front of glyphs, so the network reads as stems.
-  const wave = Math.sin(anchor.index * 1.35 + (seed % 11) * 0.7) * 0.3;
+  const wave = Math.sin(anchor.index * 1.35 + (seed % 11) * 0.7) * 0.42;
   return {
-    x: anchor.x + range(rng, -0.18, 0.18) * anchor.width,
-    y: anchor.y + (-0.52 + wave + range(rng, -0.1, 0.1)) * X_HEIGHT,
+    x: anchor.x + range(rng, -0.22, 0.22) * anchor.width,
+    // Nodes wander from near the cap line down toward the
+    // baseline, so the vine weaves over tops and through gaps
+    // where it can be seen, instead of hiding behind glyph
+    // bodies at mid-height.
+    y: anchor.y + (-0.72 + wave + range(rng, -0.14, 0.14)) * X_HEIGHT,
   };
 }
 
@@ -1228,7 +1244,7 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
   // Leaf spray nodes only. Buds strung along the connection read
   // as beads on a string; plain buds stay rare at stem tips.
   const nodes: RunnerNode[] = [];
-  if (rng() < 0.62) {
+  if (rng() < 0.8) {
     const point = cubicPoint(p0, c1, c2, mid, range(rng, 0.3, 0.9));
     const nodeSide = rng() < 0.5 ? -1 : 1;
     nodes.push({
@@ -1236,20 +1252,20 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
       x: point.x,
       y: point.y,
       kind: 'leaf',
-      length: range(rng, 0.5, 0.72) * X_HEIGHT,
+      length: range(rng, 0.56, 0.8) * X_HEIGHT,
       rotation: nodeSide * range(rng, 18, 64),
       delay: 650,
       phase: range(rng, 0, Math.PI * 2),
     });
     // A second smaller leaf opposite the first turns the node
     // into a spray, like the reference vine work between letters.
-    if (rng() < 0.55) {
+    if (rng() < 0.7) {
       nodes.push({
         id: `runner-node-${from.index}-1`,
         x: point.x,
         y: point.y,
         kind: 'leaf',
-        length: range(rng, 0.4, 0.58) * X_HEIGHT,
+        length: range(rng, 0.46, 0.66) * X_HEIGHT,
         rotation: -nodeSide * range(rng, 24, 70),
         delay: 720,
         phase: range(rng, 0, Math.PI * 2),
@@ -1278,9 +1294,9 @@ function generateRunner(from: CharacterAnchor, to: CharacterAnchor, seed: number
     path,
     // Whole segments weave in front or behind, drawn once.
     // A duplicated front half doubled the line and tangled it.
-    frontPath: rng() < 0.48 ? path : null,
+    frontPath: rng() < 0.56 ? path : null,
     nodes,
-    stemWidth: range(rng, 2.7, 3.2) * VINE_SCALE,
+    stemWidth: range(rng, 3.0, 3.5) * VINE_SCALE,
     hitPoints: [
       ...Array.from({ length: 9 }, (_, i) => cubicPoint(p0, c1, c2, mid, i / 8)),
       ...Array.from({ length: 8 }, (_, i) => cubicPoint(mid, c3, c4, p3, (i + 1) / 8)),

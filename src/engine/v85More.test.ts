@@ -37,8 +37,8 @@ describe('v85 denser worlds over type', () => {
     expect(phrase.heads).toBeGreaterThanOrEqual(17);
     const long = bloomCounts(LONG);
     expect(long.heads).toBeGreaterThanOrEqual(70);
-    expect(long.heads).toBeLessThanOrEqual(82);
-    expect(long.leaves).toBeLessThanOrEqual(190);
+    expect(long.heads).toBeLessThanOrEqual(96); // v99 sustained, no tail taper
+    expect(long.leaves).toBeLessThanOrEqual(245); // v99 sustained sprays
   });
 
   it('Cosmic carries more moons, sparks and front bodies than v84', () => {
@@ -83,6 +83,6 @@ describe('v85 denser worlds over type', () => {
   });
 
   it('bumps the service worker cache past v85', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v98'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v99'");
   });
 });
