@@ -1,42 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Typeverse">
-  <defs>
-    <radialGradient id="bloom-glow" cx="18%" cy="16%" r="58%">
-      <stop offset="0" stop-color="#3a1628"/>
-      <stop offset="1" stop-color="#070918" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cosmic-glow" cx="84%" cy="14%" r="62%">
-      <stop offset="0" stop-color="#12245e"/>
-      <stop offset="1" stop-color="#070918" stop-opacity="0"/>
-    </radialGradient>
-    <clipPath id="planet-clip"><circle cx="416" cy="108" r="43"/></clipPath>
-  </defs>
-  <rect width="512" height="512" fill="#070918"/>
-  <rect width="512" height="512" fill="url(#bloom-glow)"/>
-  <rect width="512" height="512" fill="url(#cosmic-glow)"/>
+  <title>Typeverse</title>
+  <!-- Split mark: Bloom left, Cosmic right, one letter across both. -->
+  <rect width="256" height="512" fill="#2a0f1c"/>
+  <rect x="256" width="256" height="512" fill="#070918"/>
+  <circle cx="52" cy="420" r="7" fill="#ffb4a8" opacity=".65"/>
+  <circle cx="96" cy="462" r="5" fill="#ffb4a8" opacity=".5"/>
   <g fill="#eaf0ff">
-    <circle cx="58" cy="196" r="3"/><circle cx="176" cy="62" r="2.5"/>
-    <circle cx="338" cy="54" r="3"/><circle cx="462" cy="226" r="2.5"/>
-    <circle cx="76" cy="330" r="2.5"/><circle cx="446" cy="338" r="3"/>
-    <path d="m466 52 5 14 14 5-14 5-5 14-5-14-14-5 14-5z" fill="#fff4d6"/>
+    <circle cx="446" cy="330" r="6"/>
+    <circle cx="404" cy="424" r="5"/>
+    <circle cx="466" cy="452" r="4"/>
+    <path d="m438 196 6 17 17 6-17 6-6 17-6-17-17-6 17-6z" fill="#fff4d6"/>
   </g>
-  <!-- Bloom corner: asymmetric rose, offset partial arcs, no target rings. -->
-  <g>
-    <path d="M48 116c-8-34 24-58 50-44 12-28 58-26 70 2 30 4 38 42 18 60 12 28-18 56-44 48-14 24-58 18-68-8-28 2-44-30-26-58z" fill="#e83a2c"/>
-    <path d="M72 104a34 28 0 1 1 48 34M88 112a18 14 0 1 1 26 16" fill="none" stroke="#ffc4ae" stroke-width="6" stroke-linecap="round"/>
-    <circle cx="104" cy="116" r="6" fill="#ffc4ae"/>
-    <path d="M58 420c34-30 72-42 108-38-24 30-62 44-108 38z" fill="#4669ff"/>
-    <path d="M68 416c30-12 62-24 90-30" fill="none" stroke="#dbe5ff" stroke-width="4" stroke-linecap="round"/>
-  </g>
-  <!-- Cosmic corner: ring stays around its planet, clear of the T. -->
-  <g>
-    <ellipse cx="416" cy="108" rx="74" ry="21" fill="none" stroke="#9fb4ff" stroke-width="6" transform="rotate(-11 416 108)"/>
-    <g clip-path="url(#planet-clip)">
-      <rect x="373" y="65" width="86" height="86" fill="#ff6a55"/>
-      <path d="M373 88h86M373 112h86M373 134h86" stroke="#d63c2a" stroke-width="11"/>
-      <circle cx="398" cy="88" r="11" fill="#ffe0ca" opacity=".8"/>
-    </g>
-    <path d="M342 108a74 21 0 0 0 148 0" fill="none" stroke="#d5e1ff" stroke-width="6" transform="rotate(-11 416 108)"/>
-    <path d="M438 386a27 27 0 1 0 18 48 34 34 0 1 1-18-48z" fill="#e8eeff"/>
-  </g>
-  <text x="256" y="410" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-size="318" font-weight="500" fill="#fff8eb">T</text>
+  <!-- Hand-drawn T, no font dependency. -->
+  <path d="M104 112h304v72H292v184l32 32H188l32-32V184H104z" fill="#fff8eb"/>
+  <!-- Bloom rose over the left end of the bar. -->
+  <path d="M128 52c10-18 44-20 56-4 22-6 44 14 38 36 18 12 14 44-6 54 4 24-22 44-44 36-12 18-46 16-56-4-24 0-40-28-28-48-18-14-12-46 10-54 0-22 18-34 30-16z" fill="#e83a2c"/>
+  <path d="M104 104a34 28 0 1 1 44 30" fill="none" stroke="#ffc4ae" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="130" cy="112" r="8" fill="#ffc4ae"/>
+  <path d="M62 226c30-26 66-36 100-32-20 26-56 38-100 32z" fill="#4669ff"/>
+  <!-- Cosmic planet and ring over the right end of the bar. -->
+  <ellipse cx="392" cy="116" rx="86" ry="25" fill="none" stroke="#9fb4ff" stroke-width="10" transform="rotate(-16 392 116)"/>
+  <circle cx="392" cy="116" r="50" fill="#ff6a55"/>
+  <path d="M348 96h88M344 124h96" stroke="#d63c2a" stroke-width="13"/>
+  <circle cx="374" cy="94" r="12" fill="#ffe0ca" opacity=".85"/>
+  <path d="M306 116a86 25 0 0 0 172 0" fill="none" stroke="#d5e1ff" stroke-width="10" transform="rotate(-16 392 116)"/>
 </svg>

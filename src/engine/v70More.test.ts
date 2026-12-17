@@ -40,7 +40,7 @@ describe('v70 more', () => {
 
   it('serves the offline shell without hanging on a flaky network', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v100'");
+    expect(worker).toContain("const CACHE = 'typeverse-v101'");
     expect(worker).toContain('setTimeout(() => resolve(null), 2800)');
     expect(worker).not.toContain('cache.addAll(CORE)');
   });
