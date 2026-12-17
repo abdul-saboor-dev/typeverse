@@ -457,8 +457,8 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         {ribbon.segments.filter((segment) => segment.layer === 'front').map((segment, i) => (
           <g key={i}>
             <path d={segment.path} fill="none" stroke={stroke}
-              strokeWidth={mainWidth * 0.62} strokeLinecap="round"
-              opacity={paint.lightStage ? 0.3 : 0.36} />
+              strokeWidth={mainWidth * 0.72} strokeLinecap="round"
+              opacity={paint.lightStage ? 0.42 : 0.5} />
           </g>
         ))}
         {ribbon.sparks.filter((_, i) => i % 2 === 1).map((node, i) => (
@@ -477,20 +477,20 @@ const SmokeLayer = memo(function SmokeLayer({ ribbon, paint, mode, layer }: {
         ? { animationDuration: `${motionDuration(560, paint.controls.ashSpeed)}ms` }
         : undefined}>
       <path d={ribbon.bedPath} fill={paint.flame}
-        opacity={paint.lightStage ? 0.05 : 0.06} />
+        opacity={paint.lightStage ? 0.09 : 0.11} />
       {paint.mode === 'original' && (
         // Layered soft body around the bright core. One solid
         // wide stroke read as a brown pipe zigzagging through
         // the letters; two faint widths read as smoke.
         <g fill="none" stroke={paint.smoke} strokeLinecap="round">
-          <path d={ribbon.path} strokeWidth={paint.compact ? 24 : 28}
-            opacity={paint.lightStage ? 0.08 : 0.11} />
-          <path d={ribbon.path} strokeWidth={paint.compact ? 13 : 15}
-            opacity={paint.lightStage ? 0.1 : 0.13} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 32 : 38}
+            opacity={paint.lightStage ? 0.11 : 0.15} />
+          <path d={ribbon.path} strokeWidth={paint.compact ? 18 : 21}
+            opacity={paint.lightStage ? 0.14 : 0.18} />
         </g>
       )}
       <path d={ribbon.path} fill="none" stroke={stroke}
-        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.4 : 0.48}
+        strokeWidth={mainWidth} strokeLinecap="round" opacity={paint.lightStage ? 0.52 : 0.62}
         className={mode === 'grow' ? 'ember-smoke-draw' : undefined}
         pathLength={1}
         style={mode === 'grow' ? {

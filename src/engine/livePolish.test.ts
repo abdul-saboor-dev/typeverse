@@ -80,9 +80,9 @@ describe('live polish v65', () => {
     expect(styles).toContain('animation: none !important;');
   });
 
-  it('preview life and saved whole-artwork motion are named plainly', () => {
+  it('preview life and saved element motion are named plainly', () => {
     expect(poster).toContain(
-      'Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; other loops move the whole frame.',
+      'Every motion moves the growth itself, in preview and in the saved loop. The visitor crosses the saved file too.',
     );
     expect(exporter).toContain(
       'Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; Sway moves the whole frame.',
@@ -115,7 +115,7 @@ describe('live polish v65', () => {
       expect(source).toContain('stay adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v84'");
+    expect(worker).toContain("const CACHE = 'typeverse-v87'");
     expect(poster).toContain('controlledFullQuality');
     expect(exporter).toContain('controlledFullQuality');
     expect(app).toContain('fullQualityExport');

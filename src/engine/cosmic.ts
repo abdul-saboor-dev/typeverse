@@ -159,8 +159,8 @@ function generateSystem(
   const centre: Point = {
     x: anchor.x + side * anchor.width * range(rng, 0.36, 0.62),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.6, 0.86)
-      : -X_HEIGHT * range(rng, 1.04, 1.5)),
+      ? X_HEIGHT * range(rng, 0.52, 0.78)
+      : -X_HEIGHT * range(rng, 0.92, 1.32)),
   };
   // The orbit is centred between the glyph and the body, tilted,
   // so the ring visibly threads the letter instead of floating.
@@ -184,9 +184,9 @@ function generateSystem(
   const slot = anchor.index % 5;
   // Star bodies at planet scale read as diamond badges; one in
   // ten letters keeps the sparkle without the badge row.
-  const kind: CosmicBodyKind = slot === 1 ? 'ringed'
+  const kind: CosmicBodyKind = slot === 1 || (slot === 4 && anchor.index % 10 !== 4) ? 'ringed'
     : slot === 3 ? 'moon'
-      : slot === 4 && anchor.index % 10 === 4 ? 'star'
+      : slot === 4 ? 'star'
         : 'planet';
   const depth = Math.min(1, 0.22 + (anchor.index % 3) * 0.3 + range(rng, 0, 0.2));
   const hero = anchor.index % 7 === 3;
@@ -195,13 +195,13 @@ function generateSystem(
   // bodies fill gaps, and the hero still leads.
   const rhythm = [0.82, 1.12, 0.76, 0.98, 0.8, 1.06, 0.88][anchor.index % 7];
   const radius = Math.min((kind === 'star'
-    ? range(rng, 0.27, 0.38)
+    ? range(rng, 0.31, 0.43)
     : kind === 'moon'
-      ? range(rng, 0.3, 0.44)
+      ? range(rng, 0.35, 0.5)
       : kind === 'ringed'
-        ? range(rng, 0.36, 0.48)
-        : range(rng, 0.34, 0.48)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * rhythm * (hero ? 1.16 : 1.0), X_HEIGHT * 0.47);
+        ? range(rng, 0.41, 0.55)
+        : range(rng, 0.39, 0.55)) * X_HEIGHT * (0.86 + depth * 0.22)
+    * rhythm * (hero ? 1.16 : 1.0), X_HEIGHT * 0.55);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
   const bands = kind === 'planet' || kind === 'ringed'
@@ -218,20 +218,26 @@ function generateSystem(
         };
       })
     : [];
-  const moonCount = kind === 'planet' || kind === 'ringed' ? 1 + Math.floor(rng() * 2) : kind === 'star' && rng() < 0.3 ? 1 : 0;
+  // Every system carries companion moons now, planets and ringed
+  // bodies two or three, so no letter sits with a lone disc.
+  const moonCount = anchor.index >= 32
+    ? 1 + Math.floor(rng() * 2)
+    : kind === 'planet' || kind === 'ringed'
+      ? 2 + Math.floor(rng() * 2)
+      : 1 + Math.floor(rng() * 2);
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
     distance: radius * range(rng, 1.7, 2.15) + i * radius * 0.62,
-    radius: range(rng, 0.08, 0.12) * X_HEIGHT,
+    radius: range(rng, 0.1, 0.155) * X_HEIGHT,
     phase: range(rng, 0, Math.PI * 2),
   }));
-  const sparks = Array.from({ length: 1 + Math.floor(rng() * 2) }, () => {
+  const sparks = Array.from({ length: anchor.index >= 24 ? 2 : 3 + Math.floor(rng() * 2) }, () => {
     const angle = range(rng, 0, Math.PI * 2);
     const point = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, angle);
     return {
       x: point.x + range(rng, -14, 14),
       y: point.y + range(rng, -14, 14),
-      size: range(rng, 4, 7),
+      size: range(rng, 5, 9.5),
       phase: range(rng, 0, Math.PI * 2),
     };
   });
@@ -250,8 +256,8 @@ function generateSystem(
     radius,
     tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as CosmicSystem['tone'],
     depth,
-    orbitStyle: anchor.index % 7 === 2 ? 'full' : anchor.index % 4 === 3 ? 'none' : 'arc',
-    ringScale: range(rng, 1.35, 1.72),
+    orbitStyle: anchor.index % 4 === 2 || anchor.index % 7 === 2 ? 'full' : anchor.index % 8 === 3 ? 'none' : 'arc',
+    ringScale: range(rng, 1.45, 1.85),
     bands,
     craters,
     ringTilt: range(rng, -24, -10) * (rng() < 0.5 ? 1 : -1),
@@ -259,10 +265,9 @@ function generateSystem(
     sparks,
     nebulaPath: nebulaPath(body, radius * range(rng, 1.45, 1.95), rng),
     nebulaTone: rng() < 0.5 ? 0 : 1,
-    // Small bodies weave in front; hero discs stay behind so
-    // counters stay open. Bloom roses can cross type at 40%
-    // because they are small, planet discs cannot.
-    layer: !hero && radius < X_HEIGHT * 0.4 && (anchor.index % 7 === 0 || anchor.index % 7 === 3) ? 'front' : 'back',
+    // Small and medium bodies weave in front on two of three
+    // letters; hero discs stay behind so counters stay open.
+    layer: !hero && radius < X_HEIGHT * 0.52 && anchor.index % 3 !== 1 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -270,9 +275,9 @@ function generateSystem(
 
 function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number, bridgesGap = to.characterIndex - from.characterIndex > 1): ConstellationLink {
   const rng = rngFor(['cosmic-link', seed, from.characterIndex, from.char, to.char]);
-  const nodes = bridgesGap ? 3 : 2;
+  const nodes = bridgesGap ? 4 : 3;
   const points: Point[] = [from.body];
-  const sizes: number[] = [6];
+  const sizes: number[] = [7.5];
   // Bow away from the glyph band. Opposite shelves and space
   // bridges get the deeper arc, so the span reads as a chart
   // line over or under the type instead of slashing counters.
@@ -287,10 +292,10 @@ function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number, bridge
       y: from.body.y + (to.body.y - from.body.y) * t
         + Math.sin(t * Math.PI) * lift * range(rng, liftRange[0], liftRange[1]),
     });
-    sizes.push(range(rng, 4, 7.5));
+    sizes.push(range(rng, 5, 9.5));
   }
   points.push(to.body);
-  sizes.push(6);
+  sizes.push(7.5);
   return {
     id: `constellation-${seed}-${from.characterIndex}`,
     fromIndex: from.characterIndex,
@@ -462,7 +467,7 @@ export function generateCosmicScene(
       system.body.x - previous.body.x,
       system.body.y - previous.body.y,
     );
-    const room = distance - previous.radius - 24;
+    const room = distance - previous.radius - 14;
     if (room < system.radius) {
       const radius = Math.max(X_HEIGHT * 0.26, room);
       const key = `${system.id}|${system.body.x.toFixed(2)}|${radius.toFixed(3)}`;

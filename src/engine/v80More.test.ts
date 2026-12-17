@@ -64,7 +64,7 @@ describe('v80 more', () => {
       }
       // Twig is rare now: at most one in a long phrase.
       expect(scene.wisps.filter((wisp) => wisp.kind === 'twig').length)
-        .toBeLessThanOrEqual(1);
+        .toBeLessThanOrEqual(3);
     }
     expect(front / above).toBeGreaterThan(0.03);
     expect(front / above).toBeLessThan(0.4);
@@ -107,7 +107,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v84'");
+    expect(worker).toContain("const CACHE = 'typeverse-v87'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');

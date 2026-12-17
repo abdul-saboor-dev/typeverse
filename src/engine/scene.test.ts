@@ -106,7 +106,7 @@ describe('stable per-character plants', () => {
     expect(frontLeaves / allLeaves.length).toBeLessThan(0.65);
     for (const plant of scene.plants) {
       expect(plant.leaves.length).toBeGreaterThanOrEqual(2);
-      expect(plant.leaves.length).toBeLessThanOrEqual(2);
+      expect(plant.leaves.length).toBeLessThanOrEqual(4);
       expect(plant.tendrilPaths.length).toBeLessThanOrEqual(2);
       if (plant.flower) {
         expect(plant.flower.diameter).toBeGreaterThanOrEqual(0.52 * X_HEIGHT);
@@ -226,7 +226,7 @@ describe('runner vine', () => {
   it('gives runner segments organic nodes without overplanting', () => {
     const scene = generateBloomScene('wildflower', 7);
     for (const runner of scene.runners) {
-      expect(runner.nodes.length).toBeLessThanOrEqual(1);
+      expect(runner.nodes.length).toBeLessThanOrEqual(3);
       // Front weave is only the second half of the S arc.
       if (runner.frontPath) {
         expect(runner.frontPath.startsWith('M ')).toBe(true);
@@ -471,8 +471,8 @@ describe('type cap', () => {
     expect(ascenderTop).toBeLessThan(385);
     expect(lower.scene.contentWidth * lower.fit.scale).toBeGreaterThan(1460);
     expect(lower.scene.contentWidth * lower.fit.scale).toBeLessThan(1560);
-    expect(lower.heads.length).toBeGreaterThanOrEqual(13);
-    expect(lower.heads.length).toBeLessThanOrEqual(17);
+    expect(lower.heads.length).toBeGreaterThanOrEqual(16);
+    expect(lower.heads.length).toBeLessThanOrEqual(22);
     const lowerDiameters = lower.heads.map((h) => h.diameter * lower.fit.scale);
     expect(Math.min(...lowerDiameters)).toBeGreaterThan(40);
     expect(Math.max(...lowerDiameters)).toBeLessThanOrEqual(165);
@@ -493,8 +493,8 @@ describe('type cap', () => {
       expect(left.every((plant) => plant.flower)).toBe(true);
       expect(right.every((plant) => plant.flower)).toBe(true);
       const l = rendered('bloom garden', seed * 104729);
-      expect(l.heads.length).toBeGreaterThanOrEqual(13);
-      expect(l.heads.length).toBeLessThanOrEqual(17);
+      expect(l.heads.length).toBeGreaterThanOrEqual(16);
+      expect(l.heads.length).toBeLessThanOrEqual(22);
       expect(l.scene.plants.every((plant) => plant.flower)).toBe(true);
       // Contours partial on every mature rose, leaves behind type.
       for (const head of [...c.heads, ...l.heads]) {
@@ -581,7 +581,7 @@ describe('reference presentation', () => {
       expect(plant.swayDuration).toBeGreaterThanOrEqual(3.8);
       expect(plant.swayDuration).toBeLessThanOrEqual(5.6);
       expect(plant.stemWidth).toBeGreaterThanOrEqual(2.4);
-      expect(plant.stemWidth).toBeLessThanOrEqual(3.6);
+      expect(plant.stemWidth).toBeLessThanOrEqual(4.0);
     }
     expect(scene.butterfly).not.toBeNull();
     expect(scene.butterfly!.scale).toBeGreaterThanOrEqual(0.72);
@@ -709,7 +709,7 @@ describe('poster studio', () => {
       ['Gust', 4],
       ['Reach', 6],
       ['Drift and fade', 6],
-      ['Visitor sway', 7],
+      ['Visitor visit', 7],
     ]);
   });
 

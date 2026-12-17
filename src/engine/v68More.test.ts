@@ -63,7 +63,7 @@ describe('v68 more', () => {
       .toBeLessThan(exporter.indexOf('export-frame-motion'));
     expect(poster).toContain("presetId === 'typed' || presetId === 'grow-wither'");
     expect(poster).toContain("loadExportImage('backdrop'");
-    expect(poster).toContain("loadExportImage('artwork'");
+    expect(poster).toContain("twoLayer ? 'artwork' : 'composite'");
     expect(poster.indexOf('poster-backdrop-line'))
       .toBeLessThan(poster.indexOf('className="poster-motion"'));
   });

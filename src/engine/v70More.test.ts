@@ -26,7 +26,7 @@ describe('v70 more', () => {
   it('caps Cosmic bodies clear of the type', () => {
     const scene = generateCosmicScene('cosmic orbit', 7);
     for (const system of scene.systems) {
-      expect(system.radius).toBeLessThan(X_HEIGHT * 0.52);
+      expect(system.radius).toBeLessThan(X_HEIGHT * 0.56);
       expect(system.ringScale).toBeLessThanOrEqual(2.0);
     }
   });
@@ -57,7 +57,7 @@ describe('v70 more', () => {
 
   it('serves the offline shell without hanging on a flaky network', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v84'");
+    expect(worker).toContain("const CACHE = 'typeverse-v87'");
     expect(worker).toContain('setTimeout(() => resolve(null), 2800)');
     expect(worker).not.toContain('cache.addAll(CORE)');
   });

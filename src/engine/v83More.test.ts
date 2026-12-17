@@ -106,11 +106,11 @@ describe('v83 more', () => {
     for (const seed of [1, 7, 42, 99]) {
       const ember = generateEmberScene('ember garden kindle quiet', seed);
       for (const wisp of ember.wisps) {
-        expect(wisp.size).toBeLessThanOrEqual(X_HEIGHT * 0.841);
+        expect(wisp.size).toBeLessThanOrEqual(X_HEIGHT * 0.93);
       }
       const cosmic = generateCosmicScene('cosmic orbit garden light', seed);
       for (const system of cosmic.systems) {
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.471);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.56);
       }
     }
     const emberScene = read('../components/EmberScene.tsx');
@@ -121,6 +121,6 @@ describe('v83 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v84'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v87'");
   });
 });

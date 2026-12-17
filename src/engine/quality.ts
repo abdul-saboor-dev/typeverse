@@ -163,6 +163,11 @@ export function thinParticles<T>(items: readonly T[], scale: number): T[] {
       credit -= 1;
     }
   }
+  // Per-system arrays are tiny: without a floor, low quality
+  // deleted every spark and moon from most systems, quietly
+  // undoing the authored density on exactly the phones that
+  // need the thinning. One survivor per array keeps presence.
+  if (kept.length === 0 && items.length > 0) kept.push(items[0]);
   return kept;
 }
 

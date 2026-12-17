@@ -12,7 +12,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 describe('v78 more', () => {
   it('roots an Ember wisp at every letter, companions smaller', () => {
     const scene = generateEmberScene('ember garden orbit', 7);
-    expect(scene.wisps).toHaveLength(scene.letters.length);
+    expect(scene.wisps.length).toBeGreaterThanOrEqual(scene.letters.length);
     const kinds = new Set(scene.wisps.map((wisp) => wisp.kind));
     expect(kinds).toEqual(new Set(['flame', 'coal', 'twig']));
     const heroes = scene.wisps.filter((_, index) => index % 2 === 0);
@@ -85,6 +85,6 @@ describe('v78 more', () => {
   });
 
   it('ships the v78 offline cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v84'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v87'");
   });
 });

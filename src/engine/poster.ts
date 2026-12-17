@@ -1,11 +1,10 @@
 /**
- * Poster motion presets. Each preset is a looping transform over
- * the whole square artwork, at its authored duration. Labels say
- * what the saved file does: the artwork sways, opens, reveals,
- * leans, stretches or drifts as one piece, and the Visitor loop
- * is a gentle sway in the file while the butterfly, comet or fireflies
- * appears in the preview only. The transform maths is pure so
- * preview, video export and frame export all move the same way.
+ * Poster motion presets, at authored durations. The growth
+ * elements themselves move per preset and world (see
+ * posterMotion.ts) in preview, saved loop and frame zip; this
+ * whole-frame transform is only a gentle carrier under them.
+ * The visitor crosses the saved loop too. Pure maths so every
+ * surface moves the same way.
  */
 import type { WorldId } from './world';
 import { graphemeUnits } from './textUnits';
@@ -27,13 +26,13 @@ export interface PosterPreset {
 }
 
 export const POSTER_PRESETS: PosterPreset[] = [
-  { id: 'breathe', label: 'Breathe', durationSeconds: 3, description: 'Whole artwork sways and swells gently' },
-  { id: 'grow-wither', label: 'Open and settle', durationSeconds: 6, description: 'Artwork opens over a still backdrop, then settles' },
-  { id: 'typed', label: 'Reveal', durationSeconds: 5, description: 'Artwork reveals over a still backdrop' },
-  { id: 'gust', label: 'Gust', durationSeconds: 4, description: 'Whole artwork leans like a gust' },
-  { id: 'reach', label: 'Reach', durationSeconds: 6, description: 'Whole artwork stretches upward' },
-  { id: 'scatter', label: 'Drift and fade', durationSeconds: 6, description: 'Whole artwork drifts and fades' },
-  { id: 'visitor', label: 'Visitor sway', durationSeconds: 7, description: 'Visitor in preview, gentle sway in saved loop' },
+  { id: 'breathe', label: 'Breathe', durationSeconds: 3, description: 'Growth sways and swells in turn' },
+  { id: 'grow-wither', label: 'Open and settle', durationSeconds: 6, description: 'Elements open one by one, then settle' },
+  { id: 'typed', label: 'Reveal', durationSeconds: 5, description: 'Growth appears along the word' },
+  { id: 'gust', label: 'Gust', durationSeconds: 4, description: 'A gust leans each element as it passes' },
+  { id: 'reach', label: 'Reach', durationSeconds: 6, description: 'Elements stretch upward in turn' },
+  { id: 'scatter', label: 'Drift and fade', durationSeconds: 6, description: 'Elements drift apart and fade' },
+  { id: 'visitor', label: 'Visitor visit', durationSeconds: 7, description: 'Visitor crosses the saved loop' },
 ];
 
 export function resolvePosterPresetId(value: string | null): PosterPresetId | undefined {

@@ -83,7 +83,7 @@ describe('v71 more', () => {
     const ember = read('../components/EmberScene.tsx');
     expect(ember).toContain('const displayLetters = useMemo');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v84'");
+    expect(worker).toContain("const CACHE = 'typeverse-v87'");
   });
 
   it('wraps a 48-character poster phrase fast and losslessly', () => {
@@ -115,7 +115,7 @@ describe('v71 more', () => {
       expect(body.indexOf("exportingRef.current = 'busy'"))
         .toBeLessThan(body.indexOf('await flushPendingStyle()'));
     }
-    expect(poster).toContain('serialiseExportSvg(previewLines, layer)');
+    expect(poster).toContain('serialiseExportSvg(previewLines, layer, atProgress)');
     expect(poster).toContain('decorative: true');
     expect(poster).toContain('Poster preview spelling');
   });
