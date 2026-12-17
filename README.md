@@ -3,7 +3,7 @@
 ![Typeverse Bloom and Cosmic artwork](public/og-image.png)
 
 
-**Live:** https://typeverse-hazel.vercel.app/ — Typeverse Hazel, living typography by [Abdul Saboor](https://abdulsaboor.is-a.dev).
+**Live:** https://typeverse-hazel.vercel.app/ · Typeverse Hazel, living typography by [Abdul Saboor](https://abdulsaboor.is-a.dev).
 
 Try a look by slug: [Bloom](https://typeverse-hazel.vercel.app/bloom), [Cosmic](https://typeverse-hazel.vercel.app/cosmic), [Butter Crayon Minimal Cormorant](https://typeverse-hazel.vercel.app/bloom/butter/crayon/minimal/cormorant), [Void Nebula Poster](https://typeverse-hazel.vercel.app/cosmic/void-nebula/poster).
 

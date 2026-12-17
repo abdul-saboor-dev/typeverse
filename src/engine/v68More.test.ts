@@ -88,7 +88,7 @@ describe('v68 more', () => {
 
   it('reports font coverage from the declared ranges', () => {
     const latin = '@font-face{unicode-range:U+0000-00FF,U+2000-206F}';
-    expect(fontEmbedCovers('wait — “yes” … ™ ↑', latin)).toBe(true);
+    expect(fontEmbedCovers('wait \u2014 \u201cyes\u201d \u2026 \u2122 \u2191', latin)).toBe(true);
     expect(fontEmbedCovers('†', latin)).toBe(false);
     expect(fontEmbedCovers('₹', latin)).toBe(false);
     expect(fontEmbedCovers('₹', `${latin}@font-face{unicode-range:U+0100-02BA,U+20B9}`))
