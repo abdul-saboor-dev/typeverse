@@ -42,7 +42,7 @@ describe('export and poster trust v61', () => {
       expect(params.has(legacy)).toBe(false);
     }
     expect(new URL(shared).hash).toBe('');
-    const decoded = decodeSharedState(new URL(shared).search);
+    const decoded = decodeSharedState(shared);
     expect(decoded.text).toBe('ABDUL SABOOR ');
     expect(decoded.world).toBe('cosmic');
     expect(decoded.background).toBe('midnight');
@@ -172,7 +172,7 @@ describe('export audit follow-ups v61', () => {
     const params = new URL(shared).searchParams;
     expect(params.has('utm_source')).toBe(false);
     expect(params.has('unknown')).toBe(false);
-    expect(decodeSharedState(new URL(shared).search).prunedIds)
+    expect(decodeSharedState(shared).prunedIds)
       .toEqual(['plant-7-1-.', 'runner-7-0']);
   });
 
@@ -228,13 +228,13 @@ describe('second audit follow-ups v61', () => {
       },
       'https://example.test/?p=paper',
     );
-    expect(new URL(implicit).searchParams.has('p')).toBe(false);
-    expect(decodeSharedState(new URL(implicit).search).background).toBeUndefined();
+    expect(new URL(implicit).pathname).toBe('/cosmic/crayon');
+    expect(decodeSharedState(implicit).background).toBeUndefined();
     const explicit = encodeSharedState(
       { text: 'bloom', background: 'void-nebula', backgroundChosen: true, seed: 7, world: 'cosmic' },
       'https://example.test/',
     );
-    expect(new URL(explicit).searchParams.get('p')).toBe('void-nebula');
+    expect(new URL(explicit).pathname).toBe('/cosmic/void-nebula');
     expect(decodeSharedState('?style=bogus&s=crayon&t=bloom').style).toBe('crayon');
   });
 

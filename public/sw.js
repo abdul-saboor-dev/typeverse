@@ -5,17 +5,17 @@
  * cache name is versioned; the previous version is kept so an
  * already-open tab can still load its lazy world/panel chunks
  * after a deploy. Nothing cross-origin is cached. */
-const CACHE = 'typeverse-v97';
+const CACHE = 'typeverse-v98';
 const CORE = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './favicon.svg',
-  './icons/icon-192.png',
-  './fonts/playfair-500.woff2',
-  './fonts/playfair-500-ext.woff2',
-  './fonts/plex-mono-400.woff2',
-  './fonts/plex-mono-500.woff2',
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/favicon.svg',
+  '/icons/icon-192.png',
+  '/fonts/playfair-500.woff2',
+  '/fonts/playfair-500-ext.woff2',
+  '/fonts/plex-mono-400.woff2',
+  '/fonts/plex-mono-500.woff2',
 ];
 
 /* Registration happens after load, so the entry bundle was
@@ -24,7 +24,7 @@ const CORE = [
  * built HTML for its hashed assets, then the entry script for
  * the lazy chunk names, and cache the lot at install. */
 async function precacheBuildAssets(cache) {
-  const response = await fetch('./index.html');
+  const response = await fetch('/index.html');
   if (!response.ok) return;
   const html = await response.text();
   const assets = [...html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)]
@@ -108,7 +108,7 @@ self.addEventListener('fetch', (event) => {
       if (response.ok) {
         const copy = response.clone();
         caches.open(CACHE)
-          .then((cache) => cache.put('./index.html', copy))
+          .then((cache) => cache.put('/index.html', copy))
           .catch(() => {});
       }
       return response;
@@ -121,10 +121,10 @@ self.addEventListener('fetch', (event) => {
         // A host error page must not beat the cached shell:
         // that deploy-incident moment is what the worker is for.
         if (response && response.ok) return response;
-        const cached = await matchCurrentFirst('./index.html', true);
+        const cached = await matchCurrentFirst('/index.html', true);
         if (cached) return cached;
         return response || network;
-      }).catch(() => matchCurrentFirst('./index.html', true)),
+      }).catch(() => matchCurrentFirst('/index.html', true)),
     );
     return;
   }

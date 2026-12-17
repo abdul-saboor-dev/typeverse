@@ -27,11 +27,15 @@ describe('live polish v65', () => {
         'https://example.test/typeverse/?utm_source=x',
       );
       const params = new URL(shared).searchParams;
-      expect(params.get('mode')).toBe('poster');
+      expect(params.has('mode')).toBe(false);
       expect(params.has('utm_source')).toBe(false);
-      if (preset.id === 'breathe') expect(params.has('motion')).toBe(false);
-      else expect(params.get('motion')).toBe(preset.id);
-      const decoded = decodeSharedState(new URL(shared).search);
+      expect(new URL(shared).pathname).toBe(
+        preset.id === 'breathe'
+          ? '/cosmic/rose-noir/poster'
+          : `/cosmic/rose-noir/poster/${preset.id}`,
+      );
+      expect(params.has('motion')).toBe(false);
+      const decoded = decodeSharedState(shared);
       expect(decoded.mode).toBe('poster');
       expect(decoded.posterPreset ?? 'breathe').toBe(preset.id);
       expect(resolvePosterPresetId(preset.id)).toBe(preset.id);
@@ -114,7 +118,7 @@ describe('live polish v65', () => {
       expect(source).toContain('stay adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v97'");
+    expect(worker).toContain("const CACHE = 'typeverse-v98'");
     expect(poster).toContain('controlledFullQuality');
     expect(exporter).toContain('controlledFullQuality');
     expect(app).toContain('fullQualityExport');

@@ -59,9 +59,8 @@ describe('v90 two worlds', () => {
       },
       'https://example.test/typeverse/?w=ember&p=ember-night&t=hello&seed=42',
     );
-    const params = new URL(rewritten).searchParams;
-    expect(params.get('w')).toBe('cosmic');
-    expect(params.get('p')).toBe('void-nebula');
+    expect(new URL(rewritten).pathname).toBe('/cosmic/void-nebula');
+    expect(new URL(rewritten).searchParams.has('w')).toBe(false);
     expect(rewritten).not.toContain('ember');
   });
 
@@ -136,6 +135,6 @@ describe('v90 two worlds', () => {
   });
 
   it('bumps the service worker cache to v90', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v97'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v98'");
   });
 });

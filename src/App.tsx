@@ -2,8 +2,8 @@ import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, use
 import type { GhostLayer, SceneFit, StageViewBox } from './components/BloomScene';
 import type { CosmicGhostLayer } from './components/CosmicScene';
 import {
-  STYLE_GLYPHS, STYLE_LABELS, STYLE_ORDER, applyStyleUrl, clampStyleParams,
-  parseStyleUrl, sliderForStyle, sliderInputValue, sliderParamValue,
+  STYLE_GLYPHS, STYLE_LABELS, STYLE_ORDER, clampStyleParams,
+  sliderForStyle, sliderInputValue, sliderParamValue,
   type StyleMode, type StyleParams,
 } from './engine/styleModes';
 import {
@@ -28,7 +28,8 @@ import {
   stripLeadingSpaces, type EditBurst,
 } from './engine/typing';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
-import { guardWorldId, hintForWorldStyle, isRetiredWorldParam, shortHintForWorld, type WorldId } from './engine/world';
+import { guardWorldId, hintForWorldStyle, shortHintForWorld, type WorldId } from './engine/world';
+import { parseSlugPath, withPosterSlug } from './engine/slugs';
 import { prunePointInBounds, pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
 import { clearGlyphCache, measureGlyphs, setTypefaceReady } from './engine/glyphs';
 import { TYPEFACE_ORDER, TYPEFACES, type TypefaceId } from './engine/typefaces';
@@ -43,7 +44,7 @@ import {
   qualityDowngradeDecision, type QualityTier,
 } from './engine/quality';
 import {
-  BLOOM_MOTION, COSMIC_MOTION, motionDuration, stripLegacyMotionParams,
+  BLOOM_MOTION, COSMIC_MOTION, motionDuration,
 } from './engine/authoredMotion';
 import { graphemeLength, graphemeUnits } from './engine/textUnits';
 import type { PosterPresetId } from './engine/poster';
@@ -165,7 +166,7 @@ if (typeof window !== 'undefined') {
   // Preload the world that will actually open: a shared link,
   // a same-tab draft, or a retired-world link landing in
   // Cosmic. Keying off the raw w parameter blank-staged those.
-  const shared = decodeSharedState(window.location.search);
+  const shared = decodeSharedState(locationPathSearch());
   const draft = shared.text?.trim() || shared.mode === 'poster'
     ? null : sessionDraft();
   const world = shared.world ?? draft?.world ?? 'bloom';
@@ -369,12 +370,17 @@ function sessionDraft(): Partial<SharedState> | null {
   } catch { return null; }
 }
 
+/** Slug path plus query: the one address form decode reads,
+ * so old query links and new slug links land identically. */
+function locationPathSearch(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
     return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}), posterPreset: 'breathe', typeface: 'playfair' };
   }
-  const shared = decodeSharedState(window.location.search);
-  const styleState = parseStyleUrl(window.location.search);
+  const shared = decodeSharedState(locationPathSearch());
   // A shared garden or Poster link always wins. Otherwise a
   // same-tab draft restores plain typing after reload, while
   // explicit world, palette or style parameters in the address
@@ -387,8 +393,8 @@ function initialState(): Snapshot {
     && draft.backgroundChosen !== false;
   const backgroundChosen = shared.background !== undefined
     || draftBackgroundChosen;
-  const hasStyleParams = ['style', 's', 'spx', 'crw']
-    .some((key) => params.has(key));
+  const hasStyleParams = parseSlugPath(window.location.pathname).hasStyleToken
+    || ['style', 's', 'spx', 'crw'].some((key) => params.has(key));
   return {
     // An empty t= is no garden at all: it must not beat the draft.
     text: shared.text?.trim() ? shared.text : draft?.text ?? '',
@@ -400,8 +406,8 @@ function initialState(): Snapshot {
     backgroundMode: shared.backgroundMode ?? draft?.backgroundMode ?? 'themed',
     prunedIds: (shared.text?.trim() ? shared.prunedIds : draft?.prunedIds) ?? [],
     world,
-    styleMode: hasStyleParams ? styleState.style : draft?.style ?? styleState.style,
-    styleParams: hasStyleParams ? styleState.params : draft?.styleParams ?? styleState.params,
+    styleMode: hasStyleParams ? shared.style ?? 'original' : draft?.style ?? shared.style ?? 'original',
+    styleParams: hasStyleParams ? shared.styleParams ?? clampStyleParams({}) : draft?.styleParams ?? shared.styleParams ?? clampStyleParams({}),
     posterPreset: shared.posterPreset ?? 'breathe',
     typeface: shared.typeface ?? draft?.typeface ?? 'playfair',
   };
@@ -409,7 +415,7 @@ function initialState(): Snapshot {
 
 function initialMode(): 'type' | 'poster' {
   if (typeof window === 'undefined') return 'type';
-  return decodeSharedState(window.location.search).mode ?? 'type';
+  return decodeSharedState(locationPathSearch()).mode ?? 'type';
 }
 
 function initialPreloader(): PreloaderState | null {
@@ -418,7 +424,7 @@ function initialPreloader(): PreloaderState | null {
   // motion lands on the stage. Everything else gets the intro
   // once per load, in the palette and style the link carries.
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!shouldRunPreloader(window.location.search, reduced)) return null;
+  if (!shouldRunPreloader(locationPathSearch(), reduced)) return null;
   if (sessionDraft()) return null;
   return { letters: 0, phase: 'typing', chromeVisible: false };
 }
@@ -435,25 +441,26 @@ export default function App() {
   const [toast, setToast] = useState(() => {
     if (typeof window === 'undefined') return '';
     const params = new URLSearchParams(window.location.search);
-    const worldParam = params.get('w');
-    const styleParam = params.get('style') ?? params.get('s');
-    if (isRetiredWorldParam(worldParam)) {
+    const shared = decodeSharedState(locationPathSearch());
+    if (shared.retiredWorld) {
       return 'That world retired. Your words opened in Cosmic';
     }
-    const sharedPalette = decodeSharedState(window.location.search);
-    if (sharedPalette.paletteMigrated && sharedPalette.background) {
-      return `That palette retired. Your words opened in ${BACKGROUNDS[sharedPalette.background].label}`;
+    if (shared.paletteMigrated && shared.background) {
+      return `That palette retired. Your words opened in ${BACKGROUNDS[shared.background].label}`;
     }
-    if (styleParam === 'thread' || styleParam === 'ink') {
+    if (shared.retiredStyle) {
       return 'That style retired. Your words opened in Original';
+    }
+    if (shared.slugInvalid) {
+      return 'Part of that link could not be read. Your words opened in the closest look';
     }
     try {
       if (window.sessionStorage.getItem('typeverse-chunk-reload')
-        && (params.get('t') || params.get('mode') === 'poster')) {
+        && (params.get('t') || shared.mode === 'poster')) {
         return 'Updated. Your words are still here';
       }
     } catch { /* storage blocked: no recovery note */ }
-    if (!params.get('t')?.trim() && params.get('mode') !== 'poster'
+    if (!params.get('t')?.trim() && shared.mode !== 'poster'
       && sessionDraft()) {
       return 'Words restored from this tab';
     }
@@ -551,11 +558,11 @@ export default function App() {
   // Plain loads never gain t, so reload still runs the preloader.
   const [sharedSync, setSharedSync] = useState(() => {
     if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
+    const shared = decodeSharedState(locationPathSearch());
     // Poster is a studio: its words persist across reload even
     // when the visit did not start from a shared garden link.
-    return params.get('mode') === 'poster'
-      || Boolean(sanitiseText(params.get('t') ?? '').trim());
+    return shared.mode === 'poster'
+      || Boolean(shared.text?.trim());
   });
   const [butterflyPoses, setButterflyPoses] = useState<ButterflyPose[]>([]);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
@@ -774,10 +781,10 @@ export default function App() {
   // first local change away from the arrival snapshot.
   const draftGuardRef = useRef<{ armed: boolean; arrival: string } | null>(null);
   if (draftGuardRef.current === null) {
-    const params = typeof window === 'undefined'
-      ? new URLSearchParams() : new URLSearchParams(window.location.search);
-    const arrivedShared = Boolean(sanitiseText(params.get('t') ?? '').trim())
-      || params.get('mode') === 'poster';
+    const arrived = typeof window === 'undefined'
+      ? {} : decodeSharedState(locationPathSearch());
+    const arrivedShared = Boolean(arrived.text?.trim())
+      || arrived.mode === 'poster';
     draftGuardRef.current = {
       armed: !arrivedShared,
       arrival: JSON.stringify(state),
@@ -841,39 +848,23 @@ export default function App() {
     // bar on every keystroke. Share builds its own URL, so a
     // 250ms lag here is invisible and keeps keystrokes cheap.
     const syncUrl = () => {
-    let url = applyStyleUrl(window.location.href, state.backgroundChosen ? state.background : null, styleMode, styleParams);
-    const worldUrl = new URL(url);
-    if (state.world !== 'bloom') worldUrl.searchParams.set('w', state.world);
-    else worldUrl.searchParams.delete('w');
-    if (state.typeface !== 'playfair') worldUrl.searchParams.set('f', state.typeface);
-    else worldUrl.searchParams.delete('f');
-    if (state.backgroundMode === 'minimal') worldUrl.searchParams.set('bm', 'minimal');
-    else worldUrl.searchParams.delete('bm');
-    if (mode === 'poster') {
-      worldUrl.searchParams.set('mode', 'poster');
-      if (posterPreset !== 'breathe') worldUrl.searchParams.set('motion', posterPreset);
-      else worldUrl.searchParams.delete('motion');
-    } else {
-      worldUrl.searchParams.delete('mode');
-      worldUrl.searchParams.delete('motion');
-    }
-    for (const legacy of ['s', 'tw', 'pw', 'pen']) worldUrl.searchParams.delete(legacy);
-    url = stripLegacyMotionParams(worldUrl.toString());
-    if (sharedSync) {
-      url = encodeSharedState(
-        { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: pendingStyleRef.current ?? styleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset, typeface: state.typeface },
-        url,
-      );
-    } else {
-      // Invalid or empty shared parameters never linger. A stale
-      // t=++ or seed=-5 used to survive the preloader, then a
-      // reload discarded whatever the user had typed.
-      const cleaned = new URL(url);
-      cleaned.searchParams.delete('t');
-      cleaned.searchParams.delete('seed');
-      cleaned.searchParams.delete('cut');
-      url = cleaned.toString();
-    }
+    // One encoder for share and address bar: look choices are
+    // slug segments, and old query links rewrite to slugs on
+    // arrival. Plain typing gains no t until Share or Poster.
+    const url = encodeSharedState(
+      {
+        text: sharedSync ? state.text : '',
+        background: state.background,
+        backgroundChosen: state.backgroundChosen,
+        backgroundMode: state.backgroundMode,
+        seed: state.seed, style: styleMode,
+        styleParams: pendingStyleRef.current ?? styleParams,
+        prunedIds: sharedSync ? state.prunedIds : [],
+        world: state.world, mode, posterPreset,
+        typeface: state.typeface,
+      },
+      window.location.href,
+    );
     window.history.replaceState(window.history.state, '', url);
     };
     const timer = window.setTimeout(syncUrl, 250);
@@ -2371,16 +2362,9 @@ export default function App() {
   // is left behind, and a busy export re-arms its sentinel with a
   // plain explanation instead of vanishing mid-save.
   const layerUrl = useCallback((layer: OverlayLayer) => {
-    const url = new URL(window.location.href);
-    if (layer === 'poster' || mode === 'poster' || exportOrigin === 'poster') {
-      url.searchParams.set('mode', 'poster');
-      if (posterPreset !== 'breathe') url.searchParams.set('motion', posterPreset);
-      else url.searchParams.delete('motion');
-    } else {
-      url.searchParams.delete('mode');
-      url.searchParams.delete('motion');
-    }
-    return url.toString();
+    const poster = layer === 'poster' || mode === 'poster'
+      || exportOrigin === 'poster';
+    return withPosterSlug(window.location.href, poster, posterPreset);
   }, [mode, posterPreset, exportOrigin]);
 
   useEffect(() => {

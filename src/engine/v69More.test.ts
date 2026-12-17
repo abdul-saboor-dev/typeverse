@@ -34,7 +34,7 @@ describe('v69 more', () => {
 
   it('persists Poster work and restores drag keyboard only if it was open', () => {
     const app = read('../App.tsx');
-    expect(app).toContain("params.get('mode') === 'poster'");
+    expect(app).toContain("shared.mode === 'poster'");
     expect(app).toContain('setSharedSync(true);');
     expect(app).toContain('inputWasActive: document.activeElement === inputRef.current');
     expect(app).toContain('else if (drag.inputWasActive)');
@@ -75,6 +75,6 @@ describe('v69 more', () => {
     const worker = read('../../public/sw.js');
     expect(app).toContain('const suppressGhostOnce = useCallback');
     expect(app).toContain('window.setTimeout(() => { suppressGhostRef.current = false; }, 0);');
-    expect(worker).toContain("const CACHE = 'typeverse-v97'");
+    expect(worker).toContain("const CACHE = 'typeverse-v98'");
   });
 });

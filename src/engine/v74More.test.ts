@@ -27,7 +27,7 @@ describe('v74 more', () => {
     expect(cut.split('.')).toHaveLength(prunedIds.length);
     expect(cut.length).toBeLessThan(prunedIds.length * 5);
     expect(cut).not.toContain('plant-');
-    expect(decodeSharedState(new URL(shared).search).prunedIds)
+    expect(decodeSharedState(shared).prunedIds)
       .toEqual(prunedIds);
   });
 
@@ -42,7 +42,7 @@ describe('v74 more', () => {
       'https://example.test/',
     );
     expect(new URL(shared).searchParams.get('cut')).toBe('plant-9-0-b.p1');
-    expect(decodeSharedState(new URL(shared).search).prunedIds)
+    expect(decodeSharedState(shared).prunedIds)
       .toEqual(['plant-9-0-b', 'plant-7-1-l']);
     // Compact tokens without a seed or text plant nothing.
     expect(decodeSharedState('?cut=p1.r2.t3l').prunedIds).toEqual([]);

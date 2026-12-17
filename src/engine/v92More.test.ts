@@ -19,8 +19,8 @@ describe('v92 typefaces', () => {
       'playfair', 'fraunces', 'cormorant', 'marcellus', 'outfit',
     ]);
     for (const id of TYPEFACE_ORDER) {
-      expect(TYPEFACES[id].latinFile).toMatch(/^fonts\/.+\.woff2$/);
-      expect(TYPEFACES[id].extFile).toMatch(/^fonts\/.+-ext\.woff2$/);
+      expect(TYPEFACES[id].latinFile).toMatch(/^\/fonts\/.+\.woff2$/);
+      expect(TYPEFACES[id].extFile).toMatch(/^\/fonts\/.+-ext\.woff2$/);
       expect(TYPEFACES[id].scale).toBeGreaterThanOrEqual(1);
     }
     expect(resolveTypefaceId(null)).toBe('playfair');
@@ -49,13 +49,14 @@ describe('v92 typefaces', () => {
       .toBeGreaterThan(0.768 * 220);
   });
 
-  it('share links carry f= only for non-default faces', () => {
+  it('share links carry a typeface slug only for non-default faces', () => {
     const fraunces = encodeSharedState(
       { text: 'bloom', background: 'rose-noir', seed: 7, typeface: 'fraunces' },
       'https://example.test/typeverse/',
     );
-    expect(new URL(fraunces).searchParams.get('f')).toBe('fraunces');
-    expect(decodeSharedState(new URL(fraunces).search).typeface).toBe('fraunces');
+    expect(new URL(fraunces).pathname).toBe('/bloom/rose-noir/fraunces');
+    expect(new URL(fraunces).searchParams.has('f')).toBe(false);
+    expect(decodeSharedState(fraunces).typeface).toBe('fraunces');
     const plain = encodeSharedState(
       { text: 'bloom', background: 'rose-noir', seed: 7, typeface: 'playfair' },
       'https://example.test/typeverse/?f=outfit',
@@ -93,6 +94,6 @@ describe('v92 typefaces', () => {
   });
 
   it('bumps the service worker cache to v92', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v97'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v98'");
   });
 });
