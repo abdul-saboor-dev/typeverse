@@ -3156,3 +3156,85 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+
+/* Typeface bar directly above the palette dock. Each option
+   shows Aa and its name in its own face; faces load lazily
+   on hover, focus or selection. */
+.background-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.typeface-bar {
+  display: flex;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.typeface-option {
+  position: relative;
+  min-height: 44px;
+  padding: 2px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.typeface-option + .typeface-option {
+  border-left: 1px solid var(--ui-border);
+}
+.typeface-option.selected {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+}
+.typeface-option:focus-visible {
+  outline: 2px solid var(--ui-text);
+  outline-offset: -2px;
+}
+.typeface-aa { font-size: 1rem; }
+.typeface-name { font-size: 0.6rem; letter-spacing: 0.02em; }
+.poster-typeface-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.poster-typeface-bar button {
+  min-height: 44px;
+  padding: 2px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: #f2f2f2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+}
+.poster-typeface-bar button.selected {
+  background: #f2f2f2;
+  color: #16100e;
+}
+.poster-typeface-bar button span:first-child { font-size: 1rem; }
+.poster-typeface-bar button span:last-child { font-size: 0.6rem; }
+@media (max-width: 760px) {
+  .background-group { align-items: stretch; }
+  .typeface-bar { width: 100%; }
+  .typeface-option { flex: 1 1 0; min-width: 0; padding: 2px 2px; }
+  .typeface-name { font-size: 0.56rem; }
+  /* Keyboard open: the typeface bar steps aside like the
+     hint, keeping the word in the visible strip. */
+  .app[data-keyboard-open="true"] .typeface-bar { display: none; }
+}
+@media (max-width: 380px) {
+  .typeface-aa { font-size: 0.9rem; }
+  .typeface-name { font-size: 0.52rem; }
+}

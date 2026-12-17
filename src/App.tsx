@@ -30,7 +30,8 @@ import {
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
 import { guardWorldId, hintForWorldStyle, isRetiredWorldParam, shortHintForWorld, type WorldId } from './engine/world';
 import { prunePointInBounds, pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
-import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
+import { clearGlyphCache, measureGlyphs, setTypefaceReady } from './engine/glyphs';
+import { TYPEFACE_ORDER, TYPEFACES, type TypefaceId } from './engine/typefaces';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUNDS, WORLD_PALETTES,
   backgroundForWorldSwitch, isLightColour,
@@ -112,6 +113,26 @@ function loadChunk<T>(load: () => Promise<T>, quiet = false): Promise<T> {
   });
 }
 const loadBloomScene = (quiet = false) => loadChunk(() => import('./components/BloomScene'), quiet);
+
+/** Typefaces beyond Playfair load lazily: the @font-face is
+ * only registered on selection, hover or focus of its bar
+ * button, so a plain visit downloads no extra font bytes.
+ * Latin and latin-ext subsets, font-display swap. */
+const LATIN_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
+const EXT_RANGE = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+20B9,U+2113,U+2C60-2C7F,U+A720-A7FF';
+const registeredFaces = new Set<TypefaceId>(['playfair']);
+function registerTypeface(id: TypefaceId): void {
+  if (registeredFaces.has(id) || typeof FontFace === 'undefined') return;
+  registeredFaces.add(id);
+  const face = TYPEFACES[id];
+  for (const [file, range] of [[face.latinFile, LATIN_RANGE], [face.extFile, EXT_RANGE]] as const) {
+    const fontFace = new FontFace(face.family, `url(${file}) format('woff2')`, {
+      weight: String(face.weight), style: 'normal', display: 'swap', unicodeRange: range,
+    });
+    document.fonts.add(fontFace);
+    void fontFace.load().catch(() => {});
+  }
+}
 const loadCosmicScene = (quiet = false) => loadChunk(() => import('./components/CosmicScene'), quiet);
 const loadPoster = (quiet = false) => loadChunk(() => import('./components/Poster'), quiet);
 const loadExportPanel = (quiet = false) => loadChunk(() => import('./components/ExportPanel'), quiet);
@@ -171,6 +192,9 @@ interface Snapshot {
   /** Poster motion preset rides the snapshot too: Undo after a
    * preset change used to revert the words instead. */
   posterPreset: PosterPresetId;
+  /** Typeface rides the snapshot: undo, share links (f=) and
+   * the same-tab draft all keep the chosen face. */
+  typeface: TypefaceId;
 }
 
 interface PreloaderState {
@@ -239,6 +263,7 @@ function snapshotChangeLabel(previous: Snapshot, current: Snapshot, verb: 'Undon
   if (previous.backgroundMode !== current.backgroundMode) {
     return `${verb}. ${previous.backgroundMode === 'minimal' ? 'Minimal' : 'Themed'} background restored`;
   }
+  if (previous.typeface !== current.typeface) return `${verb}. ${TYPEFACES[previous.typeface].label} typeface restored`;
   if (previous.posterPreset !== current.posterPreset) return `${verb}. Poster motion restored`;
   if (previous.styleMode !== current.styleMode) return `${verb}. ${STYLE_LABELS[previous.styleMode]} style restored`;
   if (JSON.stringify(previous.styleParams) !== JSON.stringify(current.styleParams)) return `${verb}. Style setting restored`;
@@ -344,7 +369,7 @@ function sessionDraft(): Partial<SharedState> | null {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}), posterPreset: 'breathe' };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}), posterPreset: 'breathe', typeface: 'playfair' };
   }
   const shared = decodeSharedState(window.location.search);
   const styleState = parseStyleUrl(window.location.search);
@@ -376,6 +401,7 @@ function initialState(): Snapshot {
     styleMode: hasStyleParams ? styleState.style : draft?.style ?? styleState.style,
     styleParams: hasStyleParams ? styleState.params : draft?.styleParams ?? styleState.params,
     posterPreset: shared.posterPreset ?? 'breathe',
+    typeface: shared.typeface ?? draft?.typeface ?? 'playfair',
   };
 }
 
@@ -642,10 +668,10 @@ export default function App() {
   // Anchors use advances measured from the loaded font, so plants
   // root on real glyph edges whichever serif renders.
   const glyphs = useMemo(
-    () => measureGlyphs(displayText),
+    () => measureGlyphs(displayText, state.typeface),
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayText, glyphVersion],
+    [displayText, glyphVersion, state.typeface],
   );
   // The preloader word stays on one line, scaled down whole.
   viewportRef.current = viewport;
@@ -756,7 +782,7 @@ export default function App() {
       backgroundChosen: state.backgroundChosen,
       backgroundMode: state.backgroundMode, seed: state.seed,
       style: styleMode, styleParams: pendingStyleRef.current ?? styleParams,
-      prunedIds: state.prunedIds, world: state.world,
+      prunedIds: state.prunedIds, world: state.world, typeface: state.typeface,
     });
     sessionDraftRef.current = draft;
     // Debounce the storage write off the typing path; the
@@ -800,6 +826,8 @@ export default function App() {
     const worldUrl = new URL(url);
     if (state.world !== 'bloom') worldUrl.searchParams.set('w', state.world);
     else worldUrl.searchParams.delete('w');
+    if (state.typeface !== 'playfair') worldUrl.searchParams.set('f', state.typeface);
+    else worldUrl.searchParams.delete('f');
     if (state.backgroundMode === 'minimal') worldUrl.searchParams.set('bm', 'minimal');
     else worldUrl.searchParams.delete('bm');
     if (mode === 'poster') {
@@ -814,7 +842,7 @@ export default function App() {
     url = stripLegacyMotionParams(worldUrl.toString());
     if (sharedSync) {
       url = encodeSharedState(
-        { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: pendingStyleRef.current ?? styleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset },
+        { text: state.text, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: state.seed, style: styleMode, styleParams: pendingStyleRef.current ?? styleParams, prunedIds: state.prunedIds, world: state.world, mode, posterPreset, typeface: state.typeface },
         url,
       );
     } else {
@@ -842,7 +870,7 @@ export default function App() {
       window.removeEventListener('pagehide', flushUrl);
       document.removeEventListener('visibilitychange', flushHidden);
     };
-  }, [state.background, state.backgroundChosen, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, styleMode, styleParams, preloader, sharedSync, mode, posterPreset]);
+  }, [state.background, state.backgroundChosen, state.backgroundMode, state.text, state.seed, state.prunedIds, state.world, state.typeface, styleMode, styleParams, preloader, sharedSync, mode, posterPreset]);
 
   // Keep the chunk-recovery URL exact. This is not the address
   // bar: plain typing still gains no t parameter until a share,
@@ -857,7 +885,7 @@ export default function App() {
         style: styleMode, styleParams: pendingStyleRef.current ?? styleParams,
         prunedIds: state.prunedIds, world: state.world,
         mode: exportOpen && exportOrigin === 'poster' ? 'poster' : mode,
-        posterPreset,
+        posterPreset, typeface: state.typeface,
       },
       window.location.href,
     );
@@ -1256,6 +1284,11 @@ export default function App() {
     };
   }, [quality.prefetch, preloader, mode]);
 
+  // Load the selected typeface (lazily registered), then
+  // re-measure glyphs against the real face. Only a resolved
+  // load with actual faces counts as ready: measuring a
+  // fallback would misalign plants from letters, so until
+  // then the face's advance table holds proportions.
   useEffect(() => {
     let cancelled = false;
     const remeasure = () => {
@@ -1263,37 +1296,28 @@ export default function App() {
       clearGlyphCache();
       setGlyphVersion((current) => current + 1);
     };
-    // Only a resolved load with actual faces means Playfair is
-    // rendering. An empty result means the stylesheet never
-    // arrived, and measuring the fallback serif would oversize
-    // the garden, so the Playfair table keeps holding proportions.
-    // Retry on every loadingdone: if the stylesheet had not been
-    // applied yet when load() first ran, it resolves empty and
-    // Playfair would never be trusted, leaving fallback metrics
-    // in charge of the fit. Only a resolved load with actual
-    // faces counts as ready.
-    const tryPlayfair = () => {
-      document.fonts?.load('400 220px "Playfair Display"')
+    const id = state.typeface;
+    registerTypeface(id);
+    const face = TYPEFACES[id];
+    const tryFace = () => {
+      document.fonts?.load(`${face.weight} 220px "${face.family}"`)
         .then((faces) => {
           if (faces.length > 0) {
-            setPlayfairReady(true);
+            setTypefaceReady(id, true);
             remeasure();
           }
         })
         .catch(() => {});
     };
-    tryPlayfair();
-    document.fonts?.ready.then(tryPlayfair).catch(() => {});
-    const onLoadingDone = () => {
-      tryPlayfair();
-      remeasure();
-    };
+    tryFace();
+    document.fonts?.ready.then(tryFace).catch(() => {});
+    const onLoadingDone = () => { tryFace(); remeasure(); };
     document.fonts?.addEventListener?.('loadingdone', onLoadingDone);
     return () => {
       cancelled = true;
       document.fonts?.removeEventListener?.('loadingdone', onLoadingDone);
     };
-  }, []);
+  }, [state.typeface]);
 
   useEffect(() => {
     let raf = 0;
@@ -2641,6 +2665,21 @@ export default function App() {
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
+  const changeTypeface = (next: TypefaceId) => {
+    cancelPreloader();
+    posterEditHistoryRef.current = false;
+    if (next === state.typeface) {
+      if (mode === 'type') focusStage();
+      return;
+    }
+    noteInteraction();
+    registerTypeface(next);
+    setStillIds(new Set(allGrowthIds(state.text, state.seed)));
+    updateWithHistory({ ...state, typeface: next }, 'typeface');
+    announce(`${TYPEFACES[next].label} typeface selected`);
+    if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
+  };
+
   const handleStyleParamsChange = (next: StyleParams, immediate = false) => {
     cancelPreloader();
     noteInteraction();
@@ -2730,7 +2769,7 @@ export default function App() {
     // Share the seed that lands on stage, not the pre-commit one.
     const shareSeed = seedForNewWord(state.text, shareText, state.seed);
     const url = encodeSharedState(
-      { text: shareText, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: shareSeed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: shareSeed === state.seed ? state.prunedIds : [], world: state.world, mode, posterPreset },
+      { text: shareText, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: shareSeed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: shareSeed === state.seed ? state.prunedIds : [], world: state.world, mode, posterPreset, typeface: state.typeface },
       window.location.href,
     );
     window.history.replaceState(window.history.state, '', url);
@@ -3338,6 +3377,8 @@ export default function App() {
             glyphVersion={glyphVersion}
             styleMode={styleMode}
             styleParams={styleParams}
+            typeface={state.typeface}
+            onTypefaceChange={changeTypeface}
             onTextChange={handlePosterText}
             onRegrow={regrow}
             onBackgroundChange={changeBackground}
@@ -3434,6 +3475,7 @@ export default function App() {
           caretDim={caretDim}
           styleMode={styleMode}
           styleParams={styleParams}
+          typeface={state.typeface}
           popDrops={popDrops}
           gravityWell={gravityWell}
           comet={!preloader && !reducedMotion && state.text.trim().length > 0 && (cometSummoned || (qualityTier !== 'low' && state.text.trim().length >= 3))}
@@ -3463,6 +3505,7 @@ export default function App() {
           perchIndex={perchIndex}
           styleMode={styleMode}
           styleParams={styleParams}
+          typeface={state.typeface}
           butterflyPoses={reducedMotion ? reducedButterflyPoses : butterflyPoses}
           fallingRoses={fallingRoses}
           popDrops={popDrops}
@@ -3677,6 +3720,43 @@ export default function App() {
 
         <div className={`chrome-bottom-right${chromeClass}`}>
           <div className="chrome-group chrome-group-right background-group">
+          <div className="typeface-bar" role="group" aria-label="Typeface">
+            {TYPEFACE_ORDER.map((id) => {
+              const face = TYPEFACES[id];
+              const selected = id === state.typeface;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={selected ? 'typeface-option selected' : 'typeface-option'}
+                  aria-pressed={selected}
+                  aria-label={`${face.label} typeface`}
+                  title={`${face.label} typeface`}
+                  data-typeface-id={id}
+                  tabIndex={selected ? 0 : -1}
+                  onMouseEnter={() => registerTypeface(id)}
+                  onFocus={() => registerTypeface(id)}
+                  onKeyDown={(event) => {
+                    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const index = TYPEFACE_ORDER.indexOf(id);
+                    const nextIndex = event.key === 'Home' ? 0
+                      : event.key === 'End' ? TYPEFACE_ORDER.length - 1
+                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + TYPEFACE_ORDER.length) % TYPEFACE_ORDER.length;
+                    const nextId = TYPEFACE_ORDER[nextIndex];
+                    changeTypeface(nextId);
+                    event.currentTarget.parentElement
+                      ?.querySelector<HTMLButtonElement>(`[data-typeface-id="${nextId}"]`)
+                      ?.focus({ preventScroll: true });
+                  }}
+                  onClick={() => changeTypeface(id)}
+                >
+                  <span aria-hidden="true" className="typeface-aa" style={{ fontFamily: face.stack, fontWeight: face.weight }}>Aa</span>
+                  <span aria-hidden="true" className="typeface-name">{face.label}</span>
+                </button>
+              );
+            })}
+          </div>
           <div className="background-controls">
           <button
             type="button"
@@ -3775,6 +3855,7 @@ export default function App() {
           backgroundMode={state.backgroundMode}
           styleMode={styleMode}
           styleParams={styleParams}
+          typeface={state.typeface}
           reducedMotion={reducedMotion}
           glyphVersion={glyphVersion}
           announce={announce}

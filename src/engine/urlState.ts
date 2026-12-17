@@ -10,6 +10,7 @@ import { resolveWorldId, type WorldId } from './world';
 import { stripLegacyMotionParams } from './authoredMotion';
 import { graphemeUnits, removeLastGrapheme } from './textUnits';
 import type { PosterPresetId } from './poster';
+import { resolveTypefaceId, type TypefaceId } from './typefaces';
 
 export interface SharedState {
   text: string;
@@ -29,6 +30,7 @@ export interface SharedState {
   world?: WorldId;
   mode?: 'type' | 'poster';
   posterPreset?: PosterPresetId;
+  typeface?: TypefaceId;
 }
 
 export const MAX_TEXT_LENGTH = 48;
@@ -128,7 +130,7 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   const url = new URL(baseUrl);
   // A share link carries the exact setup and nothing else:
   // tracking and unknown parameters do not ride along.
-  const known = new Set(['p', 'bm', 't', 'seed', 'cut', 'w', 'style', 'spx', 'crw', 'mode', 'motion']);
+  const known = new Set(['p', 'bm', 't', 'seed', 'cut', 'w', 'style', 'spx', 'crw', 'mode', 'motion', 'f']);
   for (const key of [...url.searchParams.keys()]) {
     if (!known.has(key)) url.searchParams.delete(key);
   }
@@ -172,6 +174,11 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   // default so every older link keeps its meaning.
   if (state.world && state.world !== 'bloom') url.searchParams.set('w', state.world);
   else url.searchParams.delete('w');
+  // Playfair is the unmarked default, so every older link
+  // keeps its exact meaning and look.
+  if (state.typeface && state.typeface !== 'playfair') {
+    url.searchParams.set('f', state.typeface);
+  } else url.searchParams.delete('f');
   // Poster share links open the studio with the same motion.
   // Type stays unmarked, and Breathe is the Poster default.
   if (state.mode === 'poster') {
@@ -246,6 +253,7 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   if (params.get('w') !== null && resolveWorldId(params.get('w'))) {
     result.world = world;
   }
+  if (params.get('f') !== null) result.typeface = resolveTypefaceId(params.get('f'));
   if (params.get('mode') === 'poster') result.mode = 'poster';
   if (result.mode === 'poster') {
     // Local list, not an import: Poster stays a lazy chunk and

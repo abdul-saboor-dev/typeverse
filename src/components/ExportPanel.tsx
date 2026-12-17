@@ -30,6 +30,7 @@ import {
 } from '../engine/exportPanel';
 import type { StyleMode, StyleParams } from '../engine/styleModes';
 import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
+import { TYPEFACES, type TypefaceId } from '../engine/typefaces';
 import {
   pruneCloneForLayer, resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata,
   type SvgExportLayer,
@@ -56,6 +57,7 @@ interface Props {
   backgroundMode?: BackgroundMode;
   styleMode: StyleMode;
   styleParams: StyleParams;
+  typeface?: TypefaceId;
   reducedMotion: boolean;
   glyphVersion: number;
   announce: (message: string) => void;
@@ -103,7 +105,7 @@ function downloadBlob(blob: Blob, filename: string) {
  * twice the frame spec, or a scalable vector SVG.
  */
 export function ExportPanel({
-  text, seed, theme, backgroundMode = 'themed', styleMode, styleParams, reducedMotion,
+  text, seed, theme, backgroundMode = 'themed', styleMode, styleParams, typeface = 'playfair', reducedMotion,
   glyphVersion, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high,
   fullQuality: controlledFullQuality, onFullQualityChange, onExportingChange, onClose,
 }: Props) {
@@ -246,7 +248,7 @@ export function ExportPanel({
   const lineScenes = useMemo(() => {
     const bandHeight = spec.height * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
     const prepared = lines.map((line) => {
-      const glyphs = measureGlyphs(line);
+      const glyphs = measureGlyphs(line, typeface);
       const natural = graphemeUnits(line).reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
       return {
         line,
@@ -292,7 +294,7 @@ export function ExportPanel({
     });
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, seed, spec, glyphVersion, world, prunedIds, text]);
+  }, [lines, seed, spec, glyphVersion, world, prunedIds, text, typeface]);
 
   /** Outer SVG at frame spec, one nested garden SVG per line.
    * Reveal and Grow can ask for the still backdrop or the
@@ -353,7 +355,7 @@ export function ExportPanel({
         fitGroup.removeAttribute('style');
         fitGroup.removeAttribute('data-export-transform');
       }
-      clone.querySelectorAll('text').forEach((node) => node.setAttribute('font-family', "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif"));
+      clone.querySelectorAll('text').forEach((node) => node.setAttribute('font-family', TYPEFACES[typeface].stack));
       clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
       clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
       stripDeadSvgStyles(clone);
@@ -383,7 +385,7 @@ export function ExportPanel({
   ): Promise<HTMLImageElement> => {
     const raw = serialiseFrameSvg(layer);
     // The backdrop carries no letters, so it skips the font embed.
-    const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal);
+    const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal, typeface);
     if (layer !== 'backdrop') fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
     const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
     // Rasterise at the size the file will use. Decoding a 2x
@@ -427,7 +429,7 @@ export function ExportPanel({
     try {
       const raw = serialiseFrameSvg();
       if (!raw) throw new Error('Frame not ready');
-      const fontCss = await loadFontEmbedCss(text, controller.signal);
+      const fontCss = await loadFontEmbedCss(text, controller.signal, typeface);
       fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
       const markup = embedFontInSvg(raw, fontCss);
       if (controller.signal.aborted) throw new Error('Export cancelled');
@@ -579,7 +581,7 @@ export function ExportPanel({
   ) => {
     const { line, scene, fit, backdropFrame, viewBox, stillIds, prunedLineIds } = entry;
     const common = {
-      theme, styleMode, styleParams, stillIds, ghosts: EMPTY_GHOSTS,
+      theme, styleMode, styleParams, typeface, stillIds, ghosts: EMPTY_GHOSTS,
       displayText: line, viewBox, fit, exportFit: fit, caretStill: true,
       hideCaret: true,
       backdrop: layer === 'artwork' ? 'none' as const

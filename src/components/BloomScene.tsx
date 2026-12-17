@@ -16,6 +16,7 @@ import {
 } from '../engine/scene';
 import { isLightColour, relativeLuminance, themedGarden, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, crayonSaturate, crayonWidth, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { TYPEFACES, type TypefaceId } from '../engine/typefaces';
 import {
   fallingOpacity, fallingPopScale, popDropOpacity, popDropScale,
   type ButterflyPose, type FallingRose, type PopDrop,
@@ -78,6 +79,7 @@ interface Props {
   /** Preloader caret rides the typing word. Settled words carry none. */
   showCaret?: boolean;
   styleMode?: StyleMode;
+  typeface?: TypefaceId;
   styleParams?: StyleParams;
   butterflyPose?: ButterflyPose | null;
   /** Live duo poses. Undefined keeps the poster perch fallback. */
@@ -934,7 +936,7 @@ const BloomClickBursts = memo(function BloomClickBursts({ bursts, rs }: { bursts
 });
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', typeface = 'playfair', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -1117,11 +1119,11 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
           const glyph = anchor.char === ' ' ? '\u00A0' : anchor.char;
           const common = {
             className: 'scene-text',
-            fontFamily: "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif",
-            fontSize: scene.fontSize,
+            fontFamily: TYPEFACES[typeface].stack,
+            fontSize: scene.fontSize * TYPEFACES[typeface].scale,
             // Sturdier serif: weight 500 thickens the horizontals
             // and hairlines at stage scale.
-            fontWeight: 500,
+            fontWeight: TYPEFACES[typeface].weight,
             textAnchor: 'middle' as const,
             direction: run.direction,
             ...(run.direction === 'rtl' && run.endIndex > run.startIndex

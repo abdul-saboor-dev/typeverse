@@ -10,6 +10,7 @@ import {
 } from '../engine/cosmic';
 import { isLightColour, relativeLuminance, themedSky, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, crayonSaturate, crayonWidth, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { TYPEFACES, type TypefaceId } from '../engine/typefaces';
 import {
   popDropOpacity, popDropScale, type PopDrop,
 } from '../engine/life';
@@ -43,6 +44,7 @@ interface Props {
   showCaret?: boolean;
   caretDim?: boolean;
   styleMode?: StyleMode;
+  typeface?: TypefaceId;
   styleParams?: StyleParams;
   /** Stardust shards from a collapsed system. Never exported. */
   popDrops?: PopDrop[];
@@ -726,7 +728,7 @@ const CosmicClickBursts = memo(function CosmicClickBursts({ bursts, paint }: { b
 export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function CosmicScene(
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
-    caretStill, hideCaret, showCaret, caretDim, styleMode = 'original',
+    caretStill, hideCaret, showCaret, caretDim, styleMode = 'original', typeface = 'playfair',
     styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
     comet = false, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     clickBursts = [], tappedSystem = null,
@@ -1040,9 +1042,9 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           const glyph = anchor.char === ' ' ? '\u00A0' : anchor.char;
           const common = {
             className: 'scene-text',
-            fontFamily: "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif",
-            fontSize: scene.fontSize,
-            fontWeight: 500,
+            fontFamily: TYPEFACES[typeface].stack,
+            fontSize: scene.fontSize * TYPEFACES[typeface].scale,
+            fontWeight: TYPEFACES[typeface].weight,
             textAnchor: 'middle' as const,
             direction: run.direction,
             ...(run.direction === 'rtl' && run.endIndex > run.startIndex

@@ -136,6 +136,6 @@ describe('v90 two worlds', () => {
   });
 
   it('bumps the service worker cache to v90', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v91'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v92'");
   });
 });

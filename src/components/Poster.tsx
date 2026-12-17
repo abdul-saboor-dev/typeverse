@@ -31,6 +31,7 @@ import {
   POSTER_MOTION_COPY, elementMotionTransform, growthOrdinal, posterElementMotion, posterVisitorPose,
 } from '../engine/posterMotion';
 import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
+import { TYPEFACE_ORDER, TYPEFACES, type TypefaceId } from '../engine/typefaces';
 import {
   pruneCloneForLayer, resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata,
   type SvgExportLayer,
@@ -51,6 +52,8 @@ interface Props {
   glyphVersion: number;
   styleMode?: StyleMode;
   styleParams?: StyleParams;
+  typeface?: TypefaceId;
+  onTypefaceChange?: (typeface: TypefaceId) => void;
   onTextChange: (value: string) => void;
   onRegrow: () => void;
   onBackgroundChange: (background: BackgroundId) => void;
@@ -145,12 +148,13 @@ function posterLines(
   seed: number,
   size: number,
   world: WorldId = 'bloom',
+  typeface: TypefaceId = 'playfair',
 ): PosterLine[] {
   const lines = wrapForFrame(value, '1:1');
   const baseDirection = paragraphDirection(value);
   const bandHeight = size * (lines.length === 1 ? 0.46 : lines.length === 2 ? 0.34 : Math.min(1 / lines.length, 0.3));
   const prepared = lines.map((line) => {
-    const glyphs = measureGlyphs(line);
+    const glyphs = measureGlyphs(line, typeface);
     const natural = graphemeUnits(line).reduce((sum, char) => sum + (glyphs.widths[char] ?? 0), 0);
     return {
       line,
@@ -197,7 +201,7 @@ function posterLines(
  * at 1080 square: still PNG, looping video, PNG frame zip.
  */
 export function Poster({
-  text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams,
+  text, seed, background, backgroundMode = 'themed', onBackgroundModeChange, reducedMotion, glyphVersion, styleMode, styleParams, typeface = 'playfair', onTypefaceChange,
   onTextChange, onRegrow, onBackgroundChange, onWorldChange, onStyleChange, onStyleParamsChange, onStyleParamsReset, onStyleGestureEnd, pendingStyleRef: sharedPendingStyleRef, onStyleGestureStart, presetId = 'breathe', onPresetChange, onShare, shareBusy = false, shareDone = '', onUndo, onClear, canUndo = false, onExportingChange, announce, prunedIds = [], world = 'bloom', quality: deviceQuality = QUALITY_PROFILES.high, fullQuality: controlledFullQuality, onFullQualityChange, inert = false,
 }: Props) {
   const [settledPreview, setSettledPreview] = useState(false);
@@ -432,10 +436,10 @@ export function Poster({
     ),
   }));
   const previewLines = useMemo(
-    () => decorateLines(posterLines(displayText, seed, POSTER_SIZE, world), POSTER_SIZE),
+    () => decorateLines(posterLines(displayText, seed, POSTER_SIZE, world, typeface), POSTER_SIZE),
     // glyphVersion re-measures once the display font arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayText, seed, glyphVersion, world, prunedIds, text],
+    [displayText, seed, glyphVersion, world, prunedIds, text, typeface],
   );
   // Full-word lines for exports, so a Typed preview mid-reveal
   // never exports a partial word as the still. The hidden source
@@ -446,10 +450,10 @@ export function Poster({
   // quality tier. The raster scales to the export edge.
   const exportLines = useMemo(
     () => (exportSourceReady
-      ? decorateLines(posterLines(text, seed, POSTER_SIZE, world), POSTER_SIZE)
+      ? decorateLines(posterLines(text, seed, POSTER_SIZE, world, typeface), POSTER_SIZE)
       : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [exportSourceReady, text, seed, glyphVersion, world, prunedIds],
+    [exportSourceReady, text, seed, glyphVersion, world, prunedIds, typeface],
   );
   // The duplicate export tree unmounts shortly after an export
   // settles instead of re-rendering on every keystroke forever.
@@ -541,7 +545,7 @@ export function Poster({
         fitGroup.removeAttribute('style');
         fitGroup.removeAttribute('data-export-transform');
       }
-      clone.querySelectorAll('text').forEach((node) => node.setAttribute('font-family', "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif"));
+      clone.querySelectorAll('text').forEach((node) => node.setAttribute('font-family', TYPEFACES[typeface].stack));
       clone.querySelectorAll('[class]').forEach((node) => node.removeAttribute('class'));
       clone.querySelectorAll('[data-ambient]').forEach((node) => node.removeAttribute('style'));
       stripDeadSvgStyles(clone);
@@ -569,7 +573,7 @@ export function Poster({
     // Preview lines already carry the full-word layout. Recomputing
     // them per layer repeated the wrap and scene generation.
     const raw = serialiseExportSvg(previewLines, layer, atProgress);
-    const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal);
+    const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal, typeface);
     if (layer !== 'backdrop') fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
     const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
     const rasterSize = sizeOverride ?? exportSize;
@@ -969,7 +973,7 @@ export function Poster({
     const visitor = Boolean(options.visitor) && layer !== 'backdrop';
     const common = {
       theme, stillIds, ghosts: EMPTY_GHOSTS, displayText: line, viewBox,
-      fit, exportFit: fit, caretStill: true, styleMode, styleParams,
+      fit, exportFit: fit, caretStill: true, styleMode, styleParams, typeface,
       hideCaret: true,
       backdrop: layer === 'artwork' ? 'none' as const
         : index === 0 ? 'frame' as const : 'none' as const,
@@ -1109,6 +1113,14 @@ export function Poster({
           <div className="segmented poster-choice-row" role="group" aria-label="Style">
             {STYLE_ORDER.map((id) => (
               <button key={id} type="button" aria-pressed={styleMode === id} className={styleMode === id ? 'selected' : undefined} disabled={Boolean(exporting)} title={`${STYLE_LABELS[id]} style`} onClick={() => onStyleChange?.(id)}>{id === 'cross-stitch' ? 'Stitch' : STYLE_LABELS[id]}</button>
+            ))}
+          </div>
+          <div className="poster-typeface-bar" role="group" aria-label="Typeface">
+            {TYPEFACE_ORDER.map((id) => (
+              <button key={id} type="button" aria-pressed={typeface === id} className={typeface === id ? 'selected' : undefined} disabled={Boolean(exporting)} title={`${TYPEFACES[id].label} typeface`} aria-label={`${TYPEFACES[id].label} typeface`} onClick={() => onTypefaceChange?.(id)}>
+                <span aria-hidden="true" style={{ fontFamily: TYPEFACES[id].stack, fontWeight: TYPEFACES[id].weight }}>Aa</span>
+                <span aria-hidden="true">{TYPEFACES[id].label}</span>
+              </button>
             ))}
           </div>
           {(() => {
