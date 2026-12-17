@@ -75,6 +75,6 @@ describe('v77 more', () => {
     expect(cosmic).toContain('paint.compact ? 1.02 : 1');
     expect(cosmic).toContain('M 0 0 L -64 -14');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v88'");
+    expect(worker).toContain("const CACHE = 'typeverse-v89'");
   });
 });

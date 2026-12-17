@@ -1,8 +1,10 @@
-import { forwardRef, memo, useId, useMemo } from 'react';
+import { forwardRef, memo, useEffect, useId, useMemo, useRef } from 'react';
 import { ASCENDER, X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
 import {
   constellationPath,
   gravityPull,
+  revolveDirection,
+  revolvePeriod,
   type CosmicScene as Scene,
   type CosmicSystem,
 } from '../engine/cosmic';
@@ -440,7 +442,15 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
         />
       )}
       {showBody && (
-        <g transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(${paint.compact ? 1.02 : 1})`}>
+        <g
+          data-revolve={mode === 'still' ? system.id : undefined}
+          data-anchor-x={f(system.anchor.x)} data-anchor-y={f(system.anchor.y)}
+          data-orbit-rx={f(system.orbitRx)} data-orbit-ry={f(system.orbitRy)}
+          data-orbit-tilt={f(system.orbitTilt)} data-body-angle={system.bodyAngle}
+          data-revolve-period={revolvePeriod(system)}
+          data-revolve-dir={revolveDirection(system)}
+          data-compact-scale={paint.compact ? 1.02 : 1}
+          transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(${paint.compact ? 1.02 : 1})`}>
           <g
             className={mode === 'grow' ? 'cosmic-pop' : mode === 'ungrow' ? 'cosmic-collapse' : undefined}
             style={mode === 'grow'
@@ -452,7 +462,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                 ? { animationDuration: `${motionDuration(620, paint.controls.collapseSpeed)}ms` }
                 : undefined}
           >
-            <g key={tapPulseNonce || undefined} data-tap-pulse={tapPulseNonce || undefined} className={mode === 'still' && tapPulseNonce ? 'cosmic-tap-pulse' : mode === 'still' && paint.controls.drift > 0 ? 'cosmic-drift' : undefined}
+            <g key={tapPulseNonce || undefined} data-tap-pulse={tapPulseNonce || undefined} className={mode === 'still' && tapPulseNonce ? 'cosmic-tap-pulse' : undefined}
               style={{
                 animationDelay: !tapPulseNonce && paint.controls.drift > 0
                   ? `${-system.phase * 100 / paint.controls.drift}s`
@@ -718,6 +728,49 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   ref,
 ) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  // Constant revolving driver: bodies travel their orbits via
+  // direct DOM transforms, no React re-render per frame.
+  // Pauses when the tab hides, stills under reduced motion,
+  // and low quality revolves at half rate on alternate systems.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || typeof window === 'undefined') return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let raf = 0;
+    let start = performance.now();
+    let pausedAt = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      if (document.hidden) return;
+      const t = (now - start) / 1000;
+      const nodes = svg.querySelectorAll<SVGGElement>('[data-revolve]');
+      nodes.forEach((node, i) => {
+        if (quality.tier === 'low' && i % 2 === 1) return;
+        const period = Number(node.dataset.revolvePeriod) * (quality.tier === 'low' ? 1.7 : 1);
+        const angle = Number(node.dataset.bodyAngle)
+          + Number(node.dataset.revolveDir) * (t / period) * Math.PI * 2;
+        const tilt = Number(node.dataset.orbitTilt) * Math.PI / 180;
+        const ex = Math.cos(angle) * Number(node.dataset.orbitRx);
+        const ey = Math.sin(angle) * Number(node.dataset.orbitRy);
+        const x = Number(node.dataset.anchorX) + ex * Math.cos(tilt) - ey * Math.sin(tilt);
+        const y = Number(node.dataset.anchorY) + ex * Math.sin(tilt) + ey * Math.cos(tilt);
+        const scale = Number(node.dataset.compactScale) * (1 + Math.sin(angle) * 0.07);
+        node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})`);
+        node.style.opacity = String(0.9 + Math.sin(angle) * 0.1);
+      });
+    };
+    const onVisibility = () => {
+      if (document.hidden) { pausedAt = performance.now(); }
+      else if (pausedAt) { start += performance.now() - pausedAt; pausedAt = 0; }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [quality.tier, scene]);
   const controls = COSMIC_MOTION;
   const bucketScale = paintScale(fit.scale);
   const compactStage = viewBox.width < 700;
@@ -742,7 +795,11 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
 
   return (
     <svg
-      ref={ref}
+      ref={(node) => {
+        svgRef.current = node;
+        if (typeof ref === 'function') ref(node);
+        else if (ref) (ref as { current: SVGSVGElement | null }).current = node;
+      }}
       className="bloom-svg cosmic-svg"
       viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
       preserveAspectRatio="xMidYMid meet"

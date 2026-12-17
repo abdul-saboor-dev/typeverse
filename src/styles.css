@@ -1857,12 +1857,15 @@ button:focus-visible {
 .app[data-paused="true"] *::after {
   animation-play-state: paused !important;
 }
-.app[data-quality="low"] .plant-sway,
 .app[data-quality="low"] .cosmic-drift,
 .app[data-quality="low"] .cosmic-moon-orbit,
 .app[data-quality="low"] .cosmic-twinkle,
 .app[data-quality="low"] .cosmic-sky-drift,
 .app[data-quality="low"] .cosmic-aurora,
+.app[data-quality="low"] .plant-sway {
+  animation-duration: 7.5s !important;
+}
+.app[data-quality="low"] .leaf-wind,
 .app[data-quality="low"] .butterfly-perch {
   animation: none !important;
 }
@@ -2360,9 +2363,21 @@ button:active:not(:disabled),
   animation-name: garden-sway;
 }
 @keyframes garden-sway {
-  from { transform: translateX(-1px) rotate(calc(-0.72 * var(--sway-deg, 1.15deg))); }
-  50% { transform: translateX(0.7px) rotate(calc(0.32 * var(--sway-deg, 1.15deg))); }
-  to { transform: translateX(1.1px) rotate(calc(0.72 * var(--sway-deg, 1.15deg))); }
+  /* Constant gentle wind: lean and drift about the stem base,
+     gust easing through the middle of the swing. Mirrors the
+     windSway maths in the scene engine. */
+  0% { transform: translateX(-3px) rotate(calc(-0.92 * var(--sway-deg, 2.1deg))); }
+  38% { transform: translateX(1.2px) rotate(calc(0.38 * var(--sway-deg, 2.1deg))); }
+  62% { transform: translateX(3.2px) rotate(calc(0.98 * var(--sway-deg, 2.1deg))); }
+  100% { transform: translateX(-0.6px) rotate(calc(-0.3 * var(--sway-deg, 2.1deg))); }
+}
+.leaf-wind {
+  transform-origin: 0 0;
+  animation: leaf-wind 3.1s ease-in-out infinite alternate;
+}
+@keyframes leaf-wind {
+  from { transform: rotate(-2.4deg); }
+  to { transform: rotate(2.8deg); }
 }
 
 .cosmic-constellation-halo {

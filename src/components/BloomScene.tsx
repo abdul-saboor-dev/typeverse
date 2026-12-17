@@ -508,7 +508,10 @@ const Leaf = memo(function Leaf({ leaf, theme, rs, mode = 'still', delayOverride
             ? { animationDuration: `${motionDuration(BIRTH_TIMING.unGrowMs, rs.controls.pruneMotion)}ms` }
             : undefined}
       >
-        <LeafShape length={leaf.length * (compact ? 0.84 + 0.18 * (0.5 + 0.5 * Math.cos(leaf.phase)) : 1)} theme={theme} rs={rs} compact={compact} phase={leaf.phase} />
+        <g className={mode === 'still' ? 'leaf-wind' : undefined}
+          style={mode === 'still' ? { animationDelay: `${-leaf.phase * 0.7}s`, animationDuration: `${2.7 + (leaf.phase % 1) * 1.1}s` } : undefined}>
+          <LeafShape length={leaf.length * (compact ? 0.84 + 0.18 * (0.5 + 0.5 * Math.cos(leaf.phase)) : 1)} theme={theme} rs={rs} compact={compact} phase={leaf.phase} />
+        </g>
       </g>
     </g>
   );
@@ -576,8 +579,10 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
       <g
         className="plant-sway"
         style={rs.controls.sway > 0 ? {
-          animationDuration: `${plant.swayDuration * 100 / rs.controls.sway}s`,
-          animationDelay: `${-plant.phase * 100 / rs.controls.sway}s`,
+          // Travelling wind wave: delay steps along the word so
+          // the gust passes letter to letter (windSway maths).
+          animationDuration: `${(plant.swayDuration * 0.82) * 100 / rs.controls.sway}s`,
+          animationDelay: `${-(plant.characterIndex * 0.44 + plant.phase * 0.13) * 100 / rs.controls.sway}s`,
         } : { animationName: 'none' }}
       >
         {showBack && (
@@ -983,7 +988,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
       style={{
         ...(rs.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
         ['--bloom-pop' as string]: String(controls.bloomPop / 100),
-        ['--sway-deg' as string]: `${1.15 * controls.sway / 100}deg`,
+        ['--sway-deg' as string]: `${2.1 * controls.sway / 100}deg`,
       } as React.CSSProperties}
     >
       <defs>

@@ -1563,3 +1563,22 @@ export function generateBloomScene(
     lineHeight: MOBILE_LINE_HEIGHT,
   };
 }
+
+/** Constant gentle wind through the garden. A travelling wave
+ * along the word: each plant leans a couple of degrees and
+ * drifts a few local units, phase offset by character index so
+ * the gust visibly passes letter to letter instead of every
+ * flower nodding in unison. Period about 4.4s, amplitude capped
+ * near 2 degrees: a bit of wind, never jitter. The CSS
+ * garden-sway keyframes mirror this maths; reduced motion and
+ * low quality still it in the stylesheet. */
+export const WIND_PERIOD_SECONDS = 4.4;
+export const WIND_MAX_DEG = 2.1;
+export function windSway(characterIndex: number, phase: number, tSeconds: number): { deg: number; x: number } {
+  const wave = Math.sin(
+    (tSeconds / WIND_PERIOD_SECONDS) * Math.PI * 2
+    - characterIndex * 0.62 + phase * 0.18,
+  );
+  const gust = 0.72 + 0.28 * Math.sin(tSeconds / 11 + characterIndex * 0.11);
+  return { deg: wave * WIND_MAX_DEG * gust, x: wave * 3.2 * gust };
+}

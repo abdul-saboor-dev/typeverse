@@ -577,3 +577,26 @@ export function gravityPull(point: Point, well: Point | null, strength = 1): Poi
   const pull = 285 * (dist / (dist + 170)) * Math.exp(-dist / 720) * strength;
   return { x: (dx / dist) * pull, y: (dy / dist) * pull };
 }
+
+/** Constant revolving: the signature Cosmic motion. Each body
+ * travels its full tilted orbit around its letter anchor,
+ * period 9 to 16 seconds by index, direction alternating in
+ * seeded runs so neighbours do not march in lockstep. Depth
+ * cue: bodies swell slightly on the near side of the ellipse
+ * and shrink on the far side. Pure maths; the renderer drives
+ * DOM transforms from it without re-rendering the scene. */
+export function revolvePeriod(system: CosmicSystem): number {
+  return 9 + (system.characterIndex % 5) * 1.6 + system.depth * 1.8;
+}
+export function revolveDirection(system: CosmicSystem): 1 | -1 {
+  return (system.characterIndex + Math.floor(system.phase)) % 3 === 2 ? -1 : 1;
+}
+export function revolvePoint(
+  system: CosmicSystem, tSeconds: number,
+): { x: number; y: number; scale: number; near: boolean } {
+  const angle = system.bodyAngle
+    + revolveDirection(system) * (tSeconds / revolvePeriod(system)) * Math.PI * 2;
+  const point = orbitPoint(system.anchor, system.orbitRx, system.orbitRy, system.orbitTilt, angle);
+  const near = Math.sin(angle) > 0;
+  return { ...point, scale: 1 + Math.sin(angle) * 0.07, near };
+}
