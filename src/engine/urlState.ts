@@ -1,5 +1,5 @@
 import {
-  resolveBackgroundId, resolveBackgroundMode,
+  resolveBackgroundMode, resolvePaletteForWorld,
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
 import {
@@ -10,6 +10,7 @@ import { resolveWorldId, type WorldId } from './world';
 import { stripLegacyMotionParams } from './authoredMotion';
 import { graphemeUnits, removeLastGrapheme } from './textUnits';
 import type { PosterPresetId } from './poster';
+import { resolveTypefaceId, type TypefaceId } from './typefaces';
 
 export interface SharedState {
   text: string;
@@ -17,6 +18,10 @@ export interface SharedState {
   /** False keeps an untouched world signature implicit in the
    * link, so the recipient still gets signature switching. */
   backgroundChosen?: boolean;
+  /** Decode only: the link named a retired palette or one from
+   * the other world, and it landed on the nearest pleasant
+   * palette. The app says so once, then rewrites the link. */
+  paletteMigrated?: boolean;
   backgroundMode?: BackgroundMode;
   seed: number;
   style?: StyleMode;
@@ -25,6 +30,7 @@ export interface SharedState {
   world?: WorldId;
   mode?: 'type' | 'poster';
   posterPreset?: PosterPresetId;
+  typeface?: TypefaceId;
 }
 
 export const MAX_TEXT_LENGTH = 48;
@@ -124,7 +130,7 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   const url = new URL(baseUrl);
   // A share link carries the exact setup and nothing else:
   // tracking and unknown parameters do not ride along.
-  const known = new Set(['p', 'bm', 't', 'seed', 'cut', 'w', 'style', 'spx', 'crw', 'mode', 'motion']);
+  const known = new Set(['p', 'bm', 't', 'seed', 'cut', 'w', 'style', 'spx', 'crw', 'mode', 'motion', 'f']);
   for (const key of [...url.searchParams.keys()]) {
     if (!known.has(key)) url.searchParams.delete(key);
   }
@@ -168,6 +174,11 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   // default so every older link keeps its meaning.
   if (state.world && state.world !== 'bloom') url.searchParams.set('w', state.world);
   else url.searchParams.delete('w');
+  // Playfair is the unmarked default, so every older link
+  // keeps its exact meaning and look.
+  if (state.typeface && state.typeface !== 'playfair') {
+    url.searchParams.set('f', state.typeface);
+  } else url.searchParams.delete('f');
   // Poster share links open the studio with the same motion.
   // Type stays unmarked, and Breathe is the Poster default.
   if (state.mode === 'poster') {
@@ -220,9 +231,16 @@ export function decodeSharedState(search: string): Partial<SharedState> {
   if (text !== null) result.text = sanitiseText(text).replace(/^ +/, '');
   const styleState = parseStyleUrl(search);
   // p wins over the legacy bg when both are present: p is what
-  // the app keeps current as palettes change.
-  const resolved = styleState.background ?? resolveBackgroundId(params.get('bg'));
-  if (resolved) result.background = resolved;
+  // the app keeps current as palettes change. The palette is
+  // resolved for the world the link opens in, so a retired or
+  // other-world palette lands on the nearest pleasant one.
+  const world = resolveWorldId(params.get('w')) ?? 'bloom';
+  const palette = resolvePaletteForWorld(params.get('p'), world)
+    ?? resolvePaletteForWorld(params.get('bg'), world);
+  if (palette) {
+    result.background = palette.id;
+    if (palette.migrated) result.paletteMigrated = true;
+  }
   const backgroundMode = resolveBackgroundMode(params.get('bm'));
   if (backgroundMode) result.backgroundMode = backgroundMode;
   result.style = styleState.style;
@@ -232,8 +250,10 @@ export function decodeSharedState(search: string): Partial<SharedState> {
     const parsed = Number(seed);
     if (parsed <= 0xffffffff) result.seed = parsed >>> 0;
   }
-  const world = resolveWorldId(params.get('w'));
-  if (world) result.world = world;
+  if (params.get('w') !== null && resolveWorldId(params.get('w'))) {
+    result.world = world;
+  }
+  if (params.get('f') !== null) result.typeface = resolveTypefaceId(params.get('f'));
   if (params.get('mode') === 'poster') result.mode = 'poster';
   if (result.mode === 'poster') {
     // Local list, not an import: Poster stays a lazy chunk and

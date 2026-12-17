@@ -19,8 +19,9 @@ export interface QualityProfile {
   /** Full-frame grain, the largest sky blur and text glow.
    * Balanced keeps gradients and medium blur, drops these. */
   heavyFilters: boolean;
-  /** Crayon displacement is per-node; balanced and low keep
-   * the waxy colour and stroke, drop the warp. */
+  /** Crayon displacement is per-node. Balanced keeps it: the
+   * rough edge is the style. Low drops the warp and keeps the
+   * waxy stroke plus grain pattern, which costs no filter. */
   crayonWarp: boolean;
   /** Minimum milliseconds between React animation-state updates. */
   frameIntervalMs: number;
@@ -48,7 +49,7 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     maxPopDrops: 48, maxFalling: 16, prefetch: true,
   },
   balanced: {
-    tier: 'balanced', particleScale: 0.62, filters: true, heavyFilters: false, crayonWarp: false,
+    tier: 'balanced', particleScale: 0.62, filters: true, heavyFilters: false, crayonWarp: true,
     frameIntervalMs: 33, previewFps: 24, loopFps: 24, loopMaxEdge: 1440,
     stillMaxPixels: 5_200_000, posterExportEdge: 900, posterZipFps: 8,
     maxPopDrops: 28, maxFalling: 10, prefetch: true,

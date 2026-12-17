@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { evictOldest } from './rng';
 import { X_HEIGHT } from './scene';
 import { altShortcutKey } from './typing';
@@ -10,28 +9,6 @@ import { prunePointInBounds } from './viewport';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 describe('v78 more', () => {
-  it('roots an Ember wisp at every letter, companions smaller', () => {
-    const scene = generateEmberScene('ember garden orbit', 7);
-    expect(scene.wisps.length).toBeGreaterThanOrEqual(scene.letters.length);
-    const kinds = new Set(scene.wisps.map((wisp) => wisp.kind));
-    expect(kinds).toEqual(new Set(['flame', 'coal', 'twig']));
-    const heroes = scene.wisps.filter((_, index) => index % 2 === 0);
-    const companions = scene.wisps.filter((_, index) => index % 2 === 1);
-    const mean = (list: typeof heroes) =>
-      list.reduce((sum, wisp) => sum + wisp.size, 0) / list.length;
-    expect(mean(heroes)).toBeGreaterThan(mean(companions));
-    // Append stability: existing wisps keep identity and size.
-    const grown = generateEmberScene('ember garden orbits', 7);
-    for (let index = 0; index < scene.wisps.length; index += 1) {
-      expect(grown.wisps[index].id).toBe(scene.wisps[index].id);
-      expect(grown.wisps[index].size).toBeCloseTo(scene.wisps[index].size, 5);
-    }
-    // Below-baseline flames root at the ember bed, not hanging.
-    for (const wisp of scene.wisps.filter((form) => !form.above && form.kind === 'flame')) {
-      expect(wisp.root.y).toBeGreaterThan(X_HEIGHT * 0.4);
-    }
-  });
-
   it('grows Cosmic bodies into the type band with a calmer field', () => {
     const scene = generateCosmicScene('cosmic orbit garden', 7);
     const radii = scene.systems.map((system) => system.radius);
@@ -85,6 +62,6 @@ describe('v78 more', () => {
   });
 
   it('ships the v78 offline cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v87'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v93'");
   });
 });

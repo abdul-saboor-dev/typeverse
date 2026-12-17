@@ -5,7 +5,6 @@ import {
   isLightColour,
   relativeLuminance,
   themedGarden,
-  themedHearth,
   themedSky,
 } from './backgrounds';
 
@@ -16,10 +15,12 @@ function contrast(a: string, b: string): number {
 }
 
 describe('palette contrast', () => {
-  it('classifies Tomato as a light page for black type', () => {
-    expect(isLightColour(BACKGROUNDS.tomato.page)).toBe(true);
-    expect(contrast(BACKGROUNDS.tomato.text, BACKGROUNDS.tomato.page))
-      .toBeGreaterThan(4.5);
+  it('classifies Dawn and Sage as light pages for dark type', () => {
+    for (const id of ['dawn', 'sage'] as const) {
+      expect(isLightColour(BACKGROUNDS[id].page)).toBe(true);
+      expect(contrast(BACKGROUNDS[id].text, BACKGROUNDS[id].page))
+        .toBeGreaterThan(4.5);
+    }
   });
 
   it('keeps type readable on every palette, flat and themed', () => {
@@ -28,15 +29,12 @@ describe('palette contrast', () => {
       expect(contrast(theme.text, theme.page), `${id} flat`)
         .toBeGreaterThan(4.5);
       // Every themed gradient stop the chrome and type sit on
-      // clears AA for small text, Tomato included.
+      // clears AA for small text on light palettes too.
       const garden = themedGarden(theme);
       const sky = themedSky(theme);
-      const hearth = themedHearth(theme);
       for (const [name, stop] of [
         ['garden deep', garden.deep], ['garden horizon', garden.horizon],
         ['sky deep', sky.deep], ['sky horizon', sky.horizon],
-        ['hearth deep', hearth.deep], ['hearth smoke', hearth.smoke],
-        ['hearth ash', hearth.ash],
       ] as const) {
         expect(contrast(theme.text, stop), `${id} ${name}`)
           .toBeGreaterThan(4.5);

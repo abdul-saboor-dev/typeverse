@@ -1857,12 +1857,15 @@ button:focus-visible {
 .app[data-paused="true"] *::after {
   animation-play-state: paused !important;
 }
-.app[data-quality="low"] .plant-sway,
 .app[data-quality="low"] .cosmic-drift,
 .app[data-quality="low"] .cosmic-moon-orbit,
 .app[data-quality="low"] .cosmic-twinkle,
 .app[data-quality="low"] .cosmic-sky-drift,
 .app[data-quality="low"] .cosmic-aurora,
+.app[data-quality="low"] .plant-sway {
+  animation-duration: 7.5s !important;
+}
+.app[data-quality="low"] .leaf-wind,
 .app[data-quality="low"] .butterfly-perch {
   animation: none !important;
 }
@@ -2360,9 +2363,21 @@ button:active:not(:disabled),
   animation-name: garden-sway;
 }
 @keyframes garden-sway {
-  from { transform: translateX(-1px) rotate(calc(-0.72 * var(--sway-deg, 1.15deg))); }
-  50% { transform: translateX(0.7px) rotate(calc(0.32 * var(--sway-deg, 1.15deg))); }
-  to { transform: translateX(1.1px) rotate(calc(0.72 * var(--sway-deg, 1.15deg))); }
+  /* Constant gentle wind: lean and drift about the stem base,
+     gust easing through the middle of the swing. Mirrors the
+     windSway maths in the scene engine. */
+  0% { transform: translateX(-3px) rotate(calc(-0.92 * var(--sway-deg, 2.1deg))); }
+  38% { transform: translateX(1.2px) rotate(calc(0.38 * var(--sway-deg, 2.1deg))); }
+  62% { transform: translateX(3.2px) rotate(calc(0.98 * var(--sway-deg, 2.1deg))); }
+  100% { transform: translateX(-0.6px) rotate(calc(-0.3 * var(--sway-deg, 2.1deg))); }
+}
+.leaf-wind {
+  transform-origin: 0 0;
+  animation: leaf-wind 3.1s ease-in-out infinite alternate;
+}
+@keyframes leaf-wind {
+  from { transform: rotate(-2.4deg); }
+  to { transform: rotate(2.8deg); }
 }
 
 .cosmic-constellation-halo {
@@ -2562,161 +2577,7 @@ button:active:not(:disabled),
   .more-menu { animation: none !important; }
 }
 
-/* Ember world: a connected smoke ribbon weaves through warm
-   letters, hero flame wisps sway from glyph edges, sparks layer
-   by depth, glow pools branch low, and fireflies cross edge to edge. */
-.stage[data-world="ember"] { cursor: grab; }
-.stage[data-world="ember"]:active { cursor: grabbing; }
-.ember-kindle {
-  animation: ember-kindle 620ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
-}
-@keyframes ember-kindle {
-  /* The glyph lands instantly. Only its heat settles. */
-  0% { opacity: 1; transform: translateY(6px) scale(0.985); }
-  60% { opacity: 1; transform: translateY(-2px) scale(1.008); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-.ember-ash-pop {
-  transform-box: fill-box;
-  transform-origin: 50% 55%;
-  animation: ember-ash-pop 560ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
-}
-@keyframes ember-ash-pop {
-  0% { opacity: 1; transform: scale(1); }
-  35% { opacity: 0.95; transform: scale(1.12) translateY(-8px); }
-  100% { opacity: 0; transform: scale(0.55) translateY(-30px); }
-}
-.ember-wisp-birth {
-  transform-box: fill-box;
-  transform-origin: 50% 92%;
-  animation: ember-wisp-birth 840ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
-}
-@keyframes ember-wisp-birth {
-  0% { opacity: 0; transform: translateY(12px) scale(0.62) rotate(-3deg); }
-  62% { opacity: 1; transform: translateY(-4px) scale(1.03) rotate(1deg); }
-  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
-}
-.ember-wisp-sway {
-  transform-box: fill-box;
-  transform-origin: 50% 92%;
-  animation: ember-wisp-sway 3.8s ease-in-out infinite alternate;
-}
-@keyframes ember-wisp-sway {
-  from { transform: rotate(-1.8deg) translateY(1px) scale(1.01, 0.985); }
-  to { transform: rotate(2deg) translateY(-2px) scale(0.99, 1.035); }
-}
-.ember-spark-node {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: ember-spark-node 2.8s ease-in-out infinite alternate;
-}
-@keyframes ember-spark-node {
-  from { transform: translateY(2px) scale(0.86); opacity: 0.55; }
-  to { transform: translateY(-3px) scale(1.12); opacity: 0.92; }
-}
-.ember-shimmer { animation: ember-shimmer 4.6s ease-in-out infinite alternate; }
-@keyframes ember-shimmer {
-  from { transform: translateY(-1px) rotate(-0.07deg); }
-  to { transform: translateY(1.2px) rotate(0.07deg); }
-}
-.ember-smoke-draw {
-  stroke-dasharray: 1;
-  animation: ember-smoke-draw 760ms ease-out both;
-}
-@keyframes ember-smoke-draw {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
-}
-.ember-spark-rise { animation: ember-spark-rise 7s linear infinite; }
-@keyframes ember-spark-rise {
-  0% { transform: translate(0, 60px); opacity: 0; }
-  18% { opacity: 1; }
-  82% { opacity: 1; }
-  100% { transform: translate(26px, -170px); opacity: 0; }
-}
-.ember-glow-pool {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: ember-glow-pool 5.2s ease-in-out infinite alternate;
-}
-@keyframes ember-glow-pool {
-  from { transform: translateX(-10px) scaleX(0.94); }
-  to { transform: translateX(10px) scaleX(1.06); }
-}
-.ember-gap-sparks { animation: ember-gap-sparks 2.6s ease-in-out infinite alternate; }
-@keyframes ember-gap-sparks {
-  from { transform: translateY(3px); opacity: 0.75; }
-  to { transform: translateY(-5px); opacity: 1; }
-}
-.ember-tap-flare {
-  transform-box: fill-box;
-  transform-origin: 50% 55%;
-  animation: ember-tap-flare 720ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
-}
-@keyframes ember-tap-flare {
-  0% { transform: scale(1); }
-  35% { transform: scale(1.07) translateY(-5px); }
-  70% { transform: scale(0.99) translateY(2px); }
-  100% { transform: scale(1); }
-}
-.ember-wind-flow { animation: ember-wind-flow 620ms linear infinite; }
-@keyframes ember-wind-flow {
-  from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: -32; }
-}
-.ember-firefly {
-  opacity: 0;
-  animation: ember-firefly-flight 24s linear 1.2s infinite both;
-}
-@keyframes ember-firefly-flight {
-  0% { opacity: 0; transform: translate(-90px, 230px); }
-  3% { opacity: 1; }
-  7% { transform: translate(30vw, 170px); }
-  11% { transform: translate(58vw, 235px); }
-  14% { opacity: 1; transform: translate(82vw, 185px); }
-  17%, 100% { opacity: 0; transform: translate(108vw, 220px); }
-}
-.ember-firefly-body { animation: ember-firefly-body 1.15s ease-in-out infinite alternate; }
-@keyframes ember-firefly-body {
-  from { transform: translateY(-4px) rotate(-1.2deg); }
-  to { transform: translateY(5px) rotate(1.4deg); }
-}
-.ember-firefly-companion { animation: ember-firefly-companion 1.55s ease-in-out infinite alternate; }
-@keyframes ember-firefly-companion {
-  from { transform: translate(-120px, 44px) scale(0.72) rotate(2deg); }
-  to { transform: translate(-102px, 68px) scale(0.72) rotate(-2.4deg); }
-}
-.ember-firefly-wing {
-  transform-box: fill-box;
-  transform-origin: 50% 90%;
-  animation: ember-firefly-wing 0.34s ease-in-out infinite alternate;
-}
-@keyframes ember-firefly-wing {
-  from { transform: scaleY(0.55); }
-  to { transform: scaleY(1.08); }
-}
-.app[data-quality="low"] .ember-shimmer,
-.app[data-quality="low"] .ember-wisp-sway,
-.app[data-quality="low"] .ember-spark-node,
-.app[data-quality="low"] .ember-spark-rise,
-.app[data-quality="low"] .ember-glow-pool,
-.app[data-quality="low"] .ember-gap-sparks,
-.app[data-quality="low"] .ember-firefly-body,
-.app[data-quality="low"] .ember-firefly-companion,
-.app[data-quality="low"] .ember-firefly-wing {
-  animation: none !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  .ember-kindle, .ember-ash-pop, .ember-shimmer, .ember-wisp-birth,
-  .ember-wisp-sway, .ember-spark-node, .ember-spark-rise,
-  .ember-glow-pool, .ember-gap-sparks, .ember-firefly,
-  .ember-firefly-body, .ember-firefly-companion, .ember-firefly-wing {
-    animation: none !important;
-  }
-  .ember-firefly { opacity: 0 !important; }
-}
-
-/* Twelve palette dots and three world buttons still fit 320px. */
+/* Eleven palette dots and two world buttons still fit 320px. */
 @media (max-width: 380px) {
   .background-mode-toggle { min-width: 48px; padding: 0 4px; font-size: 0.66rem; }
   .export-pill { min-width: 50px; padding: 0 6px; }
@@ -3064,7 +2925,7 @@ button:active:not(:disabled),
 .export-backdrop-line *,
 .poster-backdrop-line * { animation: none !important; }
 
-/* Palette dock: twelve dots cannot share one phone row with
+/* Palette dock: eleven dots cannot share one phone row with
    the mode toggle and Export without shrinking below a usable
    tap width. On narrow portrait phones the toggle and Export
    take the first row and the palette gets a full-width thumb
@@ -3130,7 +2991,7 @@ button:active:not(:disabled),
     padding: 0 6px;
     font-size: 0.72rem;
   }
-  /* Twelve dots cannot stay tappable beside mode and Export
+  /* Eleven dots cannot stay tappable beside mode and Export
      while typing. Hide the tray until the keyboard closes;
      the full-width tray returns at 44px tall. */
   .app[data-keyboard-open="true"] .theme-dots { display: none; }
@@ -3151,7 +3012,6 @@ button:active:not(:disabled),
   overflow-x: clip;
 }
 .poster-layout[data-world="cosmic"] { --poster-accent: #8fb4ff; }
-.poster-layout[data-world="ember"] { --poster-accent: #ff9a3c; }
 .poster-panel {
   min-width: 0;
   max-width: 100%;
@@ -3295,4 +3155,86 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+}
+
+/* Typeface bar directly above the palette dock. Each option
+   shows Aa and its name in its own face; faces load lazily
+   on hover, focus or selection. */
+.background-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.typeface-bar {
+  display: flex;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.typeface-option {
+  position: relative;
+  min-height: 44px;
+  padding: 2px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.typeface-option + .typeface-option {
+  border-left: 1px solid var(--ui-border);
+}
+.typeface-option.selected {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+}
+.typeface-option:focus-visible {
+  outline: 2px solid var(--ui-text);
+  outline-offset: -2px;
+}
+.typeface-aa { font-size: 1rem; }
+.typeface-name { font-size: 0.6rem; letter-spacing: 0.02em; }
+.poster-typeface-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.poster-typeface-bar button {
+  min-height: 44px;
+  padding: 2px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: #f2f2f2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+}
+.poster-typeface-bar button.selected {
+  background: #f2f2f2;
+  color: #16100e;
+}
+.poster-typeface-bar button span:first-child { font-size: 1rem; }
+.poster-typeface-bar button span:last-child { font-size: 0.6rem; }
+@media (max-width: 760px) {
+  .background-group { align-items: stretch; }
+  .typeface-bar { width: 100%; }
+  .typeface-option { flex: 1 1 0; min-width: 0; padding: 2px 2px; }
+  .typeface-name { font-size: 0.56rem; }
+  /* Keyboard open: the typeface bar steps aside like the
+     hint, keeping the word in the visible strip. */
+  .app[data-keyboard-open="true"] .typeface-bar { display: none; }
+}
+@media (max-width: 380px) {
+  .typeface-aa { font-size: 0.9rem; }
+  .typeface-name { font-size: 0.52rem; }
 }

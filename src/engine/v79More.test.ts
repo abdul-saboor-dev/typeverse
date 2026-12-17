@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { livePrunedIds } from './typing';
 import { mapPrunedIdsForLine } from './exportPanel';
-import { generateEmberScene } from './ember';
 import { generateCosmicScene } from './cosmic';
 import { layoutText } from './scene';
 
@@ -39,14 +38,6 @@ describe('v79 more', () => {
     expect(mapped).toEqual(new Set(['tail-7-3--1', 'tail-7-0-1']));
   });
 
-  it('ember hero flames weave front and most flames sit above', () => {
-    const scene = generateEmberScene('ember garden blooms', 7);
-    const flames = scene.wisps.filter((wisp) => wisp.kind === 'flame');
-    expect(flames.filter((wisp) => wisp.above).length)
-      .toBeGreaterThan(flames.length / 2);
-    expect(scene.wisps.some((wisp) => wisp.above && wisp.layer === 'front')).toBe(true);
-  });
-
   it('cosmic bodies sit closer to glyph band', () => {
     const scene = generateCosmicScene('cosmic garden', 7);
     const anchors = layoutText('cosmic garden');
@@ -64,14 +55,12 @@ describe('v79 more', () => {
     expect(app).toContain('__typeverseChunkCancelledAt');
     expect(app).toContain('__typeverseFlushRecovery');
     expect(app).toContain("id !== 'poster-words'");
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v87'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v93'");
   });
 
   it('moon keeps a base transform for stills and exports', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain("transform: `translate(${f(Math.cos(moon.angle)");
     expect(cosmic).toContain('mixHex(tone, paint.contour, 0.15)');
-    const ember = read('../components/EmberScene.tsx');
-    expect(ember).toContain('mixHex(theme.flower, theme.contour, 0.35)');
   });
 });

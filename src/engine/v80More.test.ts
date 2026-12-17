@@ -1,15 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { X_HEIGHT } from './scene';
-import { BACKGROUNDS } from '../themes/backgrounds';
-import { EmberScene } from '../components/EmberScene';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
 
 describe('v80 more', () => {
   it('weaves small Cosmic bodies in front, heroes behind', () => {
@@ -51,44 +45,6 @@ describe('v80 more', () => {
     }
   });
 
-  it('weaves Ember flames in front and roots them at glyph edges', () => {
-    let front = 0;
-    let above = 0;
-    for (const seed of [1, 7, 42, 20261216]) {
-      const scene = generateEmberScene('ember garden blooms', seed);
-      for (const wisp of scene.wisps) {
-        if (wisp.above) {
-          above += 1;
-          if (wisp.layer === 'front') front += 1;
-        }
-      }
-      // Twig is rare now: at most one in a long phrase.
-      expect(scene.wisps.filter((wisp) => wisp.kind === 'twig').length)
-        .toBeLessThanOrEqual(3);
-    }
-    expect(front / above).toBeGreaterThan(0.03);
-    expect(front / above).toBeLessThan(0.4);
-  });
-
-  it('burns Tomato flames orange-red instead of cream decals', () => {
-    const tomato = renderToStaticMarkup(createElement(EmberScene, {
-      scene: generateEmberScene('ember garden', 7),
-      theme: BACKGROUNDS.tomato,
-      stillIds: new Set<string>(), ghosts: [], displayText: 'ember garden',
-      viewBox: { x: 0, y: 0, width: 1280, height: 720 },
-      fit, exportFit: fit, caretStill: true, hideCaret: true,
-    }));
-    // mixHex(contour #e8260c, amber #ffb056, 0.22)
-    expect(tomato).toContain('fill="#ed441c"');
-    expect(tomato).toContain('stroke-width="3.6"');
-  });
-
-  it('keeps Ember birth delay relative to the birth start', () => {
-    const ember = read('../components/EmberScene.tsx');
-    expect(ember).toContain('form.characterIndex - birthStartIndex');
-    expect(ember).toContain('birthStartIndex={birthStartIndex}');
-  });
-
   it('survives rotation with the keyboard open and dismisses More cleanly', () => {
     const app = read('../App.tsx');
     expect(app).toContain('const buckets = new Map<number, number>()');
@@ -107,7 +63,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v87'");
+    expect(worker).toContain("const CACHE = 'typeverse-v93'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');

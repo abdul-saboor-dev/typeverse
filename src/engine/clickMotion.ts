@@ -1,13 +1,11 @@
 import type { CosmicScene } from './cosmic';
-import type { EmberScene } from './ember';
 import type { BloomScene, Point } from './scene';
 import type { WorldId } from './world';
 
 /**
  * Click and tap life. A tap never edits the words: Bloom finds
  * the nearest rose and pops drops from it, Cosmic finds the
- * nearest body and pulses its orbit, Ember ripples the
- * nearest letter. Bursts are transient stage
+ * nearest body and pulses its orbit. Bursts are transient stage
  * feedback, rendered with data-export-ignore and capped by the
  * adaptive quality tier, so exports and low-end phones stay clean.
  */
@@ -25,14 +23,6 @@ export interface ClickBurst {
 
 export interface BloomTapTarget {
   plantId: string;
-  x: number;
-  y: number;
-  radius: number;
-  distance: number;
-}
-
-export interface EmberTapTarget {
-  letterId: string;
   x: number;
   y: number;
   radius: number;
@@ -124,29 +114,6 @@ export function nearestCosmicTap(
   return best;
 }
 
-/** Nearest floating letter. A tap far from every letter still ripples
- * where it landed, like the other worlds. */
-export function nearestEmberTap(
-  scene: EmberScene,
-  point: Point,
-  maxDistance = 260,
-): EmberTapTarget | null {
-  let best: EmberTapTarget | null = null;
-  for (const letter of scene.letters) {
-    const distance = Math.hypot(point.x - letter.centre.x, point.y - letter.centre.y);
-    if (distance <= maxDistance && (!best || distance < best.distance)) {
-      best = {
-        letterId: letter.id,
-        x: letter.centre.x,
-        y: letter.centre.y,
-        radius: Math.max(42, letter.width * 0.62),
-        distance,
-      };
-    }
-  }
-  return best;
-}
-
 /** Visitor calls are delightful once, spammy every tap. A fixed
  * quiet gap keeps tap-summoned visits occasional. */
 export function visitorSummonReady(
@@ -168,8 +135,8 @@ export function clickDropCount(tier: 'high' | 'balanced' | 'low'): number {
 }
 
 const VISITOR_WORDS = new Set([
-  'bloom', 'cosmic', 'ember', 'typeverse', 'devjunex',
-  'butterfly', 'comet', 'firefly', 'fireflies',
+  'bloom', 'cosmic', 'typeverse', 'devjunex',
+  'butterfly', 'comet',
 ]);
 
 /** Typing a visitor word exactly calls the current world's

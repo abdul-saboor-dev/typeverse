@@ -72,7 +72,7 @@ describe('v71 more', () => {
   });
 
   it('memoises sublayers without memo breakers and bumps the cache', () => {
-    for (const file of ['BloomScene', 'CosmicScene', 'EmberScene']) {
+    for (const file of ['BloomScene', 'CosmicScene']) {
       const source = read(`../components/${file}.tsx`);
       expect(source).toContain('const backdropViewBox = useMemo');
       expect(source).toContain('viewBox={backdropViewBox}');
@@ -80,10 +80,8 @@ describe('v71 more', () => {
     const bloom = read('../components/BloomScene.tsx');
     expect(bloom).toContain('const PlantLayer = memo');
     expect(bloom).toContain('const Flower = memo');
-    const ember = read('../components/EmberScene.tsx');
-    expect(ember).toContain('const displayLetters = useMemo');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v87'");
+    expect(worker).toContain("const CACHE = 'typeverse-v93'");
   });
 
   it('wraps a 48-character poster phrase fast and losslessly', () => {
@@ -127,15 +125,13 @@ describe('v71 more', () => {
     const panel = read('../components/ExportPanel.tsx');
     expect(panel).toContain('decorative: true');
     expect(panel).toContain('Export preview spelling');
-    const ember = read('../components/EmberScene.tsx');
-    expect(ember).toContain('paint.lightStage ? 0.2 : 0.34');
   });
 
   it('keeps type symbols and a clean default address bar', () => {
     expect(sanitiseText('bloom \u00a9 \u00ae \u2122')).toBe('bloom \u00a9 \u00ae \u2122');
     const url = new URL(applyStyleUrl(
       'https://example.com/?style=original&spx=20.0&crw=0.018',
-      null, 'original', { spx: 20, crw: 0.018 },
+      null, 'original', { spx: 20, crw: 0.028 },
     ));
     expect(url.search).toBe('');
     const html = read('../../index.html');

@@ -15,7 +15,8 @@ import {
   type RunnerSegment,
 } from '../engine/scene';
 import { isLightColour, relativeLuminance, themedGarden, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
-import { DEFAULT_STYLE_PARAMS, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { DEFAULT_STYLE_PARAMS, crayonSaturate, crayonWidth, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { TYPEFACES, type TypefaceId } from '../engine/typefaces';
 import {
   fallingOpacity, fallingPopScale, popDropOpacity, popDropScale,
   type ButterflyPose, type FallingRose, type PopDrop,
@@ -78,6 +79,7 @@ interface Props {
   /** Preloader caret rides the typing word. Settled words carry none. */
   showCaret?: boolean;
   styleMode?: StyleMode;
+  typeface?: TypefaceId;
   styleParams?: StyleParams;
   butterflyPose?: ButterflyPose | null;
   /** Live duo poses. Undefined keeps the poster perch fallback. */
@@ -148,7 +150,6 @@ function resolveRenderStyle(
   quality: QualityProfile,
   controls: BloomMotion,
 ): RenderStyle {
-  const unit = 139 / Math.max(0.2, fitScale);
   const base: RenderStyle = {
     mode, params, uid,
     page: theme.page, text: theme.text, vine: theme.vine,
@@ -156,9 +157,7 @@ function resolveRenderStyle(
     flowerDeep: theme.flowerDeep, contour: theme.contour,
     vein: shade(theme.leaf, 0.5),
     fitScale,
-    // Intensity multiplier keeps min, default and max clearly
-    // apart on screen instead of moving by about a pixel.
-    crayonW: params.crw * unit * 1.1,
+    crayonW: crayonWidth(params.crw, fitScale),
     // Phone and export fits shrink local units hard, so crosses
     // grow to stay readable X stitches instead of halftone dots.
     // Smooth factor: a step at fitScale 0.6 re-gridded every
@@ -169,12 +168,14 @@ function resolveRenderStyle(
     controls,
   };
   if (mode === 'crayon') {
-    // Crayon at its lightest weight still reads bright: white type
-    // and red-orange roses on dark stages, full opacity.
+    // Solid wax: saturated flower, vine and leaf on every
+    // stage; white type on dark stages at full opacity.
+    base.flower = crayonSaturate(theme.flower);
+    base.flowerDeep = crayonSaturate(theme.flowerDeep, 0.22);
+    base.vine = crayonSaturate(theme.vine);
+    base.leaf = crayonSaturate(theme.leaf);
     if (relativeLuminance(theme.page) < 0.1) {
       base.text = '#ffffff';
-      base.flower = theme.flower;
-      base.flowerDeep = theme.flowerDeep;
       base.contour = '#fff3e8';
     }
   }
@@ -400,6 +401,9 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
             filter={rs.mode === 'crayon' && rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
           />
         ))}
+        {rs.mode === 'crayon' && (
+          <path d={headPath} fill={`url(#${rs.uid}-crayon-grain)`} />
+        )}
         {rs.mode === 'original' && rs.quality.tier !== 'low' && (
           <path
             d={headPath}
@@ -458,12 +462,13 @@ function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: 
   // seeded by phase so pairs never mirror as paddles.
   const w = l * (compact ? 0.09 + 0.026 * (0.5 + 0.5 * Math.sin(phase)) : 0.15 + 0.02 * (0.5 + 0.5 * Math.sin(phase)));
   const bend = compact ? Math.sin(phase * 1.7) * l * 0.07 : 0;
+  const blade = `M 0 0 C ${f(-w * 0.95)} ${f(-l * 0.16)}, ${f(-w * 1.05)} ${f(-l * 0.42)}, ${f(-w * 0.55)} ${f(-l * 0.76)} C ${f(-w * 0.3)} ${f(-l * 0.92)}, ${f(-w * 0.08)} ${f(-l * 0.97)}, ${f(w * 0.22 + bend)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`;
   return (
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
           stage colour, so no extra navy hue enters the palette. */}
       <path
-        d={`M 0 0 C ${f(-w * 0.95)} ${f(-l * 0.16)}, ${f(-w * 1.05)} ${f(-l * 0.42)}, ${f(-w * 0.55)} ${f(-l * 0.76)} C ${f(-w * 0.3)} ${f(-l * 0.92)}, ${f(-w * 0.08)} ${f(-l * 0.97)}, ${f(w * 0.22 + bend)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`}
+        d={blade}
         fill={
           rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-vine)`
           : Math.sin(phase) > 0 ? rs.leaf : rs.vine
@@ -472,6 +477,7 @@ function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: 
         stroke={rs.mode === 'cross-stitch' ? `url(#${rs.uid}-stitch-vine)` : rs.mode === 'crayon' ? rs.leaf : 'none'}
         strokeWidth={rs.mode === 'cross-stitch' ? rs.stitchCell * 0.62 : rs.crayonW * 0.55}
       />
+      {rs.mode === 'crayon' && <path d={blade} fill={`url(#${rs.uid}-crayon-grain)`} />}
       {rs.quality.tier !== 'low' && <path
         d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.02 + bend * 0.3)} ${f(-l * 0.38)}, ${f(l * 0.045 + bend * 0.7)} ${f(-l * 0.68)}, ${f(l * 0.055 + bend)} ${f(-l * 0.92)}`}
         fill="none"
@@ -508,7 +514,10 @@ const Leaf = memo(function Leaf({ leaf, theme, rs, mode = 'still', delayOverride
             ? { animationDuration: `${motionDuration(BIRTH_TIMING.unGrowMs, rs.controls.pruneMotion)}ms` }
             : undefined}
       >
-        <LeafShape length={leaf.length * (compact ? 0.84 + 0.18 * (0.5 + 0.5 * Math.cos(leaf.phase)) : 1)} theme={theme} rs={rs} compact={compact} phase={leaf.phase} />
+        <g className={mode === 'still' ? 'leaf-wind' : undefined}
+          style={mode === 'still' ? { animationDelay: `${-leaf.phase * 0.7}s`, animationDuration: `${2.7 + (leaf.phase % 1) * 1.1}s` } : undefined}>
+          <LeafShape length={leaf.length * (compact ? 0.84 + 0.18 * (0.5 + 0.5 * Math.cos(leaf.phase)) : 1)} theme={theme} rs={rs} compact={compact} phase={leaf.phase} />
+        </g>
       </g>
     </g>
   );
@@ -576,8 +585,10 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
       <g
         className="plant-sway"
         style={rs.controls.sway > 0 ? {
-          animationDuration: `${plant.swayDuration * 100 / rs.controls.sway}s`,
-          animationDelay: `${-plant.phase * 100 / rs.controls.sway}s`,
+          // Travelling wind wave: delay steps along the word so
+          // the gust passes letter to letter (windSway maths).
+          animationDuration: `${(plant.swayDuration * 0.82) * 100 / rs.controls.sway}s`,
+          animationDelay: `${-(plant.characterIndex * 0.44 + plant.phase * 0.13) * 100 / rs.controls.sway}s`,
         } : { animationName: 'none' }}
       >
         {showBack && (
@@ -925,7 +936,7 @@ const BloomClickBursts = memo(function BloomClickBursts({ bursts, rs }: { bursts
 });
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', typeface = 'playfair', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -983,7 +994,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
       style={{
         ...(rs.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
         ['--bloom-pop' as string]: String(controls.bloomPop / 100),
-        ['--sway-deg' as string]: `${1.15 * controls.sway / 100}deg`,
+        ['--sway-deg' as string]: `${2.1 * controls.sway / 100}deg`,
       } as React.CSSProperties}
     >
       <defs>
@@ -1027,10 +1038,21 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             </radialGradient>
           </>
         )}
+        {rs.mode === 'crayon' && (
+        <pattern id={`${uid}-crayon-grain`} width={Math.max(7, rs.crayonW * 1.7)} height={Math.max(7, rs.crayonW * 1.7)} patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+          {/* Wax grain: stage-coloured flecks erode every solid
+              fill, so crayon texture survives even where the
+              displacement filter is off (low quality, exports). */}
+          <circle cx={rs.crayonW * 0.32} cy={rs.crayonW * 0.4} r={Math.max(1.1, rs.crayonW * 0.16)} fill={rs.page} opacity="0.55" />
+          <circle cx={rs.crayonW * 1.18} cy={rs.crayonW * 0.95} r={Math.max(0.9, rs.crayonW * 0.12)} fill={rs.page} opacity="0.45" />
+          <path d={`M ${f(rs.crayonW * 0.1)} ${f(rs.crayonW * 1.35)} L ${f(rs.crayonW * 0.85)} ${f(rs.crayonW * 1.2)}`} stroke={rs.page} strokeWidth={Math.max(1, rs.crayonW * 0.13)} strokeLinecap="round" opacity="0.4" />
+          <circle cx={rs.crayonW * 1.45} cy={rs.crayonW * 0.25} r={Math.max(0.8, rs.crayonW * 0.1)} fill={rs.page} opacity="0.5" />
+        </pattern>
+        )}
         {rs.mode === 'crayon' && quality.crayonWarp && (
-        <filter id={`${uid}-rough`} x="-8%" y="-8%" width="116%" height="116%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.055" numOctaves="2" seed="7" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(1.2, (rs.crayonW) * 1.25)} />
+        <filter id={`${uid}-rough`} x="-20%" y="-20%" width="140%" height="140%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="7" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.min(8, Math.max(1.8, rs.crayonW * 0.55))} />
         </filter>
         )}
       </defs>
@@ -1097,11 +1119,11 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
           const glyph = anchor.char === ' ' ? '\u00A0' : anchor.char;
           const common = {
             className: 'scene-text',
-            fontFamily: "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif",
-            fontSize: scene.fontSize,
+            fontFamily: TYPEFACES[typeface].stack,
+            fontSize: scene.fontSize * TYPEFACES[typeface].scale,
             // Sturdier serif: weight 500 thickens the horizontals
             // and hairlines at stage scale.
-            fontWeight: 500,
+            fontWeight: TYPEFACES[typeface].weight,
             textAnchor: 'middle' as const,
             direction: run.direction,
             ...(run.direction === 'rtl' && run.endIndex > run.startIndex
@@ -1119,10 +1141,11 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
           if (rs.mode === 'crayon') {
             return (
               <g key={anchor.index} aria-hidden="true" style={{ transform }}><g style={{ transform: glyphScale, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
-                <text {...common} x={-1.6} y={1.1} fill={rs.text} stroke={rs.text}
-                  strokeWidth={rs.crayonW * 1.5} opacity="0.58" filter={rs.quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
-                <text {...common} x={0.8} y={-0.6} fill={rs.text} stroke={rs.text}
-                  strokeWidth={rs.crayonW * 0.9} opacity="1" filter={rs.quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
+                <text {...common} x={-rs.crayonW * 0.22} y={rs.crayonW * 0.15} fill={rs.text} stroke={rs.text}
+                  strokeWidth={rs.crayonW * 1.15} strokeLinejoin="round" opacity="0.45" filter={rs.quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
+                <text {...common} x={0} y={0} fill={rs.text} stroke={rs.text}
+                  strokeWidth={rs.crayonW * 0.75} strokeLinejoin="round" opacity="1" filter={rs.quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
+                <text {...common} x={0} y={0} fill={`url(#${uid}-crayon-grain)`} stroke="none" aria-hidden="true">{glyph}</text>
               </g></g>
             );
           }

@@ -5,7 +5,9 @@
  * fall back to a generic serif whose advances misalign the
  * stems from the letters. */
 
-const cached = new Map<boolean, Promise<string>>();
+import { TYPEFACES, type TypefaceId } from './typefaces';
+
+const cached = new Map<string, Promise<string>>();
 
 async function fetchAsDataUri(path: string): Promise<string> {
   // A hung font fetch used to hang the whole export with
@@ -74,9 +76,15 @@ export function fontEmbedCovers(text: string, css: string): boolean {
   });
 }
 
-export function loadFontEmbedCss(text = '', signal?: AbortSignal): Promise<string> {
+export function loadFontEmbedCss(
+  text = '',
+  signal?: AbortSignal,
+  typeface: TypefaceId = 'playfair',
+): Promise<string> {
+  const face = TYPEFACES[typeface];
   const includeExt = needsLatinExt(text);
-  let pending = cached.get(includeExt);
+  const cacheKey = `${typeface}:${includeExt}`;
+  let pending = cached.get(cacheKey);
   if (!pending) {
     let partialExtFailure = false;
     pending = (async () => {
@@ -84,31 +92,31 @@ export function loadFontEmbedCss(text = '', signal?: AbortSignal): Promise<strin
         // Per-face settling: a latin-ext failure must not
         // discard a latin face that already arrived.
         const [latinResult, extResult] = await Promise.allSettled([
-          fetchAsDataUri('fonts/playfair-500.woff2'),
-          includeExt ? fetchAsDataUri('fonts/playfair-500-ext.woff2') : Promise.resolve(''),
+          fetchAsDataUri(face.latinFile),
+          includeExt ? fetchAsDataUri(face.extFile) : Promise.resolve(''),
         ]);
         if (latinResult.status !== 'fulfilled') return '';
         partialExtFailure = includeExt
           && (extResult.status !== 'fulfilled' || !extResult.value);
-        const face = (uri: string, range: string) =>
-          `@font-face{font-family:'Playfair Display';font-style:normal;`
-          + `font-weight:500;src:url(${uri}) format('woff2');unicode-range:${range}}`;
-        const latinFace = face(latinResult.value, 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD');
+        const faceCss = (uri: string, range: string) =>
+          `@font-face{font-family:'${face.family}';font-style:normal;`
+          + `font-weight:${face.weight};src:url(${uri}) format('woff2');unicode-range:${range}}`;
+        const latinFace = faceCss(latinResult.value, 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD');
         return includeExt && extResult.status === 'fulfilled' && extResult.value
-          ? latinFace + face(extResult.value, 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+20B9,U+2113,U+2C60-2C7F,U+A720-A7FF')
+          ? latinFace + faceCss(extResult.value, 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+20B9,U+2113,U+2C60-2C7F,U+A720-A7FF')
           : latinFace;
       } catch {
         return '';
       }
     })();
-    cached.set(includeExt, pending);
+    cached.set(cacheKey, pending);
     // A transient failure must not poison the session: evict
     // empty results so the next export retries the fetch.
     void pending.then((css) => {
       // Partial latin-only CSS is usable for this save, but must
       // not poison later ext exports after one transient failure.
-      if ((!css || partialExtFailure) && cached.get(includeExt) === pending) {
-        cached.delete(includeExt);
+      if ((!css || partialExtFailure) && cached.get(cacheKey) === pending) {
+        cached.delete(cacheKey);
       }
     });
   }

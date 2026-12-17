@@ -370,48 +370,90 @@ def draw_tracked_text(
 
 
 def make_og(playfair: Path, plex: Path) -> Image.Image:
+    """Two rows, one per world: Bloom roses over a plum stage,
+    Cosmic planets over a blue-black void. The wordmark sits
+    whole inside both rows; nothing clips the text."""
     width, height = 1200, 630
-    image = draw_background(width, height)
-    draw_stars(image, width, height, (238, 190, 962, 520), 92, 44)
-
+    row = height // 2
+    image = Image.new("RGBA", (width * SCALE, height * SCALE), (23, 10, 14, 255))
     draw = ImageDraw.Draw(image, "RGBA")
-    # Bloom corner: rose, bud, vine and leaves stay left of x=252.
-    vine = bezier((42, 574), (88, 500), (154, 492), (218, 438))
-    draw.line(points(vine), fill=BLUE, width=round(7 * SCALE))
-    draw_leaf(image, (82, 526), (218, 472), 34, BLUE, 0.10)
-    draw_leaf(image, (72, 558), (196, 548), 27, (48, 82, 220, 255), -0.04)
-    draw_rose(image, 132, 128, 72, -10)
-    draw_rose(image, 226, 82, 34, 18)
-    draw_leaf(image, (150, 190), (238, 150), 22, TEAL, 0.08)
+    draw.rectangle(scaled_box((0, row, width, height)), fill=(3, 6, 18, 255))
 
-    # Cosmic corner: planet, ring and moon stay right of x=948.
-    draw_planet(image, 1042, 128, 58)
-    draw_moon(image, 1058, 500, 34)
+    # Corner colour fields per row, blurred so no hard seam
+    # crosses the lettering.
+    glow = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    glow_draw = ImageDraw.Draw(glow)
+    glow_draw.ellipse(scaled_box((-260, -190, 480, 330)), fill=(64, 22, 42, 205))
+    glow_draw.ellipse(scaled_box((780, -120, 1440, 300)), fill=(52, 16, 34, 170))
+    glow_draw.ellipse(scaled_box((-240, 360, 420, 820)), fill=(16, 28, 84, 190))
+    glow_draw.ellipse(scaled_box((760, 330, 1440, 760)), fill=(20, 42, 110, 200))
+    glow = glow.filter(ImageFilter.GaussianBlur(64 * SCALE))
+    image.alpha_composite(glow)
+
+    # Cosmic row stars, kept out of the wordmark zone.
     draw = ImageDraw.Draw(image, "RGBA")
-    draw.ellipse(scaled_box((966, 454, 978, 466)), fill=CORAL_LIGHT)
-    draw.ellipse(scaled_box((1120, 426, 1130, 436)), fill=BLUE_LIGHT)
+    rng = random.Random(44)
+    placed = 0
+    while placed < 110:
+        x = rng.uniform(24, width - 24)
+        y = rng.uniform(row + 18, height - 18)
+        if 170 <= x <= 1030 and row + 52 <= y <= height - 52:
+            continue
+        radius = rng.choice((0.8, 1.0, 1.3, 1.7, 2.1))
+        draw.ellipse(
+            scaled_box((x - radius, y - radius, x + radius, y + radius)),
+            fill=(235, 240, 255, rng.randint(80, 200)),
+        )
+        placed += 1
 
-    title_font = ImageFont.truetype(str(playfair), round(118 * SCALE))
-    tagline_font = ImageFont.truetype(str(plex), round(31 * SCALE))
+    # Bloom row: a weaving vine behind the letters, roses and
+    # leaves over them at the edges.
+    vine = bezier((30, 252), (360, 148), (780, 288), (1170, 118))
+    draw.line(points(vine), fill=(*BLUE[:3], 215), width=round(5 * SCALE))
+    vine_low = bezier((80, 72), (430, 196), (820, 88), (1130, 224))
+    draw.line(points(vine_low), fill=(48, 82, 220, 130), width=round(3 * SCALE))
+
+    # Cosmic row: one wide orbit ellipse behind the letters.
+    orbit = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    orbit_draw = ImageDraw.Draw(orbit, "RGBA")
+    orbit_draw.ellipse(
+        scaled_box((90, row + 62, 1110, height - 58)),
+        outline=(*BLUE_LIGHT[:3], 150), width=round(3 * SCALE),
+    )
+    orbit = orbit.rotate(6, resample=Image.Resampling.BICUBIC,
+                         center=(600 * SCALE, (row + row // 2) * SCALE))
+    image.alpha_composite(orbit)
+
+    title_font = ImageFont.truetype(str(playfair), round(168 * SCALE))
+    bloom_box = draw_tracked_text(image, 600, 56, "Typeverse", title_font, CREAM, tracking=1)
+    cosmic_box = draw_tracked_text(
+        image, 600, row + 56, "Typeverse", title_font, (247, 243, 255, 255), tracking=1,
+    )
+
+    draw_leaf(image, (202, 232), (306, 196), 20, BLUE, 0.10)
+    draw_leaf(image, (880, 84), (992, 132), 22, TEAL, -0.06)
+    draw_leaf(image, (120, 120), (226, 82), 20, (48, 82, 220, 255), 0.08)
+    draw_rose(image, 152, 108, 56, -10)
+    draw_rose(image, 1052, 214, 44, 16)
+    draw_rose(image, 262, 248, 32, 22)
+    draw_rose(image, 936, 66, 28, -18)
+
+    draw_planet(image, 126, row + 162, 44)
+    draw_planet(image, 1046, row + 232, 30)
+    draw_moon(image, 1078, row + 74, 28)
+    draw = ImageDraw.Draw(image, "RGBA")
+    draw.ellipse(scaled_box((228, row + 238, 242, row + 252)), fill=CORAL_LIGHT)
+    draw.ellipse(scaled_box((958, row + 52, 968, row + 62)), fill=BLUE_LIGHT)
+
+    # Quiet world labels in the clear corners.
     label_font = ImageFont.truetype(str(plex), round(17 * SCALE))
-    title_box = draw_tracked_text(image, 600, 218, "TYPEVERSE", title_font, CREAM, tracking=3)
+    draw_tracked_text(image, 92, 30, "BLOOM", label_font, (255, 183, 166, 255), tracking=3)
+    draw_tracked_text(image, 104, height - 48, "COSMIC", label_font, BLUE_LIGHT, tracking=3)
 
-    draw = ImageDraw.Draw(image, "RGBA")
-    rule_y = 382
-    draw.line(points([(548, rule_y), (596, rule_y)]), fill=CORAL, width=round(3 * SCALE))
-    draw.line(points([(604, rule_y), (652, rule_y)]), fill=BLUE_LIGHT, width=round(3 * SCALE))
-    draw_tracked_text(image, 600, 408, "Type. Watch worlds grow.", tagline_font, MUTED, tracking=0.4)
-
-    # World labels are centred in the clear zone, with no object behind them.
-    label_y = 486
-    bloom_box = draw_tracked_text(image, 522, label_y, "BLOOM", label_font, (255, 183, 166, 255), tracking=3)
-    cosmic_box = draw_tracked_text(image, 678, label_y, "COSMIC", label_font, BLUE_LIGHT, tracking=3)
-    draw = ImageDraw.Draw(image, "RGBA")
-    draw.ellipse(scaled_box((596, label_y + 8, 604, label_y + 16)), fill=(170, 178, 205, 255))
-
-    # Guard the design contract in code: title remains inside the safe zone.
-    assert title_box[0] > 250 and title_box[2] < 950, title_box
-    assert bloom_box[2] < 596 and cosmic_box[0] > 604
+    # Guard the design contract: both wordmarks whole, in-row.
+    for box, top in ((bloom_box, 0), (cosmic_box, row)):
+        assert 120 < box[0] and box[2] < 1080, box
+        assert top + 24 < box[1] and box[3] < top + row - 18, box
     return image.resize((width, height), Image.Resampling.LANCZOS)
 
 
@@ -448,12 +490,13 @@ def save_png(image: Image.Image, path: Path) -> None:
 
 
 def main() -> None:
-    # Icons only. public/og-image.png is the current three-world
-    # artwork; make_og above is the retired two-world design and
-    # must never overwrite it.
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
         playfair = font_path(PUBLIC / "fonts" / "playfair-500.woff2", directory)
+        plex = font_path(PUBLIC / "fonts" / "plex-mono-500.woff2", directory)
+
+        og = make_og(playfair, plex)
+        save_png(og, PUBLIC / "og-image.png")
 
         icon = make_icon(playfair)
         maskable = make_icon(playfair, maskable=True)

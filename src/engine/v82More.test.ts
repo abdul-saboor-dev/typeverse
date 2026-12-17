@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { initialButterflyDuo, stepButterflyDuo } from './life';
 import { glyphRuns, layoutText, X_HEIGHT } from './scene';
 
@@ -85,15 +84,12 @@ describe('v82 more', () => {
     expect(Math.abs(duo.lonely.pose.x - 420)).toBeLessThan(2);
   });
 
-  it('lands glyphs with growth: only condense and wind spring glide', () => {
+  it('lands glyphs with growth: only condense glides', () => {
     for (const file of ['../components/BloomScene.tsx', '../components/CosmicScene.tsx']) {
       const scene = read(file);
       expect(scene).toContain('const glyphScale');
       expect(scene).not.toContain("style={{ transform, transition:");
     }
-    const ember = read('../components/EmberScene.tsx');
-    expect(ember).toContain('translate(${f(letter.anchor.x)}px');
-    expect(ember).toContain('translate(${f(pull.x)}px');
   });
 
   it('pauses transient timers under Help instead of expiring unseen', () => {
@@ -123,27 +119,7 @@ describe('v82 more', () => {
     expect(front / total).toBeLessThan(0.55);
   });
 
-  it('roots Ember flames higher, smaller, mostly behind type', () => {
-    let front = 0;
-    let above = 0;
-    for (const seed of [1, 7, 42, 99]) {
-      const scene = generateEmberScene('ember garden kindle quiet', seed);
-      for (const wisp of scene.wisps) {
-        expect(wisp.size).toBeLessThanOrEqual(X_HEIGHT * 0.93);
-        if (wisp.above) {
-          above += 1;
-          if (wisp.layer === 'front') front += 1;
-          expect(wisp.root.y).toBeLessThan(-X_HEIGHT * 0.24);
-        }
-      }
-    }
-    expect(front / above).toBeLessThan(0.45);
-    const emberScene = read('../components/EmberScene.tsx');
-    expect(emberScene).toContain('paint.compact ? 32 : 38');
-    expect(emberScene).toContain('paint.compact ? 3.2 : 3.6');
-  });
-
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v87'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v93'");
   });
 });

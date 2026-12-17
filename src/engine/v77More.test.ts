@@ -31,7 +31,7 @@ describe('v77 more', () => {
 
   it('keeps non-Latin words in export filenames', () => {
     expect(exportFileStem('bloom', '你好 world', '4:5')).toContain('你好');
-    expect(exportFileStem('ember', 'سلام', '1:1')).toContain('سلام');
+    expect(exportFileStem('cosmic', 'سلام', '1:1')).toContain('سلام');
   });
 
   it('commits IME drafts before paste and drop, flushes the session draft', () => {
@@ -67,14 +67,11 @@ describe('v77 more', () => {
     expect(app).toContain('palette restored');
   });
 
-  it('gives Ember smoke and flame presence, calms Cosmic edges', () => {
-    const ember = read('../components/EmberScene.tsx');
-    expect(ember).toContain('paint.lightStage ? 0.52 : 0.62');
-    expect(ember).toContain('form.size / 112');
+  it('calms Cosmic edges', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('paint.compact ? 1.02 : 1');
     expect(cosmic).toContain('M 0 0 L -64 -14');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v87'");
+    expect(worker).toContain("const CACHE = 'typeverse-v93'");
   });
 });

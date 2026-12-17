@@ -2,7 +2,7 @@
  * Authored motion pace for every world.
  *
  * Animation timing is part of each world's design, not a user
- * setting. Bloom, Cosmic and Ember keep their signature movement at
+ * setting. Bloom and Cosmic keep their signature movement at
  * these fixed values on stage, in Poster and in exports, so a
  * saved file always carries the timing its label promises.
  * Values are percentages of the authored base durations in the
@@ -43,28 +43,6 @@ export const BLOOM_MOTION: BloomMotion = {
   pruneMotion: 100,
   ambient: 50,
   tapBloom: 100,
-  visitorCall: 100,
-};
-
-export interface EmberMotion {
-  sparkSpeed: number;
-  smokeSpeed: number;
-  birthSpeed: number;
-  ashSpeed: number;
-  windSpring: number;
-  visitorSpeed: number;
-  tapFlare: number;
-  visitorCall: number;
-}
-
-export const EMBER_MOTION: EmberMotion = {
-  sparkSpeed: 100,
-  smokeSpeed: 100,
-  birthSpeed: 100,
-  ashSpeed: 100,
-  windSpring: 100,
-  visitorSpeed: 100,
-  tapFlare: 100,
   visitorCall: 100,
 };
 

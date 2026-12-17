@@ -3,10 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CosmicScene } from '../components/CosmicScene';
-import { EmberScene } from '../components/EmberScene';
 import { BACKGROUNDS } from '../themes/backgrounds';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { fontEmbedCovers, needsLatinExt } from './fontEmbed';
 import { X_HEIGHT } from './scene';
 import { sanitiseText } from './urlState';
@@ -15,28 +13,6 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
 
 describe('v72 more', () => {
-  it('keeps Ember flames off glyph counters and sparks small', () => {
-    for (const seed of [1, 7, 42, 20261216]) {
-      const scene = generateEmberScene('ember garden', seed);
-      // About 40% of above flames weave in front, like Bloom.
-      expect(scene.wisps.filter((wisp) => wisp.above && wisp.layer === 'front').length)
-        .toBeLessThanOrEqual(5);
-      // Front weave still exists below the baseline.
-      expect(scene.wisps.some((wisp) => !wisp.above && wisp.layer === 'front'))
-        .toBe(true);
-      const maxSize = Math.max(...scene.wisps.map((wisp) => wisp.size));
-      expect(maxSize).toBeGreaterThan(72);
-      // Hero wisps lead the hierarchy, capped near x-height.
-      expect(maxSize).toBeLessThan(135);
-      expect(Math.max(...scene.sparks.map((spark) => spark.radius)))
-        .toBeLessThanOrEqual(5.5);
-      for (const ribbon of scene.ribbons) {
-        expect(Math.max(...ribbon.sparks.map((spark) => spark.r)))
-          .toBeLessThanOrEqual(5.6);
-      }
-    }
-  });
-
   it('caps Cosmic bodies, keeps the front weave and append stability', () => {
     let front = 0;
     let total = 0;
@@ -78,29 +54,6 @@ describe('v72 more', () => {
     // further collapsed detail at phone size.
     expect(cosmic(390)).not.toContain('scale(0.94)');
     expect(cosmic(1280)).not.toContain('scale(0.94)');
-
-    const ember = (width: number, theme = BACKGROUNDS.paper) => renderToStaticMarkup(
-      createElement(EmberScene, {
-        scene: generateEmberScene('ember', 7),
-        theme,
-        stillIds: new Set<string>(),
-        ghosts: [],
-        displayText: 'ember',
-        viewBox: { x: 0, y: 0, width, height: 600 },
-        fit,
-        exportFit: fit,
-        caretStill: true,
-        hideCaret: true,
-      }),
-    );
-    expect(ember(390)).toContain('stroke-width="32"');
-    expect(ember(1280)).toContain('stroke-width="38"');
-    // Light palettes separate flame tones instead of one flat red.
-    // Tomato flames are cream on red, never collapsed to black.
-    const paper = ember(1280);
-    expect(paper).toContain(BACKGROUNDS.paper.flower);
-    const tomato = ember(1280, BACKGROUNDS.tomato);
-    expect(tomato).toContain(`fill="${BACKGROUNDS.tomato.flower}"`);
   });
 
   it('commits IME drafts on blur and mode switch', () => {
@@ -151,7 +104,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v87');
+    expect(read('../../public/sw.js')).toContain('typeverse-v93');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');

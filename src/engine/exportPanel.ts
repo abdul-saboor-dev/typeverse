@@ -57,9 +57,6 @@ const easeInOut = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
 export function exportMotionLabel(motion: ExportMotionId, world: WorldId): string {
-  if (world === 'ember') {
-    return { sway: 'Ember sway', grow: 'Kindle', typed: 'Reveal' }[motion];
-  }
   if (world === 'cosmic') {
     return { sway: 'Orbit drift', grow: 'Open and settle', typed: 'Reveal' }[motion];
   }
@@ -77,14 +74,7 @@ export function exportMotionFrame(
   switch (motion) {
     case 'sway': {
       const step = Math.sin(t * Math.PI * 4 + 0.7);
-      return world === 'ember' ? {
-        scale: 1 + 0.009 * wave * amplitude,
-        rotateDeg: 0.3 * amplitude * Math.sin(t * Math.PI * 2 + 0.5),
-        translateX: (7 * wave + 2 * step) * amplitude,
-        translateY: 5 * amplitude * Math.sin(t * Math.PI * 2 + 1.2),
-        opacity: 1,
-        reveal: 1,
-      } : world === 'cosmic' ? {
+      return world === 'cosmic' ? {
         scale: 1 + 0.01 * wave * amplitude,
         rotateDeg: 0.34 * amplitude * Math.sin(t * Math.PI * 2),
         translateX: 12 * amplitude * Math.cos(t * Math.PI * 2),
@@ -109,8 +99,8 @@ export function exportMotionFrame(
       const bloom = easeInOut(clamp01(t / 0.5)) * (1 - easeInOut(clamp01((t - 0.68) / 0.32)));
       return {
         scale: 1 + (-0.04 + 0.05 * bloom) * amplitude,
-        rotateDeg: world === 'cosmic' ? (-1.1 + 1.7 * bloom) * amplitude : world === 'ember' ? 0.2 * bloom * amplitude : 0.35 * bloom * amplitude,
-        translateX: world === 'cosmic' ? 8 * bloom * amplitude : world === 'ember' ? 6 * bloom * amplitude : 2 * bloom * amplitude,
+        rotateDeg: world === 'cosmic' ? (-1.1 + 1.7 * bloom) * amplitude : 0.35 * bloom * amplitude,
+        translateX: world === 'cosmic' ? 8 * bloom * amplitude : 2 * bloom * amplitude,
         translateY: -4 * bloom * amplitude,
         opacity: 1,
         reveal,
@@ -138,8 +128,11 @@ export function exportMotionFrame(
  * lines are balanced around that count. A fixed seven-character
  * column made long square posters shrink into a narrow stack
  * with huge side margins, even though fewer, longer lines would
- * render far larger. Word breaks win unless a word itself must
- * chunk; graphemes never split.
+ * render far larger. Words never break: a long word scales
+ * whole inside the frame, and only a word that cannot fit
+ * even at the minimum readable scale may split, balanced.
+ * At the 48-char cap that threshold is effectively
+ * unreachable, which is the point. Graphemes never split.
  */
 const graphemes = graphemeUnits;
 
@@ -180,6 +173,17 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
     : aspect >= 1.6 ? 22 : aspect >= 0.75 ? 10 : 8;
   if (units.length <= maxChars && totalWeight <= maxWeight) return [trimmed];
 
+  // A single spaceless word stays one line scaled whole
+  // unless even the minimum readable scale cannot fit it in
+  // this frame; only then may it split, balanced, below.
+  const MIN_READABLE_SCALE = 0.12;
+  const singleWord = !trimmed.includes(' ');
+  if (singleWord
+    && (spec.width * 0.82) / (totalWeight * 96 + 44) >= MIN_READABLE_SCALE) {
+    return [trimmed];
+  }
+  const maySplitWords = singleWord;
+
   const minLineChars = aspect >= 1.6 ? 12 : frame === '9:16' ? 6 : 7;
   const maxLines = Math.max(2, Math.ceil(units.length / minLineChars));
 
@@ -209,6 +213,10 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
       } else {
         // Leave at least one grapheme for every remaining line.
         for (let end = pos + 1; end <= units.length - linesLeft + 1; end += 1) {
+          // Breaks land on spaces only. The one exception is a
+          // single word too wide for the frame at the minimum
+          // readable scale, handled by maySplitWords.
+          if (!maySplitWords && units[end - 1] !== ' ' && units[end] !== ' ') continue;
           const seg = segment(pos, end);
           if (!seg) continue;
           const rest = solve(end, linesLeft - 1);
