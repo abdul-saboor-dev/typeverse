@@ -29,6 +29,9 @@ import {
   type StyleMode, type StyleParams,
 } from '../engine/styleModes';
 import { posterExportSummary } from '../engine/panel';
+import {
+  POSTER_MOTION_COPY, elementMotionTransform, growthOrdinal, posterElementMotion, posterVisitorPose,
+} from '../engine/posterMotion';
 import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
 import {
   pruneCloneForLayer, resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata,
@@ -82,6 +85,22 @@ interface Props {
 }
 
 const POSTER_SIZE = 1000;
+
+/** Centre of a growth group in scene coordinates. getBBox is
+ * local geometry, so the base translate rides on top. */
+function growthCentre(el: SVGGraphicsElement): { x: number; y: number } {
+  try {
+    const box = el.getBBox();
+    const base = el.getAttribute('transform') ?? '';
+    const match = /translate\(\s*([\-0-9.]+)[ ,]+([\-0-9.]+)\s*\)/.exec(base);
+    return {
+      x: box.x + box.width / 2 + (match ? Number(match[1]) : 0),
+      y: box.y + box.height / 2 + (match ? Number(match[2]) : 0),
+    };
+  } catch {
+    return { x: 0, y: 0 };
+  }
+}
 
 /** canvas.toBlob with Cancel honoured during the encode, not
  * only after it finishes. */
@@ -323,16 +342,13 @@ export function Poster({
   }, []);
   const theme = BACKGROUNDS[background];
   const fileStem = `${exportFileStem(world, text)}-poster`;
-  const motionLabels = world === 'cosmic'
-    ? { breathe: 'Orbit drift', 'grow-wither': 'Open and settle', typed: 'Reveal', gust: 'Solar wind', reach: 'Orbit reach', scatter: 'Drift and fade', visitor: 'Visitor sway' }
-    : world === 'ember'
-      ? { breathe: 'Ember sway', 'grow-wither': 'Kindle', typed: 'Reveal', gust: 'Wind gust', reach: 'Flame stretch', scatter: 'Ash drift', visitor: 'Visitor sway' }
-      : null;
-  const motionDescriptions = world === 'cosmic'
-    ? { breathe: 'Whole artwork drifts and swells gently', 'grow-wither': 'Artwork opens over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop', gust: 'Whole artwork leans like solar wind', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Comet in preview, gentle sway in saved loop' }
-    : world === 'ember'
-      ? { breathe: 'Whole artwork sways like smoke', 'grow-wither': 'Artwork kindles over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop', gust: 'Whole artwork leans like a wind gust', reach: 'Whole artwork stretches upward', scatter: 'Whole artwork drifts and fades', visitor: 'Fireflies in preview, gentle sway in saved loop' }
-      : null;
+  const motionCopy = POSTER_MOTION_COPY[world];
+  const motionLabels = Object.fromEntries(
+    Object.entries(motionCopy).map(([id, copy]) => [id, copy.label]),
+  ) as Record<PosterPresetId, string>;
+  const motionDescriptions = Object.fromEntries(
+    Object.entries(motionCopy).map(([id, copy]) => [id, copy.description]),
+  ) as Record<PosterPresetId, string>;
   const preset = POSTER_PRESETS.find((item) => item.id === presetId) ?? POSTER_PRESETS[0];
   const durationSeconds = preset.durationSeconds;
   const hasWords = text.trim().length > 0;
@@ -396,10 +412,10 @@ export function Poster({
     setPreviewNonce((n) => n + 1);
     setVisitorLoop((n) => n + 1);
     announce(world === 'cosmic'
-      ? 'Comet visitor called into the poster preview'
+      ? 'Comet visitor called. It crosses the preview and the saved loop'
       : world === 'ember'
-        ? 'Fireflies called into the poster preview'
-        : 'Butterfly visitor called into the poster preview');
+        ? 'Fireflies called. They cross the preview and the saved loop'
+        : 'Butterfly visitor called. It crosses the preview and the saved loop');
   };
   const effectiveSettled = settledPreview || reducedMotion;
   const frame = effectiveSettled
@@ -466,6 +482,7 @@ export function Poster({
   const serialiseExportSvg = (
     lines: ReturnType<typeof decorateLines>,
     layer: SvgExportLayer = 'composite',
+    atProgress?: number,
   ): string | null => {
     const parts: string[] = [];
     const count = layer === 'backdrop' ? Math.min(1, lines.length) : lines.length;
@@ -500,6 +517,32 @@ export function Poster({
         }
       });
       pruneCloneForLayer(clone, layer);
+      if (atProgress !== undefined && layer !== 'backdrop') {
+        // Per-element motion baked into this frame: plants,
+        // systems and wisps move themselves in the saved file,
+        // not just the whole artwork sliding around.
+        const liveGroups = svg.querySelectorAll<SVGGraphicsElement>('[data-growth-id]');
+        const cloneGroups = clone.querySelectorAll('[data-growth-id]');
+        const total = Math.max(1, graphemeLength(text.trim()));
+        cloneGroups.forEach((group, index) => {
+          const ordinal = growthOrdinal(group.getAttribute('data-growth-id') ?? '', index);
+          const motion = posterElementMotion(world, presetId, atProgress, ordinal, total);
+          const live = liveGroups[index];
+          const centre = live ? growthCentre(live) : { x: 0, y: 0 };
+          const transform = elementMotionTransform(
+            motion, centre, group.getAttribute('transform'),
+          );
+          group.setAttribute('transform', transform);
+          const styled = group as unknown as HTMLElement;
+          styled.style.transform = transform;
+          styled.style.transformBox = 'view-box';
+          styled.style.transformOrigin = '0 0';
+          const baseOpacity = Number(group.getAttribute('opacity') ?? '1');
+          group.setAttribute('opacity', String(
+            Math.max(0, Math.min(1, (Number.isFinite(baseOpacity) ? baseOpacity : 1) * motion.opacity)),
+          ));
+        });
+      }
       const fitGroup = clone.querySelector('.scene-fit');
       if (fitGroup) {
         fitGroup.setAttribute('transform', `translate(${fit.tx.toFixed(1)} ${fit.ty.toFixed(1)}) scale(${fit.scale})`);
@@ -527,15 +570,18 @@ export function Poster({
   const loadExportImage = async (
     layer: SvgExportLayer = 'composite',
     signal?: AbortSignal,
+    atProgress?: number,
+    sizeOverride?: number,
   ): Promise<HTMLImageElement> => {
     await ensureExportSource();
     // Preview lines already carry the full-word layout. Recomputing
     // them per layer repeated the wrap and scene generation.
-    const raw = serialiseExportSvg(previewLines, layer);
+    const raw = serialiseExportSvg(previewLines, layer, atProgress);
     const fontCss = layer === 'backdrop' ? '' : await loadFontEmbedCss(text, signal);
     if (layer !== 'backdrop') fontFallbackRef.current = !fontEmbedCovers(text, fontCss);
     const embedded = raw ? embedFontInSvg(raw, fontCss) : null;
-    const markup = embedded ? resizeSvgMarkup(embedded, exportSize, exportSize) : null;
+    const rasterSize = sizeOverride ?? exportSize;
+    const markup = embedded ? resizeSvgMarkup(embedded, rasterSize, rasterSize) : null;
     if (!markup) throw new Error('Poster not ready');
     if (signal?.aborted) throw new Error('Export cancelled');
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
@@ -559,7 +605,99 @@ export function Poster({
     }
   };
 
-  /** Draw one motion frame of the poster onto a square canvas. */
+  /** The visitor in the saved file, drawn on canvas at the
+   * same deterministic pose the preview suggests: butterfly,
+   * comet or fireflies crossing edge to edge. */
+  const drawVisitor = (
+    context: CanvasRenderingContext2D,
+    size: number,
+    atProgress: number,
+  ) => {
+    if (presetId !== 'visitor') return;
+    const pose = posterVisitorPose(world, atProgress);
+    const unit = size / 1000;
+    const x = pose.x * size;
+    const y = pose.y * size;
+    context.save();
+    context.translate(x, y);
+    context.rotate((pose.angleDeg * Math.PI) / 180);
+    context.globalAlpha = Math.max(0, Math.min(1, pose.presence * 1.6));
+    if (world === 'cosmic') {
+      const tail = context.createLinearGradient(-300 * unit, 0, 0, 0);
+      tail.addColorStop(0, 'rgba(255,255,255,0)');
+      tail.addColorStop(1, theme.contour);
+      context.strokeStyle = tail;
+      context.lineCap = 'round';
+      for (const [dy, width] of [[-34, 7], [0, 10], [30, 6]] as const) {
+        context.lineWidth = width * unit;
+        context.beginPath();
+        context.moveTo(-290 * unit, dy * 1.6 * unit);
+        context.lineTo(0, dy * 0.3 * unit);
+        context.stroke();
+      }
+      context.fillStyle = theme.contour;
+      context.beginPath(); context.arc(0, 0, 17 * unit, 0, Math.PI * 2); context.fill();
+      context.fillStyle = theme.vine;
+      context.beginPath(); context.arc(0, 0, 8 * unit, 0, Math.PI * 2); context.fill();
+    } else if (world === 'ember') {
+      for (const [dx, dy, r] of [[0, 0, 13], [-120, 64, 9]] as const) {
+        const glow = context.createRadialGradient(dx * unit, dy * unit, 0, dx * unit, dy * unit, r * 4 * unit);
+        glow.addColorStop(0, theme.contour);
+        glow.addColorStop(0.35, theme.flower);
+        glow.addColorStop(1, 'rgba(255,160,60,0)');
+        context.fillStyle = glow;
+        context.beginPath(); context.arc(dx * unit, dy * unit, r * 4 * unit, 0, Math.PI * 2); context.fill();
+        context.fillStyle = theme.text;
+        context.beginPath(); context.arc(dx * unit, dy * unit, r * 0.42 * unit, 0, Math.PI * 2); context.fill();
+        // Wings flutter either side of the glowing body.
+        context.fillStyle = theme.contour;
+        context.globalAlpha *= 0.55;
+        for (const side of [-1, 1]) {
+          context.save();
+          context.translate(dx * unit, dy * unit);
+          context.rotate(side * (0.7 + 0.35 * pose.flap));
+          context.beginPath();
+          context.ellipse(side * r * 1.5 * unit, -r * 0.6 * unit, r * 1.5 * unit, r * 0.55 * unit, side * 0.5, 0, Math.PI * 2);
+          context.fill();
+          context.restore();
+        }
+        context.globalAlpha = Math.max(0, Math.min(1, pose.presence * 1.6));
+      }
+    } else {
+      const flapScale = 0.35 + 0.65 * Math.abs(pose.flap);
+      for (const side of [-1, 1]) {
+        context.save();
+        context.scale(side * flapScale, 1);
+        context.fillStyle = theme.flower;
+        context.beginPath();
+        context.ellipse(34 * unit, -22 * unit, 36 * unit, 24 * unit, -0.55, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = theme.flowerDeep;
+        context.beginPath();
+        context.ellipse(28 * unit, 20 * unit, 28 * unit, 19 * unit, 0.6, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = theme.contour;
+        context.beginPath(); context.arc(38 * unit, -24 * unit, 7 * unit, 0, Math.PI * 2); context.fill();
+        context.restore();
+      }
+      context.strokeStyle = theme.text;
+      context.lineWidth = 7 * unit;
+      context.lineCap = 'round';
+      context.beginPath(); context.moveTo(0, -34 * unit); context.lineTo(0, 34 * unit); context.stroke();
+      context.lineWidth = 3.5 * unit;
+      for (const side of [-1, 1]) {
+        context.beginPath();
+        context.moveTo(0, -32 * unit);
+        context.quadraticCurveTo(side * 16 * unit, -52 * unit, side * 26 * unit, -58 * unit);
+        context.stroke();
+      }
+    }
+    context.restore();
+  };
+
+  /** Draw one motion frame of the poster onto a square canvas.
+   * Element motion is baked into the image; the whole-frame
+   * carrier stays gentle so type never swims. */
   const drawFrame = (
     context: CanvasRenderingContext2D,
     backdropImage: HTMLImageElement | null,
@@ -567,7 +705,7 @@ export function Poster({
     size: number,
     atProgress: number,
   ) => {
-    const motion = posterFrame(presetId, atProgress, 1, world);
+    const motion = posterFrame(presetId, atProgress, 0.35, world);
     context.save();
     context.fillStyle = theme.page;
     context.fillRect(0, 0, size, size);
@@ -584,6 +722,7 @@ export function Poster({
     }
     context.drawImage(image, -size / 2, -size / 2, size, size);
     context.restore();
+    drawVisitor(context, size, atProgress);
   };
 
   const exportPng = async () => {
@@ -658,23 +797,41 @@ export function Poster({
     setExportPercent(5);
     setExportError('');
     try {
-      const [backdropImage, image] = twoLayer
-        ? await Promise.all([
-          loadExportImage('backdrop', controller.signal),
-          loadExportImage('artwork', controller.signal),
-        ])
-        : [null, await loadExportImage('composite', controller.signal)];
+      const backdropImage = twoLayer
+        ? await loadExportImage('backdrop', controller.signal)
+        : null;
+      // Element motion is baked into pre-rendered keyframes:
+      // plants, systems and wisps move themselves in the file.
+      // Keyframes cap at 48 and 720px so a phone never holds
+      // hundreds of full-size bitmaps; the carrier transform
+      // and visitor still move at full frame rate on top.
+      const keyframeCount = Math.max(12, Math.min(48, Math.round(durationSeconds * 12)));
+      const keyframeSize = Math.min(exportSize, 720);
+      const keyframes: HTMLImageElement[] = [];
+      setExporting('Loop video, moving elements');
+      for (let i = 0; i < keyframeCount; i += 1) {
+        if (controller.signal.aborted) throw new Error('Export cancelled');
+        keyframes.push(await loadExportImage(
+          twoLayer ? 'artwork' : 'composite',
+          controller.signal, i / keyframeCount, keyframeSize,
+        ));
+        setExportPercent(Math.round(((i + 1) / keyframeCount) * 45));
+        if (i % 4 === 3) await new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
       setExporting('Loop video');
-      setExportPercent(0);
       const recorded = await recordLoop({
         canvas,
         durationMs: durationSeconds * 1000,
         fps: quality.loopFps,
         isMounted: () => mountedRef.current,
         signal: controller.signal,
-        onProgress: setExportPercent,
+        onProgress: (percent) => setExportPercent(45 + Math.round(percent * 0.55)),
         onRetry: (family) => setExporting(`Loop video, retrying as ${family === 'mp4' ? 'MP4' : 'WebM'}`),
-        draw: (at) => drawFrame(context, backdropImage, image, exportSize, at),
+        draw: (at) => drawFrame(
+          context, backdropImage,
+          keyframes[Math.min(keyframeCount - 1, Math.floor(at * keyframeCount))],
+          exportSize, at,
+        ),
       });
       downloadBlob(recorded.blob, recorded.isMp4 ? `${fileStem}-${presetId}.mp4` : `${fileStem}-${presetId}.webm`);
       announce(recorded.isMp4
@@ -709,12 +866,9 @@ export function Poster({
     try {
       await flushPendingStyle();
       if (controller.signal.aborted || cancelFramesRef.current) throw new Error('Frames cancelled');
-      const [backdropImage, image] = twoLayer
-        ? await Promise.all([
-          loadExportImage('backdrop', controller.signal),
-          loadExportImage('artwork', controller.signal),
-        ])
-        : [null, await loadExportImage('composite', controller.signal)];
+      const backdropImage = twoLayer
+        ? await loadExportImage('backdrop', controller.signal)
+        : null;
       const fps = quality.posterZipFps;
       const size = exportSize;
       const frameCount = Math.round(durationSeconds * fps);
@@ -727,6 +881,12 @@ export function Poster({
       let totalBytes = 0;
       for (let i = 0; i < frameCount; i += 1) {
         if (!mountedRef.current || cancelFramesRef.current || controller.signal.aborted) throw new Error('Frames cancelled');
+        // Each zip frame rasterises the scene at its own time,
+        // so element motion is exact in every PNG.
+        const image = await loadExportImage(
+          twoLayer ? 'artwork' : 'composite',
+          controller.signal, i / frameCount,
+        );
         drawFrame(context, backdropImage, image, size, i / frameCount);
         const blob = await canvasPngBlob(canvas, controller.signal);
         if (!blob) throw new Error('Frame export failed');
@@ -781,6 +941,55 @@ export function Poster({
       setExportPercent(0);
     }
   };
+
+  // Preview element motion: the same per-element maths the
+  // saved loop bakes in, applied to the live growth groups so
+  // preview and file move the same way. Originals restore when
+  // settled, paused into stillness, or unmounted.
+  const posterSquareRef = useRef<HTMLDivElement | null>(null);
+  const previewGroupsRef = useRef<{
+    el: SVGGraphicsElement; centre: { x: number; y: number };
+    base: string | null; styleTransform: string; opacity: string;
+  }[]>([]);
+  useEffect(() => {
+    const root = posterSquareRef.current;
+    if (!root) return;
+    const groups = [...root.querySelectorAll<SVGGraphicsElement>(
+      '.poster-motion [data-growth-id]',
+    )];
+    previewGroupsRef.current = groups.map((el) => ({
+      el,
+      centre: growthCentre(el),
+      base: el.getAttribute('transform'),
+      styleTransform: el.style.transform,
+      opacity: el.style.opacity,
+    }));
+    return () => {
+      for (const item of previewGroupsRef.current) {
+        item.el.style.transform = item.styleTransform;
+        item.el.style.opacity = item.opacity;
+      }
+      previewGroupsRef.current = [];
+    };
+  }, [previewLines, world, styleMode]);
+  useEffect(() => {
+    const groups = previewGroupsRef.current;
+    if (!groups.length) return;
+    const total = Math.max(1, graphemeLength(text.trim()));
+    groups.forEach((item, index) => {
+      const ordinal = growthOrdinal(item.el.getAttribute('data-growth-id') ?? '', index);
+      if (effectiveSettled) {
+        item.el.style.transform = item.styleTransform;
+        item.el.style.opacity = item.opacity;
+        return;
+      }
+      const motion = posterElementMotion(world, presetId, progress, ordinal, total);
+      item.el.style.transformBox = 'view-box';
+      item.el.style.transformOrigin = '0 0';
+      item.el.style.transform = elementMotionTransform(motion, item.centre, item.base);
+      item.el.style.opacity = String(motion.opacity);
+    });
+  }, [progress, presetId, world, effectiveSettled, previewLines, text]);
 
   const renderPosterScene = (
     entry: ReturnType<typeof decorateLines>[number],
@@ -845,7 +1054,7 @@ export function Poster({
   };
 
   return (
-    <div className="poster-layout" inert={inert || undefined}>
+    <div className="poster-layout" data-world={world} inert={inert || undefined}>
       <aside className="poster-panel" aria-label="Poster controls">
         <p className="poster-title">Poster</p>
         <p className="poster-meta">
@@ -1038,10 +1247,10 @@ export function Poster({
               aria-disabled={Boolean(summonBlocker)}
               aria-label={world === 'cosmic' ? 'Call comet visitor' : world === 'ember' ? 'Call firefly visitor' : 'Call butterfly visitor'}
               title={summonBlocker ?? (world === 'cosmic'
-                ? 'Call the comet into the Visitor sway preview. Saved loop carries gentle sway only'
+                ? 'Call the comet. It crosses the preview and the saved loop'
                 : world === 'ember'
-                  ? 'Call the fireflies into the Visitor sway preview. Saved loop carries gentle sway only'
-                  : 'Call the butterfly into the Visitor sway preview. Saved loop carries gentle sway only')}
+                  ? 'Call the fireflies. They cross the preview and the saved loop'
+                  : 'Call the butterfly. It crosses the preview and the saved loop')}
               onClick={summonVisitor}
             >
               <span aria-hidden="true">{world === 'cosmic' ? '☄' : world === 'ember' ? '✦' : '✿'}</span> visitor
@@ -1056,11 +1265,11 @@ export function Poster({
                 className={item.id === presetId ? 'poster-card selected' : 'poster-card'}
                 aria-pressed={item.id === presetId}
                 disabled={Boolean(exporting)}
-                title={`${motionLabels ? motionLabels[item.id] : item.label}: ${item.durationSeconds} second loop`}
+                title={`${motionLabels[item.id]}: ${motionDescriptions[item.id]}, ${item.durationSeconds} second loop`}
                 onClick={() => { onPresetChange?.(item.id); setSettledPreview(false); setExportError(''); setPreviewPaused(false); setProgress(0); setPreviewNonce((n) => n + 1); }}
               >
-                <span className="poster-card-label">{motionLabels ? motionLabels[item.id] : item.label}</span>
-                <span className="poster-card-meta">{item.durationSeconds}s · {motionDescriptions ? motionDescriptions[item.id] : item.description}</span>
+                <span className="poster-card-label"><span className="poster-card-glyph" aria-hidden="true">{motionCopy[item.id].glyph}</span>{motionLabels[item.id]}</span>
+                <span className="poster-card-meta">{item.durationSeconds}s · {motionDescriptions[item.id]}</span>
               </button>
               );
             })}
@@ -1070,7 +1279,7 @@ export function Poster({
             <button type="button" className="pill" disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion holds the preview still' : 'Restart motion preview from the beginning'} onClick={() => { setSettledPreview(false); setProgress(0); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}>Restart</button>
             <button type="button" className={effectiveSettled ? 'pill selected-chip' : 'pill'} aria-pressed={effectiveSettled} disabled={Boolean(exporting) || reducedMotion} title={reducedMotion ? 'Reduced motion already holds the settled artwork' : fullQuality && deviceQuality.tier !== 'high' ? 'Preview the settled composition, with no motion or visitor. The saved PNG carries full-quality detail' : 'Preview the exact Settled PNG artwork, with no motion or visitor'} onClick={() => { setSettledPreview((settled) => !settled); announce(settledPreview ? 'Motion preview restored' : fullQuality && deviceQuality.tier !== 'high' ? 'Settled preview. The saved PNG carries full-quality detail' : 'Settled preview. This is the PNG artwork'); }}>Settled</button>
           </div>
-          <p className="poster-note">Preview artwork lives inside. Reveal and Open move artwork over a still backdrop; other loops move the whole frame.</p>
+          <p className="poster-note">Every motion moves the growth itself, in preview and in the saved loop. The visitor crosses the saved file too.</p>
           {reducedMotion && (
             <p className="poster-note">Reduced motion holds the preview still. The saved loop still moves; Settled PNG does not.</p>
           )}
@@ -1146,10 +1355,10 @@ export function Poster({
             <button type="button" className="pill pill-primary" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportPng(); }} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save the settled artwork as one ${exportSize} by ${exportSize} PNG, with no motion`}>
               Settled PNG
             </button>
-            <button type="button" className="pill" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportVideo(); }} disabled={!hasWords || Boolean(exporting) || !loopRecordingSupported()} title={!loopRecordingSupported() ? 'Video recording is not supported in this browser. PNG frames still work' : !hasWords ? 'Add a word first' : `Save the ${motionLabels ? motionLabels[presetId] : preset.label} loop as video`}>
+            <button type="button" className="pill" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportVideo(); }} disabled={!hasWords || Boolean(exporting) || !loopRecordingSupported()} title={!loopRecordingSupported() ? 'Video recording is not supported in this browser. PNG frames still work' : !hasWords ? 'Add a word first' : `Save the ${motionLabels[presetId]} loop as video, elements and visitor included`}>
               Loop video
             </button>
-            <button type="button" className="pill" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportFrames(); }} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save ${motionLabels ? motionLabels[presetId] : preset.label} as a zip of ${Math.round(durationSeconds * quality.posterZipFps)} PNG frames`}>
+            <button type="button" className="pill" onClick={(event) => { lastExportButtonRef.current = event.currentTarget; void exportFrames(); }} disabled={!hasWords || Boolean(exporting)} title={!hasWords ? 'Add a word first' : `Save ${motionLabels[presetId]} as a zip of ${Math.round(durationSeconds * quality.posterZipFps)} PNG frames, elements and visitor included`}>
               PNG frames zip
             </button>
           </div>
@@ -1175,6 +1384,7 @@ export function Poster({
 
       <section className="poster-preview" aria-label="Poster preview">
         <div
+          ref={posterSquareRef}
           data-preview-paused={previewPaused || Boolean(exporting) || undefined}
           data-settled={effectiveSettled || undefined}
           className="poster-square"
@@ -1197,7 +1407,7 @@ export function Poster({
           <div
             className="poster-motion"
             style={{
-              transform: `translate(${frame.translateX / 10}%, ${frame.translateY / 10}%) rotate(${frame.rotateDeg}deg) skewX(${frame.skewXDeg}deg) scale(${frame.scale}, ${frame.scale * frame.scaleY})`,
+              transform: `translate(${frame.translateX / 28}%, ${frame.translateY / 28}%) rotate(${frame.rotateDeg * 0.35}deg) skewX(${frame.skewXDeg * 0.35}deg) scale(${1 + (frame.scale - 1) * 0.35}, ${1 + (frame.scale * frame.scaleY - 1) * 0.35})`,
               opacity: frame.opacity,
               clipPath: presetId === 'typed' && !effectiveSettled
                 ? revealInset(text, frame.reveal)

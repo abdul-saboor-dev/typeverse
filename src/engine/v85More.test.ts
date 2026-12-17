@@ -118,7 +118,7 @@ describe('v85 denser worlds over type', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('bumps the service worker cache to v85', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v85'");
+  it('bumps the service worker cache past v85', () => {
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v86'");
   });
 });

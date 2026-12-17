@@ -709,7 +709,7 @@ describe('poster studio', () => {
       ['Gust', 4],
       ['Reach', 6],
       ['Drift and fade', 6],
-      ['Visitor sway', 7],
+      ['Visitor visit', 7],
     ]);
   });
 

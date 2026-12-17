@@ -43,11 +43,11 @@ describe('Tune removed, authored motion kept', () => {
       .toEqual([3, 6, 5, 4, 6, 6, 7]);
     expect(POSTER_PRESETS.map((preset) => preset.label)).toEqual([
       'Breathe', 'Open and settle', 'Reveal', 'Gust', 'Reach',
-      'Drift and fade', 'Visitor sway',
+      'Drift and fade', 'Visitor visit',
     ]);
     const descriptions = POSTER_PRESETS.map((preset) => preset.description).join(' ');
-    expect(descriptions).toContain('Whole artwork');
-    expect(descriptions).toContain('Visitor in preview');
+    expect(descriptions).toContain('Growth sways');
+    expect(descriptions).toContain('Visitor crosses');
     expect(descriptions).toContain('saved loop');
   });
 
@@ -77,6 +77,6 @@ describe('Tune removed, authored motion kept', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('Settled PNG');
     expect(poster).toContain('PNG saves the settled artwork, with no motion');
-    expect(poster).toContain('Whole artwork drifts and swells gently');
+    expect(poster).toContain('POSTER_MOTION_COPY');
   });
 });
