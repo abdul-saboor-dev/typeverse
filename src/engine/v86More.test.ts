@@ -90,7 +90,7 @@ describe('v86 poster element motion and compact panel', () => {
     expect(poster).toContain('poster-card-glyph');
   });
 
-  it('bumps the service worker cache to v86', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v86'");
+  it('bumps the service worker cache past v86', () => {
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v87'");
   });
 });

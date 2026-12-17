@@ -3289,3 +3289,10 @@ button:active:not(:disabled),
   .poster-export-row .pill { font-size: 11.5px; padding: 0 5px; }
   .poster-choice-row button { font-size: 11.5px; }
 }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.poster-card-meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

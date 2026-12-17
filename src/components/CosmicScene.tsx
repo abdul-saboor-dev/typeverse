@@ -421,6 +421,16 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             style={orbitMotionStyle(paint.controls, mode, delay)}
           />
           )}
+          {system.orbitStyle === 'arc' && system.layer !== 'front' && (
+          <path
+            d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
+            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.45 : 0.52}
+            strokeLinecap="round"
+            className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
+            pathLength={1}
+            style={orbitMotionStyle(paint.controls, mode, delay)}
+          />
+          )}
           {thinParticles(system.sparks, paint.quality.particleScale).map((spark, i) => (
             <Sparkle key={i} x={spark.x} y={spark.y} size={spark.size}
               fill={paint.contour} phase={spark.phase} twinkle={paint.controls.twinkle}
