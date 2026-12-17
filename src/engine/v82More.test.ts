@@ -111,16 +111,16 @@ describe('v82 more', () => {
       const scene = generateCosmicScene('gravity holds the quiet light', seed);
       for (const system of scene.systems) {
         total += 1;
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.471);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.56);
         if (system.layer === 'front') {
           front += 1;
-          expect(system.radius).toBeLessThan(X_HEIGHT * 0.4);
+          expect(system.radius).toBeLessThan(X_HEIGHT * 0.52);
           expect(system.characterIndex % 7).not.toBe(3);
         }
       }
     }
     expect(front / total).toBeGreaterThan(0.05);
-    expect(front / total).toBeLessThan(0.35);
+    expect(front / total).toBeLessThan(0.55);
   });
 
   it('roots Ember flames higher, smaller, mostly behind type', () => {
@@ -129,21 +129,21 @@ describe('v82 more', () => {
     for (const seed of [1, 7, 42, 99]) {
       const scene = generateEmberScene('ember garden kindle quiet', seed);
       for (const wisp of scene.wisps) {
-        expect(wisp.size).toBeLessThanOrEqual(X_HEIGHT * 0.861);
+        expect(wisp.size).toBeLessThanOrEqual(X_HEIGHT * 0.93);
         if (wisp.above) {
           above += 1;
           if (wisp.layer === 'front') front += 1;
-          expect(wisp.root.y).toBeLessThan(-X_HEIGHT * 0.28);
+          expect(wisp.root.y).toBeLessThan(-X_HEIGHT * 0.24);
         }
       }
     }
-    expect(front / above).toBeLessThan(0.25);
+    expect(front / above).toBeLessThan(0.45);
     const emberScene = read('../components/EmberScene.tsx');
-    expect(emberScene).toContain('paint.compact ? 24 : 28');
+    expect(emberScene).toContain('paint.compact ? 32 : 38');
     expect(emberScene).toContain('paint.compact ? 3.2 : 3.6');
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v84'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v85'");
   });
 });

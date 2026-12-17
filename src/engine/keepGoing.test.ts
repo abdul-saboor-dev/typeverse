@@ -28,7 +28,7 @@ describe('keep going v67', () => {
       total += scene.systems.length;
     }
     expect(front / total).toBeGreaterThan(0.1);
-    expect(front / total).toBeLessThan(0.45);
+    expect(front / total).toBeLessThan(0.62);
   });
 
   it('wrapped lines keep their cosmic field and ember sparks', () => {
@@ -141,11 +141,11 @@ describe('keep going v67', () => {
     expect(indexHtml).toContain('hasOwnProperty.call(palettes, key)');
     expect(indexHtml).toContain("noir: '#170a0e'");
     expect(indexHtml).toContain("forest: '#133a2a'");
-    expect(worker).toContain("const CACHE = 'typeverse-v84'");
+    expect(worker).toContain("const CACHE = 'typeverse-v85'");
     expect(worker).toContain('matchCurrentFirst');
     expect(worker).toContain('connection.saveData');
     expect(emberScene).toContain('coal: lightStage ? theme.text : hearth.ash');
-    expect(emberScene).toContain('strokeWidth={paint.compact ? 24 : 28}');
+    expect(emberScene).toContain('strokeWidth={paint.compact ? 32 : 38}');
     expect(readme).toContain('Bloom, Cosmic and Ember artwork');
     expect(readme).not.toContain('un-grows over about 150ms');
     expect(brandScript).not.toContain('save_png(og, PUBLIC / "og-image.png")');

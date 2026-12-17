@@ -45,12 +45,12 @@ describe('Ember scene', () => {
     expect(scene.ribbons).toHaveLength(2);
     expect(scene.ribbons[0].fromIndex).toBe(0);
     expect(scene.ribbons[1].fromIndex).toBe(6);
-    expect(scene.sparks.length).toBeLessThanOrEqual(54);
-    expect(scene.glowPools.length).toBeLessThanOrEqual(7);
+    expect(scene.sparks.length).toBeLessThanOrEqual(84);
+    expect(scene.glowPools.length).toBeLessThanOrEqual(9);
     const kinds = new Set(scene.wisps.map((form) => form.kind));
     expect(kinds).toEqual(new Set(['flame', 'coal', 'twig']));
     expect(scene.wisps.length).toBeGreaterThanOrEqual(5);
-    expect(scene.wisps.length).toBe(scene.letters.length);
+    expect(scene.wisps.length).toBe(scene.letters.length * 2);
     expect(Math.max(...scene.wisps.map((form) => form.size))).toBeGreaterThan(72);
     expect(new Set(scene.wisps.map((form) => form.layer))).toEqual(new Set(['back', 'front']));
     for (const ribbon of scene.ribbons) {

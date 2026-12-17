@@ -383,7 +383,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
     ? { stroke: `url(#${paint.uid}-stitch-orbit)`, strokeWidth: Math.max(2.4, paint.stitchCell * 0.55) }
     : paint.mode === 'crayon'
         ? { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.6 }
-        : { stroke: paint.orbit, strokeWidth: 2.7 * (0.35 + 100 / 154) };
+        : { stroke: paint.orbit, strokeWidth: 3.3 * (0.35 + 100 / 154) };
   const showBody = (part === 'front') === (system.layer === 'front');
   return (
     <g
@@ -414,7 +414,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.42 : 0.48}
+            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.55 : 0.62}
             key={tapPulseNonce || undefined}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
             pathLength={1}
@@ -432,7 +432,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
         && (system.layer === 'front' || system.orbitStyle === 'full') && (
         <path
           d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
-          fill="none" {...orbitPaint} strokeOpacity={Math.min(1, (paint.lightStage ? 0.42 : 0.48) + system.depth * 0.06)} strokeLinecap="round"
+          fill="none" {...orbitPaint} strokeOpacity={Math.min(1, (paint.lightStage ? 0.55 : 0.62) + system.depth * 0.06)} strokeLinecap="round"
           key={tapPulseNonce || undefined}
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
           pathLength={1}
@@ -910,8 +910,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               <path
                 d={smoothPath(link.points)}
                 fill="none" stroke={paint.orbit}
-                strokeWidth={(paint.compact ? 2.5 : 2.2) * (0.4 + 100 / 167)}
-                strokeOpacity={paint.lightStage ? 0.36 : 0.42} strokeLinejoin="round" strokeLinecap="round"
+                strokeWidth={(paint.compact ? 3.1 : 2.8) * (0.4 + 100 / 167)}
+                strokeOpacity={paint.lightStage ? 0.5 : 0.58} strokeLinejoin="round" strokeLinecap="round"
                 className={modeFor(link.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
                 style={orbitMotionStyle(controls, modeFor(link.id))}
                 pathLength={1}

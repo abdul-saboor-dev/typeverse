@@ -79,6 +79,6 @@ describe('v84 line break and preloader', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v84'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v85'");
   });
 });

@@ -207,6 +207,7 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     const cached = wispCache.get(cacheKey);
     if (cached) {
       forms.push(cached);
+      pushCompanionWisp(forms, letter, ordinal, seed, cacheKey, cached);
       return;
     }
     const slot = ordinal;
@@ -251,14 +252,14 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
       // black props under the baseline instead of hearth detail.
       // Cap and base pulled down so the rhythm survives: a third
       // of flames used to hit the cap and read as identical stamps.
-      size: Math.min(X_HEIGHT * 0.8, X_HEIGHT * range(rng, 0.59, 0.78) * rhythm * (hero ? 1.04 : 1) * (companion ? 0.86 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.78 : kind === 'twig' ? 0.86 : above ? 1.0 : 0.72)),
+      size: Math.min(X_HEIGHT * 0.92, X_HEIGHT * range(rng, 0.68, 0.88) * rhythm * (hero ? 1.04 : 1) * (companion ? 0.9 : 1) * (0.88 + depth * 0.18) * (kind === 'coal' ? 0.82 : kind === 'twig' ? 0.9 : above ? 1.0 : 0.8)),
       rotation: side * range(rng, 2, kind === 'flame' ? 17 : 11) + range(rng, -5, 5),
       bend: range(rng, -1, 1),
       depth,
       // About 30% of above flames weave in front, near Bloom's
       // rose share. More front ink plus front smoke covered
       // counters; heroes still cross the type.
-      layer: (kind !== 'flame' && slot % 2 === 0) || (above && slot % 9 === 0) || (!above && slot % 7 === 3) ? 'front' : 'back',
+      layer: (kind !== 'flame' && slot % 2 === 0) || (above && slot % 3 === 0) || (!above && slot % 4 === 3) ? 'front' : 'back',
       above,
       tone: (slot % 3) as 0 | 1 | 2,
       delay: Math.min(letter.characterIndex, 14) * 70 + 180,
@@ -267,8 +268,68 @@ function generateWisps(letters: EmberLetter[], seed: number): EmberWisp[] {
     evictOldest(wispCache, 600);
     wispCache.set(cacheKey, form);
     forms.push(form);
+    pushCompanionWisp(forms, letter, ordinal, seed, cacheKey, form);
   });
   return forms;
+}
+
+/**
+ * Companion wisp per letter, tapering by ordinal so short words
+ * burn densest and a 48-character phrase stays readable. It
+ * roots on the opposite shelf from the main wisp, so every
+ * letter carries fire above and below the baseline. Its own
+ * seeded stream and cache entry keep the main wisp untouched
+ * when appending.
+ */
+function pushCompanionWisp(
+  forms: EmberWisp[],
+  letter: EmberLetter,
+  ordinal: number,
+  seed: number,
+  cacheKey: string,
+  main: EmberWisp,
+): void {
+  const wanted = ordinal < 14
+    || (ordinal < 28 && ordinal % 2 === 0)
+    || ordinal % 4 === 0;
+  if (!wanted) return;
+  const extraKey = `${cacheKey}|extra`;
+  const cached = wispCache.get(extraKey);
+  if (cached) {
+    forms.push(cached);
+    return;
+  }
+  const rng = rngFor(['ember-wisp-extra', seed, letter.characterIndex, letter.char]);
+  const kind: EmberWispKind = ordinal % 7 === 3 ? 'coal'
+    : ordinal % 11 === 5 ? 'twig' : 'flame';
+  const above = kind === 'flame' && !main.above;
+  const side = main.root.x >= letter.anchor.x ? -1 : 1;
+  const depth = Math.min(1, 0.3 + (ordinal % 3) * 0.22 + range(rng, 0, 0.14));
+  const form: EmberWisp = {
+    id: `ember-wisp-${seed}-${letter.characterIndex}-b`,
+    characterIndex: letter.characterIndex,
+    kind,
+    root: {
+      x: letter.anchor.x + side * letter.width * range(rng, 0.55, 0.85),
+      y: letter.anchor.y + (above
+        ? -X_HEIGHT * range(rng, 0.26, 0.46)
+        : kind === 'flame'
+          ? X_HEIGHT * range(rng, 0.4, 0.54)
+          : X_HEIGHT * range(rng, 0.32, 0.46)),
+    },
+    size: X_HEIGHT * range(rng, 0.46, 0.66) * (kind === 'coal' ? 0.85 : kind === 'twig' ? 0.9 : above ? 1 : 0.85),
+    rotation: side * range(rng, 2, kind === 'flame' ? 15 : 10) + range(rng, -5, 5),
+    bend: range(rng, -1, 1),
+    depth,
+    layer: ordinal % 3 === 1 ? 'front' : 'back',
+    above,
+    tone: ((ordinal + 1) % 3) as 0 | 1 | 2,
+    delay: Math.min(letter.characterIndex, 14) * 70 + 260,
+    phase: range(rng, 0, Math.PI * 2),
+  };
+  evictOldest(wispCache, 600);
+  wispCache.set(extraKey, form);
+  forms.push(form);
 }
 
 function smoothPath(points: Point[]): string {
@@ -371,12 +432,21 @@ function generateRibbons(
       ...bedTop,
       { x: end.x - endSide * 18, y: baseline + EMBER_BED_DROP + 2 },
     ];
-    const sparks = nodes.slice(1, -1).map((node, i) => ({
-      x: node.x + range(rng, -7, 7),
-      y: node.y + range(rng, -6, 6),
-      r: range(rng, 1.8, 3.6) * (i % 3 === 0 ? 1.15 : 1),
-      phase: range(rng, 0, Math.PI * 2),
-    }));
+    const sparks = nodes.slice(1, -1).flatMap((node, i) => {
+      const first = {
+        x: node.x + range(rng, -7, 7),
+        y: node.y + range(rng, -6, 6),
+        r: range(rng, 2.4, 4.6) * (i % 3 === 0 ? 1.2 : 1),
+        phase: range(rng, 0, Math.PI * 2),
+      };
+      if (i % 2 !== 0) return [first];
+      return [first, {
+        x: node.x + range(rng, -26, 26),
+        y: node.y + range(rng, -30, 10),
+        r: range(rng, 1.8, 3.4),
+        phase: range(rng, 0, Math.PI * 2),
+      }];
+    });
     const ribbon: EmberRibbon = {
       id: `ember-ribbon-${seed}-${logicalFirst.characterIndex}`,
       path: smoothPath(nodes),
@@ -423,7 +493,7 @@ function generateSparks(seed: number, contentWidth: number, lineCount: number): 
   // Index-seeded tile band, filtered to width: appending a
   // letter reveals more sparks instead of moving every one.
   const TILE = 680;
-  const PER_TILE = 9;
+  const PER_TILE = 14;
   const sparks: EmberSpark[] = [];
   for (let i = 0; i < PER_TILE * 8; i += 1) {
     const rng = rngFor(['ember-sparks', seed, i]);
@@ -433,7 +503,7 @@ function generateSparks(seed: number, contentWidth: number, lineCount: number): 
     sparks.push({
       x,
       y: range(rng, -X_HEIGHT * 2.8, X_HEIGHT * 2.6),
-      radius: 1 + depth * depth * 3.4,
+      radius: 1.3 + depth * depth * 4.2,
       phase: range(rng, 0, 1),
       depth,
     });
@@ -451,7 +521,7 @@ function generateSparks(seed: number, contentWidth: number, lineCount: number): 
       sparks.push({
         x,
         y: line * MOBILE_LINE_HEIGHT + range(rng, -X_HEIGHT * 2.5, X_HEIGHT * 2.3),
-        radius: 1 + depth * depth * 3.4,
+        radius: 1.3 + depth * depth * 4.2,
         phase: range(rng, 0, 1),
         depth,
       });
@@ -472,12 +542,12 @@ function generateGlowPools(
   // line the moment a phrase wrapped.
   const pools: EmberGlowPool[] = [];
   for (let line = 0; line < lineCount; line += 1) {
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 9; i += 1) {
       if (line > 0 && i % 2 === 1) continue;
       const rng = line === 0
         ? rngFor(['ember-glow', seed, i])
         : rngFor(['ember-glow-line', seed, line, i]);
-      const x = i * 620 + range(rng, -40, 420);
+      const x = i * 500 + range(rng, -40, 340);
       if (x > contentWidth + 40) continue;
       const y = line * MOBILE_LINE_HEIGHT + X_HEIGHT * range(rng, 0.92, 1.72);
       const rx = range(rng, 76, 168) * (line > 0 ? 0.82 : 1);
