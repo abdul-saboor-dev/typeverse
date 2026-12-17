@@ -1,7 +1,6 @@
 import {
   BASE_FONT_SIZE,
   characterWidthFactor,
-  GLYPH_X_HEIGHT,
   TEXT_CONDENSE,
   type GlyphWidths,
 } from './scene';
@@ -112,7 +111,7 @@ export function measureGlyphs(
     // the fit scale past the cap.
     xHeight = Math.max(
       ascent && ascent > 0 ? ascent : 0,
-      GLYPH_X_HEIGHT * face.scale * 0.82,
+      face.xHeightEm * face.scale * BASE_FONT_SIZE * 0.98,
     );
     xHeightCache.set(typeface, xHeight);
   }

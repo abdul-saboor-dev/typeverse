@@ -1,6 +1,5 @@
 import { forwardRef, memo, useId, useMemo, useRef } from 'react';
 import {
-  ASCENDER,
   BIRTH_TIMING,
   caretXFor,
   caretYFor,
@@ -1338,9 +1337,9 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
         <rect
           className={caretDim ? 'stage-caret caret-dim' : caretStill ? 'stage-caret still' : 'stage-caret'}
           x={f(caretX)}
-          y={f(caretY - ASCENDER * 0.62)}
+          y={f(caretY - TYPEFACES[typeface].capHeightEm * TYPEFACES[typeface].scale * 220 * 0.95)}
           width="2.2"
-          height={f(ASCENDER * 0.62)}
+          height={f(TYPEFACES[typeface].capHeightEm * TYPEFACES[typeface].scale * 220 * 0.95)}
           fill={rs.text}
           opacity={caretDim ? 0.85 : 1}
         />

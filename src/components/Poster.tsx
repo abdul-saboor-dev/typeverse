@@ -159,7 +159,7 @@ function posterLines(
     return {
       line,
       glyphs,
-      fitInfo: typeFit(line, natural, size, Math.max(bandHeight, size * 0.42)) as TypeFit,
+      fitInfo: typeFit(line, natural, size, Math.max(bandHeight, size * 0.42), typeface) as TypeFit,
     };
   });
   // One scale and condense for the whole block. Per-line fits

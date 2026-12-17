@@ -2935,6 +2935,7 @@ button:active:not(:disabled),
   .chrome-bottom-right {
     display: grid;
     grid-template-areas:
+      "typeface typeface"
       "mode export"
       "palette palette";
     grid-template-columns: 1fr auto;
@@ -2966,8 +2967,9 @@ button:active:not(:disabled),
   }
   .theme-dot { flex: 1 1 0; min-width: 24px; height: 44px; }
   .dot-face { width: 19px; height: 19px; }
+  .typeface-bar { grid-area: typeface; width: 100%; }
   .hint {
-    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 106px);
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 162px);
   }
   .app[data-keyboard-open="true"] .chrome-bottom-right {
     display: flex;
@@ -3237,4 +3239,45 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 380px) {
   .typeface-aa { font-size: 0.9rem; }
   .typeface-name { font-size: 0.52rem; }
+}
+
+/* v94 layout: the typeface bar is one slim row in the dock,
+   Aa for every face and the name only on the selected one,
+   so five faces never crowd the palette tray or push the
+   hint into the word. Dock heights: portrait phone three
+   44px rows, wider phone and desktop two, landscape two
+   compact rows. Hint and stage reserves match those. */
+.typeface-option {
+  flex-direction: row;
+  gap: 6px;
+  padding: 2px 12px;
+}
+.typeface-option .typeface-name { display: none; }
+.typeface-option.selected .typeface-name {
+  display: inline;
+  font-size: 0.68rem;
+}
+.poster-typeface-bar { flex-wrap: nowrap; }
+.poster-typeface-bar button {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: row;
+  gap: 6px;
+  padding: 2px 8px;
+}
+.poster-typeface-bar button span:last-child { display: none; }
+.poster-typeface-bar button.selected span:last-child {
+  display: inline;
+  font-size: 0.68rem;
+}
+@media (min-width: 464px) and (max-width: 760px) {
+  .hint { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 112px); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .typeface-option { min-height: 40px; padding: 2px 10px; }
+  .hint { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 98px); }
+  .app[data-keyboard-open="true"] .typeface-bar { display: none; }
+}
+@media (min-width: 761px) {
+  .hint { max-width: calc(100vw - 680px); }
 }

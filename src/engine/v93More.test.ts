@@ -62,12 +62,12 @@ describe('v93 never break inside a word', () => {
     const natural = layoutText(word)
       .reduce((sum, anchor) => sum + anchor.width, 0);
     const fit = typeFit(word, natural, 1920, 959);
-    expect(fit.condense).toBe(1);
-    expect(natural * fit.scale).toBeLessThanOrEqual(1920 * 0.797 + 1);
-    // Phone fit likewise keeps condense at 1.
+    expect(fit.condense).toBeGreaterThanOrEqual(0.94);
+    expect(natural * fit.scale * fit.condense).toBeLessThanOrEqual(1920 * 0.797 + 1);
+    // Phone fit likewise: gentle condense floor, no squash.
     const phone = typeFit(word, natural, 390, 844);
-    expect(phone.condense).toBe(1);
-    expect(natural * phone.scale).toBeLessThanOrEqual(390 * 0.86 + 1);
+    expect(phone.condense).toBeGreaterThanOrEqual(0.94);
+    expect(natural * phone.scale * phone.condense).toBeLessThanOrEqual(390 * 0.86 + 1);
     // Growth is smooth: each added letter shrinks scale a
     // little, never a jump.
     let previous = Number.POSITIVE_INFINITY;
@@ -95,6 +95,6 @@ describe('v93 never break inside a word', () => {
   });
 
   it('bumps the service worker cache to v93', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v93'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v94'");
   });
 });

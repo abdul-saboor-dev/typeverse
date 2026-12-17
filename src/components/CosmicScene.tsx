@@ -1,5 +1,5 @@
 import { forwardRef, memo, useEffect, useId, useMemo, useRef } from 'react';
-import { ASCENDER, X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
+import { X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
 import {
   constellationPath,
   gravityPull,
@@ -1233,9 +1233,9 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <rect
             className={caretDim ? 'stage-caret caret-dim' : caretStill ? 'stage-caret still' : 'stage-caret'}
             x={f(caretX)}
-            y={f(caretY - ASCENDER * 0.62)}
+            y={f(caretY - TYPEFACES[typeface].capHeightEm * TYPEFACES[typeface].scale * 220 * 0.95)}
             width="2.2"
-            height={f(ASCENDER * 0.62)}
+            height={f(TYPEFACES[typeface].capHeightEm * TYPEFACES[typeface].scale * 220 * 0.95)}
             fill={paint.text}
           />
         </g>
