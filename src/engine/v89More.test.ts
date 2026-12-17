@@ -63,6 +63,6 @@ describe('v89 constant wind and revolving', () => {
   });
 
   it('bumps the service worker cache to v89', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v92'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v93'");
   });
 });

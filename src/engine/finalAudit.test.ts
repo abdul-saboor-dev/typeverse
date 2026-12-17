@@ -79,8 +79,14 @@ describe('v64 long text', () => {
   it('wraps long desktop phrases and widens long phone lines', () => {
     expect(desktopWrapLineWidth('short phrase', 1600, 1440))
       .toBe(Number.POSITIVE_INFINITY);
-    expect(desktopWrapLineWidth('a'.repeat(30), 4200, 1440)).toBeLessThan(2400);
-    expect(desktopWrapLineWidth('a'.repeat(48), 6800, 1440)).toBeLessThan(2600);
+    // v93: a single spaceless word never wraps on desktop,
+    // however long; it scales whole on one line.
+    expect(desktopWrapLineWidth('a'.repeat(30), 4200, 1440))
+      .toBe(Number.POSITIVE_INFINITY);
+    expect(desktopWrapLineWidth('a'.repeat(48), 6800, 1440))
+      .toBe(Number.POSITIVE_INFINITY);
+    expect(desktopWrapLineWidth('a long phrase with several words here', 4200, 1440))
+      .toBeLessThan(2400);
     expect(mobileWrapLineWidth('a'.repeat(20))).toBe(980);
     expect(mobileWrapLineWidth('a'.repeat(30))).toBe(1180);
     expect(mobileWrapLineWidth('a'.repeat(48))).toBe(1380);

@@ -89,6 +89,6 @@ describe('v86 poster element motion and compact panel', () => {
   });
 
   it('bumps the service worker cache past v86', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v92'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v93'");
   });
 });

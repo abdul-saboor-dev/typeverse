@@ -34,17 +34,12 @@ describe('v84 line break and preloader', () => {
     expect(lineLetters('hello Typeverse', 980)).toEqual(['hello', 'Typeverse']);
   });
 
-  it('balances genuinely long spaceless words with no orphan chunk', () => {
-    const lines = lineLetters('a'.repeat(20), 980);
-    expect(lines.length).toBeGreaterThan(1);
-    for (const line of lines) expect(line.length).toBeGreaterThanOrEqual(5);
-    const counts = lines.map((line) => line.length);
-    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(2);
-
+  it('never breaks a long spaceless word (v93 supersedes chunking)', () => {
+    // Pink: "don't collapse mid word bro". The whole word
+    // stays one line and the fit scales it down.
+    expect(lineLetters('a'.repeat(20), 980)).toEqual(['a'.repeat(20)]);
     const word = 'antidisestablishmentarianism';
-    const chunks = lineLetters(word, 980);
-    expect(chunks.join('')).toBe(word);
-    for (const chunk of chunks) expect(chunk.length).toBeGreaterThanOrEqual(4);
+    expect(lineLetters(word, 980)).toEqual([word]);
   });
 
   it('wraps phrases by word with no glyph squash', () => {
@@ -79,6 +74,6 @@ describe('v84 line break and preloader', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v92'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v93'");
   });
 });

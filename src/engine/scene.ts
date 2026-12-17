@@ -308,11 +308,12 @@ export type GlyphWidths = Readonly<Record<string, number>>;
  * floated far below the first on Pink's phone. */
 export const MOBILE_LINE_HEIGHT = 340;
 export const MOBILE_MAX_LINE_WIDTH = 980;
-/** A word only slightly wider than the line stays whole and the
- * fit scales it down a touch. Orphaning its last letter onto a
- * second line (Typevers / e) read far worse than a few percent
- * smaller type. */
-const WORD_OVERFLOW_ALLOWANCE = 1.12;
+/** Words never break. However long a spaceless word is (up to
+ * the 48-char cap) it stays on one line and the whole
+ * composition scales down to fit, no squash, no orphan.
+ * Phrases wrap only at spaces, balanced by whole words, and
+ * a long word inside a phrase gets its own line scaled whole.
+ * Pink, v93: "don't collapse mid word bro". */
 
 export function layoutText(
   text: string,
@@ -334,11 +335,8 @@ export function layoutText(
     direction: 'ltr' | 'rtl';
     space: boolean;
     segments: Segment[];
-    /** True when this token is one grapheme of a longer word and
-     * a line ending here would break that word. */
-    breaksWordAfter: boolean;
   }
-  const tokenFor = (word: string[], start: number, breaksWordAfter = false): Token => {
+  const tokenFor = (word: string[], start: number): Token => {
     const direction = runDirection(word.join(''));
     // A spaceless mixed word (abc + Arabic, Arabic + abc) is
     // several direction runs, not one. Treating it as one run
@@ -363,13 +361,12 @@ export function layoutText(
       direction,
       space: word.length === 1 && word[0] === ' ',
       segments,
-      breaksWordAfter,
     };
   };
 
-  // Build logical tokens first. Wrapping never splits a
-  // grapheme, and a long word wraps by grapheme instead of
-  // being squeezed.
+  // Build logical tokens first: one token per whole word.
+  // Wrapping never splits a word, however wide it is; the
+  // fit scales the whole composition down instead.
   const tokens: Token[] = [];
   let index = 0;
   while (index < units.length) {
@@ -381,18 +378,7 @@ export function layoutText(
     let end = index;
     while (end < units.length && units[end] !== ' ') end += 1;
     const word = units.slice(index, end);
-    const whole = tokenFor(word, index);
-    if (whole.width <= maxLineWidth * WORD_OVERFLOW_ALLOWANCE) {
-      tokens.push(whole);
-    } else {
-      // A genuinely long word enters the balanced breaker one
-      // grapheme at a time, so it can choose near-half breaks.
-      // Greedy max-width chunks were indivisible, which left a
-      // lone last letter on its own line.
-      word.forEach((char, offset) => {
-        tokens.push(tokenFor([char], index + offset, offset < word.length - 1));
-      });
-    }
+    tokens.push(tokenFor(word, index));
     index = end;
   }
 
@@ -418,13 +404,10 @@ export function layoutText(
         if (width > maxLineWidth && wordPrefix[end] - wordPrefix[start] > 1) break;
         if (end < tokens.length && tokens[end].space) continue;
         const slack = Math.max(0, maxLineWidth - width);
-        // Breaking inside a word costs extra, so a word that can
-        // sit whole on its own line does, and long words break
-        // only as often as their width forces.
-        const wordBreak = end < tokens.length && tokens[end - 1].breaksWordAfter
-          ? (maxLineWidth * 0.35) ** 2
-          : 0;
-        const cost = slack * slack + wordBreak + bestCost[end];
+        // A line may exceed the wrap width only when it holds
+        // a single word (guarded above): that word sits whole
+        // on its own line and the fit scales it down.
+        const cost = slack * slack + bestCost[end];
         if (cost < bestCost[start]) {
           bestCost[start] = cost;
           bestNext[start] = end;
@@ -554,7 +537,11 @@ export function desktopWrapLineWidth(
   viewportWidth: number,
 ): number {
   const length = graphemeLength(text.trim());
-  if (viewportWidth < 700 || length <= 24 || naturalWidth <= 0) {
+  // A single spaceless word never wraps, however long: one
+  // line, scaled whole by the fit, so typing past the line
+  // width shrinks smoothly instead of jumping to two lines.
+  if (viewportWidth < 700 || length <= 24 || naturalWidth <= 0
+    || !text.trim().includes(' ')) {
     return Number.POSITIVE_INFINITY;
   }
   const lines = length > 36 ? 3 : 2;
@@ -703,6 +690,12 @@ export function typeFit(
       // sitting small at the phrase cap. The cap keeps a single
       // character from becoming a poster on its own.
       scale = Math.min((viewportWidth * (viewportWidth < 700 ? 0.86 : 0.797)) / naturalWidth, baseScale);
+    } else if (!text.trim().includes(' ')) {
+      // One spaceless word scales down whole, never squashed:
+      // condense stays 1 and scale absorbs the overflow, so
+      // each typed letter shrinks the line a little more
+      // instead of collapsing it mid word.
+      scale *= maxWidth / (naturalWidth * scale);
     } else {
       const raw = TEXT_CONDENSE * (maxWidth / (naturalWidth * scale));
       if (raw < TEXT_CONDENSE) {

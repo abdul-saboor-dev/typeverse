@@ -128,8 +128,11 @@ export function exportMotionFrame(
  * lines are balanced around that count. A fixed seven-character
  * column made long square posters shrink into a narrow stack
  * with huge side margins, even though fewer, longer lines would
- * render far larger. Word breaks win unless a word itself must
- * chunk; graphemes never split.
+ * render far larger. Words never break: a long word scales
+ * whole inside the frame, and only a word that cannot fit
+ * even at the minimum readable scale may split, balanced.
+ * At the 48-char cap that threshold is effectively
+ * unreachable, which is the point. Graphemes never split.
  */
 const graphemes = graphemeUnits;
 
@@ -170,6 +173,17 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
     : aspect >= 1.6 ? 22 : aspect >= 0.75 ? 10 : 8;
   if (units.length <= maxChars && totalWeight <= maxWeight) return [trimmed];
 
+  // A single spaceless word stays one line scaled whole
+  // unless even the minimum readable scale cannot fit it in
+  // this frame; only then may it split, balanced, below.
+  const MIN_READABLE_SCALE = 0.12;
+  const singleWord = !trimmed.includes(' ');
+  if (singleWord
+    && (spec.width * 0.82) / (totalWeight * 96 + 44) >= MIN_READABLE_SCALE) {
+    return [trimmed];
+  }
+  const maySplitWords = singleWord;
+
   const minLineChars = aspect >= 1.6 ? 12 : frame === '9:16' ? 6 : 7;
   const maxLines = Math.max(2, Math.ceil(units.length / minLineChars));
 
@@ -199,6 +213,10 @@ export function wrapForFrame(text: string, frame: ExportFrameId): string[] {
       } else {
         // Leave at least one grapheme for every remaining line.
         for (let end = pos + 1; end <= units.length - linesLeft + 1; end += 1) {
+          // Breaks land on spaces only. The one exception is a
+          // single word too wide for the frame at the minimum
+          // readable scale, handled by maySplitWords.
+          if (!maySplitWords && units[end - 1] !== ' ' && units[end] !== ' ') continue;
           const seg = segment(pos, end);
           if (!seg) continue;
           const rest = solve(end, linesLeft - 1);

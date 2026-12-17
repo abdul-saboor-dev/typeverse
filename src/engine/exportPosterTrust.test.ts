@@ -208,9 +208,10 @@ describe('export audit follow-ups v61', () => {
 
 
 describe('second audit follow-ups v61', () => {
-  it('wrap keeps graphemes together and balances chunk lines', () => {
+  it('wrap keeps graphemes and words together (v93)', () => {
     expect(wrapForFrame('abcdefg\u0301hijk', '1:1').join('')).toContain('g\u0301');
-    expect(wrapForFrame('abcdefgh ij', '1:1')).toEqual(['abcd', 'efgh ij']);
+    // Breaks land on the space, never inside the long word.
+    expect(wrapForFrame('abcdefgh ij', '1:1')).toEqual(['abcdefgh', 'ij']);
   });
 
   it('stale-seed prunes cannot prune an export', () => {

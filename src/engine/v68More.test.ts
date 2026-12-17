@@ -75,10 +75,10 @@ describe('v68 more', () => {
     expect(styles).toContain('data-keyboard-open="true"] .chrome-bottom-right');
   });
 
-  it('wraps wide-glyph phrases by weight, not character count', () => {
-    expect(wrapForFrame('m'.repeat(20), 'screen').length).toBeGreaterThan(1);
-    expect(wrapForFrame('你好世界这是一个测试短语啊', 'screen').length)
-      .toBeGreaterThan(1);
+  it('keeps spaceless words whole in frames, scaled (v93)', () => {
+    expect(wrapForFrame('m'.repeat(20), 'screen')).toEqual(['m'.repeat(20)]);
+    expect(wrapForFrame('你好世界这是一个测试短语啊', 'screen'))
+      .toEqual(['你好世界这是一个测试短语啊']);
     expect(wrapForFrame('bloom garden', 'screen')).toEqual(['bloom garden']);
   });
 
