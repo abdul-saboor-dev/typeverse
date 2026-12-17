@@ -23,7 +23,7 @@ describe('performance and accessibility v62', () => {
   });
 
   it('precaches built assets for a first-visit offline reopen', () => {
-    expect(worker).toContain("const CACHE = 'typeverse-v83'");
+    expect(worker).toContain("const CACHE = 'typeverse-v84'");
     expect(worker).toContain('precacheBuildAssets');
     expect(worker).toContain('response.ok');
     // Previous cache kept for open tabs after a deploy.
@@ -50,7 +50,8 @@ describe('performance and accessibility v62', () => {
     expect(app).toContain("active.matches(':focus-visible')");
   });
 
-  it('boot text reads on light palettes', () => {
-    expect(index).toContain("light ? '#1a1a1a' : '#fffaf2'");
+  it('first paint is palette colour only, no boot text', () => {
+    expect(index).not.toContain('boot-fallback');
+    expect(index).toContain("style.textContent = 'body{background:' + bg + '}'");
   });
 });

@@ -49,7 +49,7 @@ describe('v43 polish shell', () => {
     expect(html).toContain('rel="manifest" href="./manifest.webmanifest"');
     expect(html).toContain('rel="apple-touch-icon"');
     expect(html).toContain('Content-Security-Policy');
-    expect(html).toContain('class="boot-fallback"');
+    expect(html).not.toContain('boot-fallback');
     expect(html).toContain('<noscript>');
     expect(text('public/robots.txt')).toContain(
       'Sitemap: https://devjunex.github.io/typeverse/sitemap.xml',
@@ -61,7 +61,7 @@ describe('v43 polish shell', () => {
 
   it('keeps offline caching network-first for navigations', () => {
     const worker = text('public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v83'");
+    expect(worker).toContain("const CACHE = 'typeverse-v84'");
     expect(worker).toContain('playfair-500-ext.woff2');
     expect(worker).toContain("request.mode === 'navigate'");
     expect(worker).toContain('ignoreSearch: true');
