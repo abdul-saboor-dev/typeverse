@@ -48,32 +48,32 @@ export const TYPEFACES: Record<TypefaceId, Typeface> = {
     id: 'playfair', label: 'Playfair', family: 'Playfair Display',
     stack: "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif",
     weight: 500, scale: 1, xHeightEm: 0.514, capHeightEm: 0.708,
-    latinFile: 'fonts/playfair-500.woff2',
-    extFile: 'fonts/playfair-500-ext.woff2',
+    latinFile: '/fonts/playfair-500.woff2',
+    extFile: '/fonts/playfair-500-ext.woff2',
   },
   fraunces: {
     id: 'fraunces', label: 'Fraunces', family: 'Fraunces',
     stack: "'Fraunces', Georgia, serif",
     weight: 500, scale: 1.04, xHeightEm: 0.482, capHeightEm: 0.7,
-    latinFile: 'fonts/fraunces.woff2', extFile: 'fonts/fraunces-ext.woff2',
+    latinFile: '/fonts/fraunces.woff2', extFile: '/fonts/fraunces-ext.woff2',
   },
   cormorant: {
     id: 'cormorant', label: 'Cormorant', family: 'Cormorant Garamond',
     stack: "'Cormorant Garamond', Garamond, Georgia, serif",
     weight: 500, scale: 1.28, xHeightEm: 0.386, capHeightEm: 0.625,
-    latinFile: 'fonts/cormorant.woff2', extFile: 'fonts/cormorant-ext.woff2',
+    latinFile: '/fonts/cormorant.woff2', extFile: '/fonts/cormorant-ext.woff2',
   },
   marcellus: {
     id: 'marcellus', label: 'Marcellus', family: 'Marcellus',
     stack: "'Marcellus', 'Trajan Pro', Georgia, serif",
     weight: 400, scale: 1.02, xHeightEm: 0.5, capHeightEm: 0.7,
-    latinFile: 'fonts/marcellus.woff2', extFile: 'fonts/marcellus-ext.woff2',
+    latinFile: '/fonts/marcellus.woff2', extFile: '/fonts/marcellus-ext.woff2',
   },
   outfit: {
     id: 'outfit', label: 'Outfit', family: 'Outfit',
     stack: "'Outfit', 'Avenir Next', 'Segoe UI', sans-serif",
     weight: 500, scale: 1.05, xHeightEm: 0.48, capHeightEm: 0.7,
-    latinFile: 'fonts/outfit.woff2', extFile: 'fonts/outfit-ext.woff2',
+    latinFile: '/fonts/outfit.woff2', extFile: '/fonts/outfit-ext.woff2',
   },
 };
 

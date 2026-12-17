@@ -40,11 +40,18 @@ export interface PreloaderFrame {
  * the app writes those into the address bar itself, so skipping on
  * them made every reload lose the preloader.
  */
-export function shouldRunPreloader(search: string, reducedMotion: boolean): boolean {
+export function shouldRunPreloader(input: string, reducedMotion: boolean): boolean {
   if (reducedMotion) return false;
-  const params = new URLSearchParams(search);
+  const queryAt = input.indexOf('?');
+  const pathname = input.startsWith('/')
+    ? (queryAt >= 0 ? input.slice(0, queryAt) : input) : '/';
+  const params = new URLSearchParams(
+    queryAt >= 0 ? input.slice(queryAt) : input.startsWith('/') ? '' : input,
+  );
   const shared = params.get('t');
-  return !shared?.trim() && params.get('mode') !== 'poster';
+  const poster = params.get('mode') === 'poster'
+    || pathname.split('/').filter(Boolean).includes('poster');
+  return !shared?.trim() && !poster;
 }
 
 export function preloaderDuration(timing: PreloaderTiming): number {

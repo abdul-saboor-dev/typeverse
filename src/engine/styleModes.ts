@@ -1,4 +1,5 @@
 import { resolveBackgroundId, type BackgroundId } from '../themes/backgrounds';
+import { parseSlugPath, slugPathForState } from './slugs';
 
 export type StyleMode = 'original' | 'cross-stitch' | 'crayon';
 
@@ -137,8 +138,9 @@ export function parseStyleUrl(search: string): StyleUrlState {
   };
 }
 
-/** Write palette and style parameters into a URL, preserving every
- * other parameter already there. */
+/** Write palette and style into a URL as slug segments,
+ * preserving the world, mode, typeface and Poster segments
+ * already there. Slider values stay in the query. */
 export function applyStyleUrl(
   baseUrl: string,
   background: BackgroundId | null,
@@ -147,23 +149,30 @@ export function applyStyleUrl(
 ): string {
   const url = new URL(baseUrl);
   const clamped = clampStyleParams(params);
-  // Null means the palette is only a world signature default.
-  // Writing it would turn that default into an explicit choice
-  // after reload, changing later world-switch behaviour.
-  if (background) url.searchParams.set('p', background);
-  else url.searchParams.delete('p');
-  // Defaults stay implicit, mirroring share links: a plain visit
-  // keeps a clean address bar instead of style/spx/crw clutter.
-  if (style === 'original') url.searchParams.delete('style');
-  else url.searchParams.set('style', style);
+  const slug = parseSlugPath(url.pathname);
+  const worldParam = url.searchParams.get('w');
+  url.pathname = slugPathForState({
+    world: slug.world ?? (worldParam === 'cosmic' ? 'cosmic' : 'bloom'),
+    // Null means the palette is only a world signature default.
+    // Writing it would turn that default into an explicit
+    // choice after reload, changing world-switch behaviour.
+    background: background ?? undefined,
+    backgroundChosen: background !== null,
+    backgroundMode: slug.backgroundMode,
+    style,
+    typeface: slug.typeface,
+    mode: slug.poster ? 'poster' : 'type',
+    posterPreset: slug.posterPreset,
+  });
+  // Defaults stay implicit, mirroring share links: a plain
+  // visit keeps a clean address bar instead of slider clutter.
   if (clamped.spx === DEFAULT_STYLE_PARAMS.spx) url.searchParams.delete('spx');
   else url.searchParams.set('spx', clamped.spx.toFixed(1));
   if (clamped.crw === DEFAULT_STYLE_PARAMS.crw) url.searchParams.delete('crw');
   else url.searchParams.set('crw', clamped.crw.toFixed(3));
-  url.searchParams.delete('tw');
-  url.searchParams.delete('pw');
-  url.searchParams.delete('pen');
-  url.searchParams.delete('bg');
+  for (const legacy of ['p', 'bg', 'style', 's', 'tw', 'pw', 'pen', 'w', 'bm', 'f', 'mode', 'motion']) {
+    url.searchParams.delete(legacy);
+  }
   return url.toString();
 }
 

@@ -64,7 +64,7 @@ describe('keep going v67', () => {
     expect(originalParams.has('style')).toBe(false);
     expect(originalParams.has('spx')).toBe(false);
     expect(originalParams.has('crw')).toBe(false);
-    expect(decodeSharedState(new URL(original).search).style).toBe('original');
+    expect(decodeSharedState(original).style).toBe('original');
 
     const stitch = encodeSharedState(
       {
@@ -74,10 +74,11 @@ describe('keep going v67', () => {
       'https://example.test/typeverse/',
     );
     const stitchParams = new URL(stitch).searchParams;
-    expect(stitchParams.get('style')).toBe('cross-stitch');
+    expect(new URL(stitch).pathname).toBe('/bloom/rose-noir/cross-stitch');
+    expect(stitchParams.has('style')).toBe(false);
     expect(stitchParams.get('spx')).toBe('12.5');
     expect(stitchParams.has('crw')).toBe(false);
-    expect(decodeSharedState(new URL(stitch).search).styleParams?.spx).toBe(12.5);
+    expect(decodeSharedState(stitch).styleParams?.spx).toBe(12.5);
   });
 
   it('svg exports carry metadata and rasterise at target size', () => {
@@ -132,7 +133,7 @@ describe('keep going v67', () => {
     expect(indexHtml).toContain('hasOwnProperty.call(palettes, key)');
     expect(indexHtml).toContain("noir: '#170a0e'");
     expect(indexHtml).toContain("forest: '#133a2a'");
-    expect(worker).toContain("const CACHE = 'typeverse-v97'");
+    expect(worker).toContain("const CACHE = 'typeverse-v98'");
     expect(worker).toContain('matchCurrentFirst');
     expect(worker).toContain('connection.saveData');
     expect(readme).toContain('Bloom and Cosmic artwork');

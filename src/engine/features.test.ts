@@ -73,7 +73,7 @@ describe('style modes and URL params', () => {
 
   it('writes params immediately while preserving other URL state', () => {
     const url = applyStyleUrl(
-      'https://example.com/typeverse?t=bloom&seed=42',
+      'https://example.com/cosmic?t=bloom&seed=42',
       'midnight',
       'crayon',
       { spx: 12, crw: 0.03 },
@@ -81,16 +81,16 @@ describe('style modes and URL params', () => {
     const parsed = new URL(url);
     expect(parsed.searchParams.get('t')).toBe('bloom');
     expect(parsed.searchParams.get('seed')).toBe('42');
-    expect(parsed.searchParams.get('p')).toBe('midnight');
-    expect(parsed.searchParams.get('style')).toBe('crayon');
+    expect(parsed.pathname).toBe('/cosmic/midnight/crayon');
+    expect(parsed.searchParams.has('p')).toBe(false);
+    expect(parsed.searchParams.has('style')).toBe(false);
     expect(parsed.searchParams.get('spx')).toBe('12.0');
     expect(parsed.searchParams.get('crw')).toBe('0.030');
     expect(parsed.searchParams.has('tw')).toBe(false);
     expect(parsed.searchParams.has('pw')).toBe(false);
     expect(parsed.searchParams.has('pen')).toBe(false);
-    const roundTrip = parseStyleUrl(parsed.search);
-    expect(roundTrip.style).toBe('crayon');
-    expect(roundTrip.background).toBe('midnight');
+    expect(decodeSharedState(url).style).toBe('crayon');
+    expect(decodeSharedState(url).background).toBe('midnight');
   });
 
   it('drops legacy pen params and lands Ink on Original', () => {
@@ -358,7 +358,7 @@ describe('v32 bug audit regressions', () => {
       text: 'bloom garden', background: 'paper', seed: 7,
       prunedIds: ['plant-7-0-b', 'tail-7-11-1', 'bogus'],
     }, 'https://example.com/typeverse');
-    const decoded = decodeSharedState(new URL(url).search);
+    const decoded = decodeSharedState(url);
     expect(decoded.prunedIds).toEqual(['plant-7-0-b', 'tail-7-11-1']);
   });
 

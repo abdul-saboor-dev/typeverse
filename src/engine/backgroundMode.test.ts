@@ -75,15 +75,16 @@ describe('palette background modes', () => {
       { text: 'bloom', background: 'paper', backgroundMode: 'minimal', seed: 5, world: 'cosmic' },
       'https://example.com/typeverse?bm=themed',
     );
-    expect(new URL(minimal).searchParams.get('bm')).toBe('minimal');
-    expect(decodeSharedState(new URL(minimal).search).backgroundMode).toBe('minimal');
+    expect(new URL(minimal).pathname).toBe('/cosmic/paper/minimal');
+    expect(new URL(minimal).searchParams.has('bm')).toBe(false);
+    expect(decodeSharedState(minimal).backgroundMode).toBe('minimal');
 
     const themed = encodeSharedState(
       { text: 'bloom', background: 'paper', backgroundMode: 'themed', seed: 5 },
       'https://example.com/typeverse?bm=minimal',
     );
     expect(new URL(themed).searchParams.has('bm')).toBe(false);
-    expect(decodeSharedState(new URL(themed).search).backgroundMode).toBeUndefined();
+    expect(decodeSharedState(themed).backgroundMode).toBeUndefined();
     expect(decodeSharedState('?bm=busy').backgroundMode).toBeUndefined();
   });
 

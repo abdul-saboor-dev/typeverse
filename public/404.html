@@ -5,33 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#170a0e" />
     <meta name="robots" content="noindex" />
-    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <title>Typeverse</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Typeverse Hazel — page not found</title>
+    <meta name="description" content="That Typeverse path is not a garden. Open Typeverse Hazel, living typography by Abdul Saboor." />
     <style>
       body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: #170a0e; color: #fff; font-family: ui-monospace, monospace; }
       a { color: inherit; }
     </style>
-    <script>
-      // Typeverse is a single-page stage with no client routes, so
-      // a full app shell here would only duplicate the bundle.
-      // Mistyped or stale subpaths redirect to the project root,
-      // preserving the query and hash that carry shared gardens.
-      // File-like paths are left alone: a missing asset should
-      // stay a visible 404, not loop into the app.
-      (function () {
-        var path = window.location.pathname;
-        var last = path.split('/').filter(Boolean).pop() || '';
-        if (/\.[a-z0-9]+$/i.test(last)) return;
-        var parts = path.split('/').filter(Boolean);
-        var base = window.location.hostname.endsWith('.github.io') && parts.length
-          ? '/' + parts[0] + '/'
-          : '/';
-        if (path === base) return;
-        window.location.replace(base + window.location.search + window.location.hash);
-      })();
-    </script>
   </head>
   <body>
-    <p>That path is not a garden. <a href="./">Open Typeverse</a></p>
+    <h1>That path is not a garden.</h1>
+    <p><a href="/">Open Typeverse</a> · <a href="/bloom">Bloom</a> · <a href="/cosmic">Cosmic</a> · <a href="/poster">Poster studio</a></p>
   </body>
 </html>

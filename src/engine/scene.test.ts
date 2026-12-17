@@ -258,7 +258,7 @@ describe('shared URL state', () => {
       { text: 'hello bloom', background: 'paper', seed: 123456 },
       'https://example.com/typeverse?old=1#fragment',
     );
-    const decoded = decodeSharedState(new URL(url).search);
+    const decoded = decodeSharedState(url);
     expect(decoded.text).toBe('hello bloom');
     expect(decoded.background).toBe('paper');
     expect(decoded.seed).toBe(123456);
@@ -272,7 +272,7 @@ describe('shared URL state', () => {
       { text: 'Abdul Saboor', background: 'rose-noir', seed: 5 },
       'https://example.com/typeverse',
     );
-    expect(decodeSharedState(new URL(url).search).text).toBe('Abdul Saboor');
+    expect(decodeSharedState(url).text).toBe('Abdul Saboor');
   });
 
   it('ignores invalid background values', () => {
@@ -292,7 +292,7 @@ describe('shared URL state', () => {
         { text: 'bloom', background, seed: 9, world },
         'https://example.com/typeverse',
       );
-      expect(decodeSharedState(new URL(url).search).background).toBe(background);
+      expect(decodeSharedState(url).background).toBe(background);
     }
   });
 });
@@ -662,13 +662,14 @@ describe('reference presentation', () => {
     expect([...sanitiseText('x'.repeat(47) + '\u{1d11e}y')]).toHaveLength(48);
   });
 
-  it('keeps one current palette parameter in share links', () => {
+  it('keeps one current palette slug in share links', () => {
     const url = encodeSharedState(
       { text: 'bloom', background: 'butter', seed: 5 },
       'https://example.com/typeverse?t=old&bg=rose-noir&p=rose-noir&seed=1',
     );
     const params = new URL(url).searchParams;
-    expect(params.get('p')).toBe('butter');
+    expect(new URL(url).pathname).toBe('/bloom/butter');
+    expect(params.has('p')).toBe(false);
     expect(params.has('bg')).toBe(false);
     // p wins over a stale legacy bg already in a link.
     expect(decodeSharedState('?t=bloom&p=butter&bg=rose-noir').background).toBe('butter');
@@ -690,7 +691,7 @@ describe('reference presentation', () => {
       { text: 'bloom ', background: 'rose-noir', seed: 5 },
       'https://example.com/typeverse',
     );
-    expect(decodeSharedState(new URL(url).search).text).toBe('bloom ');
+    expect(decodeSharedState(url).text).toBe('bloom ');
   });
 });
 

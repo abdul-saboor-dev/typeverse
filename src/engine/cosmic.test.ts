@@ -70,13 +70,14 @@ describe('Cosmic world state', () => {
       { text: 'orbit', background: 'midnight', seed: 12, world: 'cosmic' },
       'https://example.test/typeverse/',
     );
-    expect(url).toContain('w=cosmic');
-    expect(decodeSharedState(new URL(url).search).world).toBe('cosmic');
+    expect(new URL(url).pathname).toBe('/cosmic/midnight');
+    expect(decodeSharedState(url).world).toBe('cosmic');
     const bloom = encodeSharedState(
       { text: 'bloom', background: 'midnight', seed: 12, world: 'bloom' },
       'https://example.test/typeverse/?w=cosmic',
     );
     expect(bloom).not.toContain('w=');
+    expect(new URL(bloom).pathname).toBe('/bloom/midnight');
     expect(decodeSharedState('?w=neon').world).toBe('cosmic');
   });
 

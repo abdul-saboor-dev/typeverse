@@ -74,7 +74,7 @@ createRoot(document.getElementById('root')!).render(
 // is picked up immediately when online.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const register = () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
       // Offline support is an enhancement. A blocked worker
       // must never break the stage.
     });
