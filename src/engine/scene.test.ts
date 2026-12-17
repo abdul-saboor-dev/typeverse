@@ -81,7 +81,7 @@ describe('stable per-character plants', () => {
     );
     // Clustered garden, calmer in v60 so glyph centres stay open.
     expect(roses / visible).toBeGreaterThanOrEqual(1.2);
-    expect(roses / visible).toBeLessThanOrEqual(1.9);
+    expect(roses / visible).toBeLessThanOrEqual(2.2); // v99 sustained density
     const flowers = scene.plants.filter((plant) => plant.flower).length;
     // Roses weave front and back, most behind the letter bodies.
     const frontFlowers = scene.plants.filter((plant) => plant.flower?.layer === 'front').length;
@@ -482,7 +482,7 @@ describe('type cap', () => {
     expect(lower.heads.length).toBeLessThanOrEqual(22);
     const lowerDiameters = lower.heads.map((h) => h.diameter * lower.fit.scale);
     expect(Math.min(...lowerDiameters)).toBeGreaterThan(40);
-    expect(Math.max(...lowerDiameters)).toBeLessThanOrEqual(165);
+    expect(Math.max(...lowerDiameters)).toBeLessThanOrEqual(175); // v99 larger mains
     // Mixed case: caps squash toward 185px, x-height stays 163px.
     const mixed = rendered('Abdul Saboor', 20261216);
     expect(CAP_HEIGHT * mixed.fit.scale * mixed.fit.capSquash).toBeGreaterThan(160);
@@ -588,7 +588,7 @@ describe('reference presentation', () => {
       expect(plant.swayDuration).toBeGreaterThanOrEqual(3.8);
       expect(plant.swayDuration).toBeLessThanOrEqual(5.6);
       expect(plant.stemWidth).toBeGreaterThanOrEqual(2.4);
-      expect(plant.stemWidth).toBeLessThanOrEqual(4.0);
+      expect(plant.stemWidth).toBeLessThanOrEqual(4.3); // v99 visible vine
     }
     expect(scene.butterfly).not.toBeNull();
     expect(scene.butterfly!.scale).toBeGreaterThanOrEqual(0.72);
