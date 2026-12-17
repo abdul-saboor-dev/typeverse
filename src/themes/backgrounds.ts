@@ -1,15 +1,19 @@
 export type BackgroundId =
-  | 'void-nebula'
   | 'rose-noir'
   | 'paper'
-  | 'midnight'
-  | 'citrus'
-  | 'orchid'
-  | 'moss'
-  | 'tomato'
-  | 'butter'
   | 'blush'
-  | 'mono';
+  | 'butter'
+  | 'sage'
+  | 'moss'
+  | 'orchid'
+  | 'citrus'
+  | 'void-nebula'
+  | 'midnight'
+  | 'lagoon'
+  | 'plum'
+  | 'aurora'
+  | 'starlight'
+  | 'dawn';
 
 /** How a palette is staged. Minimal is the flat palette colour;
  * Themed adds the active world's signature motifs, tinted by the
@@ -111,14 +115,15 @@ function palette(
 }
 
 /**
- * Background themes are independent from world themes. A world decides
- * what grows and how it behaves; a background remaps colour roles for
- * readable contrast. Ten palettes keep their sampled reference values.
- * Void Nebula is Cosmic's minimal signature stage:
- * blue-black void, warm starlight, coral planets and blue orbits.
- * Rose noir is Bloom's minimal signature garden. Each is only the
- * untouched default for its world. Once a background is explicitly
- * chosen, switching world preserves that choice.
+ * Each world carries its own curated pleasant palette set.
+ * Bloom is garden-pleasant: Rose noir signature, warm paper,
+ * blush, butter, sage, moss, orchid and softened citrus.
+ * Cosmic is space-pleasant: Void Nebula signature, midnight,
+ * lagoon teal, plum, orchid, aurora, warm starlight and a soft
+ * dawn. Orchid is the one palette both worlds share. Harsh
+ * stages (the old tomato red and mono grey) are retired; old
+ * links naming them, or a palette from the other world, land
+ * on the nearest pleasant palette for the world they open in.
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
   'void-nebula': {
@@ -149,35 +154,51 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     '#f3eee4', '#111111', '#2a3fa8', '#16266e', '#f43a1e', '#c22410', '#fff3e2'),
   midnight: palette('midnight', 'Midnight', 'Deep navy, coral roses, pale blue vines',
     '#0d1b4c', '#ffffff', '#a9bfff', '#7d97f2', '#ff6a55', '#d63c2a', '#fff0e2'),
-  citrus: palette('citrus', 'Citrus', 'Dark green, orange roses, green vines',
-    '#0e1a12', '#fff6e8', '#2fbf7f', '#147a4b', '#ff9518', '#d96f00', '#fff0d6'),
-  orchid: palette('orchid', 'Orchid', 'Deep orchid, magenta roses, teal vines',
-    '#140a1f', '#ffffff', '#3fd2ba', '#1d9484', '#ec55ff', '#b81fd6', '#ffe9ff'),
+  citrus: palette('citrus', 'Citrus', 'Soft dark green, apricot roses, green vines',
+    '#12241a', '#fff6e8', '#4cc38a', '#1d7a52', '#ffa53d', '#dd7c14', '#fff0d6'),
+  orchid: palette('orchid', 'Orchid', 'Deep orchid, orchid roses, teal vines',
+    '#170d24', '#ffffff', '#45cdb8', '#1f9484', '#e07be0', '#a83bb8', '#ffe9ff'),
   moss: palette('moss', 'Moss', 'Moss green, blush roses, bright vines',
     '#133a2a', '#f6f1e7', '#8fdc9a', '#57b368', '#ffa8bc', '#e0708c', '#ffffff'),
-  tomato: palette('tomato', 'Tomato', 'Tomato red, cream roses, black vines',
-    '#f92c12', '#000000', '#141414', '#2e2e2e', '#fff3df', '#f0d3ac', '#e8260c'),
   butter: palette('butter', 'Butter', 'Butter yellow, red roses, deep green vines',
     '#ffe9a8', '#1a1a1a', '#176b44', '#0b4a2c', '#e8112d', '#b30d22', '#fff6e8'),
   blush: palette('blush', 'Blush', 'Pale blush, crimson roses, blue vines',
     '#fad4d8', '#1a1a1a', '#2d4fa3', '#1e3878', '#d11136', '#9e0c28', '#ffeef2'),
-  mono: palette('mono', 'Mono', 'Black stage, white roses, grey vines',
-    '#000000', '#ffffff', '#9a9a9a', '#5c5c5c', '#f4f4f4', '#c9c9c9', '#111111'),
+  sage: palette('sage', 'Sage', 'Pale sage, pink roses, deep green vines',
+    '#e9eedb', '#22301c', '#4a7a3f', '#2e5a28', '#e2607a', '#b83a52', '#fff6ec'),
+  lagoon: palette('lagoon', 'Lagoon', 'Deep teal lagoon, amber planets, mint orbits',
+    '#04222b', '#eefaf6', '#57c8b4', '#1f8a7a', '#f5a352', '#d96f2e', '#fffaf0'),
+  plum: palette('plum', 'Plum', 'Deep plum, rose planets, lilac orbits',
+    '#22102e', '#fdf4ff', '#b48ce8', '#7a4fb5', '#ff8fb3', '#d64f7e', '#ffe9f2'),
+  aurora: palette('aurora', 'Aurora', 'Aurora green night, lilac planets, mint orbits',
+    '#061a17', '#ecfff7', '#4fe0b0', '#159a72', '#c9a7ff', '#8b5fd6', '#eafff4'),
+  starlight: palette('starlight', 'Starlight', 'Warm charcoal, peach planets, gold orbits',
+    '#171310', '#fff6e8', '#d9b36c', '#9a7a3f', '#ffa88f', '#cf5f43', '#fff8ec'),
+  dawn: palette('dawn', 'Dawn', 'Soft dawn peach, coral planets, violet orbits',
+    '#f6e3d3', '#33202b', '#7a6fd0', '#4c4396', '#e85a38', '#c24324', '#fff6ec'),
 };
 
+/** Every palette that exists, Bloom set first. The bars show
+ * only the active world's set (WORLD_PALETTES below). */
 export const BACKGROUND_ORDER: BackgroundId[] = [
-  'void-nebula',
-  'rose-noir',
-  'paper',
-  'midnight',
-  'citrus',
-  'orchid',
-  'moss',
-  'tomato',
-  'butter',
-  'blush',
-  'mono',
+  'rose-noir', 'paper', 'blush', 'butter', 'sage', 'moss',
+  'orchid', 'citrus',
+  'void-nebula', 'midnight', 'lagoon', 'plum', 'aurora',
+  'starlight', 'dawn',
 ];
+
+/** The pleasant set each world offers, signature first. */
+export const WORLD_PALETTES: Record<'bloom' | 'cosmic', BackgroundId[]> = {
+  bloom: ['rose-noir', 'paper', 'blush', 'butter', 'sage', 'moss', 'orchid', 'citrus'],
+  cosmic: ['void-nebula', 'midnight', 'lagoon', 'plum', 'orchid', 'aurora', 'starlight', 'dawn'],
+};
+
+export function isPaletteForWorld(
+  id: BackgroundId,
+  world: 'bloom' | 'cosmic',
+): boolean {
+  return WORLD_PALETTES[world].includes(id);
+}
 
 function mixHex(a: string, b: string, amount: number): string {
   const parse = (hex: string) => {
@@ -192,9 +213,8 @@ function mixHex(a: string, b: string, amount: number): string {
 }
 
 /** WCAG relative luminance. A plain RGB average classified
- * Tomato red as a dark page, so Themed backgrounds mixed it
- * toward black and black type fell to under 2:1 contrast.
- * Tomato is a light page for black type (over 5:1). */
+ * a saturated red page as dark, so Themed backgrounds mixed
+ * it toward black and black type fell under 2:1 contrast. */
 export function relativeLuminance(hex: string): number {
   const value = Number.parseInt(hex.slice(1), 16);
   if (!Number.isFinite(value)) return 0;
@@ -252,12 +272,15 @@ export function isBackgroundId(value: string | null): value is BackgroundId {
   return value !== null && Object.hasOwn(BACKGROUNDS, value);
 }
 
-/** Old share links used noir, forest and paper. Map them onto the
- * nearest current palette so shared gardens keep loading. */
+/** Old share links used noir, forest and paper. Retired harsh
+ * stages and retired worlds' signatures map onto a pleasant
+ * palette; world-aware nearest mapping happens below. */
 const LEGACY_BACKGROUNDS: Record<string, BackgroundId> = {
   noir: 'rose-noir',
   forest: 'moss',
   paper: 'paper',
+  tomato: 'blush',
+  mono: 'paper',
   // Retired worlds' signature palettes land on Void Nebula,
   // matching where their words now open.
   'ember-night': 'void-nebula',
@@ -271,17 +294,83 @@ export function resolveBackgroundId(value: string | null): BackgroundId | null {
   return null;
 }
 
+/** Nearest pleasant palette when a link names a palette the
+ * opening world does not offer: light stages stay light, dark
+ * stages stay in the same hue family where one exists. */
+const NEAREST_PALETTE: Record<'bloom' | 'cosmic', Partial<Record<string, BackgroundId>>> = {
+  bloom: {
+    'void-nebula': 'rose-noir',
+    midnight: 'rose-noir',
+    lagoon: 'moss',
+    plum: 'orchid',
+    aurora: 'moss',
+    starlight: 'rose-noir',
+    dawn: 'blush',
+    tomato: 'blush',
+    mono: 'paper',
+  },
+  cosmic: {
+    'rose-noir': 'plum',
+    paper: 'dawn',
+    blush: 'dawn',
+    butter: 'dawn',
+    sage: 'aurora',
+    moss: 'aurora',
+    citrus: 'lagoon',
+    tomato: 'dawn',
+    mono: 'void-nebula',
+  },
+};
+
+export interface PaletteResolution {
+  id: BackgroundId;
+  /** True when the named palette was retired or belongs to the
+   * other world, so the app can say the palette moved. */
+  migrated: boolean;
+}
+
+/** Resolve a link's palette for the world it opens in. A
+ * palette in that world's set is kept exactly; anything else
+ * lands on the nearest pleasant palette for that world. */
+export function resolvePaletteForWorld(
+  value: string | null,
+  world: 'bloom' | 'cosmic',
+): PaletteResolution | null {
+  if (value === null) return null;
+  const resolved = resolveBackgroundId(value);
+  if (resolved && isPaletteForWorld(resolved, world)) {
+    return { id: resolved, migrated: resolved !== value };
+  }
+  const nearest = (Object.hasOwn(NEAREST_PALETTE[world], value)
+    ? NEAREST_PALETTE[world][value] : undefined)
+    ?? (resolved && Object.hasOwn(NEAREST_PALETTE[world], resolved)
+      ? NEAREST_PALETTE[world][resolved] : undefined);
+  if (nearest) return { id: nearest, migrated: true };
+  if (resolved) {
+    return {
+      id: world === 'cosmic' ? 'void-nebula' : 'rose-noir',
+      migrated: true,
+    };
+  }
+  return null;
+}
+
 export const BLOOM_DEFAULT_BACKGROUND: BackgroundId = 'rose-noir';
 export const COSMIC_DEFAULT_BACKGROUND: BackgroundId = 'void-nebula';
 
-/** Signature defaults apply only before an explicit background
- * choice. After that, world and background stay independent. */
+export function signatureBackground(world: 'bloom' | 'cosmic'): BackgroundId {
+  return world === 'cosmic' ? COSMIC_DEFAULT_BACKGROUND : BLOOM_DEFAULT_BACKGROUND;
+}
+
+/** An explicit palette survives a world switch only when the
+ * other world offers it too (Orchid). Otherwise the switch
+ * lands on that world's signature, so the bar always shows
+ * the active palette and every stage stays pleasant. */
 export function backgroundForWorldSwitch(
   current: BackgroundId,
   world: 'bloom' | 'cosmic',
   explicitlyChosen: boolean,
 ): BackgroundId {
-  if (explicitlyChosen) return current;
-  if (world === 'cosmic') return COSMIC_DEFAULT_BACKGROUND;
-  return BLOOM_DEFAULT_BACKGROUND;
+  if (explicitlyChosen && isPaletteForWorld(current, world)) return current;
+  return signatureBackground(world);
 }

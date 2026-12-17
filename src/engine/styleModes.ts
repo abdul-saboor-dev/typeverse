@@ -25,12 +25,12 @@ export const STYLE_GLYPHS: Record<StyleMode, string> = {
 
 export const DEFAULT_STYLE_PARAMS: StyleParams = {
   spx: 20,
-  crw: 0.018,
+  crw: 0.028,
 };
 
 export const STYLE_RANGES = {
   spx: { min: 4, max: 36, step: 0.1 },
-  crw: { min: 0.018, max: 0.04, step: 0.001 },
+  crw: { min: 0.014, max: 0.045, step: 0.001 },
 } as const;
 
 const clamp = (value: number, min: number, max: number) =>
@@ -56,6 +56,46 @@ export function clampStyleParams(params: Partial<StyleParams>): StyleParams {
 export function paintScale(scale: number): number {
   const safe = Math.max(0.05, scale);
   return Math.exp(Math.round(Math.log(safe) / Math.log(1.04)) * Math.log(1.04));
+}
+
+/** Crayon colour is wax, not flat paint: push palette hues
+ * toward full saturation so roses and planets read solid and
+ * bright even on soft pleasant stages. */
+export function crayonSaturate(hex: string, amount = 0.32): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  if (!Number.isFinite(value) || hex.length !== 7) return hex;
+  const r = ((value >> 16) & 255) / 255;
+  const g = ((value >> 8) & 255) / 255;
+  const b = (value & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  if (max === min) return hex;
+  const delta = max - min;
+  const saturation = lightness > 0.5
+    ? delta / (2 - max - min) : delta / (max + min);
+  const hue = max === r
+    ? ((g - b) / delta + (g < b ? 6 : 0)) / 6
+    : max === g ? ((b - r) / delta + 2) / 6 : ((r - g) / delta + 4) / 6;
+  const nextSaturation = Math.min(1, saturation + (1 - saturation) * amount);
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * nextSaturation;
+  const x = chroma * (1 - Math.abs(((hue * 6) % 2) - 1));
+  const m = lightness - chroma / 2;
+  const sector = Math.floor(hue * 6) % 6;
+  const rgb = [
+    [chroma, x, 0], [x, chroma, 0], [0, chroma, x],
+    [0, x, chroma], [x, 0, chroma], [chroma, 0, x],
+  ][sector];
+  return `#${rgb.map((channel) => Math.round((channel + m) * 255)
+    .toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Screen-steady crayon stroke width in local scene units.
+ * crw is a fraction of the 139-unit reference x-height; the
+ * 2.2 factor is what makes default read as wax at stage size
+ * instead of a hairline outline (the old 1.1 at crw=min). */
+export function crayonWidth(crw: number, fitScale: number): number {
+  return crw * (139 / Math.max(0.2, fitScale)) * 2.2;
 }
 
 export function isStyleMode(value: string | null): value is StyleMode {

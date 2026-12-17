@@ -9,14 +9,14 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 describe('v73 more', () => {
   it('keeps plain typing in a same-tab draft only', () => {
     const draft = encodeSessionDraft({
-      text: 'cosmic garden', background: 'paper', backgroundChosen: true,
+      text: 'cosmic garden', background: 'dawn', backgroundChosen: true,
       backgroundMode: 'minimal', seed: 42, world: 'cosmic',
       style: 'crayon', styleParams: { spx: 17.1, crw: 0.03 },
       prunedIds: ['plant-1-e'],
     });
     expect(draft).toContain('t=cosmic+garden');
     expect(decodeSessionDraft(draft)).toMatchObject({
-      text: 'cosmic garden', background: 'paper', backgroundMode: 'minimal',
+      text: 'cosmic garden', background: 'dawn', backgroundMode: 'minimal',
       seed: 42, world: 'cosmic', style: 'crayon',
     });
     expect(encodeSessionDraft({
@@ -63,7 +63,7 @@ describe('v73 more', () => {
     expect(app).toContain("connection?.effectiveType === '3g'");
     const worker = read('../../public/sw.js');
     expect(worker).toContain("connection.effectiveType === '3g'");
-    expect(worker).toContain('typeverse-v90');
+    expect(worker).toContain('typeverse-v91');
   });
 });
 

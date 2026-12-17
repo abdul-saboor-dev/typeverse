@@ -95,10 +95,10 @@ describe('v64 long text', () => {
 });
 
 describe('v64 comfort and performance leftovers', () => {
-  it('balanced drops heavy filters and crayon warp only', () => {
+  it('balanced drops heavy filters but keeps the crayon warp', () => {
     expect(QUALITY_PROFILES.balanced.filters).toBe(true);
     expect(QUALITY_PROFILES.balanced.heavyFilters).toBe(false);
-    expect(QUALITY_PROFILES.balanced.crayonWarp).toBe(false);
+    expect(QUALITY_PROFILES.balanced.crayonWarp).toBe(true);
     expect(QUALITY_PROFILES.high.heavyFilters).toBe(true);
     expect(QUALITY_PROFILES.high.crayonWarp).toBe(true);
     const cosmic = read('../components/CosmicScene.tsx');

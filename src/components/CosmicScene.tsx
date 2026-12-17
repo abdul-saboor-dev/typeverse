@@ -9,7 +9,7 @@ import {
   type CosmicSystem,
 } from '../engine/cosmic';
 import { isLightColour, relativeLuminance, themedSky, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
-import { DEFAULT_STYLE_PARAMS, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
+import { DEFAULT_STYLE_PARAMS, crayonSaturate, crayonWidth, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
 import {
   popDropOpacity, popDropScale, type PopDrop,
 } from '../engine/life';
@@ -124,16 +124,15 @@ function resolvePaint(
   controls: CosmicMotion,
   compact = false,
 ): Paint {
-  const unit = 139 / Math.max(0.2, fitScale);
   const lightStage = isLightColour(theme.page);
   return {
     mode, uid,
     page: theme.page,
     text: mode === 'crayon' && relativeLuminance(theme.page) < 0.1 ? '#ffffff' : theme.text,
-    orbit: theme.vine,
-    moon: theme.leaf,
-    planet: theme.flower,
-    planetDeep: theme.flowerDeep,
+    orbit: mode === 'crayon' ? crayonSaturate(theme.vine) : theme.vine,
+    moon: mode === 'crayon' ? crayonSaturate(theme.leaf) : theme.leaf,
+    planet: mode === 'crayon' ? crayonSaturate(theme.flower) : theme.flower,
+    planetDeep: mode === 'crayon' ? crayonSaturate(theme.flowerDeep, 0.22) : theme.flowerDeep,
     contour: theme.contour,
     // Four body variants from the palette roles only, so every
     // background remaps planets without inventing off-palette hues.
@@ -144,14 +143,16 @@ function resolvePaint(
       mixHex(theme.leaf, theme.vine, 0.45),
       mixHex(theme.flower, theme.contour, 0.08),
       mixHex(theme.flowerDeep, theme.contour, 0.08),
-    ].map((tone) => (lightStage ? mixHex(tone, theme.page, 0.16) : tone)),
+    ].map((tone) => (mode === 'crayon' ? crayonSaturate(tone)
+      : lightStage ? mixHex(tone, theme.page, 0.16) : tone)),
     deepTones: [
       theme.flowerDeep,
       theme.leaf,
       mixHex(theme.flowerDeep, theme.leaf, 0.45),
       theme.flowerDeep,
-    ].map((tone) => (lightStage ? mixHex(tone, theme.page, 0.1) : tone)),
-    crayonW: params.crw * unit * 1.1,
+    ].map((tone) => (mode === 'crayon' ? crayonSaturate(tone, 0.22)
+      : lightStage ? mixHex(tone, theme.page, 0.1) : tone)),
+    crayonW: crayonWidth(params.crw, fitScale),
     // Smooth factor: a step at fitScale 0.6 re-gridded every
     // stitch on one keystroke.
     stitchCell: (X_HEIGHT / params.spx) * 1.9
@@ -264,6 +265,9 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
               strokeWidth={Math.max(1.4, r * 0.045)} />
           ))}
         </g>
+        {paint.mode === 'crayon' && (
+          <circle r={f(r)} fill={`url(#${paint.uid}-crayon-grain)`} />
+        )}
       </g>
     );
   }
@@ -315,6 +319,9 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
             fill={paint.deepTones[system.tone]} opacity={0.18} />
         ))}
       </g>
+      {paint.mode === 'crayon' && (
+        <circle r={f(r)} fill={`url(#${paint.uid}-crayon-grain)`} />
+      )}
       {/* Atmosphere rim catches the light on the lit limb. */}
       <circle r={f(r * 0.985)} fill="none" stroke={paint.orbit}
         strokeOpacity={0.3}
@@ -906,10 +913,18 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
         </filter>
         )}
+        {paint.mode === 'crayon' && (
+        <pattern id={`${uid}-crayon-grain`} width={Math.max(7, paint.crayonW * 1.7)} height={Math.max(7, paint.crayonW * 1.7)} patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+          <circle cx={paint.crayonW * 0.32} cy={paint.crayonW * 0.4} r={Math.max(1.1, paint.crayonW * 0.16)} fill={paint.page} opacity="0.55" />
+          <circle cx={paint.crayonW * 1.18} cy={paint.crayonW * 0.95} r={Math.max(0.9, paint.crayonW * 0.12)} fill={paint.page} opacity="0.45" />
+          <path d={`M ${f(paint.crayonW * 0.1)} ${f(paint.crayonW * 1.35)} L ${f(paint.crayonW * 0.85)} ${f(paint.crayonW * 1.2)}`} stroke={paint.page} strokeWidth={Math.max(1, paint.crayonW * 0.13)} strokeLinecap="round" opacity="0.4" />
+          <circle cx={paint.crayonW * 1.45} cy={paint.crayonW * 0.25} r={Math.max(0.8, paint.crayonW * 0.1)} fill={paint.page} opacity="0.5" />
+        </pattern>
+        )}
         {paint.mode === 'crayon' && quality.crayonWarp && (
-        <filter id={`${uid}-rough`} x="-8%" y="-8%" width="116%" height="116%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.055" numOctaves="2" seed="11" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.max(1.2, paint.crayonW * 1.25)} />
+        <filter id={`${uid}-rough`} x="-20%" y="-20%" width="140%" height="140%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="11" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale={Math.min(8, Math.max(1.8, paint.crayonW * 0.55))} />
         </filter>
         )}
       </defs>
@@ -1045,10 +1060,11 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           if (paint.mode === 'crayon') {
             return (
               <g key={anchor.index} aria-hidden="true" style={{ transform }}><g style={{ transform: glyphScale, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
-                <text {...common} x={-1.6} y={1.1} fill={paint.text} stroke={paint.text}
-                  strokeWidth={paint.crayonW * 1.5} opacity="0.58" filter={quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
-                <text {...common} x={0.8} y={-0.6} fill={paint.text} stroke={paint.text}
-                  strokeWidth={paint.crayonW * 0.9} opacity="1" filter={quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
+                <text {...common} x={-paint.crayonW * 0.22} y={paint.crayonW * 0.15} fill={paint.text} stroke={paint.text}
+                  strokeWidth={paint.crayonW * 1.15} strokeLinejoin="round" opacity="0.45" filter={quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
+                <text {...common} x={0} y={0} fill={paint.text} stroke={paint.text}
+                  strokeWidth={paint.crayonW * 0.75} strokeLinejoin="round" opacity="1" filter={quality.crayonWarp ? `url(#${uid}-rough)` : undefined}>{glyph}</text>
+                <text {...common} x={0} y={0} fill={`url(#${uid}-crayon-grain)`} stroke="none" aria-hidden="true">{glyph}</text>
               </g></g>
             );
           }

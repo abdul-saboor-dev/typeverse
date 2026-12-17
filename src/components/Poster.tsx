@@ -18,7 +18,7 @@ import { MAX_TEXT_LENGTH, normaliseTextInput } from '../engine/urlState';
 import { isComposingEvent, mapNormalisedSelection, shouldHoldCompositionDraft } from '../engine/typing';
 import { graphemeLength, graphemeUnits, isRtlRun, paragraphDirection, revealInset } from '../engine/textUnits';
 import {
-  BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
+  BACKGROUND_MODE_LABELS, BACKGROUNDS, WORLD_PALETTES,
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
 import {
@@ -1255,7 +1255,7 @@ export function Poster({
             {backgroundMode}
           </button>
           <div className="poster-palette-dots" role="group" aria-label="Background palette">
-            {BACKGROUND_ORDER.map((id) => {
+            {WORLD_PALETTES[world].map((id) => {
               const option = BACKGROUNDS[id];
               return (
                 <button
@@ -1271,11 +1271,12 @@ export function Poster({
                   onKeyDown={(event) => {
                     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault();
-                    const index = BACKGROUND_ORDER.indexOf(id);
+                    const palettes = WORLD_PALETTES[world];
+                    const index = palettes.indexOf(id);
                     const nextIndex = event.key === 'Home' ? 0
-                      : event.key === 'End' ? BACKGROUND_ORDER.length - 1
-                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + BACKGROUND_ORDER.length) % BACKGROUND_ORDER.length;
-                    const nextId = BACKGROUND_ORDER[nextIndex];
+                      : event.key === 'End' ? palettes.length - 1
+                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + palettes.length) % palettes.length;
+                    const nextId = palettes[nextIndex];
                     setExportError('');
                     onBackgroundChange(nextId);
                     event.currentTarget.parentElement

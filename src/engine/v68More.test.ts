@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BloomScene } from '../components/BloomScene';
 import { CosmicScene } from '../components/CosmicScene';
-import { BACKGROUNDS, BACKGROUND_ORDER } from '../themes/backgrounds';
+import { BACKGROUNDS, WORLD_PALETTES } from '../themes/backgrounds';
 import { generateCosmicScene } from './cosmic';
 import { wrapForFrame } from './exportPanel';
 import { fontEmbedCovers } from './fontEmbed';
@@ -61,16 +61,17 @@ describe('v68 more', () => {
       .toBeLessThan(poster.indexOf('className="poster-motion"'));
   });
 
-  it('gives eleven palettes a full-width phone tray', () => {
+  it('gives eight palettes per world a full-width phone tray', () => {
     const styles = read('../styles.css');
-    expect(BACKGROUND_ORDER).toHaveLength(11);
+    expect(WORLD_PALETTES.bloom).toHaveLength(8);
+    expect(WORLD_PALETTES.cosmic).toHaveLength(8);
     expect(styles).toContain('grid-template-areas:');
     expect(styles).toContain('"palette palette"');
     expect(styles).toContain('.background-controls { display: contents; }');
     expect(styles).toContain('.theme-dot { flex: 1 1 0; min-width: 24px;');
     // 320px tray: 320 - 20 page padding - 6 tray padding,
-    // shared by eleven dots, stays above the 24px floor.
-    expect((320 - 20 - 6) / BACKGROUND_ORDER.length).toBeGreaterThan(24);
+    // shared by eight dots, stays above the 24px floor.
+    expect((320 - 20 - 6) / WORLD_PALETTES.bloom.length).toBeGreaterThan(24);
     expect(styles).toContain('data-keyboard-open="true"] .chrome-bottom-right');
   });
 

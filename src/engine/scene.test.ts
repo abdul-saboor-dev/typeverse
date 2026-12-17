@@ -23,7 +23,7 @@ import {
 import { hashString, mulberry32 } from './rng';
 import { decodeSharedState, encodeSharedState, sanitiseText } from './urlState';
 import {
-  BACKGROUND_ORDER, BACKGROUNDS, backgroundForWorldSwitch,
+  BACKGROUND_ORDER, BACKGROUNDS, WORLD_PALETTES, backgroundForWorldSwitch,
 } from '../themes/backgrounds';
 import { POSTER_PRESETS, crc32, posterFrame, zipStore } from './poster';
 
@@ -285,10 +285,11 @@ describe('shared URL state', () => {
     expect(decodeSharedState('?bg=paper').background).toBe('paper');
   });
 
-  it('round-trips every palette through share links', () => {
+  it('round-trips every palette through share links in its world', () => {
     for (const background of BACKGROUND_ORDER) {
+      const world = WORLD_PALETTES.bloom.includes(background) ? 'bloom' : 'cosmic';
       const url = encodeSharedState(
-        { text: 'bloom', background, seed: 9 },
+        { text: 'bloom', background, seed: 9, world },
         'https://example.com/typeverse',
       );
       expect(decodeSharedState(new URL(url).search).background).toBe(background);
@@ -333,24 +334,31 @@ describe('background palettes', () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
-  it('ships eleven palettes with Void Nebula first and readable type', () => {
-    expect(BACKGROUND_ORDER).toEqual([
-      'void-nebula', 'rose-noir', 'paper', 'midnight', 'citrus',
-      'orchid', 'moss', 'tomato', 'butter', 'blush', 'mono',
+  it('ships two pleasant palette sets with readable type', () => {
+    expect(WORLD_PALETTES.bloom).toEqual([
+      'rose-noir', 'paper', 'blush', 'butter', 'sage', 'moss', 'orchid', 'citrus',
     ]);
+    expect(WORLD_PALETTES.cosmic).toEqual([
+      'void-nebula', 'midnight', 'lagoon', 'plum', 'orchid', 'aurora', 'starlight', 'dawn',
+    ]);
+    expect(BACKGROUND_ORDER).toHaveLength(15);
     // V35 richer values: stage, type, stem, rose, contour.
     const sampled: Record<string, string[]> = {
       'void-nebula': ['#030612', '#f7f3ff', '#8fb7ff', '#ff6b57', '#ffe8d6'],
       'rose-noir': ['#170a0e', '#ffffff', '#5b7bff', '#ff2a1a', '#ffc2b4'],
       paper: ['#f3eee4', '#111111', '#2a3fa8', '#f43a1e', '#fff3e2'],
       midnight: ['#0d1b4c', '#ffffff', '#a9bfff', '#ff6a55', '#fff0e2'],
-      citrus: ['#0e1a12', '#fff6e8', '#2fbf7f', '#ff9518', '#fff0d6'],
-      orchid: ['#140a1f', '#ffffff', '#3fd2ba', '#ec55ff', '#ffe9ff'],
+      citrus: ['#12241a', '#fff6e8', '#4cc38a', '#ffa53d', '#fff0d6'],
+      orchid: ['#170d24', '#ffffff', '#45cdb8', '#e07be0', '#ffe9ff'],
       moss: ['#133a2a', '#f6f1e7', '#8fdc9a', '#ffa8bc', '#ffffff'],
-      tomato: ['#f92c12', '#000000', '#141414', '#fff3df', '#e8260c'],
       butter: ['#ffe9a8', '#1a1a1a', '#176b44', '#e8112d', '#fff6e8'],
       blush: ['#fad4d8', '#1a1a1a', '#2d4fa3', '#d11136', '#ffeef2'],
-      mono: ['#000000', '#ffffff', '#9a9a9a', '#f4f4f4', '#111111'],
+      sage: ['#e9eedb', '#22301c', '#4a7a3f', '#e2607a', '#fff6ec'],
+      lagoon: ['#04222b', '#eefaf6', '#57c8b4', '#f5a352', '#fffaf0'],
+      plum: ['#22102e', '#fdf4ff', '#b48ce8', '#ff8fb3', '#ffe9f2'],
+      aurora: ['#061a17', '#ecfff7', '#4fe0b0', '#c9a7ff', '#eafff4'],
+      starlight: ['#171310', '#fff6e8', '#d9b36c', '#ffa88f', '#fff8ec'],
+      dawn: ['#f6e3d3', '#33202b', '#7a6fd0', '#e85a38', '#fff6ec'],
     };
     for (const id of BACKGROUND_ORDER) {
       const theme = BACKGROUNDS[id];
@@ -745,8 +753,10 @@ describe('Cosmic signature background', () => {
   it('uses Void Nebula only until a background is explicitly chosen', () => {
     expect(backgroundForWorldSwitch('rose-noir', 'cosmic', false)).toBe('void-nebula');
     expect(backgroundForWorldSwitch('void-nebula', 'bloom', false)).toBe('rose-noir');
-    expect(backgroundForWorldSwitch('paper', 'cosmic', true)).toBe('paper');
-    expect(backgroundForWorldSwitch('void-nebula', 'bloom', true)).toBe('void-nebula');
+    expect(backgroundForWorldSwitch('paper', 'cosmic', true)).toBe('void-nebula');
+    expect(backgroundForWorldSwitch('void-nebula', 'bloom', true)).toBe('rose-noir');
+    expect(backgroundForWorldSwitch('orchid', 'cosmic', true)).toBe('orchid');
+    expect(backgroundForWorldSwitch('orchid', 'bloom', true)).toBe('orchid');
     expect(BACKGROUNDS['void-nebula'].sky?.deep).toBe('#01020a');
     expect(BACKGROUNDS['rose-noir'].garden?.roseGlow).toBe('#a51c12');
     expect(BACKGROUNDS.paper.garden).toBeUndefined();

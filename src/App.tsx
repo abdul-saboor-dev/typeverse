@@ -32,7 +32,7 @@ import { guardWorldId, hintForWorldStyle, isRetiredWorldParam, shortHintForWorld
 import { prunePointInBounds, pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
 import { clearGlyphCache, measureGlyphs, setPlayfairReady } from './engine/glyphs';
 import {
-  BACKGROUND_MODE_LABELS, BACKGROUND_ORDER, BACKGROUNDS,
+  BACKGROUND_MODE_LABELS, BACKGROUNDS, WORLD_PALETTES,
   backgroundForWorldSwitch, isLightColour,
   type BackgroundId, type BackgroundMode,
 } from './themes/backgrounds';
@@ -411,6 +411,10 @@ export default function App() {
     const styleParam = params.get('style') ?? params.get('s');
     if (isRetiredWorldParam(worldParam)) {
       return 'That world retired. Your words opened in Cosmic';
+    }
+    const sharedPalette = decodeSharedState(window.location.search);
+    if (sharedPalette.paletteMigrated && sharedPalette.background) {
+      return `That palette retired. Your words opened in ${BACKGROUNDS[sharedPalette.background].label}`;
     }
     if (styleParam === 'thread' || styleParam === 'ink') {
       return 'That style retired. Your words opened in Original';
@@ -2682,9 +2686,9 @@ export default function App() {
     previousSceneRef.current = null;
     previousCosmicRef.current = null;
     previousBirthTextRef.current = null;
-    // World and background are separate choices. An explicit
-    // palette is preserved exactly. Before any palette choice,
-    // Cosmic lands on Void Nebula and Bloom returns to Rose noir.
+    // Each world offers its own pleasant palette set. An
+    // explicit palette survives only when the other world
+    // offers it too; otherwise the switch lands on signature.
     noteInteraction();
     setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     setGhosts([]);
@@ -2695,14 +2699,11 @@ export default function App() {
     clearClickMotion();
     duoRef.current = null;
     setButterflyPoses([]);
-    updateWithHistory({
-      ...state,
-      world,
-      background: backgroundForWorldSwitch(
-        state.background, world, state.backgroundChosen,
-      ),
-    }, 'world');
-    announce(world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : 'Bloom world selected. Drag across stems to prune');
+    const nextBackground = backgroundForWorldSwitch(
+      state.background, world, state.backgroundChosen,
+    );
+    updateWithHistory({ ...state, world, background: nextBackground }, 'world');
+    announce(`${world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : 'Bloom world selected. Drag across stems to prune'}${nextBackground !== state.background ? `. ${BACKGROUNDS[nextBackground].label} palette` : ''}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -3692,7 +3693,7 @@ export default function App() {
             {state.backgroundMode}
           </button>
           <div className="theme-dots" role="group" aria-label="Background palette">
-            {BACKGROUND_ORDER.map((id) => {
+            {WORLD_PALETTES[state.world].map((id) => {
               const option = BACKGROUNDS[id];
               const selected = id === state.background;
               return (
@@ -3708,11 +3709,12 @@ export default function App() {
                   onKeyDown={(event) => {
                     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault();
-                    const index = BACKGROUND_ORDER.indexOf(id);
+                    const palettes = WORLD_PALETTES[state.world];
+                    const index = palettes.indexOf(id);
                     const nextIndex = event.key === 'Home' ? 0
-                      : event.key === 'End' ? BACKGROUND_ORDER.length - 1
-                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + BACKGROUND_ORDER.length) % BACKGROUND_ORDER.length;
-                    const nextId = BACKGROUND_ORDER[nextIndex];
+                      : event.key === 'End' ? palettes.length - 1
+                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + palettes.length) % palettes.length;
+                    const nextId = palettes[nextIndex];
                     changeBackground(nextId);
                     event.currentTarget.parentElement
                       ?.querySelector<HTMLButtonElement>(`[data-palette-id="${nextId}"]`)

@@ -12,7 +12,7 @@ import {
   isWorldId, resolveWorldId,
 } from './world';
 import {
-  BACKGROUND_ORDER, BACKGROUNDS, backgroundForWorldSwitch,
+  BACKGROUND_ORDER, BACKGROUNDS, WORLD_PALETTES, backgroundForWorldSwitch,
   resolveBackgroundId,
 } from '../themes/backgrounds';
 
@@ -68,17 +68,16 @@ describe('v90 two worlds', () => {
   it('lands retired signature palettes on Void Nebula', () => {
     for (const legacy of ['ember-night', 'neon-alley', 'deep-reef']) {
       expect(resolveBackgroundId(legacy)).toBe('void-nebula');
-      expect(decodeSharedState(`?p=${legacy}&t=hello`).background)
+      expect(decodeSharedState(`?w=cosmic&p=${legacy}&t=hello`).background)
         .toBe('void-nebula');
     }
-    expect(BACKGROUND_ORDER).toHaveLength(11);
     expect(BACKGROUND_ORDER).not.toContain('ember-night');
-    expect(Object.keys(BACKGROUNDS)).toHaveLength(11);
-    expect(BACKGROUND_ORDER[0]).toBe('void-nebula');
+    expect(WORLD_PALETTES.bloom[0]).toBe('rose-noir');
+    expect(WORLD_PALETTES.cosmic[0]).toBe('void-nebula');
     // Signature defaults: Bloom Rose noir, Cosmic Void Nebula.
     expect(backgroundForWorldSwitch('paper', 'bloom', false)).toBe('rose-noir');
     expect(backgroundForWorldSwitch('paper', 'cosmic', false)).toBe('void-nebula');
-    expect(backgroundForWorldSwitch('paper', 'cosmic', true)).toBe('paper');
+    expect(backgroundForWorldSwitch('orchid', 'cosmic', true)).toBe('orchid');
   });
 
   it('migrates same-tab drafts and guards retired undo snapshots', () => {
@@ -137,6 +136,6 @@ describe('v90 two worlds', () => {
   });
 
   it('bumps the service worker cache to v90', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v90'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v91'");
   });
 });

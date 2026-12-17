@@ -66,9 +66,9 @@ describe('style modes and URL params', () => {
   it('clamps out-of-range slider values and resets invalid ones', () => {
     const clamped = clampStyleParams({ spx: 99, crw: 0 });
     expect(clamped.spx).toBe(36);
-    expect(clamped.crw).toBe(0.018);
+    expect(clamped.crw).toBe(0.014);
     expect(clampStyleParams({ spx: 1 }).spx).toBe(4);
-    expect(clampStyleParams({ crw: 0.09 }).crw).toBe(0.04);
+    expect(clampStyleParams({ crw: 0.09 }).crw).toBe(0.045);
   });
 
   it('writes params immediately while preserving other URL state', () => {
@@ -130,7 +130,7 @@ describe('style modes and URL params', () => {
     expect(sliderInputValue(stitch, 4)).toBe(stitch.max);
     const crayon = sliderForStyle('crayon')!;
     expect(crayon.step).toBe(0.001);
-    expect(sliderParamValue(crayon, crayon.min + crayon.step)).toBeCloseTo(0.019);
+    expect(sliderParamValue(crayon, crayon.min + crayon.step)).toBeCloseTo(0.015);
   });
 });
 
