@@ -297,7 +297,9 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
     ? mobileGardenFit(
         scene.contentWidth, scene.lineCount, scene.lineHeight,
         viewBox.width, viewBox.height, fitInfo.scale,
-        52,
+        // Credit heading row plus the chrome rows and the
+        // contextual slider row stay clear of wrapped lines.
+        84,
         // Reserve follows the measured dock height, so font
         // scaling or a hidden typeface row can never leave
         // wrapped lines centred under the dock or the hint.
@@ -309,7 +311,7 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
         // Reserves scale with height: fixed 190/96 plus a 240px
         // floor clipped wrapped phrases in short landscape and
         // split-screen windows wider than the mobile breakpoint.
-        const topReserve = Math.min(190, Math.max(84, viewBox.height * 0.28));
+        const topReserve = Math.min(220, Math.max(114, viewBox.height * 0.28 + 30));
         const bottomReserve = Math.min(140, Math.max(84, viewBox.height * 0.18));
         const available = Math.max(120, viewBox.height - topReserve - bottomReserve);
         const topExtent = 285;
@@ -3618,6 +3620,17 @@ export default function App() {
         {chromeVisible && (
         <>
         <div className="chrome-top">
+        <p className={`project-credit${chromeClass}`}>
+          a project by{' '}
+          <a
+            href="https://abdulsaboor.is-a.dev"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Abdul Saboor (opens abdulsaboor.is-a.dev in a new tab)"
+          >
+            Abdul Saboor
+          </a>
+        </p>
         <div className={`chrome-top-left${chromeClass}`}>
           <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
             <button type="button" className="action-primary" onClick={() => { void share(); }} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
@@ -3691,7 +3704,7 @@ export default function App() {
               >
                 Help and shortcuts
               </button>
-              <p className="more-credit">typeverse by devjunex</p>
+              <p className="more-credit">typeverse by Abdul Saboor</p>
             </div>
           )}
         </div>
