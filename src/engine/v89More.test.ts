@@ -14,10 +14,10 @@ describe('v89 constant wind and revolving', () => {
       for (let i = 0; i < 12; i += 1) {
         const sway = windSway(i, 1.3, t);
         maxDeg = Math.max(maxDeg, Math.abs(sway.deg));
-        expect(Math.abs(sway.x)).toBeLessThanOrEqual(3.2);
+        expect(Math.abs(sway.x)).toBeLessThanOrEqual(5.5);
       }
     }
-    expect(maxDeg).toBeGreaterThan(1.2);
+    expect(maxDeg).toBeGreaterThan(2.4);
     expect(maxDeg).toBeLessThanOrEqual(WIND_MAX_DEG);
     // Neighbours are not in unison: the gust travels.
     const angles = [0, 1, 2, 3, 4].map((i) => windSway(i, 0, 1).deg);
@@ -36,8 +36,8 @@ describe('v89 constant wind and revolving', () => {
   it('Cosmic bodies revolve their full orbit at varied pace', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
     const periods = scene.systems.map(revolvePeriod);
-    expect(Math.min(...periods)).toBeGreaterThanOrEqual(9);
-    expect(Math.max(...periods)).toBeLessThanOrEqual(17);
+    expect(Math.min(...periods)).toBeGreaterThanOrEqual(7.2);
+    expect(Math.max(...periods)).toBeLessThanOrEqual(13.5);
     expect(new Set(periods.map((p) => p.toFixed(1))).size).toBeGreaterThan(3);
     expect(new Set(scene.systems.map(revolveDirection)).size).toBe(2);
     for (const system of scene.systems) {
@@ -52,8 +52,8 @@ describe('v89 constant wind and revolving', () => {
       const full = revolvePoint(system, revolvePeriod(system));
       expect(full.x).toBeCloseTo(start.x, 0);
       expect(full.y).toBeCloseTo(start.y, 0);
-      expect(quarter.scale).toBeGreaterThan(0.9);
-      expect(quarter.scale).toBeLessThan(1.1);
+      expect(quarter.scale).toBeGreaterThan(0.85);
+      expect(quarter.scale).toBeLessThan(1.15);
     }
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('data-revolve');
@@ -64,6 +64,6 @@ describe('v89 constant wind and revolving', () => {
   });
 
   it('bumps the service worker cache to v89', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v102'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v103'");
   });
 });

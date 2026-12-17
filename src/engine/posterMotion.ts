@@ -58,15 +58,15 @@ export function posterElementMotion(
     if (world === 'cosmic') {
       // Orbit drift: each system travels a small ellipse,
       // moons and rings ride with it, sparkle by scale.
-      m.translateX = 17 * Math.cos(t * TAU + phase);
-      m.translateY = 10 * Math.sin(t * TAU + phase);
-      m.scale = 1 + 0.06 * wave2;
+      m.translateX = 20 * Math.cos(t * TAU + phase);
+      m.translateY = 13 * Math.sin(t * TAU + phase);
+      m.scale = 1 + 0.09 * wave2;
     } else {
       // Bloom breathe: plants sway from their roots and roses
       // swell in turn along the word.
-      m.rotateDeg = 4.6 * wave;
+      m.rotateDeg = 5.4 * wave;
       m.scale = 1 + 0.075 * Math.sin(t * TAU + phase + 0.9);
-      m.translateX = 6 * Math.sin(t * TAU + phase + 0.5);
+      m.translateX = 7 * Math.sin(t * TAU + phase + 0.5);
       m.translateY = -5 * Math.max(0, wave);
     }
     return m;

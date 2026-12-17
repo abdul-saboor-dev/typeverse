@@ -180,7 +180,10 @@ function generateSystem(
   };
   const orbitScale = 0.35 + 100 / 154;
   const orbitRx = Math.max(anchor.width * range(rng, 0.52, 0.72), X_HEIGHT * 0.46) * orbitScale;
-  const orbitRy = orbitRx * range(rng, 0.18, 0.3);
+  // Taller ellipse than the old 0.18 to 0.3 ratio: bodies climb
+  // and dip around their letter, so the motion reads as
+  // revolving around an anchor instead of sliding side to side.
+  const orbitRy = orbitRx * range(rng, 0.3, 0.44);
   const orbitTilt = range(rng, -18, 18) + (below ? 6 : -6);
   const bodyAngle = Math.atan2(
     (centre.y - orbitCentre.y) / Math.max(1, orbitRy),
@@ -580,13 +583,16 @@ export function gravityPull(point: Point, well: Point | null, strength = 1): Poi
 
 /** Constant revolving: the signature Cosmic motion. Each body
  * travels its full tilted orbit around its letter anchor,
- * period 9 to 16 seconds by index, direction alternating in
- * seeded runs so neighbours do not march in lockstep. Depth
- * cue: bodies swell slightly on the near side of the ellipse
- * and shrink on the far side. Pure maths; the renderer drives
- * DOM transforms from it without re-rendering the scene. */
+ * period about 7.5 to 13 seconds by index, direction
+ * alternating in seeded runs so neighbours do not march in
+ * lockstep. In two seconds a body covers roughly a sixth to a
+ * quarter of its orbit, so the revolving is unmistakable at a
+ * glance. Depth cue: bodies swell on the near side of the
+ * ellipse and shrink on the far side. Pure maths; the
+ * renderer drives DOM transforms from it without
+ * re-rendering the scene. */
 export function revolvePeriod(system: CosmicSystem): number {
-  return 9 + (system.characterIndex % 5) * 1.6 + system.depth * 1.8;
+  return 7.2 + (system.characterIndex % 5) * 1.15 + system.depth * 1.2;
 }
 export function revolveDirection(system: CosmicSystem): 1 | -1 {
   return (system.characterIndex + Math.floor(system.phase)) % 3 === 2 ? -1 : 1;
@@ -598,5 +604,5 @@ export function revolvePoint(
     + revolveDirection(system) * (tSeconds / revolvePeriod(system)) * Math.PI * 2;
   const point = orbitPoint(system.anchor, system.orbitRx, system.orbitRy, system.orbitTilt, angle);
   const near = Math.sin(angle) > 0;
-  return { ...point, scale: 1 + Math.sin(angle) * 0.07, near };
+  return { ...point, scale: 1 + Math.sin(angle) * 0.11, near };
 }

@@ -1587,20 +1587,29 @@ export function generateBloomScene(
 }
 
 /** Constant gentle wind through the garden. A travelling wave
- * along the word: each plant leans a couple of degrees and
- * drifts a few local units, phase offset by character index so
- * the gust visibly passes letter to letter instead of every
- * flower nodding in unison. Period about 4.4s, amplitude capped
- * near 2 degrees: a bit of wind, never jitter. The CSS
- * garden-sway keyframes mirror this maths; reduced motion and
- * low quality still it in the stylesheet. */
-export const WIND_PERIOD_SECONDS = 4.4;
-export const WIND_MAX_DEG = 2.1;
+ * along the word: each plant leans about its stem base, phase
+ * offset by character index so the gust visibly passes letter
+ * to letter instead of every flower nodding in unison. Period
+ * 3.6s and amplitude capped at 3.4 degrees, so a head roughly
+ * 120 local units from its base travels about 14 units peak to
+ * peak: unmistakable within two seconds, still a breeze and
+ * never jitter. A soft gust envelope crosses the word every
+ * 14 seconds, and a small second harmonic keeps the lean from
+ * feeling metronomic. The CSS garden-sway keyframes mirror
+ * this maths as pure rotation about the base, so stems stay
+ * connected to the runner; reduced motion stills it and low
+ * quality slows it in the stylesheet. */
+export const WIND_PERIOD_SECONDS = 3.6;
+export const WIND_MAX_DEG = 3.4;
+export const WIND_GUST_PERIOD_SECONDS = 14;
 export function windSway(characterIndex: number, phase: number, tSeconds: number): { deg: number; x: number } {
-  const wave = Math.sin(
-    (tSeconds / WIND_PERIOD_SECONDS) * Math.PI * 2
-    - characterIndex * 0.62 + phase * 0.18,
+  const arg = (tSeconds / WIND_PERIOD_SECONDS) * Math.PI * 2
+    - characterIndex * 0.62 + phase * 0.18;
+  const wave = Math.sin(arg);
+  const flutter = Math.sin(arg * 2 + phase);
+  const gust = 0.86 + 0.14 * Math.sin(
+    (tSeconds / WIND_GUST_PERIOD_SECONDS) * Math.PI * 2 - characterIndex * 0.3,
   );
-  const gust = 0.72 + 0.28 * Math.sin(tSeconds / 11 + characterIndex * 0.11);
-  return { deg: wave * WIND_MAX_DEG * gust, x: wave * 3.2 * gust };
+  const lean = 0.86 * wave + 0.14 * flutter;
+  return { deg: lean * WIND_MAX_DEG * gust, x: wave * 5.5 * gust };
 }

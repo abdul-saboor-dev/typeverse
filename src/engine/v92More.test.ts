@@ -94,6 +94,6 @@ describe('v92 typefaces', () => {
   });
 
   it('bumps the service worker cache to v92', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v102'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v103'");
   });
 });
