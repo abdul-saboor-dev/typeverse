@@ -1,9 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
-import { EmberScene } from './EmberScene';
 import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
-import { generateEmberScene, emberGrowthIds } from '../engine/ember';
 import type { WorldId } from '../engine/world';
 import { condenseWidths, generateBloomScene, growthIds, typeFit, type TypeFit } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
@@ -133,7 +131,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 interface PosterLine {
   line: string;
-  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene> | ReturnType<typeof generateEmberScene>;
+  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene>;
   fit: SceneFit;
   bandHeight: number;
   bandTop: number;
@@ -167,9 +165,7 @@ function posterLines(
   const entries = prepared.map(({ line, glyphs, fitInfo }, index) => {
     const scene = world === 'cosmic'
       ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
-      : world === 'ember'
-        ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
-        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
+      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
       lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,
@@ -413,9 +409,7 @@ export function Poster({
     setVisitorLoop((n) => n + 1);
     announce(world === 'cosmic'
       ? 'Comet visitor called. It crosses the preview and the saved loop'
-      : world === 'ember'
-        ? 'Fireflies called. They cross the preview and the saved loop'
-        : 'Butterfly visitor called. It crosses the preview and the saved loop');
+      : 'Butterfly visitor called. It crosses the preview and the saved loop');
   };
   const effectiveSettled = settledPreview || reducedMotion;
   const frame = effectiveSettled
@@ -431,9 +425,7 @@ export function Poster({
     viewBox: { x: 0, y: 0, width: size, height: item.bandHeight },
     stillIds: new Set(world === 'cosmic'
       ? cosmicGrowthIds(item.scene as ReturnType<typeof generateCosmicScene>)
-      : world === 'ember'
-        ? emberGrowthIds(item.scene as ReturnType<typeof generateEmberScene>)
-        : growthIds(item.scene as ReturnType<typeof generateBloomScene>)),
+      : growthIds(item.scene as ReturnType<typeof generateBloomScene>)),
     prunedLineIds: mapPrunedIdsForLine(
       prunedIds, text, lines.map((line) => line.line), index, seed,
       new Set((item.scene as { tails?: { id: string }[] }).tails?.map((tail) => tail.id) ?? []),
@@ -606,8 +598,8 @@ export function Poster({
   };
 
   /** The visitor in the saved file, drawn on canvas at the
-   * same deterministic pose the preview suggests: butterfly,
-   * comet or fireflies crossing edge to edge. */
+   * same deterministic pose the preview suggests: butterfly
+   * or comet crossing edge to edge. */
   const drawVisitor = (
     context: CanvasRenderingContext2D,
     size: number,
@@ -639,30 +631,6 @@ export function Poster({
       context.beginPath(); context.arc(0, 0, 17 * unit, 0, Math.PI * 2); context.fill();
       context.fillStyle = theme.vine;
       context.beginPath(); context.arc(0, 0, 8 * unit, 0, Math.PI * 2); context.fill();
-    } else if (world === 'ember') {
-      for (const [dx, dy, r] of [[0, 0, 13], [-120, 64, 9]] as const) {
-        const glow = context.createRadialGradient(dx * unit, dy * unit, 0, dx * unit, dy * unit, r * 4 * unit);
-        glow.addColorStop(0, theme.contour);
-        glow.addColorStop(0.35, theme.flower);
-        glow.addColorStop(1, 'rgba(255,160,60,0)');
-        context.fillStyle = glow;
-        context.beginPath(); context.arc(dx * unit, dy * unit, r * 4 * unit, 0, Math.PI * 2); context.fill();
-        context.fillStyle = theme.text;
-        context.beginPath(); context.arc(dx * unit, dy * unit, r * 0.42 * unit, 0, Math.PI * 2); context.fill();
-        // Wings flutter either side of the glowing body.
-        context.fillStyle = theme.contour;
-        context.globalAlpha *= 0.55;
-        for (const side of [-1, 1]) {
-          context.save();
-          context.translate(dx * unit, dy * unit);
-          context.rotate(side * (0.7 + 0.35 * pose.flap));
-          context.beginPath();
-          context.ellipse(side * r * 1.5 * unit, -r * 0.6 * unit, r * 1.5 * unit, r * 0.55 * unit, side * 0.5, 0, Math.PI * 2);
-          context.fill();
-          context.restore();
-        }
-        context.globalAlpha = Math.max(0, Math.min(1, pose.presence * 1.6));
-      }
     } else {
       const flapScale = 0.35 + 0.65 * Math.abs(pose.flap);
       for (const side of [-1, 1]) {
@@ -1015,18 +983,6 @@ export function Poster({
     const ref = options.exportSource
       ? (node: SVGSVGElement | null) => { exportLineRefs.current[index] = node; }
       : undefined;
-    if (world === 'ember') {
-      return (
-        <EmberScene
-          ref={ref}
-          scene={scene as ReturnType<typeof generateEmberScene>}
-          fireflies={visitor && presetId === 'visitor' && !effectiveSettled && hasWords}
-          fireflyKey={previewNonce * 1000 + visitorLoop}
-          fireflySummoned={presetId === 'visitor'}
-          {...common}
-        />
-      );
-    }
     if (world === 'cosmic') {
       return (
         <CosmicScene
@@ -1149,7 +1105,6 @@ export function Poster({
           <div className="segmented poster-choice-row" role="group" aria-label="World">
             <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
             <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
-            <button type="button" aria-pressed={world === 'ember'} className={world === 'ember' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Ember: smoke, flame wisps and sparks" onClick={() => onWorldChange?.('ember')}>Ember</button>
           </div>
           <div className="segmented poster-choice-row" role="group" aria-label="Style">
             {STYLE_ORDER.map((id) => (
@@ -1245,15 +1200,13 @@ export function Poster({
               className="pill poster-visitor-button"
               disabled={Boolean(exporting)}
               aria-disabled={Boolean(summonBlocker)}
-              aria-label={world === 'cosmic' ? 'Call comet visitor' : world === 'ember' ? 'Call firefly visitor' : 'Call butterfly visitor'}
+              aria-label={world === 'cosmic' ? 'Call comet visitor' : 'Call butterfly visitor'}
               title={summonBlocker ?? (world === 'cosmic'
                 ? 'Call the comet. It crosses the preview and the saved loop'
-                : world === 'ember'
-                  ? 'Call the fireflies. They cross the preview and the saved loop'
-                  : 'Call the butterfly. It crosses the preview and the saved loop')}
+                : 'Call the butterfly. It crosses the preview and the saved loop')}
               onClick={summonVisitor}
             >
-              <span aria-hidden="true">{world === 'cosmic' ? '☄' : world === 'ember' ? '✦' : '✿'}</span> visitor
+              <span aria-hidden="true">{world === 'cosmic' ? '☄' : '✿'}</span> visitor
             </button>
           </div>
           <div className="poster-cards">
@@ -1295,7 +1248,7 @@ export function Poster({
             aria-label={`Background mode: ${BACKGROUND_MODE_LABELS[backgroundMode]}. Switch to ${backgroundMode === 'minimal' ? 'Themed' : 'Minimal'}`}
             title={backgroundMode === 'minimal'
               ? `Minimal: flat ${theme.label}. Switch to Themed`
-              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : world === 'ember' ? 'Ember hearth' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
+              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
             disabled={Boolean(exporting) || !onBackgroundModeChange}
             onClick={() => onBackgroundModeChange?.(backgroundMode === 'minimal' ? 'themed' : 'minimal')}
           >

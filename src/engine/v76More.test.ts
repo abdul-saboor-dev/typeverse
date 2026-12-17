@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { mapPrunedIdsForLine } from './exportPanel';
 import { initialOverlay } from './navigation';
 import { generateBloomScene } from './scene';
@@ -89,12 +88,6 @@ describe('v76 more', () => {
       // unchanged systems keep object identity for memo layers.
       if (kept?.radius === system.radius) expect(kept).toBe(system);
     }
-    const emberBefore = generateEmberScene('ember', 7);
-    const emberAfter = generateEmberScene('embers', 7);
-    for (const letter of emberBefore.letters) {
-      const kept = emberAfter.letters.find((next) => next.id === letter.id);
-      if (kept && kept.centre.x === letter.centre.x) expect(kept).toBe(letter);
-    }
     const bloomBefore = generateBloomScene('bloom', 7);
     const bloomAfter = generateBloomScene('blooms', 7);
     for (const runner of bloomBefore.runners) {
@@ -107,6 +100,6 @@ describe('v76 more', () => {
     const app = read('../App.tsx');
     expect(app).toContain('setGhosts(dropLive)');
     expect(app).toContain('if (ordinal < letters.length - 1)');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v89'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v90'");
   });
 });

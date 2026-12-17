@@ -65,8 +65,8 @@ export interface LookBurst {
 }
 
 /** Rapid look exploration is one undo step, like a typing
- * burst. Arrow-keying through twelve palettes used to push
- * twelve snapshots and evict the words Undo exists for. A
+ * burst. Arrow-keying through eleven palettes used to push
+ * eleven snapshots and evict the words Undo exists for. A
  * pause, a different control, or a long exploration starts a
  * fresh step. */
 export function shouldCoalesceLook(

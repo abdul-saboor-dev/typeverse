@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { BloomScene } from '../components/BloomScene';
 import { CosmicScene } from '../components/CosmicScene';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { generateBloomScene, growthIds } from './scene';
 import { decodeSharedState, encodeSharedState } from './urlState';
 import { BACKGROUNDS } from '../themes/backgrounds';
@@ -15,7 +14,7 @@ const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
 
 describe('v74 more', () => {
   it('shares heavily pruned gardens as compact cut tokens', () => {
-    const text = 'bloom garden orbit ember cosmic typeverse word';
+    const text = 'bloom garden orbit cosmic typeverse word bloom';
     const scene = generateBloomScene(text, 4294967295);
     const prunedIds = growthIds(scene);
     const shared = encodeSharedState(
@@ -123,22 +122,6 @@ describe('v74 more', () => {
     for (const id of ids) expect(ghost).toContain(`data-growth-id="${id}"`);
     expect(ghost).toContain('cosmic-orbit-retract');
     expect(ghost).toContain('cosmic-ghost-head');
-  });
-
-  it('guarantees Ember kind variety in every six slots', () => {
-    for (const seed of [1, 7, 42, 20261216]) {
-      const scene = generateEmberScene('ember garden orbit cosmic', seed);
-      const kinds = scene.wisps.map((wisp) => wisp.kind);
-      expect(kinds[0]).toBe('flame');
-      expect(kinds).toContain('coal');
-      expect(kinds).toContain('twig');
-      const flames = kinds.filter((kind) => kind === 'flame').length;
-      expect(flames / kinds.length).toBeGreaterThan(0.55);
-      // Appending never changes an earlier wisp kind.
-      const grown = generateEmberScene('ember garden orbit cosmics', seed);
-      expect(grown.wisps.slice(0, kinds.length).map((wisp) => wisp.kind))
-        .toEqual(kinds);
-    }
   });
 
   it('keeps Poster preview at device quality under full export', () => {

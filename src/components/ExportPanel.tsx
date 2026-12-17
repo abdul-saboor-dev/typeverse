@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
-import { EmberScene } from './EmberScene';
 import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
-import { generateEmberScene, emberGrowthIds } from '../engine/ember';
 import type { WorldId } from '../engine/world';
 import {
   condenseWidths,
@@ -264,9 +262,7 @@ export function ExportPanel({
     const entries = prepared.map(({ line, glyphs, fitInfo }, index) => {
       const scene = world === 'cosmic'
         ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
-        : world === 'ember'
-          ? generateEmberScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
-          : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
+        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
       const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
       const scale = Math.min(
         lineWidth > 0 ? (spec.width * 0.88) / lineWidth : fitInfo.scale,
@@ -290,9 +286,7 @@ export function ExportPanel({
         viewBox: { x: 0, y: 0, width: spec.width, height: bandHeight },
         stillIds: new Set(world === 'cosmic'
           ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
-          : world === 'ember'
-            ? emberGrowthIds(scene as ReturnType<typeof generateEmberScene>)
-            : growthIds(scene as ReturnType<typeof generateBloomScene>)),
+          : growthIds(scene as ReturnType<typeof generateBloomScene>)),
         prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed, new Set((scene as { tails?: { id: string }[] }).tails?.map((tail) => tail.id) ?? [])),
       };
     });
@@ -324,8 +318,8 @@ export function ExportPanel({
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       // Full frame height, offset by the band top: the preview
       // shows overflow up to the frame edge, so the file must
-      // too. A 1.6-band window used to clip tall Cosmic and
-      // Ember artwork the preview had shown whole.
+      // too. A 1.6-band window used to clip tall Cosmic
+      // artwork the preview had shown whole.
       clone.setAttribute('x', '0');
       clone.setAttribute('y', '0');
       clone.setAttribute('width', String(spec.width));
@@ -597,9 +591,6 @@ export function ExportPanel({
       if (layer === 'backdrop') backdropRef.current = node;
       else lineRefs.current[index] = node;
     };
-    if (world === 'ember') {
-      return <EmberScene ref={ref} scene={scene as ReturnType<typeof generateEmberScene>} {...common} />;
-    }
     if (world === 'cosmic') {
       return <CosmicScene ref={ref} scene={scene as ReturnType<typeof generateCosmicScene>} {...common} />;
     }
@@ -623,7 +614,7 @@ export function ExportPanel({
       className="export-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={world === 'cosmic' ? 'Export system' : world === 'ember' ? 'Export hearth' : 'Export garden'}
+      aria-label={world === 'cosmic' ? 'Export system' : 'Export garden'}
       onMouseDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (exporting) announce('Cancel the export before closing Export');
@@ -746,7 +737,7 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Artwork reveals and opens over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop in reading direction' }[item.id] : world === 'ember' ? { sway: 'Whole artwork sways like smoke, best for a calm loop', grow: 'Artwork reveals and kindles over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop in reading direction' }[item.id] : EXPORT_MOTION_HELP[item.id]}
+                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Artwork reveals and opens over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop in reading direction' }[item.id] : EXPORT_MOTION_HELP[item.id]}
                 onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
                 {exportMotionLabel(item.id, world)}

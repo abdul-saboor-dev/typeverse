@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { X_HEIGHT } from './scene';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -44,42 +43,6 @@ describe('v81 more', () => {
     expect(cosmic).toContain('if (i % 5 === 4) continue;');
   });
 
-  it('un-stamps Ember flames: cap rarely hit, rhythm visible', () => {
-    let capped = 0;
-    let flames = 0;
-    const sizes: number[] = [];
-    for (const seed of [1, 7, 42, 99, 20261216]) {
-      const scene = generateEmberScene('ember garden kindle quiet fire', seed);
-      for (const wisp of scene.wisps) {
-        if (wisp.kind !== 'flame') continue;
-        flames += 1;
-        sizes.push(wisp.size / X_HEIGHT);
-        if (wisp.size >= X_HEIGHT * 0.975) capped += 1;
-        expect(Math.abs(wisp.root.x)).toBeGreaterThan(0);
-      }
-      const before = generateEmberScene('ember', seed);
-      const after = generateEmberScene('embers', seed);
-      for (const wisp of before.wisps) {
-        const kept = after.wisps.find((next) => next.id === wisp.id);
-        expect(kept?.root).toEqual(wisp.root);
-        expect(kept?.size).toBe(wisp.size);
-        expect(kept?.layer).toBe(wisp.layer);
-      }
-    }
-    expect(capped / flames).toBeLessThan(0.12);
-    const sorted = sizes.sort((a, b) => a - b);
-    expect(sorted[Math.floor(sorted.length / 2)]).toBeLessThan(0.92);
-    expect(sorted[sorted.length - 1] / sorted[0]).toBeGreaterThan(1.5);
-  });
-
-  it('keeps Ember glyphs near the baseline', () => {
-    const scene = generateEmberScene('kindle the quiet fire', 7);
-    for (const letter of scene.letters) {
-      expect(Math.abs(letter.tilt)).toBeLessThanOrEqual(0.45);
-      expect(Math.abs(letter.lift)).toBeLessThanOrEqual(1.5);
-    }
-  });
-
   it('keeps a failed world chunk local with retry', () => {
     const app = read('../App.tsx');
     expect(app).toContain('<ChunkBoundary resetKey={worldAttempt}');
@@ -87,7 +50,6 @@ describe('v81 more', () => {
     expect(app).toContain('setWorldAttempt((n) => n + 1)');
     expect(app).toContain('<BloomLazy');
     expect(app).toContain('<CosmicLazy');
-    expect(app).toContain('<EmberLazy');
     const css = read('../styles.css');
     expect(css).toContain('.stage-chunk-error');
   });
@@ -119,6 +81,6 @@ describe('v81 more', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('exporting || inert) return;');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v89'");
+    expect(worker).toContain("const CACHE = 'typeverse-v90'");
   });
 });

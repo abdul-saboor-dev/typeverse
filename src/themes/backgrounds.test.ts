@@ -5,7 +5,6 @@ import {
   isLightColour,
   relativeLuminance,
   themedGarden,
-  themedHearth,
   themedSky,
 } from './backgrounds';
 
@@ -31,12 +30,9 @@ describe('palette contrast', () => {
       // clears AA for small text, Tomato included.
       const garden = themedGarden(theme);
       const sky = themedSky(theme);
-      const hearth = themedHearth(theme);
       for (const [name, stop] of [
         ['garden deep', garden.deep], ['garden horizon', garden.horizon],
         ['sky deep', sky.deep], ['sky horizon', sky.horizon],
-        ['hearth deep', hearth.deep], ['hearth smoke', hearth.smoke],
-        ['hearth ash', hearth.ash],
       ] as const) {
         expect(contrast(theme.text, stop), `${id} ${name}`)
           .toBeGreaterThan(4.5);

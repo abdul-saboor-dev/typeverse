@@ -23,8 +23,8 @@ describe('export and poster trust v61', () => {
       expect(resolveBackgroundId(bad)).toBeNull();
       expect(decodeSharedState(`?p=${bad}&t=bloom`).background).toBeUndefined();
     }
-    expect(resolveBackgroundId('neon-alley')).toBe('ember-night');
-    expect(resolveBackgroundId('deep-reef')).toBe('ember-night');
+    expect(resolveBackgroundId('neon-alley')).toBe('void-nebula');
+    expect(resolveBackgroundId('deep-reef')).toBe('void-nebula');
     expect(resolveBackgroundId('noir')).toBe('rose-noir');
   });
 
@@ -33,7 +33,7 @@ describe('export and poster trust v61', () => {
       {
         text: 'ABDUL SABOOR ', background: 'midnight', backgroundMode: 'minimal',
         seed: 42, style: 'crayon', styleParams: { spx: 20, crw: 0.03 },
-        world: 'ember',
+        world: 'cosmic',
       },
       'https://example.test/typeverse/?s=ink&tw=0.02&pw=0.01&pen=1&bg=paper&bmo=50#old',
     );
@@ -44,13 +44,13 @@ describe('export and poster trust v61', () => {
     expect(new URL(shared).hash).toBe('');
     const decoded = decodeSharedState(new URL(shared).search);
     expect(decoded.text).toBe('ABDUL SABOOR ');
-    expect(decoded.world).toBe('ember');
+    expect(decoded.world).toBe('cosmic');
     expect(decoded.background).toBe('midnight');
     expect(decoded.backgroundMode).toBe('minimal');
     expect(decoded.style).toBe('crayon');
     expect(decodeSharedState('?t=%20%20bloom%20').text).toBe('bloom ');
     for (const world of ['neon-rain', 'neon', 'ocean'] as const) {
-      expect(decodeSharedState(`?w=${world}&t=bloom`).world).toBe('ember');
+      expect(decodeSharedState(`?w=${world}&t=bloom`).world).toBe('cosmic');
     }
     expect(decodeSharedState('?style=thread&t=bloom').style).toBe('original');
     expect(decodeSharedState('?style=ink&t=bloom').style).toBe('original');
@@ -61,8 +61,8 @@ describe('export and poster trust v61', () => {
       .toBe('typeverse-bloom-abdul-saboor-4x5');
     expect(exportFileStem('cosmic', 'Café 42!', '9:16'))
       .toBe('typeverse-cosmic-cafe-42-9x16');
-    expect(exportFileStem('ember', '!!!')).toBe('typeverse-ember');
-    expect(exportFileStem('ember', 'a'.repeat(48), 'screen').length)
+    expect(exportFileStem('bloom', '!!!')).toBe('typeverse-bloom');
+    expect(exportFileStem('cosmic', 'a'.repeat(48), 'screen').length)
       .toBeLessThanOrEqual(48);
     expect(exporter).toContain('exportFileStem(world, text, frameId)');
     expect(poster).toContain('`${exportFileStem(world, text)}-poster`');
@@ -107,7 +107,7 @@ describe('export and poster trust v61', () => {
       expect(lines.join('')).toBe(text);
       expect(lines.length).toBeGreaterThan(0);
     }
-    for (const world of ['bloom', 'cosmic', 'ember'] as const) {
+    for (const world of ['bloom', 'cosmic'] as const) {
       for (const motion of ['sway', 'grow', 'typed'] as const) {
         expect(exportMotionLabel(motion, world).length).toBeGreaterThan(3);
         const start = exportMotionFrame(motion, 0, 1, world);

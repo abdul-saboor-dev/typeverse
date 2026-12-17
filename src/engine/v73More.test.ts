@@ -1,30 +1,23 @@
 import { readFileSync } from 'node:fs';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CosmicScene } from '../components/CosmicScene';
-import { EmberScene } from '../components/EmberScene';
-import { BACKGROUNDS } from '../themes/backgrounds';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { X_HEIGHT } from './scene';
 import { decodeSessionDraft, encodeSessionDraft } from './urlState';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
 
 describe('v73 more', () => {
   it('keeps plain typing in a same-tab draft only', () => {
     const draft = encodeSessionDraft({
-      text: 'ember garden', background: 'paper', backgroundChosen: true,
-      backgroundMode: 'minimal', seed: 42, world: 'ember',
+      text: 'cosmic garden', background: 'paper', backgroundChosen: true,
+      backgroundMode: 'minimal', seed: 42, world: 'cosmic',
       style: 'crayon', styleParams: { spx: 17.1, crw: 0.03 },
       prunedIds: ['plant-1-e'],
     });
-    expect(draft).toContain('t=ember+garden');
+    expect(draft).toContain('t=cosmic+garden');
     expect(decodeSessionDraft(draft)).toMatchObject({
-      text: 'ember garden', background: 'paper', backgroundMode: 'minimal',
-      seed: 42, world: 'ember', style: 'crayon',
+      text: 'cosmic garden', background: 'paper', backgroundMode: 'minimal',
+      seed: 42, world: 'cosmic', style: 'crayon',
     });
     expect(encodeSessionDraft({
       text: ' ', background: 'paper', seed: 1,
@@ -37,33 +30,6 @@ describe('v73 more', () => {
     expect(app).toContain('window.sessionStorage.setItem(SESSION_DRAFT_KEY, draft)');
     expect(app).toContain('window.sessionStorage.removeItem(SESSION_DRAFT_KEY)');
     expect(app).not.toContain('localStorage.setItem(SESSION_DRAFT_KEY');
-  });
-
-  it('gives Ember more readable flames without eating glyphs', () => {
-    let flames = 0;
-    let wisps = 0;
-    for (const seed of [1, 7, 42, 99, 20261216]) {
-      const scene = generateEmberScene('ember garden orbit', seed);
-      flames += scene.wisps.filter((wisp) => wisp.kind === 'flame').length;
-      wisps += scene.wisps.length;
-      expect(scene.wisps.filter((wisp) => wisp.above && wisp.kind === 'flame' && wisp.layer === 'front').length)
-        .toBeLessThanOrEqual(7);
-    }
-    expect(flames / wisps).toBeGreaterThan(0.6);
-
-    const tomato = renderToStaticMarkup(createElement(EmberScene, {
-      scene: generateEmberScene('ember garden', 7),
-      theme: BACKGROUNDS.tomato,
-      stillIds: new Set<string>(), ghosts: [], displayText: 'ember garden',
-      viewBox: { x: 0, y: 0, width: 1280, height: 720 },
-      fit, exportFit: fit, caretStill: true, hideCaret: true,
-    }));
-    // Orange-red flame on red, soft wide smoke, stronger core.
-    expect(tomato).toContain(`fill="${BACKGROUNDS.tomato.flower}"`);
-    expect(tomato).toContain('stroke-width="38"');
-    expect(tomato).toContain('stroke-width="3.6"');
-    expect(read('../components/EmberScene.tsx')).not.toContain('echoPath');
-    expect(read('./ember.ts')).not.toContain('echoPath');
   });
 
   it('breaks Cosmic shelf regularity and calms birth motion', () => {
@@ -89,8 +55,6 @@ describe('v73 more', () => {
     expect(cosmic).toContain('delay + 220');
     expect(cosmic).toContain('fill={paint.star}');
     const styles = read('../styles.css');
-    expect(styles).toContain('scale(1.07)');
-    expect(styles).toContain('ember-wisp-sway 3.8s');
     expect(styles).not.toContain('background-status');
   });
 
@@ -99,7 +63,7 @@ describe('v73 more', () => {
     expect(app).toContain("connection?.effectiveType === '3g'");
     const worker = read('../../public/sw.js');
     expect(worker).toContain("connection.effectiveType === '3g'");
-    expect(worker).toContain('typeverse-v89');
+    expect(worker).toContain('typeverse-v90');
   });
 });
 

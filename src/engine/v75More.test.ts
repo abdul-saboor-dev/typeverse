@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { paintScale } from './styleModes';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -19,35 +18,9 @@ describe('v75 more', () => {
     expect(paintScale(0)).toBeGreaterThan(0);
     expect(paintScale(-2)).toBeGreaterThan(0);
     for (const scene of ['../components/BloomScene.tsx',
-      '../components/CosmicScene.tsx', '../components/EmberScene.tsx']) {
+      '../components/CosmicScene.tsx']) {
       expect(read(scene)).toContain('paintScale(fit.scale)');
     }
-  });
-
-  it('varies Ember wisp sizes instead of repeating one stamp', () => {
-    const scene = generateEmberScene('ember garden kindle fire', 7);
-    const sizes = scene.wisps.map((wisp) => wisp.size);
-    expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(1.8);
-    // Half of coal and twig weave in front; the rest stay behind.
-    for (const wisp of scene.wisps) {
-      if (wisp.kind !== 'flame') expect(['front','back']).toContain(wisp.layer);
-    }
-    // Appending never reshuffles earlier wisps.
-    const before = generateEmberScene('ember garden', 7);
-    const after = generateEmberScene('ember gardens', 7);
-    expect(after.wisps.slice(0, before.wisps.length)).toEqual(before.wisps);
-  });
-
-  it('keeps the Ember smoke shelf swing gentle', () => {
-    const scene = generateEmberScene('ember garden kindle', 7);
-    for (const ribbon of scene.ribbons) {
-      const ys = ribbon.nodes.map((node) => node.y);
-      // Nodes weave around the x-height band, never zigzagging
-      // the full glyph height letter to letter.
-      expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(120);
-    }
-    const emberScene = read('../components/EmberScene.tsx');
-    expect(emberScene).toContain('strokeWidth={paint.compact ? 32 : 38}');
   });
 
   it('varies Cosmic body sizes with a clear hierarchy', () => {
@@ -82,6 +55,6 @@ describe('v75 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v89'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v90'");
   });
 });

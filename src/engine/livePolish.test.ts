@@ -13,7 +13,6 @@ const poster = readFileSync(new URL('../components/Poster.tsx', import.meta.url)
 const exporter = readFileSync(new URL('../components/ExportPanel.tsx', import.meta.url), 'utf8');
 const bloom = readFileSync(new URL('../components/BloomScene.tsx', import.meta.url), 'utf8');
 const cosmic = readFileSync(new URL('../components/CosmicScene.tsx', import.meta.url), 'utf8');
-const ember = readFileSync(new URL('../components/EmberScene.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const worker = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
 
@@ -93,7 +92,7 @@ describe('live polish v65', () => {
   });
 
   it('stacked lines share one continuous frame backdrop', () => {
-    for (const source of [bloom, cosmic, ember]) {
+    for (const source of [bloom, cosmic]) {
       expect(source).toContain("'frame' | 'none'");
       expect(source).toContain('backdropFrame');
       expect(source).toContain("backdrop !== 'none'");
@@ -115,7 +114,7 @@ describe('live polish v65', () => {
       expect(source).toContain('stay adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v89'");
+    expect(worker).toContain("const CACHE = 'typeverse-v90'");
     expect(poster).toContain('controlledFullQuality');
     expect(exporter).toContain('controlledFullQuality');
     expect(app).toContain('fullQualityExport');
@@ -136,10 +135,10 @@ describe('live polish v65', () => {
 
   it('stacked poster renders one backdrop and one aida field', () => {
     const noop = () => {};
-    for (const world of ['bloom', 'cosmic', 'ember'] as const) {
+    for (const world of ['bloom', 'cosmic'] as const) {
       const html = renderToStaticMarkup(React.createElement(Poster, {
         text: 'quick brown fox', seed: 42,
-        background: world === 'cosmic' ? 'void-nebula' : world === 'ember' ? 'ember-night' : 'rose-noir',
+        background: world === 'cosmic' ? 'void-nebula' : 'rose-noir',
         backgroundMode: 'themed', reducedMotion: false, glyphVersion: 0,
         styleMode: 'cross-stitch', onTextChange: noop, onRegrow: noop,
         onBackgroundChange: noop, announce: noop, world,

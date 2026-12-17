@@ -4,26 +4,33 @@ import type { StyleMode } from './styleModes';
  * grows and how it behaves, a background is the palette it grows
  * in. Switching world preserves the words, seed, background and
  * style, so the same phrase transforms live. */
-export type WorldId = 'bloom' | 'cosmic' | 'ember';
+export type WorldId = 'bloom' | 'cosmic';
 
-export const WORLD_ORDER: WorldId[] = ['bloom', 'cosmic', 'ember'];
+export const WORLD_ORDER: WorldId[] = ['bloom', 'cosmic'];
 
 export const WORLD_LABELS: Record<WorldId, string> = {
   bloom: 'Bloom',
   cosmic: 'Cosmic',
-  ember: 'Ember',
 };
 
 export function isWorldId(value: string | null): value is WorldId {
-  return value === 'bloom' || value === 'cosmic' || value === 'ember';
+  return value === 'bloom' || value === 'cosmic';
 }
 
-/** Neon Rain and Ocean were deleted and replaced by Ember, so
- * their old share links land in Ember, words and seed intact. */
+/** Retired worlds land in Cosmic, words and seed intact, so old
+ * share links and same-tab drafts keep opening. */
+const RETIRED_WORLDS = new Set(['ember', 'neon-rain', 'neon', 'ocean']);
+
 export function resolveWorldId(value: string | null): WorldId | null {
   if (isWorldId(value)) return value;
-  if (value === 'neon-rain' || value === 'neon' || value === 'ocean') return 'ember';
+  if (value !== null && RETIRED_WORLDS.has(value)) return 'cosmic';
   return null;
+}
+
+/** Runtime guard for snapshots: an undo entry somehow carrying a
+ * retired world restores as Cosmic instead of a missing scene. */
+export function guardWorldId(value: string | null | undefined): WorldId {
+  return resolveWorldId(value ?? null) ?? 'bloom';
 }
 
 /** Stage hint per world and style. Bloom keeps its exact wording;
@@ -42,15 +49,6 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
     if (compact) return 'tap, type to grow · tap a rose · drag prune · enter clears';
     return `type a word to grow · tap a rose · drag to prune · backspace ${verb} · enter clears`;
   }
-  if (world === 'ember') {
-    const verb = {
-      original: 'ashes',
-      'cross-stitch': 'unstitches',
-      crayon: 'rubs out',
-    }[style];
-    if (compact) return 'tap, type to kindle · tap a letter · drag wind · enter clears';
-    return `type a word to kindle · tap a letter · drag wind · backspace ${verb} · enter clears`;
-  }
   const verb = {
     original: 'collapses',
     'cross-stitch': 'unstitches',
@@ -65,12 +63,12 @@ export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = fa
 /** After the first word the empty stage only needs the
  * invitation, not the whole lesson again. */
 export function shortHintForWorld(world: WorldId, compact = false): string {
-  const verb = world === 'cosmic' ? 'orbit' : world === 'ember' ? 'kindle' : 'grow';
+  const verb = world === 'cosmic' ? 'orbit' : 'grow';
   return compact ? `tap, type to ${verb}` : `type to ${verb}`;
 }
 
 /** True for share links from the retired worlds, so the app
  * can say where the words landed instead of migrating silently. */
 export function isRetiredWorldParam(value: string | null): boolean {
-  return value === 'neon-rain' || value === 'neon' || value === 'ocean';
+  return value !== null && RETIRED_WORLDS.has(value);
 }

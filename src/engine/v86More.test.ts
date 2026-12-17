@@ -7,10 +7,10 @@ import {
 import type { WorldId } from './world';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const WORLDS: WorldId[] = ['bloom', 'cosmic', 'ember'];
+const WORLDS: WorldId[] = ['bloom', 'cosmic'];
 
 describe('v86 poster element motion and compact panel', () => {
-  it('every preset moves elements differently in every world', () => {
+  it('every preset moves elements differently in both worlds', () => {
     for (const world of WORLDS) {
       for (const preset of POSTER_PRESETS) {
         const early = posterElementMotion(world, preset.id, 0.18, 2, 9);
@@ -33,7 +33,6 @@ describe('v86 poster element motion and compact panel', () => {
   it('labels name the visitor in the saved loop for each world', () => {
     expect(POSTER_MOTION_COPY.bloom.visitor.label).toBe('Butterfly visit');
     expect(POSTER_MOTION_COPY.cosmic.visitor.label).toBe('Comet visit');
-    expect(POSTER_MOTION_COPY.ember.visitor.label).toBe('Firefly visit');
     for (const world of WORLDS) {
       expect(POSTER_MOTION_COPY[world].visitor.description).toContain('saved loop');
       for (const preset of POSTER_PRESETS) {
@@ -83,7 +82,6 @@ describe('v86 poster element motion and compact panel', () => {
     expect(block).toContain('font-size: 13px');
     expect(block).toContain('--poster-accent');
     expect(block).toContain('[data-world="cosmic"]');
-    expect(block).toContain('[data-world="ember"]');
     expect(block).toContain('@media (max-width: 360px)');
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('data-world={world}');
@@ -91,6 +89,6 @@ describe('v86 poster element motion and compact panel', () => {
   });
 
   it('bumps the service worker cache past v86', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v89'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v90'");
   });
 });

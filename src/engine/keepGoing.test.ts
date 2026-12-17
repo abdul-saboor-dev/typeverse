@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { wrapForFrame } from './exportPanel';
 import { crc32, zipStore } from './poster';
 import { resizeSvgMarkup, withSvgMetadata } from './svgExport';
@@ -10,7 +9,6 @@ import { decodeSharedState, encodeSharedState } from './urlState';
 const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const poster = readFileSync(new URL('../components/Poster.tsx', import.meta.url), 'utf8');
 const exporter = readFileSync(new URL('../components/ExportPanel.tsx', import.meta.url), 'utf8');
-const emberScene = readFileSync(new URL('../components/EmberScene.tsx', import.meta.url), 'utf8');
 const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const worker = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
 const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
@@ -31,19 +29,12 @@ describe('keep going v67', () => {
     expect(front / total).toBeLessThan(0.62);
   });
 
-  it('wrapped lines keep their cosmic field and ember sparks', () => {
+  it('wrapped lines keep their cosmic field', () => {
     const text = 'quick brown fox jumps over';
     const cosmic = generateCosmicScene(text, 42, undefined, 650);
     expect(cosmic.lineCount).toBeGreaterThanOrEqual(3);
     expect(cosmic.field.some((star) => star.y > 460)).toBe(true);
     expect(cosmic.field.some((star) => star.y > 920)).toBe(true);
-
-    const ember = generateEmberScene(text, 42, undefined, 650);
-    expect(ember.lineCount).toBeGreaterThanOrEqual(3);
-    expect(ember.sparks.some((spark) => spark.y > 460)).toBe(true);
-    expect(ember.sparks.some((spark) => spark.y > 920)).toBe(true);
-    expect(ember.glowPools.some((pool) => pool.y > 460)).toBe(true);
-    expect(ember.glowPools.some((pool) => pool.y > 920)).toBe(true);
   });
 
   it('poster wrapping balances long phrases instead of stacking a column', () => {
@@ -137,18 +128,16 @@ describe('keep going v67', () => {
     }
   });
 
-  it('boot, worker, ember paint and docs tell the current truth', () => {
+  it('boot, worker and docs tell the current truth', () => {
     expect(indexHtml).toContain('hasOwnProperty.call(palettes, key)');
     expect(indexHtml).toContain("noir: '#170a0e'");
     expect(indexHtml).toContain("forest: '#133a2a'");
-    expect(worker).toContain("const CACHE = 'typeverse-v89'");
+    expect(worker).toContain("const CACHE = 'typeverse-v90'");
     expect(worker).toContain('matchCurrentFirst');
     expect(worker).toContain('connection.saveData');
-    expect(emberScene).toContain('coal: lightStage ? theme.text : hearth.ash');
-    expect(emberScene).toContain('strokeWidth={paint.compact ? 32 : 38}');
-    expect(readme).toContain('Bloom, Cosmic and Ember artwork');
+    expect(readme).toContain('Bloom and Cosmic artwork');
     expect(readme).not.toContain('un-grows over about 150ms');
-    expect(brandScript).not.toContain('save_png(og, PUBLIC / "og-image.png")');
+    expect(brandScript).toContain('save_png(og, PUBLIC / "og-image.png")');
     expect(brandScript).not.toContain('your_files');
   });
 });

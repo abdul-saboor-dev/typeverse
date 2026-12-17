@@ -9,7 +9,7 @@ import { generateBloomScene } from './scene';
 import { decodeSharedState, encodeSharedState } from './urlState';
 import {
   BACKGROUND_ORDER, BACKGROUNDS, resolveBackgroundMode,
-  isLightColour, themedHearth, themedGarden, themedSky,
+  themedGarden, themedSky,
 } from '../themes/backgrounds';
 
 const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
@@ -62,14 +62,9 @@ describe('palette background modes', () => {
       expect(sky.nebulaA).toBe(theme.sky?.nebulaA ?? theme.vine);
       expect(sky.nebulaB).toBe(theme.sky?.nebulaB ?? theme.leaf);
       expect(sky.dust).toBe(theme.sky?.dust ?? theme.flower);
-      const hearth = themedHearth(theme);
-      expect(hearth.glowA).toBe(theme.hearth?.glowA ?? theme.flower);
-      // Light stages glow warm from the flower role, never blue vine.
-      expect(hearth.glowB).toBe(theme.hearth?.glowB ?? (isLightColour(theme.page) ? theme.flower : theme.vine));
     }
     expect(themedGarden(BACKGROUNDS['rose-noir'])).toBe(BACKGROUNDS['rose-noir'].garden);
     expect(themedSky(BACKGROUNDS['void-nebula'])).toBe(BACKGROUNDS['void-nebula'].sky);
-    expect(themedHearth(BACKGROUNDS['ember-night'])).toBe(BACKGROUNDS['ember-night'].hearth);
     expect(resolveBackgroundMode('minimal')).toBe('minimal');
     expect(resolveBackgroundMode('themed')).toBe('themed');
     expect(resolveBackgroundMode('busy')).toBeNull();
@@ -138,7 +133,7 @@ describe('palette background modes', () => {
     const exporter = readFileSync('src/components/ExportPanel.tsx', 'utf8');
     expect(app).toContain('aria-label={`Background mode:');
     expect(app).toContain('aria-label="Background palette"');
-    expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(5);
+    expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(4);
     expect(poster).toContain('aria-label={`Background mode:');
     expect(poster.match(/backgroundMode,/g)).toHaveLength(1);
     expect(exporter.match(/backdropFrame, backdropIndex: index, backgroundMode, quality,/g)).toHaveLength(1);

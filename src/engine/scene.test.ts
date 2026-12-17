@@ -333,14 +333,13 @@ describe('background palettes', () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
-  it('ships twelve palettes with Ember Night first and readable type', () => {
+  it('ships eleven palettes with Void Nebula first and readable type', () => {
     expect(BACKGROUND_ORDER).toEqual([
-      'ember-night', 'void-nebula', 'rose-noir', 'paper', 'midnight', 'citrus',
+      'void-nebula', 'rose-noir', 'paper', 'midnight', 'citrus',
       'orchid', 'moss', 'tomato', 'butter', 'blush', 'mono',
     ]);
     // V35 richer values: stage, type, stem, rose, contour.
     const sampled: Record<string, string[]> = {
-      'ember-night': ['#170b06', '#fff4e0', '#ffb056', '#ff7a36', '#ffe7c4'],
       'void-nebula': ['#030612', '#f7f3ff', '#8fb7ff', '#ff6b57', '#ffe8d6'],
       'rose-noir': ['#170a0e', '#ffffff', '#5b7bff', '#ff2a1a', '#ffc2b4'],
       paper: ['#f3eee4', '#111111', '#2a3fa8', '#f43a1e', '#fff3e2'],

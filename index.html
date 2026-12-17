@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="description" content="Typeverse is living typography by DevJunex. Type a word and watch Bloom roses, Cosmic planets or Ember smoke grow around it, then export a loop, still or vector." />
+    <meta name="description" content="Typeverse is living typography by DevJunex. Type a word and watch Bloom roses or Cosmic planets grow around it, then export a loop, still or vector." />
     <meta name="author" content="DevJunex" />
     <meta name="application-name" content="Typeverse" />
     <meta name="theme-color" content="#170a0e" />
@@ -15,18 +15,18 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Typeverse" />
     <meta property="og:title" content="Typeverse: Type. Watch worlds grow." />
-    <meta property="og:description" content="Type a word and watch Bloom roses, Cosmic planets or Ember smoke grow around it. Share the link or export a loop, still or vector." />
+    <meta property="og:description" content="Type a word and watch Bloom roses or Cosmic planets grow around it. Share the link or export a loop, still or vector." />
     <meta property="og:url" content="https://devjunex.github.io/typeverse/" />
     <meta property="og:image" content="https://devjunex.github.io/typeverse/og-image.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Typeverse lettering in three rows: Bloom roses and vines, Cosmic planets and orbits, and Ember smoke and flame" />
+    <meta property="og:image:alt" content="Typeverse lettering in two rows: Bloom roses and vines, and Cosmic planets and orbits" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Typeverse: Type. Watch worlds grow." />
-    <meta name="twitter:description" content="Living typography: Bloom roses, Cosmic planets or Ember smoke grow around your words." />
+    <meta name="twitter:description" content="Living typography: Bloom roses or Cosmic planets grow around your words." />
     <meta name="twitter:image" content="https://devjunex.github.io/typeverse/og-image.png" />
-    <meta name="twitter:image:alt" content="Typeverse lettering with Bloom roses, Cosmic planets and Ember flame" />
+    <meta name="twitter:image:alt" content="Typeverse lettering with Bloom roses and Cosmic planets" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Typeverse" />
@@ -36,7 +36,7 @@
       // never flashes a black frame before the app loads.
       (function () {
         var palettes = {
-          'ember-night': '#170b06', 'deep-reef': '#170b06', 'neon-alley': '#170b06', 'void-nebula': '#030612', 'rose-noir': '#170a0e', noir: '#170a0e', paper: '#f3eee4', midnight: '#0d1b4c',
+          'deep-reef': '#030612', 'neon-alley': '#030612', 'void-nebula': '#030612', 'rose-noir': '#170a0e', noir: '#170a0e', paper: '#f3eee4', midnight: '#0d1b4c',
           citrus: '#0e1a12', orchid: '#140a1f', moss: '#133a2a', forest: '#133a2a',
           tomato: '#f92c12', butter: '#ffe9a8', blush: '#fad4d8', mono: '#000000'
         };
@@ -47,8 +47,11 @@
           return key && Object.prototype.hasOwnProperty.call(palettes, key)
             ? palettes[key] : null;
         };
+        // A retired palette or world name lands on Void Nebula
+        // in the app, so first paint already matches it.
         var bg = lookup(params.get('p')) || lookup(params.get('bg'))
-          || (params.get('w') === 'cosmic' ? '#030612' : (params.get('w') === 'ember' || params.get('w') === 'ocean' || params.get('w') === 'neon-rain') ? '#170b06' : '#170a0e');
+          || (params.get('p') || params.get('bg')
+            || (params.get('w') && params.get('w') !== 'bloom') ? '#030612' : '#170a0e');
         document.documentElement.style.background = bg;
         // No visible boot text: the first paint is the palette
         // colour alone, then the TYPEVERSE typing preloader.
@@ -82,7 +85,7 @@
     <noscript>
       <div class="noscript-fallback">
         <h1>Typeverse</h1>
-        <p>Typeverse needs JavaScript to grow Bloom, Cosmic and Ember around your words. Please enable JavaScript and reload.</p>
+        <p>Typeverse needs JavaScript to grow Bloom and Cosmic around your words. Please enable JavaScript and reload.</p>
       </div>
     </noscript>
     <style>

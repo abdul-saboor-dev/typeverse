@@ -1,6 +1,6 @@
 /**
  * Per-element Poster motion. Every preset moves the growth
- * itself (plants, systems, wisps, ribbons, links) with its own
+ * itself (plants, systems, links) with its own
  * world character, in preview and in the saved loop and frame
  * zip alike. The whole-frame transform in poster.ts is only a
  * gentle carrier now; the elements do the work. Pure maths so
@@ -61,13 +61,6 @@ export function posterElementMotion(
       m.translateX = 9 * Math.cos(t * TAU + phase);
       m.translateY = 5.5 * Math.sin(t * TAU + phase);
       m.scale = 1 + 0.035 * wave2;
-    } else if (world === 'ember') {
-      // Ember sway: flames lean and stretch on a fast flicker
-      // over a slow smoke sway.
-      m.rotateDeg = 3.2 * wave + 1.1 * wave2;
-      m.scaleY = 1 + 0.07 * wave2;
-      m.translateY = -3 * Math.max(0, wave);
-      m.opacity = 0.92 + 0.08 * wave2;
     } else {
       // Bloom breathe: plants sway from their roots and roses
       // swell in turn along the word.
@@ -85,13 +78,6 @@ export function posterElementMotion(
       m.rotateDeg = -7 * (1 - open);
       m.opacity = 0.15 + 0.85 * open;
       m.translateY = 10 * (1 - open);
-    } else if (world === 'ember') {
-      // Kindle: each wisp catches in turn, stretching tall as
-      // it lights, then settles to a steady burn.
-      m.scale = 0.5 + 0.55 * open;
-      m.scaleY = 0.45 + 0.75 * open;
-      m.opacity = 0.1 + 0.9 * open;
-      m.translateY = 12 * (1 - open);
     } else {
       // Open and settle: roses unfold element by element.
       m.scale = 0.45 + 0.6 * open;
@@ -108,7 +94,7 @@ export function posterElementMotion(
     const amount = shown * hold;
     m.scale = 0.5 + 0.5 * amount;
     m.opacity = amount;
-    m.translateY = world === 'ember' ? 14 * (1 - amount) : 8 * (1 - amount);
+    m.translateY = 8 * (1 - amount);
     m.rotateDeg = world === 'bloom' ? -6 * (1 - amount) : 0;
     return m;
   }
@@ -123,11 +109,6 @@ export function posterElementMotion(
       m.translateY = -6 * gust;
       m.rotateDeg = 2.4 * gust;
       m.scale = 1 + 0.03 * gust;
-    } else if (world === 'ember') {
-      m.rotateDeg = 13 * gust;
-      m.scaleY = 1 - 0.16 * gust;
-      m.translateX = 12 * gust;
-      m.opacity = 1 - 0.18 * gust;
     } else {
       m.rotateDeg = 8.5 * gust;
       m.translateX = 10 * gust;
@@ -143,10 +124,6 @@ export function posterElementMotion(
       m.translateX = 13 * reach * Math.cos(phase);
       m.translateY = -13 * reach;
       m.scale = 1 + 0.09 * reach;
-    } else if (world === 'ember') {
-      m.scaleY = 1 + 0.34 * reach;
-      m.translateY = -9 * reach;
-      m.rotateDeg = 2.5 * reach * Math.sin(phase);
     } else {
       m.scaleY = 1 + 0.2 * reach;
       m.translateY = -13 * reach;
@@ -163,12 +140,6 @@ export function posterElementMotion(
       m.rotateDeg = 10 * drift * Math.sin(phase);
       m.opacity = 1 - 0.55 * drift;
       m.scale = 1 - 0.12 * drift;
-    } else if (world === 'ember') {
-      // Ash drift: wisps lift, thin and fade like ash on air.
-      m.translateX = 18 * drift * Math.sin(phase);
-      m.translateY = -30 * drift;
-      m.scale = 1 - 0.35 * drift;
-      m.opacity = 1 - 0.7 * drift;
     } else {
       // Petal scatter: plants lift and turn as petals would.
       m.translateX = 20 * drift * Math.sin(phase * 1.2);
@@ -186,10 +157,6 @@ export function posterElementMotion(
     m.translateX = 7 * Math.cos(t * TAU + phase);
     m.translateY = 4 * Math.sin(t * TAU + phase);
     m.scale = 1 + 0.03 * wave2;
-  } else if (world === 'ember') {
-    m.rotateDeg = 2.6 * wave + 0.9 * wave2;
-    m.scaleY = 1 + 0.06 * wave2;
-    m.opacity = 0.94 + 0.06 * wave2;
   } else {
     m.rotateDeg = 2.2 * wave;
     m.scale = 1 + 0.04 * Math.sin(t * TAU + phase + 0.9);
@@ -222,16 +189,6 @@ export function posterVisitorPose(world: WorldId, progress: number): VisitorPose
       x, y,
       angleDeg: 14 * Math.cos(t * Math.PI * 1.6),
       flap: Math.sin(t * TAU * 3),
-      presence,
-    };
-  }
-  if (world === 'ember') {
-    const x = 0.08 + 0.84 * t;
-    const y = 0.52 + 0.2 * Math.sin(t * TAU * 1.5 + 0.6);
-    return {
-      x, y,
-      angleDeg: 20 * Math.cos(t * TAU * 1.5 + 0.6),
-      flap: Math.sin(t * TAU * 6),
       presence,
     };
   }
@@ -268,15 +225,6 @@ export const POSTER_MOTION_COPY: Record<WorldId, Record<PosterPresetId, {
     scatter: { label: 'Drift and fade', description: 'Systems drift apart and fade', glyph: '✦' },
     visitor: { label: 'Comet visit', description: 'Comet crosses the saved loop', glyph: '☄' },
   },
-  ember: {
-    breathe: { label: 'Ember sway', description: 'Flames lean and flicker over the smoke', glyph: '♨' },
-    'grow-wither': { label: 'Kindle', description: 'Wisps catch light one by one', glyph: '✺' },
-    typed: { label: 'Reveal', description: 'Fire appears along the word', glyph: '▸' },
-    gust: { label: 'Wind gust', description: 'Wind bends each flame as it passes', glyph: '≋' },
-    reach: { label: 'Flame stretch', description: 'Flames stretch tall in turn', glyph: '↑' },
-    scatter: { label: 'Ash drift', description: 'Wisps lift and fade like ash', glyph: '✦' },
-    visitor: { label: 'Firefly visit', description: 'Fireflies cross the saved loop', glyph: '✧' },
-  },
 };
 
 /** SVG transform for one element, around its own centre, in
@@ -301,6 +249,6 @@ export function elementMotionTransform(
  * gust travel along the word even though back/front layers
  * interleave in the DOM. Falls back to document order. */
 export function growthOrdinal(id: string, fallback: number): number {
-  const match = /^(?:plant|runner|tail|cosmic|constellation|comet-tail|ember|ember-wisp|ember-ribbon)-\d+-(\d+)/.exec(id);
+  const match = /^(?:plant|runner|tail|cosmic|constellation|comet-tail)-\d+-(\d+)/.exec(id);
   return match ? Number(match[1]) : fallback;
 }

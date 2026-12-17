@@ -4,10 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BloomScene } from '../components/BloomScene';
 import { CosmicScene } from '../components/CosmicScene';
-import { EmberScene } from '../components/EmberScene';
 import { BACKGROUNDS, BACKGROUND_ORDER } from '../themes/backgrounds';
 import { generateCosmicScene } from './cosmic';
-import { generateEmberScene } from './ember';
 import { wrapForFrame } from './exportPanel';
 import { fontEmbedCovers } from './fontEmbed';
 import { generateBloomScene } from './scene';
@@ -17,7 +15,7 @@ const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
 const viewBox = { x: 0, y: 0, width: 1000, height: 600 };
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-function backdropMarkup(world: 'bloom' | 'cosmic' | 'ember'): string {
+function backdropMarkup(world: 'bloom' | 'cosmic'): string {
   const common = {
     theme: BACKGROUNDS.paper, stillIds: new Set<string>(), ghosts: [],
     displayText: 'bloom', viewBox, fit, exportFit: fit, caretStill: true,
@@ -29,11 +27,6 @@ function backdropMarkup(world: 'bloom' | 'cosmic' | 'ember'): string {
       ...common, scene: generateCosmicScene('orbit', 7),
     }));
   }
-  if (world === 'ember') {
-    return renderToStaticMarkup(createElement(EmberScene, {
-      ...common, scene: generateEmberScene('ember', 7),
-    }));
-  }
   return renderToStaticMarkup(createElement(BloomScene, {
     ...common, scene: generateBloomScene('bloom', 7),
     prunedIds: new Set<string>(), ambientPhase: 'idle' as const,
@@ -43,7 +36,7 @@ function backdropMarkup(world: 'bloom' | 'cosmic' | 'ember'): string {
 
 describe('v68 more', () => {
   it('renders a backdrop-only layer with aida and no artwork', () => {
-    for (const world of ['bloom', 'cosmic', 'ember'] as const) {
+    for (const world of ['bloom', 'cosmic'] as const) {
       const markup = backdropMarkup(world);
       expect(markup).toContain('data-layer="backdrop"');
       expect(markup).toContain('-aida');
@@ -68,15 +61,15 @@ describe('v68 more', () => {
       .toBeLessThan(poster.indexOf('className="poster-motion"'));
   });
 
-  it('gives twelve palettes a full-width phone tray', () => {
+  it('gives eleven palettes a full-width phone tray', () => {
     const styles = read('../styles.css');
-    expect(BACKGROUND_ORDER).toHaveLength(12);
+    expect(BACKGROUND_ORDER).toHaveLength(11);
     expect(styles).toContain('grid-template-areas:');
     expect(styles).toContain('"palette palette"');
     expect(styles).toContain('.background-controls { display: contents; }');
     expect(styles).toContain('.theme-dot { flex: 1 1 0; min-width: 24px;');
     // 320px tray: 320 - 20 page padding - 6 tray padding,
-    // shared by twelve dots, stays above the 24px floor.
+    // shared by eleven dots, stays above the 24px floor.
     expect((320 - 20 - 6) / BACKGROUND_ORDER.length).toBeGreaterThan(24);
     expect(styles).toContain('data-keyboard-open="true"] .chrome-bottom-right');
   });
@@ -109,11 +102,7 @@ describe('v68 more', () => {
     expect(app).toContain('!prunedSet.has(perch.plantId)');
   });
 
-  it('mirrors Ember gap sparks for RTL and splits Cosmic ghost clips', () => {
-    const ember = generateEmberScene('שלום ', 7);
-    const ribbon = ember.ribbons[0];
-    expect(ribbon?.gapSide).toBe(-1);
-    expect(ribbon?.gapAt?.x).toBeLessThan(ribbon?.nodes.at(-1)?.x ?? 0);
+  it('splits Cosmic ghost clips', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('-clip-${system.characterIndex}-${mode}-');
   });

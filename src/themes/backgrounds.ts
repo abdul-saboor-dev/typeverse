@@ -1,5 +1,4 @@
 export type BackgroundId =
-  | 'ember-night'
   | 'void-nebula'
   | 'rose-noir'
   | 'paper'
@@ -71,17 +70,6 @@ export interface BackgroundTheme {
     aurora: string;
     star: string;
   };
-  /** Authored signature hearth values where a palette has them.
-   * Themed mode derives the same fire night from palette roles
-   * for every other palette; Minimal mode renders none of it. */
-  hearth?: {
-    deep: string;
-    smoke: string;
-    glowA: string;
-    glowB: string;
-    ash: string;
-    spark: string;
-  };
 }
 
 function rgba(hex: string, alpha: number): string {
@@ -128,24 +116,11 @@ function palette(
  * readable contrast. Ten palettes keep their sampled reference values.
  * Void Nebula is Cosmic's minimal signature stage:
  * blue-black void, warm starlight, coral planets and blue orbits.
- * Rose noir is Bloom's minimal signature garden and Ember Night
- * is Ember's minimal signature fire night. Each is only the
+ * Rose noir is Bloom's minimal signature garden. Each is only the
  * untouched default for its world. Once a background is explicitly
  * chosen, switching world preserves that choice.
  */
 export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
-  'ember-night': {
-    ...palette('ember-night', 'Ember Night', 'Fire night, amber smoke and warm ivory',
-      '#170b06', '#fff4e0', '#ffb056', '#c96a2b', '#ff7a36', '#d94f1e', '#ffe7c4'),
-    hearth: {
-      deep: '#0d0503',
-      smoke: '#2a140b',
-      glowA: '#ff7a36',
-      glowB: '#ffb056',
-      ash: '#3a2115',
-      spark: '#ffd9a0',
-    },
-  },
   'void-nebula': {
     ...palette('void-nebula', 'Void Nebula', 'Minimal deep space, coral planets, blue orbits',
       '#030612', '#f7f3ff', '#8fb7ff', '#4968d8', '#ff6b57', '#c93b5f', '#ffe8d6'),
@@ -191,7 +166,6 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
 };
 
 export const BACKGROUND_ORDER: BackgroundId[] = [
-  'ember-night',
   'void-nebula',
   'rose-noir',
   'paper',
@@ -239,7 +213,6 @@ export function isLightColour(hex: string): boolean {
 
 export type ThemedGarden = NonNullable<BackgroundTheme['garden']>;
 export type ThemedSky = NonNullable<BackgroundTheme['sky']>;
-export type ThemedHearth = NonNullable<BackgroundTheme['hearth']>;
 
 /** Bloom's glow, soil horizon and pollen in any palette.
  * Rose noir keeps its authored values; light palettes stay close
@@ -275,24 +248,6 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
   };
 }
 
-/** Ember's smoke, twin glows and ash floor in any palette.
- * Ember Night keeps its authored values; light palettes stay
- * close to their paper colour so type contrast holds. */
-export function themedHearth(theme: BackgroundTheme): ThemedHearth {
-  if (theme.hearth) return theme.hearth;
-  const light = isLightColour(theme.page);
-  return {
-    deep: light ? mixHex(theme.page, theme.text, 0.05) : mixHex(theme.page, '#000000', 0.55),
-    smoke: light ? mixHex(theme.page, theme.vine, 0.06) : mixHex(theme.page, theme.leaf, 0.24),
-    glowA: theme.flower,
-    // Light palettes glow warm from the flower role. The vine
-    // role is blue on Paper and read as alien smudges under fire.
-    glowB: light ? theme.flower : theme.vine,
-    ash: light ? mixHex(theme.page, theme.flower, 0.14) : mixHex(theme.page, theme.vine, 0.26),
-    spark: light ? mixHex(theme.text, theme.vine, 0.4) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.text),
-  };
-}
-
 export function isBackgroundId(value: string | null): value is BackgroundId {
   return value !== null && Object.hasOwn(BACKGROUNDS, value);
 }
@@ -303,10 +258,11 @@ const LEGACY_BACKGROUNDS: Record<string, BackgroundId> = {
   noir: 'rose-noir',
   forest: 'moss',
   paper: 'paper',
-  // Neon Rain and Ocean were deleted. Their signature palettes
-  // land on Ember Night so old links keep a dark warm stage.
-  'neon-alley': 'ember-night',
-  'deep-reef': 'ember-night',
+  // Retired worlds' signature palettes land on Void Nebula,
+  // matching where their words now open.
+  'ember-night': 'void-nebula',
+  'neon-alley': 'void-nebula',
+  'deep-reef': 'void-nebula',
 };
 
 export function resolveBackgroundId(value: string | null): BackgroundId | null {
@@ -317,17 +273,15 @@ export function resolveBackgroundId(value: string | null): BackgroundId | null {
 
 export const BLOOM_DEFAULT_BACKGROUND: BackgroundId = 'rose-noir';
 export const COSMIC_DEFAULT_BACKGROUND: BackgroundId = 'void-nebula';
-export const EMBER_DEFAULT_BACKGROUND: BackgroundId = 'ember-night';
 
 /** Signature defaults apply only before an explicit background
  * choice. After that, world and background stay independent. */
 export function backgroundForWorldSwitch(
   current: BackgroundId,
-  world: 'bloom' | 'cosmic' | 'ember',
+  world: 'bloom' | 'cosmic',
   explicitlyChosen: boolean,
 ): BackgroundId {
   if (explicitlyChosen) return current;
   if (world === 'cosmic') return COSMIC_DEFAULT_BACKGROUND;
-  if (world === 'ember') return EMBER_DEFAULT_BACKGROUND;
   return BLOOM_DEFAULT_BACKGROUND;
 }
