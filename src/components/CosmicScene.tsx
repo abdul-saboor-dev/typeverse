@@ -453,6 +453,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
       {showBody && (
         <g
           data-revolve={mode === 'still' ? system.id : undefined}
+          data-char-index={system.characterIndex}
           data-anchor-x={f(system.anchor.x)} data-anchor-y={f(system.anchor.y)}
           data-orbit-rx={f(system.orbitRx)} data-orbit-ry={f(system.orbitRy)}
           data-orbit-tilt={f(system.orbitTilt)} data-body-angle={system.bodyAngle}
@@ -754,6 +755,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       if (document.hidden) return;
       const t = (now - start) / 1000;
       const nodes = svg.querySelectorAll<SVGGElement>('[data-revolve]');
+      const positions = new Map<string, { x: number; y: number }>();
       nodes.forEach((node, i) => {
         if (quality.tier === 'low' && i % 2 === 1) return;
         const period = Number(node.dataset.revolvePeriod) * (quality.tier === 'low' ? 1.7 : 1);
@@ -767,6 +769,19 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         const scale = Number(node.dataset.compactScale) * (1 + Math.sin(angle) * 0.07);
         node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})`);
         node.style.opacity = String(0.9 + Math.sin(angle) * 0.1);
+        positions.set(node.dataset.charIndex ?? '', { x, y });
+      });
+      // Chart spans stay attached to their revolving bodies.
+      svg.querySelectorAll<SVGPathElement>('[data-link-from]').forEach((path) => {
+        const from = positions.get(path.dataset.linkFrom ?? '');
+        const to = positions.get(path.dataset.linkTo ?? '');
+        if (!from || !to) return;
+        const mids = (path.dataset.linkMids ?? '').split(' ').filter(Boolean)
+          .map((pair) => pair.split(',').map(Number));
+        const points = [from, ...mids.map(([x, y]) => ({ x, y })), to];
+        path.setAttribute('d', points
+          .map((point, i) => `${i ? 'L' : 'M'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+          .join(' '));
       });
     };
     const onVisibility = () => {
@@ -975,6 +990,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           {scene.links.map((link) => (
             <g key={link.id} data-growth-id={link.id}>
               <path
+                data-link-from={link.fromIndex} data-link-to={link.toIndex}
+                data-link-mids={link.points.slice(1, -1).map((point) => `${f(point.x)},${f(point.y)}`).join(' ')}
                 d={constellationPath(link.points)}
                 fill="none" stroke={paint.orbit}
                 strokeWidth={(paint.compact ? 2.2 : 1.9) * (0.4 + 100 / 167)}

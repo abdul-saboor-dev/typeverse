@@ -60,6 +60,7 @@ describe('v89 constant wind and revolving', () => {
     expect(cosmic).toContain('prefers-reduced-motion: reduce');
     expect(cosmic).toContain('visibilitychange');
     expect(cosmic).toContain('requestAnimationFrame');
+    expect(cosmic).toContain('data-link-from');
   });
 
   it('bumps the service worker cache to v89', () => {
