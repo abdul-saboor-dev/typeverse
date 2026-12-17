@@ -50,12 +50,11 @@
         var bg = lookup(params.get('p')) || lookup(params.get('bg'))
           || (params.get('w') === 'cosmic' ? '#030612' : (params.get('w') === 'ember' || params.get('w') === 'ocean' || params.get('w') === 'neon-rain') ? '#170b06' : '#170a0e');
         document.documentElement.style.background = bg;
-        // Boot text must read on light palettes too: near-white
-        // on Paper/Butter/Blush was invisible while loading.
-        var light = ['#f3eee4', '#ffe9a8', '#fad4d8', '#f92c12'].indexOf(bg) !== -1;
+        // No visible boot text: the first paint is the palette
+        // colour alone, then the TYPEVERSE typing preloader.
+        // A static boot word before it read as a second loader.
         var style = document.createElement('style');
-        style.textContent = 'body{background:' + bg + '}.boot-fallback{color:'
-          + (light ? '#1a1a1a' : '#fffaf2') + '}';
+        style.textContent = 'body{background:' + bg + '}';
         document.head.appendChild(style);
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', bg);
@@ -79,12 +78,7 @@
     <title>Typeverse: Type. Watch worlds grow.</title>
   </head>
   <body>
-    <div id="root">
-      <div class="boot-fallback" role="status" aria-label="Loading Typeverse">
-        <span aria-hidden="true">T</span>
-        <p>typeverse</p>
-      </div>
-    </div>
+    <div id="root"></div>
     <noscript>
       <div class="noscript-fallback">
         <h1>Typeverse</h1>
@@ -92,10 +86,7 @@
       </div>
     </noscript>
     <style>
-      .boot-fallback,.noscript-fallback{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:.35rem;margin:0;padding:2rem;text-align:center;color:#fffaf2;font-family:Georgia,serif}
-      .boot-fallback span{font-size:5rem;line-height:.9}
-      .boot-fallback p{margin:0;font-family:ui-monospace,monospace;font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;opacity:.78}
-      .noscript-fallback{font-family:ui-monospace,monospace;background:#170a0e}
+      .noscript-fallback{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:.35rem;margin:0;padding:2rem;text-align:center;color:#fffaf2;font-family:ui-monospace,monospace;background:#170a0e}
       .noscript-fallback h1{margin:0;font-family:Georgia,serif;font-weight:500}
       .noscript-fallback p{max-width:34rem;line-height:1.6}
     </style>

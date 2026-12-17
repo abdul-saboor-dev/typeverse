@@ -302,8 +302,17 @@ export type GlyphWidths = Readonly<Record<string, number>>;
  * here depends on the total word length, so existing anchors are
  * identical when a character is appended.
  */
-export const MOBILE_LINE_HEIGHT = 460;
+/** Wrapped baselines sit about 2.15 cap heights apart, so lines
+ * read as one block and decoration interweaves between them.
+ * The old 460 was almost three cap heights: a lone second line
+ * floated far below the first on Pink's phone. */
+export const MOBILE_LINE_HEIGHT = 340;
 export const MOBILE_MAX_LINE_WIDTH = 980;
+/** A word only slightly wider than the line stays whole and the
+ * fit scales it down a touch. Orphaning its last letter onto a
+ * second line (Typevers / e) read far worse than a few percent
+ * smaller type. */
+const WORD_OVERFLOW_ALLOWANCE = 1.12;
 
 export function layoutText(
   text: string,
@@ -325,8 +334,11 @@ export function layoutText(
     direction: 'ltr' | 'rtl';
     space: boolean;
     segments: Segment[];
+    /** True when this token is one grapheme of a longer word and
+     * a line ending here would break that word. */
+    breaksWordAfter: boolean;
   }
-  const tokenFor = (word: string[], start: number): Token => {
+  const tokenFor = (word: string[], start: number, breaksWordAfter = false): Token => {
     const direction = runDirection(word.join(''));
     // A spaceless mixed word (abc + Arabic, Arabic + abc) is
     // several direction runs, not one. Treating it as one run
@@ -351,6 +363,7 @@ export function layoutText(
       direction,
       space: word.length === 1 && word[0] === ' ',
       segments,
+      breaksWordAfter,
     };
   };
 
@@ -369,26 +382,16 @@ export function layoutText(
     while (end < units.length && units[end] !== ' ') end += 1;
     const word = units.slice(index, end);
     const whole = tokenFor(word, index);
-    if (whole.width <= maxLineWidth) {
+    if (whole.width <= maxLineWidth * WORD_OVERFLOW_ALLOWANCE) {
       tokens.push(whole);
     } else {
-      let chunk: string[] = [];
-      let chunkStart = index;
-      const flushChunk = () => {
-        if (chunk.length) tokens.push(tokenFor(chunk, chunkStart));
-        chunk = [];
-      };
+      // A genuinely long word enters the balanced breaker one
+      // grapheme at a time, so it can choose near-half breaks.
+      // Greedy max-width chunks were indivisible, which left a
+      // lone last letter on its own line.
       word.forEach((char, offset) => {
-        const width = widthOf(char);
-        const chunkWidth = chunk.reduce((sum, part) => sum + widthOf(part), 0);
-        if (chunk.length && chunkWidth + width > maxLineWidth) {
-          flushChunk();
-          chunkStart = index + offset;
-        }
-        if (!chunk.length) chunkStart = index + offset;
-        chunk.push(char);
+        tokens.push(tokenFor([char], index + offset, offset < word.length - 1));
       });
-      flushChunk();
     }
     index = end;
   }
@@ -415,7 +418,13 @@ export function layoutText(
         if (width > maxLineWidth && wordPrefix[end] - wordPrefix[start] > 1) break;
         if (end < tokens.length && tokens[end].space) continue;
         const slack = Math.max(0, maxLineWidth - width);
-        const cost = slack * slack + bestCost[end];
+        // Breaking inside a word costs extra, so a word that can
+        // sit whole on its own line does, and long words break
+        // only as often as their width forces.
+        const wordBreak = end < tokens.length && tokens[end - 1].breaksWordAfter
+          ? (maxLineWidth * 0.35) ** 2
+          : 0;
+        const cost = slack * slack + wordBreak + bestCost[end];
         if (cost < bestCost[start]) {
           bestCost[start] = cost;
           bestNext[start] = end;

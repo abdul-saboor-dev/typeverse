@@ -144,6 +144,6 @@ describe('v82 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v83'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v84'");
   });
 });
