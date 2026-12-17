@@ -58,13 +58,13 @@ describe('v103 wind and revolving tuning', () => {
   it('Cosmic revolving is faster, taller and depth-cued', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
     const periods = scene.systems.map(revolvePeriod);
-    expect(Math.min(...periods)).toBeGreaterThanOrEqual(7.2);
-    expect(Math.max(...periods)).toBeLessThanOrEqual(13.5);
+    expect(Math.min(...periods)).toBeGreaterThanOrEqual(6.2);
+    expect(Math.max(...periods)).toBeLessThanOrEqual(11.2);
     expect(new Set(scene.systems.map(revolveDirection)).size).toBe(2);
     for (const system of scene.systems) {
       // Taller ellipse reads as revolving, not sliding.
-      expect(system.orbitRy / system.orbitRx).toBeGreaterThanOrEqual(0.29);
-      expect(system.orbitRy / system.orbitRx).toBeLessThanOrEqual(0.45);
+      expect(system.orbitRy / system.orbitRx).toBeGreaterThanOrEqual(0.35);
+      expect(system.orbitRy / system.orbitRx).toBeLessThanOrEqual(0.49);
       const start = revolvePoint(system, 0);
       const two = revolvePoint(system, 2);
       expect(Math.hypot(two.x - start.x, two.y - start.y)).toBeGreaterThan(35);
@@ -76,7 +76,7 @@ describe('v103 wind and revolving tuning', () => {
       const scales = Array.from({ length: 24 }, (_, k) => (
         revolvePoint(system, (revolvePeriod(system) * k) / 24).scale
       ));
-      expect(Math.max(...scales) - Math.min(...scales)).toBeGreaterThan(0.15);
+      expect(Math.max(...scales) - Math.min(...scales)).toBeGreaterThan(0.2);
     }
   });
 
@@ -109,7 +109,7 @@ describe('v103 wind and revolving tuning', () => {
       .toEqual(posterElementMotion('cosmic', 'breathe', 1, 2, 9));
   });
 
-  it('bumps the service worker cache to v103', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v103'");
+  it('bumps the service worker cache to v104', () => {
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v104'");
   });
 });

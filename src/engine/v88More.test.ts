@@ -57,11 +57,12 @@ describe('v88 cosmic has no vines', () => {
     const moons = scene.systems.reduce((sum, s) => sum + s.moons.length, 0);
     const sparks = scene.systems.reduce((sum, s) => sum + s.sparks.length, 0);
     expect(scene.systems).toHaveLength(9);
-    expect(moons).toBeGreaterThanOrEqual(16);
+    // v104: density moved from pale moons to companion bodies.
+    expect(moons).toBeGreaterThanOrEqual(12);
     expect(sparks).toBeGreaterThanOrEqual(27);
   });
 
   it('bumps the service worker cache to v88', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v103'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v104'");
   });
 });

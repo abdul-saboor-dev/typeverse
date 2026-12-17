@@ -30,8 +30,8 @@ describe('v81 more', () => {
       }
     }
     const median = above.sort((a, b) => a - b)[Math.floor(above.length / 2)];
-    expect(median).toBeLessThan(-0.92);
-    expect(median).toBeGreaterThan(-1.3);
+    expect(median).toBeLessThan(-1.25);
+    expect(median).toBeGreaterThan(-1.78);
   });
 
   it('keeps star bodies rare and the field thinned in place', () => {
@@ -81,6 +81,6 @@ describe('v81 more', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('exporting || inert) return;');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v103'");
+    expect(worker).toContain("const CACHE = 'typeverse-v104'");
   });
 });
