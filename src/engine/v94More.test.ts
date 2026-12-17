@@ -35,17 +35,14 @@ describe('v94 layout and typeface', () => {
   });
 
   it('gives the typeface bar its own dock row and clears the hint', () => {
+    // Superseded by the v95 unified dock: measured height
+    // drives hint and reserve, Aa only on phones.
     const css = read('../styles.css');
-    expect(css).toContain('"typeface typeface"');
-    expect(css).toContain('.typeface-bar { grid-area: typeface; width: 100%; }');
-    expect(css).toContain('+ 162px');
-    // Aa for all, name only on the selected face.
-    expect(css).toContain('.typeface-option .typeface-name { display: none; }');
-    expect(css).toContain('.typeface-option.selected .typeface-name');
+    expect(css).toContain('.chrome-bottom-right.dock');
+    expect(css).toContain('var(--dock-height, 104px)');
     expect(css).toContain('.poster-typeface-bar { flex-wrap: nowrap; }');
     const app = read('../App.tsx');
-    // Stage reserve matches the three-row portrait dock.
-    expect(app).toContain('viewBox.width <= 463 && viewBox.height >= 560 ? 152');
+    expect(app).toContain('dockHeight');
   });
 
   it('applies a typeface only after its real face loads', () => {
@@ -55,6 +52,6 @@ describe('v94 layout and typeface', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v94';");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v95';");
   });
 });

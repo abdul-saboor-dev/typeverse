@@ -56,9 +56,9 @@ describe('v69 more', () => {
     const app = read('../App.tsx');
     const poster = read('../components/Poster.tsx');
     const styles = read('../styles.css');
-    expect(app).toContain('${option.page} 0 34%');
-    expect(poster).toContain('${option.page} 0 34%');
-    expect(styles).toContain('.app[data-keyboard-open="true"] .theme-dots { display: none; }');
+    expect(app).toContain('135deg, ${option.page} 0 54%');
+    expect(poster).toContain('135deg, ${option.page} 0 54%');
+    expect(styles).toContain('.app[data-keyboard-open="true"] .dock .theme-dots { display: none; }');
     expect(styles).not.toContain('[data-keyboard-open="true"] .theme-dot { min-width: 15px;');
   });
 
@@ -75,6 +75,6 @@ describe('v69 more', () => {
     const worker = read('../../public/sw.js');
     expect(app).toContain('const suppressGhostOnce = useCallback');
     expect(app).toContain('window.setTimeout(() => { suppressGhostRef.current = false; }, 0);');
-    expect(worker).toContain("const CACHE = 'typeverse-v94'");
+    expect(worker).toContain("const CACHE = 'typeverse-v95'");
   });
 });

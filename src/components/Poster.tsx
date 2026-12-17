@@ -1300,7 +1300,7 @@ export function Poster({
                   <span
                     className="poster-swatch"
                     style={{
-                      background: `linear-gradient(90deg, ${option.page} 0 34%, ${option.dotFlower} 34% 67%, ${option.dotVine} 67% 100%)`,
+                      background: `linear-gradient(135deg, ${option.page} 0 54%, ${option.dotFlower} 54% 80%, ${option.dotVine} 80% 100%)`,
                       borderColor: 'rgba(0, 0, 0, 0.38)',
                     }}
                     aria-hidden="true"
