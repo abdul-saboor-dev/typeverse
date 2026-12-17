@@ -285,7 +285,7 @@ function stageViewBox(width: number, height: number): StageViewBox {
  * 57.5 percent. Scale is case-aware (see typeFit); width
  * overflow condenses glyphs instead of shrinking type.
  */
-function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, cosmic = false): SceneFit {
+function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, cosmic = false, dockHeight = 104): SceneFit {
   // Desktop leaves room for the right runner tail. On narrow
   // stages that padding pushed the first letter off the left edge.
   const lineWidth = scene.contentWidth > 0
@@ -298,14 +298,10 @@ function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: 
         scene.contentWidth, scene.lineCount, scene.lineHeight,
         viewBox.width, viewBox.height, fitInfo.scale,
         52,
-        // The dock is three rows on portrait phones since the
-        // typeface bar joined it (typeface, mode/export,
-        // palette tray), two rows on wider phones. Wrapped
-        // lines centre above the real dock height, never
-        // under it. Short landscape keeps a compact reserve.
-        viewBox.width <= 463 && viewBox.height >= 560 ? 152
-          : viewBox.width < 700 && viewBox.height >= 560 ? 104
-            : viewBox.width > viewBox.height ? 92 : 48,
+        // Reserve follows the measured dock height, so font
+        // scaling or a hidden typeface row can never leave
+        // wrapped lines centred under the dock or the hint.
+        Math.max(0, dockHeight - 70),
       )
     : null;
   const wrappedDesktop = !mobile && scene.lineCount > 1
@@ -594,6 +590,8 @@ export default function App() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const [dockHeight, setDockHeight] = useState(104);
   const toastTimer = useRef<number | undefined>(undefined);
   const toastDeadlineRef = useRef(0);
   const toastRemainingRef = useRef(0);
@@ -666,6 +664,21 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')
       ?.setAttribute('content', theme.page);
   }, [theme.page]);
+  // The dock reports its real height. Hint position and the
+  // stage reserve read it, so they cannot drift from the
+  // rendered chrome again under font scaling or safe areas.
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const height = Math.round(dock.getBoundingClientRect().height);
+      setDockHeight((current) => (Math.abs(current - height) > 0.5 ? height : current));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  });
   // During the preloader the stage shows TYPEVERSE growing and backspacing
   // in the current theme, while the user's own word waits untouched.
   const displayText = preloader ? PRELOADER_WORD.slice(0, preloader.letters) : state.text;
@@ -727,8 +740,8 @@ export default function App() {
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
   const fit = useMemo(
-    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, isCosmic),
-    [activeScene, viewBox, fitInfo, isCosmic],
+    () => fitScene(activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 }, viewBox, fitInfo, isCosmic, dockHeight),
+    [activeScene, viewBox, fitInfo, isCosmic, dockHeight],
   );
   const exportFit = useMemo(() => {
     const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT, state.typeface);
@@ -3266,6 +3279,7 @@ export default function App() {
     '--selected-fg': theme.page,
     '--app-height': `${viewport.height}px`,
     '--visual-offset-top': `${viewport.offsetTop}px`,
+    '--dock-height': `${dockHeight}px`,
     colorScheme: isLightColour(theme.page) ? 'light' : 'dark',
   } as React.CSSProperties;
 
@@ -3741,7 +3755,7 @@ export default function App() {
         </p>
         )}
 
-        <div className={`chrome-bottom-right${chromeClass}`}>
+        <div ref={dockRef} className={`chrome-bottom-right dock${chromeClass}`}>
           <div className="chrome-group chrome-group-right background-group">
           <div className="typeface-bar" role="group" aria-label="Typeface">
             {TYPEFACE_ORDER.map((id) => {
@@ -3828,7 +3842,7 @@ export default function App() {
                   <span
                     className="dot-face"
                     style={{
-                      background: `linear-gradient(90deg, ${option.page} 0 34%, ${option.dotFlower} 34% 67%, ${option.dotVine} 67% 100%)`,
+                      background: `linear-gradient(135deg, ${option.page} 0 54%, ${option.dotFlower} 54% 80%, ${option.dotVine} 80% 100%)`,
                       borderColor: 'rgba(0, 0, 0, 0.38)',
                     }}
                     aria-hidden="true"
@@ -3836,8 +3850,6 @@ export default function App() {
                 </button>
               );
             })}
-          </div>
-          </div>
           </div>
           <button
             type="button"
@@ -3851,6 +3863,8 @@ export default function App() {
           >
             Export
           </button>
+          </div>
+          </div>
         </div>
         </>
         )}

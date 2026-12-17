@@ -3281,3 +3281,208 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (min-width: 761px) {
   .hint { max-width: calc(100vw - 680px); }
 }
+
+/* v95 mobile layout: one dock, one system. The bottom chrome
+   is a single container with two rows inside it (typefaces,
+   then mode, palettes and Export). Nothing floats at its own
+   width. Chrome type is in px so Android font scaling cannot
+   blow pills apart, and the hint sits above the measured
+   dock height, never behind it. */
+.chrome-bottom-right.dock {
+  left: auto;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(560px, calc(100vw - 32px));
+  display: block;
+  padding: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--page-bg) 84%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.dock .background-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+.dock .typeface-bar {
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  overflow: hidden;
+}
+.dock .typeface-option {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 4px;
+  gap: 6px;
+}
+.dock .typeface-aa { font-size: 17px; line-height: 1; }
+.dock .background-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dock .background-mode-toggle {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 78px;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dock .theme-dots {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 40px;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  justify-content: space-between;
+}
+.dock .theme-dot {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  height: 40px;
+}
+.dock .dot-face {
+  width: 21px;
+  height: 21px;
+  border-width: 1px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.dock .theme-dot:hover .dot-face { transform: scale(1.08); }
+.dock .theme-dot.selected .dot-face {
+  transform: none;
+  box-shadow: 0 0 0 1.5px var(--ui-text);
+}
+.dock .export-pill {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 80px;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.hint {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--dock-height, 104px) + 14px);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+@media (min-width: 761px) {
+  .hint {
+    left: max(16px, env(safe-area-inset-left));
+    right: auto;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - 640px);
+    text-align: left;
+  }
+}
+@media (max-width: 760px) {
+  .chrome-top {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    row-gap: 6px;
+    column-gap: 6px;
+  }
+  .chrome-top .segmented button,
+  .chrome-top .pill {
+    min-height: 40px;
+    font-size: 12px;
+  }
+  .action-toggle button { padding: 0 9px; }
+  .style-toggle button { min-width: 34px; padding: 0 4px; }
+  .style-selected-name { font-size: 11px; }
+  .mode-toggle { width: 112px; height: 40px; }
+  .mode-toggle button { min-height: 40px; font-size: 12.5px; }
+  .world-toggle { transform: none; opacity: 1; }
+  .world-toggle button { min-height: 40px; padding: 0 10px; font-size: 12px; }
+  .visitor-trigger { width: 40px; min-width: 40px; min-height: 40px; padding: 0; }
+  .slider-row .style-slider { min-height: 40px; }
+  .chrome-bottom-right.dock {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
+  }
+  /* Aa only on phones: five equal cells, the selected name
+     is announced and in the title, never clipped in-cell. */
+  .dock .typeface-option .typeface-name,
+  .dock .typeface-option.selected .typeface-name { display: none; }
+  .hint {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--dock-height, 104px) + 12px);
+    max-width: none;
+    font-size: 11px;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+@media (max-width: 380px) {
+  .action-toggle button { padding: 0 7px; font-size: 11.5px; }
+  .mode-toggle { width: 104px; }
+  .world-toggle button { padding: 0 8px; }
+  .dock .background-mode-toggle { min-width: 66px; padding: 0 8px; font-size: 11.5px; }
+  .dock .export-pill { min-width: 66px; padding: 0 9px; font-size: 12px; }
+  .dock .dot-face { width: 18px; height: 18px; }
+  .dock .typeface-aa { font-size: 16px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .chrome-bottom-right.dock {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: auto;
+    padding: 6px;
+  }
+  .dock .typeface-option,
+  .dock .background-mode-toggle,
+  .dock .theme-dots,
+  .dock .theme-dot,
+  .dock .export-pill { min-height: 36px; height: 36px; }
+  .hint {
+    left: max(12px, env(safe-area-inset-left));
+    right: auto;
+    max-width: 44vw;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--dock-height, 90px) + 10px);
+    text-align: left;
+  }
+  .chrome-top .segmented button,
+  .chrome-top .pill { min-height: 36px; }
+}
+/* Keyboard open: typeface row steps aside, dock is one row,
+   measured height shrinks with it. */
+.app[data-keyboard-open="true"] .dock .typeface-bar { display: none; }
+.app[data-keyboard-open="true"] .dock .theme-dots { display: flex; }
+@media (max-width: 760px) {
+  .app[data-keyboard-open="true"] .dock .theme-dots { display: none; }
+  .app[data-keyboard-open="true"] .dock .background-controls { justify-content: space-between; }
+}
+/* Poster keeps the same dock language: equal Aa cells,
+   diagonal palette dots, slim selected ring. */
+.poster-typeface-bar button { min-height: 40px; }
+.poster-typeface-bar button span:first-child { font-size: 17px; }
+@media (max-width: 760px) {
+  .poster-typeface-bar button span:last-child,
+  .poster-typeface-bar button.selected span:last-child { display: none; }
+  .poster-palette-dots { flex-wrap: nowrap; justify-content: space-between; }
+  .poster-palette-dot { flex: 1 1 0; width: auto; min-width: 0; height: 40px; }
+  .poster-palette-dot .poster-swatch { width: 21px; height: 21px; }
+  .poster-palette-dot.selected .poster-swatch {
+    transform: none;
+    box-shadow: 0 0 0 1.5px #ffffff;
+  }
+}
