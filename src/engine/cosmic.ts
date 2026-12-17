@@ -7,8 +7,10 @@ import {
 /**
  * Cosmic: each letter is a gravity anchor. A tilted orbit ring
  * threads the glyph, a banded planet or moon rides the ring, small
- * moons circle the planet, and a constellation line joins one
- * letter system to the next. A space grows nothing: it leaves an
+ * moons circle the planet, and a straight star-chart segment
+ * joins one letter system to the next. Chart geometry only:
+ * angular segments between sparkle nodes, never a smooth
+ * runner threading the glyphs like Bloom's vine. A space grows nothing: it leaves an
  * orbital gap, and the next letter bridges it with a longer
  * constellation span. Everything is seeded by seed, index and
  * character, so appending a letter never reshuffles the systems
@@ -113,6 +115,14 @@ export interface CosmicScene {
 }
 
 const f = (n: number) => n.toFixed(1);
+
+/** Star-chart path: straight segments between nodes, M/L only.
+ * No curve commands, so a constellation span can never read
+ * as an organic vine. Birth draw and ghost retract animate
+ * stroke-dashoffset over the same polyline. */
+export function constellationPath(points: Point[]): string {
+  return points.map((point, i) => `${i ? 'L' : 'M'} ${f(point.x)} ${f(point.y)}`).join(' ');
+}
 
 function orbitPoint(anchor: Point, rx: number, ry: number, tiltDeg: number, angle: number): Point {
   const tilt = (tiltDeg * Math.PI) / 180;
@@ -275,22 +285,25 @@ function generateSystem(
 
 function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number, bridgesGap = to.characterIndex - from.characterIndex > 1): ConstellationLink {
   const rng = rngFor(['cosmic-link', seed, from.characterIndex, from.char, to.char]);
-  const nodes = bridgesGap ? 4 : 3;
+  const nodes = bridgesGap ? 3 : 2;
   const points: Point[] = [from.body];
   const sizes: number[] = [7.5];
-  // Bow away from the glyph band. Opposite shelves and space
-  // bridges get the deeper arc, so the span reads as a chart
-  // line over or under the type instead of slashing counters.
-  const oppositeShelves = (from.body.y < from.anchor.y) !== (to.body.y < to.anchor.y);
-  const liftRange: [number, number] = oppositeShelves || bridgesGap
-    ? [100, 142] : [60, 92];
+  // Angular chart kinks, not a bowed arc: intermediate nodes sit
+  // near the straight body-to-body line, offset to alternating
+  // sides, so segments meet at visible angles like a plotted
+  // constellation. The old sin-bowed nodes smoothed into an
+  // S-curve that read as Bloom's vine runner.
+  const dx = to.body.x - from.body.x;
+  const dy = to.body.y - from.body.y;
+  const length = Math.max(1, Math.hypot(dx, dy));
+  const perp = { x: -dy / length, y: dx / length };
+  const side = rng() < 0.5 ? -1 : 1;
   for (let i = 1; i <= nodes; i += 1) {
     const t = i / (nodes + 1);
-    const lift = from.body.y < from.anchor.y ? -1 : 1;
+    const offset = side * (i % 2 ? 1 : -1) * range(rng, 16, 34);
     points.push({
-      x: from.body.x + (to.body.x - from.body.x) * t + range(rng, -10, 10),
-      y: from.body.y + (to.body.y - from.body.y) * t
-        + Math.sin(t * Math.PI) * lift * range(rng, liftRange[0], liftRange[1]),
+      x: from.body.x + dx * t + perp.x * offset + range(rng, -6, 6),
+      y: from.body.y + dy * t + perp.y * offset + range(rng, -6, 6),
     });
     sizes.push(range(rng, 5, 9.5));
   }
@@ -314,13 +327,17 @@ function generateTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGa
     x: start.x + side * reach,
     y: start.y + range(rng, -0.5, 0.34) * X_HEIGHT,
   };
-  const c1: Point = { x: start.x + side * reach * 0.38, y: start.y - range(rng, 0.12, 0.4) * X_HEIGHT };
-  const c2: Point = { x: end.x - side * reach * 0.34, y: end.y + range(rng, 0.05, 0.3) * X_HEIGHT };
+  // One angular kink, straight segments: a plotted chart span
+  // to the gap moon / comet head, never a curving tendril.
+  const kink: Point = {
+    x: start.x + side * reach * 0.52,
+    y: start.y + (end.y - start.y) * 0.52 + range(rng, -0.16, 0.16) * X_HEIGHT,
+  };
   return {
     id: `comet-tail-${seed}-${system.characterIndex}-${side}`,
-    path: `M ${f(start.x)} ${f(start.y)} C ${f(c1.x)} ${f(c1.y)}, ${f(c2.x)} ${f(c2.y)}, ${f(end.x)} ${f(end.y)}`,
+    path: constellationPath([start, kink, end]),
     comet: end,
-    cometAngle: Math.atan2(end.y - c2.y, end.x - c2.x) * 180 / Math.PI,
+    cometAngle: Math.atan2(end.y - kink.y, end.x - kink.x) * 180 / Math.PI,
     gapMoon: beforeGap ? end : null,
   };
 }

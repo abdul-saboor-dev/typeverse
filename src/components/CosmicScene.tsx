@@ -1,6 +1,7 @@
 import { forwardRef, memo, useId, useMemo } from 'react';
 import { ASCENDER, X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
 import {
+  constellationPath,
   gravityPull,
   type CosmicScene as Scene,
   type CosmicSystem,
@@ -349,17 +350,6 @@ function orbitArcPath(system: CosmicSystem, from: number, to: number): string {
   return path.trim();
 }
 
-function smoothPath(points: Point[]): string {
-  if (points.length < 3) return points.map((point, i) => `${i ? 'L' : 'M'} ${f(point.x)} ${f(point.y)}`).join(' ');
-  let path = `M ${f(points[0].x)} ${f(points[0].y)}`;
-  for (let i = 1; i < points.length - 1; i += 1) {
-    const mid = { x: (points[i].x + points[i + 1].x) / 2, y: (points[i].y + points[i + 1].y) / 2 };
-    path += ` Q ${f(points[i].x)} ${f(points[i].y)} ${f(mid.x)} ${f(mid.y)}`;
-  }
-  const last = points[points.length - 1];
-  return `${path} L ${f(last.x)} ${f(last.y)}`;
-}
-
 const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, tapPulseNonce = 0 }: {
   system: CosmicSystem;
   paint: Paint;
@@ -423,7 +413,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
           )}
           {system.orbitStyle === 'arc' && system.layer !== 'front' && (
           <path
-            d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
+            d={orbitArcPath(system, system.bodyAngle - 1.05, system.bodyAngle + 0.36)}
             fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.45 : 0.52}
             strokeLinecap="round"
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
@@ -441,7 +431,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
       {part === 'front' && system.orbitStyle !== 'none'
         && (system.layer === 'front' || system.orbitStyle === 'full') && (
         <path
-          d={orbitArcPath(system, system.bodyAngle - 1.25, system.bodyAngle + 0.42)}
+          d={orbitArcPath(system, system.bodyAngle - 1.05, system.bodyAngle + 0.36)}
           fill="none" {...orbitPaint} strokeOpacity={Math.min(1, (paint.lightStage ? 0.55 : 0.62) + system.depth * 0.06)} strokeLinecap="round"
           key={tapPulseNonce || undefined}
           className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
@@ -911,17 +901,10 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           {scene.links.map((link) => (
             <g key={link.id} data-growth-id={link.id}>
               <path
-                d={smoothPath(link.points)}
-                fill="none" stroke={paint.orbit} strokeWidth={3.6 * (0.4 + 100 / 167)}
-                strokeOpacity={paint.lightStage ? 0.04 : 0.05}
-                strokeLinejoin="round" strokeLinecap="round"
-                className={controls.twinkle > 0 ? 'cosmic-constellation-halo' : undefined}
-                style={controls.twinkle > 0 ? { animationDuration: `${4.8 * 100 / controls.twinkle}s` } : undefined} />
-              <path
-                d={smoothPath(link.points)}
+                d={constellationPath(link.points)}
                 fill="none" stroke={paint.orbit}
-                strokeWidth={(paint.compact ? 3.1 : 2.8) * (0.4 + 100 / 167)}
-                strokeOpacity={paint.lightStage ? 0.5 : 0.58} strokeLinejoin="round" strokeLinecap="round"
+                strokeWidth={(paint.compact ? 2.2 : 1.9) * (0.4 + 100 / 167)}
+                strokeOpacity={paint.lightStage ? 0.42 : 0.48} strokeLinejoin="miter" strokeLinecap="butt"
                 className={modeFor(link.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
                 style={orbitMotionStyle(controls, modeFor(link.id))}
                 pathLength={1}
@@ -941,8 +924,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
           {scene.tails.map((tail) => (
             <g key={tail.id} data-growth-id={tail.id}>
-              <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.1"
-                strokeWidth="6" strokeLinecap="round" />
+              <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.07"
+                strokeWidth="4" strokeLinecap="round" />
               <path d={tail.path} fill="none" stroke={paint.orbit} strokeOpacity="0.42"
                 strokeWidth="2.1" strokeLinecap="round" strokeDasharray="1 9"
                 className={modeFor(tail.id) === 'grow' ? 'cosmic-orbit-draw' : undefined}
@@ -1046,9 +1029,9 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               popping out while the planets collapse. */}
           {ghost.scene.links.filter((link) => ghost.ids.has(link.id)).map((link) => (
             <g key={link.id} data-growth-id={link.id}>
-              <path d={smoothPath(link.points)} fill="none" stroke={paint.orbit}
+              <path d={constellationPath(link.points)} fill="none" stroke={paint.orbit}
                 strokeWidth={(paint.compact ? 2.4 : 1.9) * (0.4 + 100 / 167)}
-                strokeOpacity={0.66} strokeLinejoin="round" strokeLinecap="round"
+                strokeOpacity={0.55} strokeLinejoin="miter" strokeLinecap="butt"
                 className="cosmic-orbit-retract"
                 style={orbitMotionStyle(controls, 'ungrow')} pathLength={1} />
               {link.points.slice(1, -1).map((point, i) => (
