@@ -114,6 +114,6 @@ describe('v91 crayon and pleasant palettes', () => {
   });
 
   it('bumps the service worker cache to v91', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v99'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v100'");
   });
 });
