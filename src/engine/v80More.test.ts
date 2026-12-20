@@ -64,7 +64,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v114'");
+    expect(worker).toContain("const CACHE = 'typeverse-v115'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');

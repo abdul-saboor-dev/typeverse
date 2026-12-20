@@ -149,10 +149,10 @@ describe('v98 slugs', () => {
     const manifest = JSON.parse(read('../../public/manifest.webmanifest'));
     expect(manifest.description).toContain('Typeverse Hazel');
     expect(manifest.shortcuts.map((s: { url: string }) => s.url))
-      .toEqual(['/bloom', '/cosmic', '/poster']);
+      .toEqual(['/bloom', '/cosmic', '/autumn', '/poster']);
     expect(read('../../README.md')).toContain(
       '`/bloom/butter/minimal/cormorant`',
     );
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v114'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v115'");
   });
 });

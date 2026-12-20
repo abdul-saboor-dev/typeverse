@@ -60,6 +60,9 @@ export function exportMotionLabel(motion: ExportMotionId, world: WorldId): strin
   if (world === 'cosmic') {
     return { sway: 'Orbit drift', grow: 'Open and settle', typed: 'Reveal' }[motion];
   }
+  if (world === 'autumn') {
+    return { sway: 'Leaf fall', grow: 'Open and settle', typed: 'Reveal' }[motion];
+  }
   return { sway: 'Garden sway', grow: 'Open and settle', typed: 'Reveal' }[motion];
 }
 

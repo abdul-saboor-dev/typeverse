@@ -91,7 +91,7 @@ describe('v113 small organic astronaut, depth disappearance', () => {
   });
 
   it('service worker is v113 and no em dashes in new copy', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v114'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v115'");
     for (const path of ['./astronaut.ts', './v113More.test.ts']) {
       expect(read(path)).not.toContain('\u2014');
       expect(read(path)).not.toContain('\u2013');

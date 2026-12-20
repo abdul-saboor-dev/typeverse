@@ -4,17 +4,18 @@ import type { StyleMode } from './styleModes';
  * grows and how it behaves, a background is the palette it grows
  * in. Switching world preserves the words, seed, background and
  * style, so the same phrase transforms live. */
-export type WorldId = 'bloom' | 'cosmic';
+export type WorldId = 'bloom' | 'cosmic' | 'autumn';
 
-export const WORLD_ORDER: WorldId[] = ['bloom', 'cosmic'];
+export const WORLD_ORDER: WorldId[] = ['bloom', 'cosmic', 'autumn'];
 
 export const WORLD_LABELS: Record<WorldId, string> = {
   bloom: 'Bloom',
   cosmic: 'Cosmic',
+  autumn: 'Autumn',
 };
 
 export function isWorldId(value: string | null): value is WorldId {
-  return value === 'bloom' || value === 'cosmic';
+  return value === 'bloom' || value === 'cosmic' || value === 'autumn';
 }
 
 /** Retired worlds land in Cosmic, words and seed intact, so old
@@ -45,6 +46,10 @@ export function hintForWorldStyle(world: WorldId, _style: StyleMode, compact = f
     if (compact) return 'tap, type to grow · drag prune · enter clears';
     return `type a word to grow · drag to prune · backspace ${verb} · enter clears`;
   }
+  if (world === 'autumn') {
+    if (compact) return 'tap, type to fall · enter clears';
+    return 'type a word to fall · leaves keep falling · backspace crumbles · enter clears';
+  }
   const verb = 'rubs out';
   // Phones get the short form so the hint stays one line above
   // the dock; the full verbs live in the aria label.
@@ -55,7 +60,7 @@ export function hintForWorldStyle(world: WorldId, _style: StyleMode, compact = f
 /** After the first word the empty stage only needs the
  * invitation, not the whole lesson again. */
 export function shortHintForWorld(world: WorldId, compact = false): string {
-  const verb = world === 'cosmic' ? 'orbit' : 'grow';
+  const verb = world === 'cosmic' ? 'orbit' : world === 'autumn' ? 'fall' : 'grow';
   return compact ? `tap, type to ${verb}` : `type to ${verb}`;
 }
 

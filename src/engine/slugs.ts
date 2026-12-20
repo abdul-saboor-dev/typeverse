@@ -11,6 +11,7 @@ import type { PosterPresetId } from './poster';
  * can be omitted anywhere and the path stays readable:
  *   /                                    Bloom Rose noir Crayon
  *   /cosmic                              Cosmic Void Nebula
+ *   /autumn                              Autumn Maple Dusk
  *   /bloom/butter/minimal/cormorant
  *   /cosmic/lagoon/spectral/poster/gust
  * Text, seed, cuts and slider values stay in the query: they
@@ -123,7 +124,7 @@ export function slugPathForState(state: SlugState): string {
       segments.push(state.posterPreset);
     }
   }
-  if (segments.length === 0) return world === 'cosmic' ? '/cosmic' : '/';
+  if (segments.length === 0) return world === 'bloom' ? '/' : `/${world}`;
   // A bare Poster in the default look reads cleanest alone.
   if (world === 'bloom' && segments[0] === 'poster') {
     return `/${segments.join('/')}`;

@@ -134,7 +134,7 @@ describe('palette background modes', () => {
     const exporter = readFileSync('src/components/ExportPanel.tsx', 'utf8');
     expect(app).toContain('aria-label={`Background mode:');
     expect(app).toContain('aria-label="Background palette"');
-    expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(4);
+    expect(app.match(/backgroundMode=\{state\.backgroundMode\}/g)?.length).toBe(5);
     expect(poster).toContain('aria-label={`Background mode:');
     expect(poster.match(/backgroundMode,/g)).toHaveLength(1);
     expect(exporter.match(/backdropFrame, backdropIndex: index, backgroundMode, quality,/g)).toHaveLength(1);
