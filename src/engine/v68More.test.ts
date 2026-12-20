@@ -20,7 +20,7 @@ function backdropMarkup(world: 'bloom' | 'cosmic'): string {
     theme: BACKGROUNDS.paper, stillIds: new Set<string>(), ghosts: [],
     displayText: 'bloom', viewBox, fit, exportFit: fit, caretStill: true,
     hideCaret: true, backdrop: 'frame' as const, artwork: false,
-    styleMode: 'cross-stitch' as const,
+    styleMode: 'crayon' as const,
   };
   if (world === 'cosmic') {
     return renderToStaticMarkup(createElement(CosmicScene, {
@@ -35,11 +35,11 @@ function backdropMarkup(world: 'bloom' | 'cosmic'): string {
 }
 
 describe('v68 more', () => {
-  it('renders a backdrop-only layer with aida and no artwork', () => {
+  it('renders a backdrop-only layer with no aida and no artwork', () => {
     for (const world of ['bloom', 'cosmic'] as const) {
       const markup = backdropMarkup(world);
       expect(markup).toContain('data-layer="backdrop"');
-      expect(markup).toContain('-aida');
+      expect(markup).not.toContain('-aida');
       expect(markup).not.toContain('scene-fit');
       expect(markup).not.toContain('<text');
       expect(markup).toContain('role="presentation"');

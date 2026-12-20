@@ -39,21 +39,24 @@ import { LOOP_MIME_CANDIDATES, loopBitrate, loopExtension } from './recordLoop';
 import { embedFontInSvg } from './fontEmbed';
 
 describe('style modes and URL params', () => {
-  it('keeps only Original, Cross-stitch and Crayon', () => {
-    expect(STYLE_ORDER).toEqual(['original', 'cross-stitch', 'crayon']);
+  it('keeps only Crayon in both worlds', () => {
+    expect(STYLE_ORDER).toEqual(['crayon']);
   });
 
-  it('parses the Midnight reference URL', () => {
+  it('parses the Midnight reference URL as crayon', () => {
     const parsed = parseStyleUrl('?p=midnight&spx=20.0&crw=0.018&tw=0.0220');
     expect(parsed.background).toBe('midnight');
-    expect(parsed.params.spx).toBe(20);
     expect(parsed.params.crw).toBeCloseTo(0.018);
-    expect(parsed.style).toBe('original');
+    expect(parsed.style).toBe('crayon');
   });
 
-  it('lands legacy Thread and Ink links on Original and drops old params', () => {
-    const parsed = parseStyleUrl('?p=rose-noir&style=ink&tw=0.0220&pw=0.014&pen=0.009');
-    expect(parsed.style).toBe('original');
+  it('lands legacy style links on Crayon and drops old params', () => {
+    for (const legacy of ['original', 'cross-stitch', 'dotted', 'thread', 'ink']) {
+      const parsed = parseStyleUrl(`?p=rose-noir&style=${legacy}&tw=0.0220&pw=0.014&pen=0.009`);
+      expect(parsed.style).toBe('crayon');
+      expect(parsed.retiredStyle).toBe(true);
+    }
+    const parsed = parseStyleUrl('?style=ink');
     const url = applyStyleUrl('https://example.com/?style=ink&tw=0.0220&pw=0.014&pen=0.009',
       'rose-noir', parsed.style, parsed.params);
     const rewritten = new URL(url);
@@ -63,74 +66,43 @@ describe('style modes and URL params', () => {
     expect(rewritten.searchParams.has('pen')).toBe(false);
   });
 
-  it('clamps out-of-range slider values and resets invalid ones', () => {
-    const clamped = clampStyleParams({ spx: 99, crw: 0 });
-    expect(clamped.spx).toBe(36);
-    expect(clamped.crw).toBe(0.014);
-    expect(clampStyleParams({ spx: 1 }).spx).toBe(4);
+  it('clamps out-of-range crayon values and resets invalid ones', () => {
+    expect(clampStyleParams({ crw: 0 }).crw).toBe(0.014);
     expect(clampStyleParams({ crw: 0.09 }).crw).toBe(0.045);
   });
 
   it('writes params immediately while preserving other URL state', () => {
     const url = applyStyleUrl(
-      'https://example.com/cosmic?t=bloom&seed=42',
+      'https://example.com/cosmic?t=bloom&seed=42&spx=12',
       'midnight',
       'crayon',
-      { spx: 12, crw: 0.03 },
+      { crw: 0.03 },
     );
     const parsed = new URL(url);
     expect(parsed.searchParams.get('t')).toBe('bloom');
     expect(parsed.searchParams.get('seed')).toBe('42');
-    expect(parsed.pathname).toBe('/cosmic/midnight/crayon');
+    expect(parsed.pathname).toBe('/cosmic/midnight');
     expect(parsed.searchParams.has('p')).toBe(false);
     expect(parsed.searchParams.has('style')).toBe(false);
-    expect(parsed.searchParams.get('spx')).toBe('12.0');
+    expect(parsed.searchParams.has('spx')).toBe(false);
     expect(parsed.searchParams.get('crw')).toBe('0.030');
-    expect(parsed.searchParams.has('tw')).toBe(false);
-    expect(parsed.searchParams.has('pw')).toBe(false);
-    expect(parsed.searchParams.has('pen')).toBe(false);
     expect(decodeSharedState(url).style).toBe('crayon');
     expect(decodeSharedState(url).background).toBe('midnight');
   });
 
-  it('drops legacy pen params and lands Ink on Original', () => {
-    const parsed = parseStyleUrl('?style=ink&pw=0.009&pen=0.014');
-    expect(parsed.style).toBe('original');
-    const url = applyStyleUrl('https://example.com/?style=ink&pw=0.009&pen=0.014',
-      'midnight', parsed.style, parsed.params);
-    const rewritten = new URL(url);
-    expect(rewritten.searchParams.get('style')).toBeNull();
-    expect(rewritten.searchParams.has('pw')).toBe(false);
-    expect(rewritten.searchParams.has('pen')).toBe(false);
+  it('gives crayon its slider and backspace verb', () => {
+    expect(sliderForStyle('crayon').label).toBe('Crayon');
+    expect(sliderForStyle('crayon').ariaLabel).toBe('Crayon weight');
+    expect(sliderForStyle('crayon').showValue).toBe(true);
+    expect(hintForStyle('crayon')).toContain('type a word to grow · tap a rose · drag to prune · backspace rubs out · enter clears');
   });
 
-  it('gives each style its slider and backspace verb', () => {
-    expect(sliderForStyle('original')).toBeNull();
-    expect(sliderForStyle('cross-stitch')?.label).toBe('Stitch');
-    expect(sliderForStyle('cross-stitch')?.ariaLabel).toBe('Stitches per x-height');
-    expect(sliderForStyle('cross-stitch')?.showValue).toBe(true);
-    expect(sliderForStyle('cross-stitch')?.format(20)).toBe('20.0');
-    expect(sliderForStyle('crayon')?.label).toBe('Crayon');
-    expect(sliderForStyle('crayon')?.showValue).toBe(true);
-    expect(hintForStyle('original')).toContain('type a word to grow · tap a rose · drag to prune · backspace withers · enter clears');
-    expect(hintForStyle('cross-stitch')).toContain('backspace unstitches');
-    expect(hintForStyle('crayon')).toContain('backspace rubs out');
-  });
-
-  it('reverses the stitch slider and steps crayon from its left stop', () => {
-    const stitch = sliderForStyle('cross-stitch')!;
-    expect(stitch.step).toBe(0.1);
-    expect(stitch.reversed).toBe(true);
-    // Thumb rests mid-track at spx 20. Five ArrowRight presses
-    // move it right and lower spx to 19.5, chunkier crosses.
-    let input = sliderInputValue(stitch, 20);
-    expect(input).toBe((stitch.min + stitch.max) / 2);
-    for (let i = 0; i < 5; i += 1) input += stitch.step;
-    expect(sliderParamValue(stitch, input)).toBeCloseTo(19.5);
-    expect(sliderInputValue(stitch, 4)).toBe(stitch.max);
-    const crayon = sliderForStyle('crayon')!;
+  it('steps crayon from its left stop', () => {
+    const crayon = sliderForStyle('crayon');
     expect(crayon.step).toBe(0.001);
+    expect(crayon.reversed).toBe(false);
     expect(sliderParamValue(crayon, crayon.min + crayon.step)).toBeCloseTo(0.015);
+    expect(sliderInputValue(crayon, 0.028)).toBeCloseTo(0.028);
   });
 });
 

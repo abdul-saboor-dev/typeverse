@@ -101,26 +101,6 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://typeverse-hazel.vercel.app/bloom/crayon</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://typeverse-hazel.vercel.app/bloom/cross-stitch</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://typeverse-hazel.vercel.app/cosmic/crayon</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://typeverse-hazel.vercel.app/cosmic/cross-stitch</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
     <loc>https://typeverse-hazel.vercel.app/bloom/minimal</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
@@ -151,7 +131,7 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://typeverse-hazel.vercel.app/bloom/butter/crayon/minimal/cormorant</loc>
+    <loc>https://typeverse-hazel.vercel.app/bloom/butter/minimal/cormorant</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>

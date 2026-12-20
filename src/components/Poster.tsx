@@ -22,7 +22,7 @@ import {
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
 import {
-  DEFAULT_STYLE_PARAMS, STYLE_LABELS, STYLE_ORDER, clampStyleParams,
+  DEFAULT_STYLE_PARAMS, STYLE_LABELS, clampStyleParams,
   sliderForStyle, sliderInputValue, sliderParamValue,
   type StyleMode, type StyleParams,
 } from '../engine/styleModes';
@@ -281,7 +281,6 @@ export function Poster({
     // every styleParams change also dropped a newer pending
     // value made between commit and effect, snapping the thumb.
     if (pendingStyleRef.current && styleParams
-      && pendingStyleRef.current.spx === styleParams.spx
       && pendingStyleRef.current.crw === styleParams.crw) {
       pendingStyleRef.current = null;
       window.clearTimeout(styleCommitTimerRef.current);
@@ -446,7 +445,7 @@ export function Poster({
   // SVG mounts only on first export intent, halving Poster nodes
   // during preview on low-end devices.
   // Export source renders at preview size, so backdrop and
-  // stitch composition match the preview exactly at every
+  // crayon composition match the preview exactly at every
   // quality tier. The raster scales to the export edge.
   const exportLines = useMemo(
     () => (exportSourceReady
@@ -1142,9 +1141,7 @@ export function Poster({
             <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
           </div>
           <div className="segmented poster-choice-row" role="group" aria-label="Style">
-            {STYLE_ORDER.map((id) => (
-              <button key={id} type="button" aria-pressed={styleMode === id} className={styleMode === id ? 'selected' : undefined} disabled={Boolean(exporting)} title={`${STYLE_LABELS[id]} style`} onClick={() => onStyleChange?.(id)}>{id === 'cross-stitch' ? 'Stitch' : STYLE_LABELS[id]}</button>
-            ))}
+            <span className="style-indicator" aria-label="Crayon style" title="Crayon style">{STYLE_LABELS.crayon}</span>
           </div>
           <div className="poster-typeface-bar" role="group" aria-label="Typeface">
             {WORLD_TYPEFACES[world].map((id) => (
@@ -1155,10 +1152,7 @@ export function Poster({
             ))}
           </div>
           {(() => {
-            const slider = sliderForStyle(styleMode ?? 'original');
-            if (!slider) {
-              return <div className="style-slider-slot" aria-hidden="true" />;
-            }
+            const slider = sliderForStyle(styleMode ?? 'crayon');
             const params = styleParams ?? DEFAULT_STYLE_PARAMS;
             const value = sliderDraft ?? params[slider.key];
             const inputValue = sliderInputValue(slider, value);

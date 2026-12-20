@@ -19,8 +19,8 @@ describe('v63 delight', () => {
   });
 
   it('hint invites first, then shortens after the first word', () => {
-    expect(hintForWorldStyle('bloom', 'original')).toContain('type a word to grow');
-    expect(hintForWorldStyle('bloom', 'original')).toContain('drag to prune');
+    expect(hintForWorldStyle('bloom', 'crayon')).toContain('type a word to grow');
+    expect(hintForWorldStyle('bloom', 'crayon')).toContain('drag to prune');
     expect(shortHintForWorld('cosmic')).toBe('type to orbit');
     expect(shortHintForWorld('bloom', true)).toBe('tap, type to grow');
     expect(app).toContain('hasTyped ? shortHintForWorld(state.world)');

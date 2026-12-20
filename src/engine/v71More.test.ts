@@ -81,7 +81,7 @@ describe('v71 more', () => {
     expect(bloom).toContain('const PlantLayer = memo');
     expect(bloom).toContain('const Flower = memo');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v107'");
+    expect(worker).toContain("const CACHE = 'typeverse-v108'");
   });
 
   it('wraps a 48-character poster phrase fast and losslessly', () => {
@@ -131,7 +131,7 @@ describe('v71 more', () => {
     expect(sanitiseText('bloom \u00a9 \u00ae \u2122')).toBe('bloom \u00a9 \u00ae \u2122');
     const url = new URL(applyStyleUrl(
       'https://example.com/?style=original&spx=20.0&crw=0.018',
-      null, 'original', { spx: 20, crw: 0.028 },
+      null, 'crayon', { crw: 0.028 },
     ));
     expect(url.search).toBe('');
     const html = read('../../index.html');

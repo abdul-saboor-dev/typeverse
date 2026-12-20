@@ -118,7 +118,7 @@ describe('live polish v65', () => {
       expect(source).toContain('stay adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v107'");
+    expect(worker).toContain("const CACHE = 'typeverse-v108'");
     expect(poster).toContain('controlledFullQuality');
     expect(exporter).toContain('controlledFullQuality');
     expect(app).toContain('fullQualityExport');
@@ -137,19 +137,19 @@ describe('live polish v65', () => {
     }
   });
 
-  it('stacked poster renders one backdrop and one aida field', () => {
+  it('stacked poster renders one backdrop and no aida field', () => {
     const noop = () => {};
     for (const world of ['bloom', 'cosmic'] as const) {
       const html = renderToStaticMarkup(React.createElement(Poster, {
         text: 'quick brown fox', seed: 42,
         background: world === 'cosmic' ? 'void-nebula' : 'rose-noir',
         backgroundMode: 'themed', reducedMotion: false, glyphVersion: 0,
-        styleMode: 'cross-stitch', onTextChange: noop, onRegrow: noop,
+        styleMode: 'crayon', onTextChange: noop, onRegrow: noop,
         onBackgroundChange: noop, announce: noop, world,
       }));
       const preview = html.split('poster-export-source')[0];
       expect(preview.match(/data-background-mode=/g)).toHaveLength(1);
-      expect(preview.match(/fill="url\(#[^"]*-aida\)"/g)).toHaveLength(1);
+      expect(preview).not.toContain('-aida');
       expect(preview.match(/class="poster-line"/g)).toHaveLength(3);
     }
   });

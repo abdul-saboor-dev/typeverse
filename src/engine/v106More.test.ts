@@ -90,6 +90,6 @@ describe('v106 Cosmic deep, tap ripples, formation', () => {
   });
 
   it('service worker is v106', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v108'");
   });
 });

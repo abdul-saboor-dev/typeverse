@@ -32,7 +32,7 @@ describe('export and poster trust v61', () => {
     const shared = encodeSharedState(
       {
         text: 'ABDUL SABOOR ', background: 'midnight', backgroundMode: 'minimal',
-        seed: 42, style: 'crayon', styleParams: { spx: 20, crw: 0.03 },
+        seed: 42, style: 'crayon', styleParams: { crw: 0.03 },
         world: 'cosmic',
       },
       'https://example.test/typeverse/?s=ink&tw=0.02&pw=0.01&pen=1&bg=paper&bmo=50#old',
@@ -52,8 +52,8 @@ describe('export and poster trust v61', () => {
     for (const world of ['neon-rain', 'neon', 'ocean'] as const) {
       expect(decodeSharedState(`?w=${world}&t=bloom`).world).toBe('cosmic');
     }
-    expect(decodeSharedState('?style=thread&t=bloom').style).toBe('original');
-    expect(decodeSharedState('?style=ink&t=bloom').style).toBe('original');
+    expect(decodeSharedState('?style=thread&t=bloom').style).toBe('crayon');
+    expect(decodeSharedState('?style=ink&t=bloom').style).toBe('crayon');
   });
 
   it('saved filenames name world, words and frame safely', () => {
@@ -224,11 +224,11 @@ describe('second audit follow-ups v61', () => {
     const implicit = encodeSharedState(
       {
         text: 'bloom', background: 'void-nebula', backgroundChosen: false,
-        seed: 7, style: 'crayon', styleParams: { spx: 20, crw: 0.03 }, world: 'cosmic',
+        seed: 7, style: 'crayon', styleParams: { crw: 0.03 }, world: 'cosmic',
       },
       'https://example.test/?p=paper',
     );
-    expect(new URL(implicit).pathname).toBe('/cosmic/crayon');
+    expect(new URL(implicit).pathname).toBe('/cosmic');
     expect(decodeSharedState(implicit).background).toBeUndefined();
     const explicit = encodeSharedState(
       { text: 'bloom', background: 'void-nebula', backgroundChosen: true, seed: 7, world: 'cosmic' },

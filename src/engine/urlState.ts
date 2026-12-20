@@ -140,7 +140,7 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
   // Look choices live in slug segments now; the query carries
   // only state: text, seed, cuts and slider values. Tracking,
   // unknown and legacy look parameters never ride along.
-  const keep = new Set(['t', 'seed', 'cut', 'spx', 'crw']);
+  const keep = new Set(['t', 'seed', 'cut', 'crw']);
   for (const key of [...url.searchParams.keys()]) {
     if (!keep.has(key)) url.searchParams.delete(key);
   }
@@ -167,18 +167,15 @@ export function encodeSharedState(state: SharedState, baseUrl: string): string {
     url.searchParams.delete('seed');
     url.searchParams.delete('cut');
   }
-  // Slider values ride only when they change the artwork:
-  // default Original and the inactive slider are parser
-  // defaults, not link payload.
-  if (state.style && state.styleParams) {
+  // The crayon slider value rides only when it changes the
+  // artwork; the default is a parser default, not payload.
+  if (state.styleParams) {
     const params = clampStyleParams(state.styleParams);
-    if (state.style === 'cross-stitch' && params.spx !== DEFAULT_STYLE_PARAMS.spx) {
-      url.searchParams.set('spx', params.spx.toFixed(1));
-    } else url.searchParams.delete('spx');
-    if (state.style === 'crayon' && params.crw !== DEFAULT_STYLE_PARAMS.crw) {
+    if (params.crw !== DEFAULT_STYLE_PARAMS.crw) {
       url.searchParams.set('crw', params.crw.toFixed(3));
     } else url.searchParams.delete('crw');
   }
+  url.searchParams.delete('spx');
   url.hash = '';
   // Older links may carry Tune parameters. They never change
   // authored timing, and rewriting a link strips them for good.
@@ -236,9 +233,7 @@ export function decodeSharedState(input: string): Partial<SharedState> {
     result.world = world;
   }
   if (slug.retiredWorld || isRetiredWorldParam(params.get('w'))) result.retiredWorld = true;
-  if (slug.retiredStyle || params.get('style') === 'thread'
-    || params.get('style') === 'ink' || params.get('s') === 'thread'
-    || params.get('s') === 'ink') result.retiredStyle = true;
+  if (slug.retiredStyle || styleState.retiredStyle) result.retiredStyle = true;
   if (slug.invalid) result.slugInvalid = true;
   if (slug.retiredTypeface || RETIRED_TYPEFACES.has(params.get('f') ?? '')) {
     result.typeface = 'marcellus';

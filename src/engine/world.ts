@@ -37,23 +37,15 @@ export function guardWorldId(value: string | null | undefined): WorldId {
  * Cosmic names its own verbs: space leaves an orbital gap,
  * backspace settles a system back to its anchor, drag is a gravity
  * well instead of scissors. */
-export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = false): string {
+export function hintForWorldStyle(world: WorldId, _style: StyleMode, compact = false): string {
   if (world === 'bloom') {
-    const verb = {
-      original: 'withers',
-      'cross-stitch': 'unstitches',
-      crayon: 'rubs out',
-    }[style];
+    const verb = 'rubs out';
     // Phones need a tap before the keyboard exists, so the
     // compact hint leads with it and stays one line.
     if (compact) return 'tap, type to grow · tap a rose · drag prune · enter clears';
     return `type a word to grow · tap a rose · drag to prune · backspace ${verb} · enter clears`;
   }
-  const verb = {
-    original: 'collapses',
-    'cross-stitch': 'unstitches',
-    crayon: 'rubs out',
-  }[style];
+  const verb = 'rubs out';
   // Phones get the short form so the hint stays one line above
   // the dock; the full verbs live in the aria label.
   if (compact) return 'tap, type to orbit · tap a planet · drag gravity · enter clears';
