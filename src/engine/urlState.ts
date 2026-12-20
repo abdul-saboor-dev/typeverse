@@ -7,7 +7,7 @@ import {
   type StyleMode, type StyleParams,
 } from './styleModes';
 import { parseSlugPath, slugPathForState } from './slugs';
-import { isRetiredWorldParam, resolveWorldId, type WorldId } from './world';
+import { isRetiredWorldParam, resolveWorldId, retiredWorldLanding, type WorldId } from './world';
 import { stripLegacyMotionParams } from './authoredMotion';
 import { graphemeUnits, removeLastGrapheme } from './textUnits';
 import type { PosterPresetId } from './poster';
@@ -37,6 +37,8 @@ export interface SharedState {
    * a slug segment nothing knows. The app says where the
    * words landed once, then rewrites the link to slugs. */
   retiredWorld?: boolean;
+  /** Living world a retired-world link lands in. */
+  retiredTo?: WorldId;
   retiredStyle?: boolean;
   retiredTypeface?: boolean;
   slugInvalid?: boolean;
@@ -232,7 +234,11 @@ export function decodeSharedState(input: string): Partial<SharedState> {
   if (slug.world || (params.get('w') !== null && resolveWorldId(params.get('w')))) {
     result.world = world;
   }
-  if (slug.retiredWorld || isRetiredWorldParam(params.get('w'))) result.retiredWorld = true;
+  if (slug.retiredWorld || isRetiredWorldParam(params.get('w'))) {
+    result.retiredWorld = true;
+    result.retiredTo = slug.retiredTo
+      ?? retiredWorldLanding(params.get('w')) ?? world;
+  }
   if (slug.retiredStyle || styleState.retiredStyle) result.retiredStyle = true;
   if (slug.invalid) result.slugInvalid = true;
   if (slug.retiredTypeface || RETIRED_TYPEFACES.has(params.get('f') ?? '')) {

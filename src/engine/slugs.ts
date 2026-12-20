@@ -4,14 +4,13 @@ import {
 } from '../themes/backgrounds';
 import type { StyleMode } from './styleModes';
 import { isTypefaceId, RETIRED_TYPEFACES, signatureTypeface, type TypefaceId } from './typefaces';
-import { isRetiredWorldParam, isWorldId, type WorldId } from './world';
+import { isWorldId, retiredWorldLanding, type WorldId } from './world';
 import type { PosterPresetId } from './poster';
 
 /** Clean look slugs. Every segment names itself, so defaults
  * can be omitted anywhere and the path stays readable:
  *   /                                    Bloom Rose noir Crayon
  *   /cosmic                              Cosmic Void Nebula
- *   /autumn                              Autumn Maple Dusk
  *   /bloom/butter/minimal/cormorant
  *   /cosmic/lagoon/spectral/poster/gust
  * Text, seed, cuts and slider values stay in the query: they
@@ -26,11 +25,15 @@ export const POSTER_MOTION_SLUGS: PosterPresetId[] = [
 const RETIRED_STYLES = new Set(['original', 'cross-stitch', 'dotted', 'thread', 'ink', 'pen']);
 const LEGACY_PALETTES = new Set([
   'noir', 'forest', 'tomato', 'mono', 'ember-night', 'neon-alley', 'deep-reef',
+  // Autumn palettes, retired with their world.
+  'maple-dusk', 'amber', 'cider', 'chestnut', 'ochre', 'russet', 'harvest', 'fog',
 ]);
 
 export interface SlugLook {
   world?: WorldId;
   retiredWorld?: boolean;
+  /** Living world a retired-world link lands in. */
+  retiredTo?: WorldId;
   /** Raw palette token, resolved for the world by the caller
    * so other-world and retired palettes migrate with a note. */
   paletteToken?: string;
@@ -56,9 +59,10 @@ export function parseSlugPath(pathname: string): SlugLook {
     });
   for (const segment of segments) {
     if (isWorldId(segment)) look.world = segment;
-    else if (isRetiredWorldParam(segment)) {
-      look.world = 'cosmic';
+    else if (retiredWorldLanding(segment)) {
+      look.world = retiredWorldLanding(segment) ?? 'bloom';
       look.retiredWorld = true;
+      look.retiredTo = look.world;
     } else if ((BACKGROUND_ORDER as string[]).includes(segment)
       || LEGACY_PALETTES.has(segment)) {
       look.paletteToken = segment;
@@ -124,7 +128,7 @@ export function slugPathForState(state: SlugState): string {
       segments.push(state.posterPreset);
     }
   }
-  if (segments.length === 0) return world === 'bloom' ? '/' : `/${world}`;
+  if (segments.length === 0) return world === 'cosmic' ? '/cosmic' : '/';
   // A bare Poster in the default look reads cleanest alone.
   if (world === 'bloom' && segments[0] === 'poster') {
     return `/${segments.join('/')}`;

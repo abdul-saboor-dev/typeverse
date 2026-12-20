@@ -1,7 +1,6 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { GhostLayer, SceneFit, StageViewBox } from './components/BloomScene';
 import type { CosmicGhostLayer } from './components/CosmicScene';
-import type { AutumnGhostLayer } from './components/AutumnScene';
 import {
   clampStyleParams,
   sliderForStyle, sliderInputValue, sliderParamValue,
@@ -29,7 +28,6 @@ import {
   stripLeadingSpaces, type EditBurst,
 } from './engine/typing';
 import { cosmicGrowthIds, generateCosmicScene, type CosmicScene as CosmicSceneModel } from './engine/cosmic';
-import { autumnGrowthIds, generateAutumnScene, type AutumnScene as AutumnSceneModel } from './engine/autumn';
 import { guardWorldId, hintForWorldStyle, shortHintForWorld, type WorldId } from './engine/world';
 import { parseSlugPath, withPosterSlug } from './engine/slugs';
 import { prunePointInBounds, pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
@@ -134,12 +132,10 @@ function registerTypeface(id: TypefaceId): void {
   }
 }
 const loadCosmicScene = (quiet = false) => loadChunk(() => import('./components/CosmicScene'), quiet);
-const loadAutumnScene = (quiet = false) => loadChunk(() => import('./components/AutumnScene'), quiet);
 const loadPoster = (quiet = false) => loadChunk(() => import('./components/Poster'), quiet);
 const loadExportPanel = (quiet = false) => loadChunk(() => import('./components/ExportPanel'), quiet);
 const BloomScene = lazy(() => loadBloomScene().then((m) => ({ default: m.BloomScene })));
 const CosmicScene = lazy(() => loadCosmicScene().then((m) => ({ default: m.CosmicScene })));
-const AutumnScene = lazy(() => loadAutumnScene().then((m) => ({ default: m.AutumnScene })));
 const Poster = lazy(() => loadPoster().then((m) => ({ default: m.Poster })));
 const ExportPanel = lazy(() => loadExportPanel().then((m) => ({ default: m.ExportPanel })));
 
@@ -171,7 +167,7 @@ if (typeof window !== 'undefined') {
   const draft = shared.text?.trim() || shared.mode === 'poster'
     ? null : sessionDraft();
   const world = shared.world ?? draft?.world ?? 'bloom';
-  void (world === 'cosmic' ? loadCosmicScene(true) : world === 'autumn' ? loadAutumnScene(true) : loadBloomScene(true)).catch(() => {});
+  void (world === 'cosmic' ? loadCosmicScene(true) : loadBloomScene(true)).catch(() => {});
   if (shared.mode === 'poster') void loadPoster(true).catch(() => {});
 }
 
@@ -224,7 +220,6 @@ function allGrowthIds(text: string, seed: number): string[] {
   letters.forEach(({ char, index }, ordinal) => {
     ids.push(`plant-${seed}-${index}-${char}`);
     ids.push(`cosmic-${seed}-${index}-${char}`);
-    ids.push(`autumn-${seed}-${index}-${char}`);
     // Connectors exist only between letters. Phantom ids for
     // the last letter pre-marked the next append's connector
     // still, so it appeared instantly beside a growing plant.
@@ -459,14 +454,14 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const shared = decodeSharedState(locationPathSearch());
     if (shared.retiredWorld) {
-      return 'That world retired. Your words opened in Cosmic';
+      return `That world retired. Your words opened in ${shared.retiredTo === 'bloom' ? 'Bloom' : 'Cosmic'}`;
     }
     if (shared.paletteMigrated && shared.background) {
       return `That palette retired. Your words opened in ${BACKGROUNDS[shared.background].label}`;
     }
     if (shared.typeface && shared.world
       && !WORLD_TYPEFACES[shared.world].includes(shared.typeface)) {
-      return `That typeface is not in ${shared.world === 'cosmic' ? 'Cosmic' : shared.world === 'autumn' ? 'Autumn' : 'Bloom'}. Your words opened in ${TYPEFACES[signatureTypeface(shared.world)].label}`;
+      return `That typeface is not in ${shared.world === 'cosmic' ? 'Cosmic' : 'Bloom'}. Your words opened in ${TYPEFACES[signatureTypeface(shared.world)].label}`;
     }
     if (shared.retiredTypeface) {
       return 'That typeface retired. Your words opened in Marcellus';
@@ -498,7 +493,6 @@ export default function App() {
   // Removed growth lingering for the fast un-grow, about 150ms.
   const [ghosts, setGhosts] = useState<GhostLayer[]>([]);
   const [cosmicGhosts, setCosmicGhosts] = useState<CosmicGhostLayer[]>([]);
-  const [autumnGhosts, setAutumnGhosts] = useState<AutumnGhostLayer[]>([]);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [qualityTier, setQualityTier] = useState<QualityTier>(() => initialQualityTier(
     browserQualitySignals(
@@ -566,8 +560,6 @@ export default function App() {
     : lazy(() => loadBloomScene().then((m) => ({ default: m.BloomScene }))), [worldAttempt]);
   const CosmicLazy = useMemo(() => worldAttempt === 0 ? CosmicScene
     : lazy(() => loadCosmicScene().then((m) => ({ default: m.CosmicScene }))), [worldAttempt]);
-  const AutumnLazy = useMemo(() => worldAttempt === 0 ? AutumnScene
-    : lazy(() => loadAutumnScene().then((m) => ({ default: m.AutumnScene }))), [worldAttempt]);
   // One full-quality choice for Export and Poster this session.
   const [fullQualityExport, setFullQualityExport] = useState(false);
   const [helpOpen, setHelpOpen] = useState(restoredOverlay.helpOpen);
@@ -594,8 +586,6 @@ export default function App() {
   const [popDrops, setPopDrops] = useState<PopDrop[]>([]);
   const [craftSummoned, setCraftSummoned] = useState(false);
   const [craftKey, setCraftKey] = useState(0);
-  const [squirrelSummoned, setSquirrelSummoned] = useState(false);
-  const [squirrelKey, setSquirrelKey] = useState(0);
   const [caretDim, setCaretDim] = useState(false);
   // IME draft held in the hidden input until composition ends.
   // Planting pinyin or kana drafts would push them onto undo
@@ -643,13 +633,10 @@ export default function App() {
   const tapNonceRef = useRef(0);
   const lastVisitorSummonRef = useRef(0);
   const craftSummonTimerRef = useRef(0);
-  const squirrelSummonTimerRef = useRef(0);
-  const gustRef = useRef<{ x: number; y: number; at: number } | null>(null);
   const lastSnipAtRef = useRef(0);
   const sceneRef = useRef<Scene | null>(null);
   const previousSceneRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
   const previousCosmicRef = useRef<{ scene: CosmicSceneModel; fit: SceneFit; seed: number } | null>(null);
-  const previousAutumnRef = useRef<{ scene: AutumnSceneModel; fit: SceneFit; seed: number } | null>(null);
   const previousBirthTextRef = useRef<{ text: string; seed: number } | null>(null);
   // Birth-drop timers live in a registry, not effect cleanup:
   // the next keystroke or a keyboard refit used to cancel the
@@ -747,18 +734,17 @@ export default function App() {
     [displayText, naturalWidth, viewport, state.typeface],
   );
   const isCosmic = state.world === 'cosmic';
-  const isAutumn = state.world === 'autumn';
   // Only the active world generates on each keystroke. The other
   // world's scene is built when it is actually shown, exported
   // or posterised, never speculatively on a low-end phone.
   const scene = useMemo(
-    () => (isCosmic || isAutumn ? null : generateBloomScene(
+    () => (isCosmic ? null : generateBloomScene(
       displayText,
       state.seed,
       condenseWidths(glyphs.widths, fitInfo.condense),
       stageLineWidth,
     )),
-    [isCosmic, isAutumn, displayText, state.seed, glyphs, fitInfo.condense, stageLineWidth],
+    [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, stageLineWidth],
   );
   const cosmicScene = useMemo(
     () => (isCosmic ? generateCosmicScene(
@@ -769,16 +755,7 @@ export default function App() {
     ) : null),
     [isCosmic, displayText, state.seed, glyphs, fitInfo.condense, stageLineWidth],
   );
-  const autumnScene = useMemo(
-    () => (isAutumn ? generateAutumnScene(
-      displayText,
-      state.seed,
-      condenseWidths(glyphs.widths, fitInfo.condense),
-      stageLineWidth,
-    ) : null),
-    [isAutumn, displayText, state.seed, glyphs, fitInfo.condense, stageLineWidth],
-  );
-  const activeScene = isCosmic ? cosmicScene : isAutumn ? autumnScene : scene;
+  const activeScene = isCosmic ? cosmicScene : scene;
   const prunedSet = useMemo(() => new Set(state.prunedIds), [state.prunedIds]);
   const viewBox = useMemo(() => stageViewBox(viewport.width, viewport.height), [viewport]);
   const fit = useMemo(
@@ -1075,45 +1052,10 @@ export default function App() {
     addCosmicGhost(previous.scene, removed, previous.fit);
   }, [cosmicScene, fit, state.seed, reducedMotion, isCosmic, addCosmicGhost]);
 
-  const addAutumnGhost = useCallback((ghostScene: AutumnSceneModel, ids: string[], ghostFit: SceneFit) => {
-    if (ids.length === 0) return;
-    ghostKeyRef.current += 1;
-    const key = ghostKeyRef.current;
-    setAutumnGhosts((current) => [
-      ...current.slice(-3),
-      { key, scene: ghostScene, ids: new Set(ids), fit: ghostFit },
-    ]);
-    window.setTimeout(() => {
-      setAutumnGhosts((current) => current.filter((ghost) => ghost.key !== key));
-    }, 900);
-  }, []);
-
-  // Autumn crumble on backspace and preloader backspacing:
-  // removed clusters fall and crumble in the ghost layer
-  // while the letter and recentring stay instant.
-  useEffect(() => {
-    if (!autumnScene) return;
-    const previous = previousAutumnRef.current;
-    previousAutumnRef.current = { scene: autumnScene, fit, seed: state.seed };
-    if (!previous || reducedMotion || !isAutumn) return;
-    if (suppressGhostRef.current) {
-      suppressGhostRef.current = false;
-      return;
-    }
-    if (previous.seed !== state.seed) return;
-    const before = previous.scene.text;
-    const after = autumnScene.text;
-    if (after.length >= before.length || !before.startsWith(after)) return;
-    const present = new Set(autumnGrowthIds(autumnScene));
-    const removed = autumnGrowthIds(previous.scene).filter((id) => !present.has(id));
-    if (removed.length === 0) return;
-    addAutumnGhost(previous.scene, removed, previous.fit);
-  }, [autumnScene, fit, state.seed, reducedMotion, isAutumn, addAutumnGhost]);
-
   // Birth pops too: a few drops jump off each new rose as it
   // blooms open, timed to the rose delay rather than the key.
   useEffect(() => {
-    if (!scene && !cosmicScene && !autumnScene) return;
+    if (!scene && !cosmicScene) return;
     const previous = previousBirthTextRef.current;
     previousBirthTextRef.current = { text: displayText, seed: state.seed };
     const before = previous?.text ?? '';
@@ -1135,10 +1077,9 @@ export default function App() {
       }, delayMs);
       birthTimersRef.current.add(timer);
     };
-    if (isCosmic || isAutumn) {
-      // Planet formation settles in and Autumn leaves unfold
-      // on their branches. Neither needs birth particles:
-      // Autumn already rains falling leaves constantly.
+    if (isCosmic) {
+      // Planet formation is the settle-in itself: gentle scale,
+      // atmosphere glow and orbit draw-in. No falling particles.
       return;
     }
     if (!scene) return;
@@ -1160,12 +1101,12 @@ export default function App() {
       0.72 * BLOOM_MOTION.bloomPop / 100,
       BLOOM_MOTION.growthSpeed / 100,
     ))), motionDuration(980, BLOOM_MOTION.growthSpeed));
-  }, [scene, cosmicScene, autumnScene, displayText, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic, isAutumn]);
+  }, [scene, cosmicScene, displayText, state.seed, reducedMotion, stillIds, spawnDrops, isCosmic]);
 
   const announce = useCallback((message: string) => {
     // Routine selections are already visible on the control.
     // Keep them for screen readers without covering artwork.
-    setToastVisible(!/(selected|pinned|studio open|mode open|arrangement grown|reset to|visitor called|Spaceship visitor called|Butterfly visitor called|Squirrel visitor called|background on\.|background off\.)/.test(message));
+    setToastVisible(!/(selected|pinned|studio open|mode open|arrangement grown|reset to|visitor called|Spaceship visitor called|Butterfly visitor called|background on\.|background off\.)/.test(message));
     setToast(message);
     setToastNonce((current) => current + 1);
     window.clearTimeout(toastTimer.current);
@@ -1211,7 +1152,6 @@ export default function App() {
       }
       setGhosts([]);
       setCosmicGhosts([]);
-      setAutumnGhosts([]);
       window.clearTimeout(craftSummonTimerRef.current);
       setCraftSummoned(false);
     } else if (toastRemainingRef.current > 0) {
@@ -1326,7 +1266,6 @@ export default function App() {
     const load = () => {
       void loadBloomScene(true).catch(() => {});
       void loadCosmicScene(true).catch(() => {});
-      void loadAutumnScene(true).catch(() => {});
       void loadExportPanel(true).catch(() => {});
       void loadPoster(true).catch(() => {});
       // Typefaces too: a tap on the bar should swap the
@@ -1527,7 +1466,7 @@ export default function App() {
   // joins so the two play around the roses before the visitor
   // flies out and the lonely one settles again. Reduced motion
   // keeps one static perched butterfly and no visitor.
-  const hasButterflyGarden = !isCosmic && !isAutumn && Boolean(scene?.butterfly);
+  const hasButterflyGarden = !isCosmic && Boolean(scene?.butterfly);
   // Reduced-motion pose derives from the current perch each
   // render. The stored pose went stale on regrow, prune, wrap
   // and RTL appends, leaving the butterfly on a vanished rose.
@@ -1632,7 +1571,7 @@ export default function App() {
   // Ambient shedding: every so often one rose pops a copy of
   // itself off with drops while the garden stays intact.
   useEffect(() => {
-    if (reducedMotion || preloader || mode !== 'type' || exportOpen || helpOpen || documentPaused || isCosmic || isAutumn) return;
+    if (reducedMotion || preloader || mode !== 'type' || exportOpen || helpOpen || documentPaused || isCosmic) return;
     if (!scene?.plants.some((plant) => plant.flower)) return;
     let timer = 0;
     const schedule = () => {
@@ -1657,7 +1596,7 @@ export default function App() {
   useEffect(() => {
     const ambient = BLOOM_MOTION.ambient;
     if (
-      reducedMotion || preloader || mode !== 'type' || exportOpen || helpOpen || isCosmic || isAutumn
+      reducedMotion || preloader || mode !== 'type' || exportOpen || helpOpen || isCosmic
       || documentPaused || qualityTier === 'low' || ambient <= 0
       || !scene?.plants.some((plant) => plant.flower)
     ) {
@@ -1848,7 +1787,6 @@ export default function App() {
     suppressGhostOnce();
     setGhosts([]);
     setCosmicGhosts([]);
-      setAutumnGhosts([]);
     setFallingRoses([]);
     setPopDrops([]);
     clearVisitorMotion();
@@ -1886,7 +1824,6 @@ export default function App() {
     suppressGhostOnce();
     setGhosts([]);
     setCosmicGhosts([]);
-      setAutumnGhosts([]);
     setFallingRoses([]);
     setPopDrops([]);
     clearVisitorMotion();
@@ -1980,7 +1917,7 @@ export default function App() {
         if (posterExporting) {
           // Share included: the native sheet can hide the tab
           // and trip the recorder hidden-tab abort.
-          if (['a', 'b', 'c', 'e', 'm', 'p', 'r', 's', 'v', 'x'].includes(key)) {
+          if (['b', 'c', 'e', 'm', 'p', 'r', 's', 'v', 'x'].includes(key)) {
             event.preventDefault();
             announce('Wait for the poster export to finish, or cancel it in the Poster panel');
           }
@@ -1989,7 +1926,6 @@ export default function App() {
         const actions: Record<string, () => void> = {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
-          a: () => changeWorld('autumn'),
           e: () => { cancelPreloader(); flushPendingStyle(); clearVisitorMotion(); setExportOrigin(mode); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
           m: () => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal'),
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
@@ -2241,7 +2177,6 @@ export default function App() {
       );
       setGhosts(dropLive);
       setCosmicGhosts(dropLive);
-      setAutumnGhosts(dropLive);
     }
     pruneStillIds(nextText, seed);
     if (nextText.length < state.text.length && state.text.startsWith(nextText)) {
@@ -2363,7 +2298,6 @@ export default function App() {
     clearVisitorMotion();
     setGhosts([]);
     setCosmicGhosts([]);
-      setAutumnGhosts([]);
     // Butterflies leave with the stage and fly back in from an
     // edge on return, instead of reappearing mid-screen.
     duoRef.current = null;
@@ -2560,13 +2494,7 @@ export default function App() {
     dragRef.current = null;
     setGhosts([]);
     setCosmicGhosts([]);
-      setAutumnGhosts([]);
-    if (!reducedMotion && isAutumn && autumnScene) {
-      // Enter: the whole canopy crumbles and falls to the
-      // litter in one ghost layer, letters already gone.
-      addAutumnGhost(autumnScene, autumnGrowthIds(autumnScene), fit);
-    }
-    if (!reducedMotion && !isCosmic && !isAutumn && scene) {
+    if (!reducedMotion && !isCosmic && scene) {
       detachRoses(
         scene,
         scene.plants.filter((plant) => !prunedSet.has(plant.id)).map((plant) => plant.id),
@@ -2650,7 +2578,6 @@ export default function App() {
     suppressGhostOnce();
     setGhosts([]);
     setCosmicGhosts([]);
-      setAutumnGhosts([]);
     setFallingRoses([]);
     setPopDrops([]);
     clearVisitorMotion();
@@ -2658,7 +2585,7 @@ export default function App() {
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
     updateWithHistory({ ...state, seed, prunedIds: [] });
-    announce(isCosmic ? 'New Cosmic arrangement grown' : isAutumn ? 'New Autumn arrangement grown' : 'New Bloom arrangement grown');
+    announce(isCosmic ? 'New Cosmic arrangement grown' : 'New Bloom arrangement grown');
     if (mode === 'type') focusStage();
   };
 
@@ -2697,7 +2624,7 @@ export default function App() {
     updateWithHistory({ ...state, backgroundMode }, 'background-mode');
     announce(backgroundMode === 'minimal'
       ? `Minimal background, flat ${theme.label}`
-      : `Themed background, ${isCosmic ? 'Cosmic sky' : isAutumn ? 'Autumn forest' : 'Bloom garden'} in ${theme.label}`);
+      : `Themed background, ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -2716,7 +2643,6 @@ export default function App() {
     setPopDrops([]);
     setGhosts([]);
     setCosmicGhosts([]);
-      setAutumnGhosts([]);
     cancelPendingStyle();
     updateWithHistory({ ...state, styleMode: next }, 'style');
     announce('Look updated');
@@ -2804,7 +2730,6 @@ export default function App() {
     // Stale per-world scenes must not un-grow on return.
     previousSceneRef.current = null;
     previousCosmicRef.current = null;
-    previousAutumnRef.current = null;
     previousBirthTextRef.current = null;
     // Each world offers its own pleasant palette set. An
     // explicit palette survives only when the other world
@@ -2813,7 +2738,6 @@ export default function App() {
     setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     setGhosts([]);
     setCosmicGhosts([]);
-      setAutumnGhosts([]);
     setFallingRoses([]);
     setPopDrops([]);
     clearVisitorMotion();
@@ -2829,7 +2753,7 @@ export default function App() {
     updateWithHistory({
       ...state, world, background: nextBackground, typeface: nextTypeface,
     }, 'world');
-    announce(`${world === 'cosmic' ? 'Cosmic world selected. Planets keep revolving' : world === 'autumn' ? 'Autumn world selected. Leaves keep falling' : 'Bloom world selected. Drag across stems to prune'}${nextBackground !== state.background ? `. ${BACKGROUNDS[nextBackground].label} palette` : ''}${nextTypeface !== state.typeface ? `. ${TYPEFACES[nextTypeface].label} typeface` : ''}`);
+    announce(`${world === 'cosmic' ? 'Cosmic world selected. Planets keep revolving' : 'Bloom world selected. Drag across stems to prune'}${nextBackground !== state.background ? `. ${BACKGROUNDS[nextBackground].label} palette` : ''}${nextTypeface !== state.typeface ? `. ${TYPEFACES[nextTypeface].label} typeface` : ''}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -2838,7 +2762,7 @@ export default function App() {
     cancelPreloader();
     const shareText = commitComposition();
     if (!shareText.trim()) {
-      announce(isCosmic ? 'Add a word first, then share the system' : isAutumn ? 'Add a word first, then share the leaves' : 'Add a word first, then share the garden');
+      announce(isCosmic ? 'Add a word first, then share the system' : 'Add a word first, then share the garden');
       if (mode === 'poster') {
         document.getElementById('poster-words')?.focus({ preventScroll: true });
       } else focusStage();
@@ -2871,9 +2795,7 @@ export default function App() {
             ? `Poster for “${shareText}” in Typeverse`
             : isCosmic
               ? `Orbiting “${shareText}” in Typeverse Cosmic`
-              : isAutumn
-                ? `Leaves falling around “${shareText}” in Typeverse Autumn`
-                : `Growing “${shareText}” in Typeverse Bloom`,
+              : `Growing “${shareText}” in Typeverse Bloom`,
           url,
         });
         announce('Shared from the share sheet');
@@ -2898,7 +2820,7 @@ export default function App() {
     }
     try {
       await navigator.clipboard.writeText(url);
-      announce(mode === 'poster' ? 'Poster link copied' : isCosmic ? 'System link copied' : isAutumn ? 'Autumn link copied' : 'Garden link copied');
+      announce(mode === 'poster' ? 'Poster link copied' : isCosmic ? 'System link copied' : 'Garden link copied');
       setShareDone('copied');
       window.clearTimeout(shareDoneTimerRef.current);
       shareDoneTimerRef.current = window.setTimeout(() => setShareDone(''), 1800);
@@ -2922,19 +2844,14 @@ export default function App() {
     setCraftSummoned(false);
     window.clearTimeout(craftSummonTimerRef.current);
     craftSummonTimerRef.current = 0;
-    setSquirrelSummoned(false);
-    window.clearTimeout(squirrelSummonTimerRef.current);
-    squirrelSummonTimerRef.current = 0;
   }
 
   function visitorSummonBlocker(): string | null {
     if (reducedMotion) return 'Reduced motion is on, so visitors stay still';
     if (!state.text.trim()) return isCosmic
       ? 'Add a word first, then call the visitor'
-      : isAutumn
-        ? 'Add a word first, then call the squirrel visitor'
-        : 'Add a word first, then call the butterfly visitor';
-    if (!isCosmic && !isAutumn && !scene?.butterfly) return 'Grow a rose first, then call the visitor';
+      : 'Add a word first, then call the butterfly visitor';
+    if (!isCosmic && !scene?.butterfly) return 'Grow a rose first, then call the visitor';
     return null;
   }
 
@@ -2949,13 +2866,10 @@ export default function App() {
     // Spam clicks restart nothing: a visitor already crossing
     // finishes its crossing, and the toast fires once.
     const alreadyVisiting = isCosmic ? craftSummoned
-      : isAutumn ? squirrelSummoned
-        : butterflyVisitorActive(duoRef.current);
+      : butterflyVisitorActive(duoRef.current);
     if (alreadyVisiting && Date.now() - lastVisitorSummonRef.current < 9000) {
       announce(isCosmic
-        ? 'The spaceship is already crossing'
-        : isAutumn ? 'The squirrel is already scampering'
-          : 'The butterfly visitor is already here');
+        ? 'The spaceship is already crossing' : 'The butterfly visitor is already here');
       return false;
     }
     noteInteraction();
@@ -2976,18 +2890,6 @@ export default function App() {
       announce(nextCraftKey % 2 === 1
         ? 'Astronaut visitor called. Watch the drift back into deep space'
         : 'Spaceship visitor called. Watch it cross the stage');
-      return true;
-    }
-    if (isAutumn) {
-      window.clearTimeout(squirrelSummonTimerRef.current);
-      setSquirrelSummoned(true);
-      setSquirrelKey((key) => key + 1);
-      // The scamper runs about 8s and ends fully out of the
-      // far edge. Removing it early would vanish it mid word.
-      squirrelSummonTimerRef.current = window.setTimeout(() => {
-        setSquirrelSummoned(false);
-      }, 9500);
-      announce('Squirrel visitor called. Watch it scamper along the branches');
       return true;
     }
     if (!duoRef.current) {
@@ -3098,7 +3000,7 @@ export default function App() {
   const pruneOneStem = () => {
     if (mode !== 'type' || exportOpen) return;
     cancelPreloader();
-    if (isCosmic || isAutumn) {
+    if (isCosmic) {
       announce('Pruning is a Bloom action. Switch to Bloom to snip stems');
       return;
     }
@@ -3170,24 +3072,6 @@ export default function App() {
         stage.dataset.gravityActive = '1';
       }
     }
-    // Autumn gust cursor: a moving mouse or pen blows nearby
-    // falling leaves sideways. Velocity rides the dataset so
-    // the scene driver can push leaves without a React render.
-    if (isAutumn && event.pointerType !== 'touch' && !reducedMotion) {
-      const point = toScenePoint(event.clientX, event.clientY);
-      const stage = stageRef.current;
-      if (point && stage) {
-        const now = performance.now();
-        const previous = gustRef.current;
-        const dt = previous ? Math.max(8, now - previous.at) : 16;
-        const vx = previous ? ((point.x - previous.x) / dt) * 16 : 0;
-        gustRef.current = { x: point.x, y: point.y, at: now };
-        stage.dataset.gustX = String(point.x);
-        stage.dataset.gustY = String(point.y);
-        stage.dataset.gustVx = String(Math.max(-60, Math.min(60, vx)));
-        stage.dataset.gustActive = '1';
-      }
-    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     // A missed pointer-up must not turn hover into pruning.
@@ -3202,10 +3086,9 @@ export default function App() {
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (distance > tapSlopPx(drag.pointerType)) drag.pruning = true;
     if (!drag.pruning) return;
-    if (isCosmic || isAutumn) {
-      // No grab effect in Cosmic and no scissors in Autumn:
-      // dragging does nothing to the artwork. Planets revolve
-      // and leaves fall on their own, constantly.
+    if (isCosmic) {
+      // No grab effect in Cosmic: dragging does nothing to the
+      // artwork. Planets revolve on their own, constantly.
       drag.lastX = event.clientX;
       drag.lastY = event.clientY;
       return;
@@ -3381,7 +3264,7 @@ export default function App() {
 
   return (
     <main className={mode === 'poster' ? 'app app-poster' : 'app'} style={cssVars} data-quality={qualityTier} data-paused={documentPaused || exportOpen || helpOpen || undefined} data-keyboard-open={viewport.keyboardOpen || undefined}>
-      <h1 className="sr-only">Typeverse: type a word and watch {isCosmic ? 'Cosmic' : isAutumn ? 'Autumn' : 'Bloom'} grow around it</h1>
+      <h1 className="sr-only">Typeverse: type a word and watch {isCosmic ? 'Cosmic' : 'Bloom'} grow around it</h1>
       {mode === 'poster' ? (
         <>
           <div className="poster-toggle-wrap" inert={helpOpen || undefined}>{modeToggle}</div>
@@ -3460,16 +3343,12 @@ export default function App() {
         data-preloader={preloader ? preloader.phase : 'done'}
         aria-label={isCosmic
           ? 'Typeverse Cosmic stage. Type to orbit planets around your words. Moving the pointer gently attracts nearby planets and stars.'
-          : isAutumn
-            ? 'Typeverse Autumn stage. Type to grow autumn leaves around your words. Moving the pointer blows falling leaves sideways.'
-            : 'Typeverse Bloom stage. Type to grow flowers, drag to prune.'}
+          : 'Typeverse Bloom stage. Type to grow flowers, drag to prune.'}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onPointerLeave={(event) => {
           delete event.currentTarget.dataset.gravityActive;
-          delete event.currentTarget.dataset.gustActive;
-          gustRef.current = null;
         }}
         onClick={onStageClick}
         onContextMenu={(event) => {
@@ -3490,7 +3369,7 @@ export default function App() {
       >
         <ChunkBoundary resetKey={worldAttempt} fallback={(
           <div className="panel-loading stage-chunk-error" role="alert">
-            <span>{isCosmic ? 'Cosmic' : isAutumn ? 'Autumn' : 'Bloom'} did not load. Your words are still here.</span>
+            <span>{isCosmic ? 'Cosmic' : 'Bloom'} did not load. Your words are still here.</span>
             <button type="button" onClick={() => setWorldAttempt((n) => n + 1)}>Retry</button>
           </div>
         )}>
@@ -3516,29 +3395,6 @@ export default function App() {
           craftKey={craftKey}
           craftSummoned={craftSummoned}
           shootingStars={!preloader && !reducedMotion}
-          quality={quality}
-          birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
-        />
-        ) : isAutumn && autumnScene ? (
-        <AutumnLazy
-          scene={autumnScene}
-          theme={theme}
-          backgroundMode={state.backgroundMode}
-          stillIds={stillIds}
-          ghosts={autumnGhosts}
-          displayText={displayText}
-          viewBox={viewBox}
-          fit={fit}
-          exportFit={exportFit}
-          caretStill={reducedMotion}
-          showCaret={showStageCaret}
-          caretDim={caretDim}
-          styleMode={styleMode}
-          styleParams={styleParams}
-          typeface={state.typeface}
-          visitor={!preloader && !reducedMotion && squirrelSummoned}
-          visitorKey={squirrelKey}
-          ambient={!preloader && !reducedMotion}
           quality={quality}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
@@ -3626,9 +3482,7 @@ export default function App() {
         <span id="typeverse-help" className="sr-only">
           {isCosmic
             ? 'Typing orbits planets around your words and they keep revolving. Press Enter to clear. Use Undo to restore.'
-            : isAutumn
-              ? 'Typing grows autumn leaves around your words and leaves keep falling. Press Enter to clear. Use Undo to restore.'
-              : 'Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.'}
+            : 'Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.'}
         </span>
 
         {/* Minimal corner chrome. Hidden entirely while the preloader
@@ -3649,9 +3503,9 @@ export default function App() {
           </a>
         </p>
         <div className={`chrome-top-left${chromeClass}`}>
-          <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : isAutumn ? 'Autumn actions' : 'Garden actions'}>
-            <button type="button" className="action-primary" onClick={() => { void share(); }} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : isAutumn ? 'Share autumn leaves' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : isAutumn ? 'Share these exact leaves (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
-            <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : isAutumn ? 'Regrow leaves' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
+          <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
+            <button type="button" className="action-primary" onClick={() => { void share(); }} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
+            <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
             <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
             <button
               ref={moreButtonRef}
@@ -3735,24 +3589,21 @@ export default function App() {
               <div className="segmented world-toggle" role="group" aria-label="World">
                 <button type="button" aria-pressed={state.world === 'bloom'} className={state.world === 'bloom' ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(true).catch(() => {}); }} onFocus={() => { void loadBloomScene(true).catch(() => {}); }} onClick={() => changeWorld('bloom')}>bloom</button>
                 <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(true).catch(() => {}); }} onFocus={() => { void loadCosmicScene(true).catch(() => {}); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
-                <button type="button" aria-pressed={isAutumn} className={isAutumn ? 'selected' : undefined} aria-label="Autumn world" title="Autumn world: falling leaves, branches and a squirrel (Alt+A)" aria-keyshortcuts="Alt+A" onMouseEnter={() => { void loadAutumnScene(true).catch(() => {}); }} onFocus={() => { void loadAutumnScene(true).catch(() => {}); }} onClick={() => changeWorld('autumn')}>autumn</button>
               </div>
             </div>
             <div className="chrome-group chrome-group-right visitor-trigger-group">
               <button
                 type="button"
                 className="pill visitor-trigger"
-                aria-label={isCosmic ? 'Call spaceship or astronaut visitor' : isAutumn ? 'Call squirrel visitor' : 'Call butterfly visitor'}
+                aria-label={isCosmic ? 'Call spaceship or astronaut visitor' : 'Call butterfly visitor'}
                 aria-disabled={Boolean(visitorSummonBlocker())}
                 aria-keyshortcuts="Alt+V"
                 title={visitorSummonBlocker() ?? (isCosmic
                   ? 'Call a spaceship or astronaut visitor now (Alt+V)'
-                  : isAutumn
-                    ? 'Call the squirrel visitor now (Alt+V)'
-                    : 'Call the butterfly visitor now (Alt+V)')}
+                  : 'Call the butterfly visitor now (Alt+V)')}
                 onClick={() => { summonVisitor('button'); focusStage(); }}
               >
-                <span aria-hidden="true">{isCosmic ? '✦' : isAutumn ? '❧' : '✿'}</span>
+                <span aria-hidden="true">{isCosmic ? '✦' : '✿'}</span>
                 <span className="visitor-label" aria-hidden="true">visitor</span>
               </button>
             </div>
@@ -3817,7 +3668,7 @@ export default function App() {
             aria-keyshortcuts="Alt+M"
             title={state.backgroundMode === 'minimal'
               ? `Minimal: flat ${theme.label}. Switch to Themed (Alt+M)`
-              : `Themed: ${isCosmic ? 'Cosmic sky' : isAutumn ? 'Autumn forest' : 'Bloom garden'} in ${theme.label}. Switch to Minimal (Alt+M)`}
+              : `Themed: ${isCosmic ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}. Switch to Minimal (Alt+M)`}
             onClick={() => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal')}
           >
             {state.backgroundMode}
@@ -3867,7 +3718,7 @@ export default function App() {
           <button
             type="button"
             className="pill pill-primary export-pill"
-            aria-label={isCosmic ? 'Export system' : isAutumn ? 'Export autumn leaves' : 'Export garden'}
+            aria-label={isCosmic ? 'Export system' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(true).catch(() => {}); }}
             onFocus={() => { void loadExportPanel(true).catch(() => {}); }}
             onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; setMoreOpen(false); cancelPreloader(); commitComposition(); flushPendingStyle(); clearVisitorMotion(); setExportOrigin('type'); setExportOpen(true); }}
@@ -4009,12 +3860,12 @@ export default function App() {
             </div>
             <p id="typeverse-help-summary">
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
-              and Enter clears. {isCosmic ? 'Planets keep revolving, and the gravity cursor gently attracts nearby planets and stars.' : isAutumn ? 'Leaves keep falling, and moving the pointer blows them sideways like a gust.' : 'Drag the scissors across stems to prune.'}
+              and Enter clears. {isCosmic ? 'Planets keep revolving, and the gravity cursor gently attracts nearby planets and stars.' : 'Drag the scissors across stems to prune.'}
             </p>
             <h3>On touch</h3>
             <p className="help-touch">
-              Tap the stage to open the keyboard and type. {isCosmic ? 'Planets keep revolving, and the gravity cursor gently attracts nearby planets and stars.' : isAutumn ? 'Leaves keep falling around your words.' : 'Drag the scissors across stems to prune.'}
-              The dots change background and bloom / cosmic / autumn change world. Your words stay put.
+              Tap the stage to open the keyboard and type. {isCosmic ? 'Planets keep revolving, and the gravity cursor gently attracts nearby planets and stars.' : 'Drag the scissors across stems to prune.'}
+              The dots change background and bloom / cosmic change world. Your words stay put.
             </p>
             <h3>Shortcuts</h3>
             <dl className="shortcut-list">
@@ -4022,13 +3873,13 @@ export default function App() {
               <div><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo one typing burst</dd></div>
               <div><dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd></dt><dd>Redo</dd></div>
               <div><dt><kbd>Ctrl</kbd> + <kbd>Backspace</kbd></dt><dd>Delete the last word</dd></div>
-              <div><dt><kbd>Alt</kbd> + <kbd>B</kbd> / <kbd>C</kbd> / <kbd>A</kbd></dt><dd>Bloom / Cosmic / Autumn world</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>B</kbd> / <kbd>C</kbd></dt><dd>Bloom / Cosmic world</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>S</kbd></dt><dd>Share</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>R</kbd></dt><dd>Regrow</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>E</kbd></dt><dd>Export</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>M</kbd></dt><dd>Minimal / Themed background</dd></div>
-              <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly, spaceship or squirrel visitor</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly or spaceship visitor</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>X</kbd></dt><dd>Prune one Bloom stem</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels, or cancel a running export</dd></div>
             </dl>

@@ -13,15 +13,7 @@ export type BackgroundId =
   | 'plum'
   | 'aurora'
   | 'starlight'
-  | 'dawn'
-  | 'maple-dusk'
-  | 'amber'
-  | 'cider'
-  | 'chestnut'
-  | 'ochre'
-  | 'russet'
-  | 'harvest'
-  | 'fog';
+  | 'dawn';
 
 /** How a palette is staged. Minimal is the flat palette colour;
  * Themed adds the active world's signature motifs, tinted by the
@@ -89,19 +81,6 @@ export interface BackgroundTheme {
     aurora: string;
     star: string;
   };
-  /** Authored Autumn forest values. Themed mode derives the
-   * same layered trees, mist and litter from palette roles
-   * for every other Autumn palette; Minimal renders none. */
-  forest?: {
-    deep: string;
-    horizon: string;
-    treeFar: string;
-    treeNear: string;
-    mist: string;
-    sun: string;
-    litter: string;
-    leafGlow: string;
-  };
 }
 
 function rgba(hex: string, alpha: number): string {
@@ -148,7 +127,7 @@ function palette(
  * blush, butter, sage, moss, orchid and softened citrus.
  * Cosmic is space-pleasant: Void Nebula signature, midnight,
  * lagoon teal, plum, orchid, aurora, warm starlight and a soft
- * dawn. Orchid is shared by Bloom and Cosmic; Autumn palettes are its own. Harsh
+ * dawn. Orchid is the one palette both worlds share. Harsh
  * stages (the old tomato red and mono grey) are retired; old
  * links naming them, or a palette from the other world, land
  * on the nearest pleasant palette for the world they open in.
@@ -211,29 +190,6 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
     '#171310', '#fff6e8', '#d9b36c', '#9a7a3f', '#ffa88f', '#cf5f43', '#fff8ec'),
   dawn: palette('dawn', 'Dawn', 'Soft dawn peach, coral planets, violet orbits',
     '#f6e3d3', '#33202b', '#7a6fd0', '#4c4396', '#e85a38', '#c24324', '#fff6ec'),
-  'maple-dusk': {
-    ...palette('maple-dusk', 'Maple Dusk', 'Deep maple dusk, crimson leaves, amber light',
-      '#1d0f0a', '#fff3e2', '#8a5a33', '#6b4526', '#d63c1e', '#9e2410', '#ffe3b8'),
-    forest: {
-      deep: '#120806', horizon: '#3a1c10', treeFar: '#2b150d',
-      treeNear: '#1c0d08', mist: '#e8b98a', sun: '#ffb35c',
-      litter: '#241009', leafGlow: '#e86a2a',
-    },
-  },
-  amber: palette('amber', 'Amber', 'Warm amber dusk, gold leaves, bark brown',
-    '#2a1708', '#fff6e4', '#9a6a35', '#6b4423', '#e89a1e', '#b96f0d', '#ffedc9'),
-  cider: palette('cider', 'Cider', 'Pale cider light, rust leaves, olive bark',
-    '#f2dfc2', '#33200f', '#7a5a2e', '#54401f', '#c6531d', '#93390f', '#fff6e0'),
-  chestnut: palette('chestnut', 'Chestnut', 'Chestnut brown, russet leaves, cream type',
-    '#241207', '#fdf0dd', '#8f6238', '#6e4826', '#c1441f', '#8c2b12', '#ffe8c4'),
-  ochre: palette('ochre', 'Ochre', 'Soft ochre field, crimson leaves, moss bark',
-    '#e8d29a', '#2e2110', '#6d5a2a', '#4a3d1c', '#b83a1c', '#862712', '#fff3d0'),
-  russet: palette('russet', 'Russet', 'Deep russet, amber leaves, dark bark',
-    '#200d0d', '#fdeeda', '#7d4b2d', '#6b4026', '#e07b24', '#a85412', '#ffe9c2'),
-  harvest: palette('harvest', 'Harvest', 'Harvest gold, scarlet leaves, umber bark',
-    '#33200a', '#fff8e6', '#a87c3a', '#71521f', '#d63a20', '#9e2712', '#fff0cc'),
-  fog: palette('fog', 'Fog', 'Cool fog, muted rust leaves, grey bark',
-    '#d8d5cc', '#2b2620', '#6e6255', '#4c4338', '#b4552a', '#7f3a1c', '#f6efe2'),
 };
 
 /** Every palette that exists, Bloom set first. The bars show
@@ -243,20 +199,17 @@ export const BACKGROUND_ORDER: BackgroundId[] = [
   'orchid', 'citrus',
   'void-nebula', 'midnight', 'lagoon', 'plum', 'aurora',
   'starlight', 'dawn',
-  'maple-dusk', 'amber', 'cider', 'chestnut', 'ochre',
-  'russet', 'harvest', 'fog',
 ];
 
 /** The pleasant set each world offers, signature first. */
-export const WORLD_PALETTES: Record<'bloom' | 'cosmic' | 'autumn', BackgroundId[]> = {
+export const WORLD_PALETTES: Record<'bloom' | 'cosmic', BackgroundId[]> = {
   bloom: ['rose-noir', 'paper', 'blush', 'butter', 'sage', 'moss', 'orchid', 'citrus'],
   cosmic: ['void-nebula', 'midnight', 'lagoon', 'plum', 'orchid', 'aurora', 'starlight', 'dawn'],
-  autumn: ['maple-dusk', 'amber', 'cider', 'chestnut', 'ochre', 'russet', 'harvest', 'fog'],
 };
 
 export function isPaletteForWorld(
   id: BackgroundId,
-  world: 'bloom' | 'cosmic' | 'autumn',
+  world: 'bloom' | 'cosmic',
 ): boolean {
   return WORLD_PALETTES[world].includes(id);
 }
@@ -340,29 +293,6 @@ export function themedSky(theme: BackgroundTheme): ThemedSky {
   };
 }
 
-export type ThemedForest = NonNullable<BackgroundTheme['forest']>;
-
-/** Autumn's layered forest, mist, low sun and leaf litter in
- * any palette. Maple Dusk keeps authored values; light
- * palettes stay close to their page colour for contrast. */
-export function themedForest(theme: BackgroundTheme): ThemedForest {
-  if (theme.forest) return theme.forest;
-  const light = isLightColour(theme.page);
-  const horizon = light
-    ? mixHex(theme.page, theme.flower, 0.07)
-    : mixHex(theme.page, theme.flower, 0.18);
-  return {
-    deep: light ? mixHex(theme.page, theme.text, 0.05) : mixHex(theme.page, '#000000', 0.5),
-    horizon,
-    treeFar: mixHex(theme.page, theme.leaf, light ? 0.16 : 0.34),
-    treeNear: mixHex(theme.page, theme.leaf, light ? 0.26 : 0.52),
-    mist: light ? mixHex(theme.page, theme.contour, 0.5) : theme.contour,
-    sun: mixHex(theme.contour, theme.flower, light ? 0.2 : 0.32),
-    litter: light ? mixHex(theme.page, theme.leaf, 0.14) : mixHex(horizon, '#000000', 0.4),
-    leafGlow: theme.flower,
-  };
-}
-
 export function isBackgroundId(value: string | null): value is BackgroundId {
   return value !== null && Object.hasOwn(BACKGROUNDS, value);
 }
@@ -392,7 +322,7 @@ export function resolveBackgroundId(value: string | null): BackgroundId | null {
 /** Nearest pleasant palette when a link names a palette the
  * opening world does not offer: light stages stay light, dark
  * stages stay in the same hue family where one exists. */
-const NEAREST_PALETTE: Record<'bloom' | 'cosmic' | 'autumn', Partial<Record<string, BackgroundId>>> = {
+const NEAREST_PALETTE: Record<'bloom' | 'cosmic', Partial<Record<string, BackgroundId>>> = {
   bloom: {
     'void-nebula': 'rose-noir',
     midnight: 'rose-noir',
@@ -403,14 +333,6 @@ const NEAREST_PALETTE: Record<'bloom' | 'cosmic' | 'autumn', Partial<Record<stri
     dawn: 'blush',
     tomato: 'blush',
     mono: 'paper',
-    'maple-dusk': 'rose-noir',
-    amber: 'citrus',
-    cider: 'butter',
-    chestnut: 'rose-noir',
-    ochre: 'butter',
-    russet: 'rose-noir',
-    harvest: 'citrus',
-    fog: 'sage',
   },
   cosmic: {
     'rose-noir': 'plum',
@@ -422,33 +344,6 @@ const NEAREST_PALETTE: Record<'bloom' | 'cosmic' | 'autumn', Partial<Record<stri
     citrus: 'lagoon',
     tomato: 'dawn',
     mono: 'void-nebula',
-    'maple-dusk': 'starlight',
-    amber: 'starlight',
-    cider: 'dawn',
-    chestnut: 'starlight',
-    ochre: 'dawn',
-    russet: 'plum',
-    harvest: 'starlight',
-    fog: 'dawn',
-  },
-  autumn: {
-    'rose-noir': 'maple-dusk',
-    paper: 'cider',
-    blush: 'cider',
-    butter: 'ochre',
-    sage: 'fog',
-    moss: 'chestnut',
-    orchid: 'russet',
-    citrus: 'harvest',
-    'void-nebula': 'maple-dusk',
-    midnight: 'maple-dusk',
-    lagoon: 'fog',
-    plum: 'russet',
-    aurora: 'fog',
-    starlight: 'amber',
-    dawn: 'cider',
-    tomato: 'russet',
-    mono: 'fog',
   },
 };
 
@@ -464,7 +359,7 @@ export interface PaletteResolution {
  * lands on the nearest pleasant palette for that world. */
 export function resolvePaletteForWorld(
   value: string | null,
-  world: 'bloom' | 'cosmic' | 'autumn',
+  world: 'bloom' | 'cosmic',
 ): PaletteResolution | null {
   if (value === null) return null;
   const resolved = resolveBackgroundId(value);
@@ -478,7 +373,7 @@ export function resolvePaletteForWorld(
   if (nearest) return { id: nearest, migrated: true };
   if (resolved) {
     return {
-      id: signatureBackground(world),
+      id: world === 'cosmic' ? 'void-nebula' : 'rose-noir',
       migrated: true,
     };
   }
@@ -487,11 +382,9 @@ export function resolvePaletteForWorld(
 
 export const BLOOM_DEFAULT_BACKGROUND: BackgroundId = 'rose-noir';
 export const COSMIC_DEFAULT_BACKGROUND: BackgroundId = 'void-nebula';
-export const AUTUMN_DEFAULT_BACKGROUND: BackgroundId = 'maple-dusk';
 
-export function signatureBackground(world: 'bloom' | 'cosmic' | 'autumn'): BackgroundId {
-  return world === 'cosmic' ? COSMIC_DEFAULT_BACKGROUND
-    : world === 'autumn' ? AUTUMN_DEFAULT_BACKGROUND : BLOOM_DEFAULT_BACKGROUND;
+export function signatureBackground(world: 'bloom' | 'cosmic'): BackgroundId {
+  return world === 'cosmic' ? COSMIC_DEFAULT_BACKGROUND : BLOOM_DEFAULT_BACKGROUND;
 }
 
 /** An explicit palette survives a world switch only when the
@@ -500,7 +393,7 @@ export function signatureBackground(world: 'bloom' | 'cosmic' | 'autumn'): Backg
  * the active palette and every stage stays pleasant. */
 export function backgroundForWorldSwitch(
   current: BackgroundId,
-  world: 'bloom' | 'cosmic' | 'autumn',
+  world: 'bloom' | 'cosmic',
   explicitlyChosen: boolean,
 ): BackgroundId {
   if (explicitlyChosen && isPaletteForWorld(current, world)) return current;

@@ -660,7 +660,7 @@ export function typeFit(
   viewportWidth: number,
   viewportHeight: number,
   typeface: TypefaceId = 'playfair',
-  world: 'bloom' | 'cosmic' | 'autumn' = 'bloom',
+  world: 'bloom' | 'cosmic' = 'bloom',
 ): TypeFit {
   // Per-face optical metrics: the fit targets the same
   // rendered x-height and cap height whichever face is
@@ -716,7 +716,7 @@ export function typeFit(
         // Cosmic faces never stretch tall and narrow: the
         // old 0.62 desktop floor turned Jost into a ribbon
         // on long phrases. Scale absorbs overflow instead.
-        const floor = viewportWidth < 700 ? 1 : world === 'bloom' ? 0.62 : 0.9;
+        const floor = viewportWidth < 700 ? 1 : world === 'cosmic' ? 0.9 : 0.62;
         // Quantised to hundredths: resize drags and keyboard
         // animation otherwise regenerate the whole scene for a
         // sub-pixel condense change every frame.

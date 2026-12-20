@@ -75,21 +75,9 @@ export function posterElementMotion(
       y: orbitRy * orbitSwell * Math.sin(orbitAngle),
     }
     : { x: 0, y: 0 };
-  // Autumn leaves fall in every preset: a periodic sway and
-  // drop that returns home at the seam, varied per element,
-  // so saved loops show falling leaves without a cut.
-  const fallPhase = phase * 1.31;
-  const autumnFall = world === 'autumn'
-    ? {
-      x: 16 * Math.sin(t * TAU + fallPhase) + 7 * Math.sin(t * TAU * 2 + fallPhase * 1.7),
-      y: 20 * (0.5 - 0.5 * Math.cos(t * TAU + fallPhase * 0.6)),
-      rotate: 13 * Math.sin(t * TAU + fallPhase + 0.8),
-    }
-    : { x: 0, y: 0, rotate: 0 };
   const finish = (): ElementMotion => {
-    m.translateX += cosmicOrbit.x + autumnFall.x;
-    m.translateY += cosmicOrbit.y + autumnFall.y;
-    m.rotateDeg += autumnFall.rotate;
+    m.translateX += cosmicOrbit.x;
+    m.translateY += cosmicOrbit.y;
     return m;
   };
 
@@ -100,11 +88,6 @@ export function posterElementMotion(
       m.translateX = (orbitRx + 3) * orbitSwell * Math.cos(orbitAngle);
       m.translateY = (orbitRy + 2) * orbitSwell * Math.sin(orbitAngle);
       m.scale = 1 + 0.09 * wave2;
-    } else if (world === 'autumn') {
-      // Leaf fall: clusters sway and shed, leaves drift down.
-      m.rotateDeg = 6.5 * wave;
-      m.scale = 1 + 0.05 * Math.sin(t * TAU + phase + 0.9);
-      m.translateX = 9 * Math.sin(t * TAU + phase + 0.5);
     } else {
       // Bloom breathe: plants sway from their roots and roses
       // swell in turn along the word.
@@ -143,7 +126,7 @@ export function posterElementMotion(
     m.scale = 0.5 + 0.5 * amount;
     m.opacity = amount;
     m.translateY = 8 * (1 - amount);
-    m.rotateDeg = world === 'cosmic' ? 0 : -6 * (1 - amount);
+    m.rotateDeg = world === 'bloom' ? -6 * (1 - amount) : 0;
     return finish();
   }
 
@@ -157,12 +140,6 @@ export function posterElementMotion(
       m.translateY = -9 * gust;
       m.rotateDeg = 3.6 * gust;
       m.scale = 1 + 0.03 * gust;
-    } else if (world === 'autumn') {
-      // Leaf-blower gust: leaves lift, spin and scatter right.
-      m.rotateDeg = 17 * gust;
-      m.translateX = 34 * gust;
-      m.translateY = -14 * gust;
-      m.scale = 1 - 0.05 * gust;
     } else {
       m.rotateDeg = 11 * gust;
       m.translateX = 15 * gust;
@@ -195,10 +172,10 @@ export function posterElementMotion(
       m.opacity = 1 - 0.55 * drift;
       m.scale = 1 - 0.12 * drift;
     } else {
-      // Petal or leaf scatter: lift, turn and fall away.
+      // Petal scatter: plants lift and turn as petals would.
       m.translateX = 20 * drift * Math.sin(phase * 1.2);
-      m.translateY = (world === 'autumn' ? 34 : 22) * drift;
-      m.rotateDeg = (world === 'autumn' ? 26 : 14) * drift * Math.sin(phase);
+      m.translateY = 22 * drift;
+      m.rotateDeg = 14 * drift * Math.sin(phase);
       m.opacity = 1 - 0.6 * drift;
       m.scale = 1 - 0.15 * drift;
     }
@@ -251,20 +228,6 @@ export function posterVisitorPose(world: WorldId, progress: number): VisitorPose
       presence: 1,
     };
   }
-  if (world === 'autumn') {
-    // Squirrel scamper: fully out at both ends, bobbing along
-    // the branch line with a seated pause mid-crossing.
-    const pause = Math.exp(-((t - 0.5) ** 2) / 0.004);
-    const travel = t - 0.08 * Math.sin(t * Math.PI) * pause;
-    return {
-      x: -0.14 + 1.28 * travel,
-      y: 0.36 + 0.04 * Math.sin(travel * TAU * 2.2)
-        - 0.016 * Math.abs(Math.sin(t * TAU * 8)) * (1 - pause),
-      angleDeg: -14 * pause + 5 * Math.sin(travel * TAU * 2),
-      flap: pause,
-      presence: 1,
-    };
-  }
   const x = -0.08 + 1.16 * t;
   const y = 0.42 + 0.18 * Math.sin(t * TAU * 2);
   return {
@@ -298,15 +261,6 @@ export const POSTER_MOTION_COPY: Record<WorldId, Record<PosterPresetId, {
     scatter: { label: 'Drift and fade', description: 'Systems drift apart and fade', glyph: '✦' },
     visitor: { label: 'Spaceship visit', description: 'Spaceship crosses the saved loop', glyph: '✦' },
   },
-  autumn: {
-    breathe: { label: 'Leaf fall', description: 'Leaves sway, spin and drift down', glyph: '❧' },
-    'grow-wither': { label: 'Open and settle', description: 'Leaf clusters open one by one, then settle', glyph: '❀' },
-    typed: { label: 'Reveal', description: 'Branches appear along the word', glyph: '▸' },
-    gust: { label: 'Leaf gust', description: 'A gust lifts and scatters each cluster', glyph: '≋' },
-    reach: { label: 'Reach', description: 'Branches stretch toward the light', glyph: '↑' },
-    scatter: { label: 'Leaf scatter', description: 'Leaves turn, fall and fade to the litter', glyph: '✦' },
-    visitor: { label: 'Squirrel visit', description: 'Squirrel scampers across the saved loop', glyph: '❦' },
-  },
 };
 
 /** SVG transform for one element, around its own centre, in
@@ -331,6 +285,6 @@ export function elementMotionTransform(
  * gust travel along the word even though back/front layers
  * interleave in the DOM. Falls back to document order. */
 export function growthOrdinal(id: string, fallback: number): number {
-  const match = /^(?:plant|runner|tail|cosmic|autumn|constellation|gap-tail)-\d+-(\d+)/.exec(id);
+  const match = /^(?:plant|runner|tail|cosmic|constellation|gap-tail)-\d+-(\d+)/.exec(id);
   return match ? Number(match[1]) : fallback;
 }

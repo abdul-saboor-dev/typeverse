@@ -129,7 +129,7 @@ describe('v110 orbital weave, no grab, always revolving', () => {
   });
 
   it('service worker is v110 and no em dashes in touched copy', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v115'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v116'");
     for (const source of [read('./cosmic.ts'), read('./world.ts'), read('../../README.md')]) {
       expect(source).not.toContain('\u2014');
       expect(source).not.toContain('\u2013');
