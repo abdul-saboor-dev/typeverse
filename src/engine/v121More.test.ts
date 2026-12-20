@@ -40,17 +40,19 @@ describe('v121 flower structure, superseded by v124 scalloped rose', () => {
     const total = heads();
     expect(total).toBeGreaterThan(4);
     expect(count(html, 'data-rose="scalloped"')).toBe(total);
-    expect(count(html, 'data-swirl="true"')).toBe(total);
-    expect(count(html, 'data-lower-contour="true"')).toBe(total);
+    const minis = count(html, 'data-bud="mini-rose"');
+    expect(count(html, 'data-swirl="true"')).toBe(total + minis);
+    expect(count(html, 'data-lower-contour="true"')).toBe(total + minis);
     expect(html).not.toContain('data-petal=');
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 
-  it('leaves fold along the vein with side veins and a petiole', () => {
+  it('leaves are lanceolate with one central vein only', () => {
     const html = markup('rose-noir');
-    expect(count(html, 'data-leaf-fold="true"')).toBeGreaterThan(4);
-    expect(count(html, 'data-leaf-veins="true"')).toBe(count(html, 'data-leaf-fold="true"'));
-    expect(count(html, 'data-petiole="true"')).toBeGreaterThanOrEqual(count(html, 'data-leaf-fold="true"'));
+    expect(count(html, 'data-leaf-vein="true"')).toBeGreaterThan(4);
+    expect(html).not.toContain('data-leaf-fold');
+    expect(html).not.toContain('data-leaf-veins');
+    expect(html).not.toContain('data-petiole');
   });
 
   it('structure holds on every Bloom palette, light and dark', () => {
@@ -65,10 +67,10 @@ describe('v121 flower structure, superseded by v124 scalloped rose', () => {
     const low = markup('rose-noir', 'low');
     const high = markup('rose-noir', 'high');
     expect(count(low, 'data-rose="scalloped"')).toBe(heads());
-    expect(count(low, 'data-swirl="true"')).toBe(heads());
+    expect(count(low, 'data-swirl="true"'))
+      .toBe(heads() + count(low, 'data-bud="mini-rose"'));
     expect(low).not.toContain('data-artwork-shadow');
-    expect(low).not.toContain('data-leaf-veins');
-    expect(low).not.toContain('data-leaf-fold');
+    expect(count(low, 'data-leaf-vein="true"')).toBeGreaterThan(0);
     // Node budget: low renders materially fewer paths than high.
     expect(count(low, '<path')).toBeLessThan(count(high, '<path') * 0.85);
   });

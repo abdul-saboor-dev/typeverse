@@ -114,7 +114,7 @@ export interface FlowerSpec {
   /** Rose width. Roses are wider than tall, about 1.25 to 1. */
   diameter: number;
   rotation: number;
-  /** Per-head vertical squash, 0.78 to 0.88, about 1.2 to 1. No two heads share
+  /** Per-head vertical squash, 0.69 to 0.8, so heads run 1.25 to 1.45 wider than tall. No two heads share
    * the same silhouette proportions. */
   squash: number;
   delay: number;
@@ -807,24 +807,24 @@ function roseLobes(rng: () => number): RoseLobe[] {
   // fuller than the other, lobe radii and angles vary widely, and
   // valley depth is uneven, so no rose reads mirrored or as a
   // target disc. Still smooth: no sharp points.
-  const count = 6 + Math.floor(rng() * 2);
+  const count = 6 + Math.floor(rng() * 2); // 6 to 7 lobes, inside the 5 to 7 shallow-scallop range
   const fullerAngle = range(rng, 0, Math.PI * 2);
   const fullness = range(rng, 0.05, 0.11);
   const lobes = Array.from({ length: count }, (_, i) => {
     const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
     const bias = Math.cos(angle - fullerAngle) * fullness;
     return {
-      radius: range(rng, 0.86, 1.04) + bias,
+      radius: range(rng, 0.9, 1.03) + bias,
       jitter: range(rng, -0.13, 0.13),
-      valley: range(rng, 0.85, 0.94),
+      valley: range(rng, 0.9, 0.97),
     };
   });
   // Guarantee visible asymmetry on every head.
   const radii = lobes.map((lobe) => lobe.radius);
   const spread = Math.max(...radii) - Math.min(...radii);
-  if (spread < 0.16) {
+  if (spread < 0.1) {
     const mean = radii.reduce((sum, r) => sum + r, 0) / radii.length;
-    const factor = spread > 0.001 ? 0.16 / spread : 1;
+    const factor = spread > 0.001 ? 0.1 / spread : 1;
     for (const lobe of lobes) lobe.radius = mean + (lobe.radius - mean) * factor;
   }
   return lobes;
@@ -884,9 +884,9 @@ function makeFlower(
     x: centre.x,
     y: centre.y,
     diameter,
-    rotation: range(rng, -16, 16),
-    // Round and blobby, still uneven from the seeded lobes.
-    squash: range(rng, 0.72, 0.85),
+    rotation: range(rng, -24, 24),
+    // Flat head, 1.25 to 1.45 wider than tall.
+    squash: range(rng, 0.69, 0.8),
     delay,
     layer,
     lobes: roseLobes(rng),

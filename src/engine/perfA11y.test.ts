@@ -23,7 +23,7 @@ describe('performance and accessibility v62', () => {
   });
 
   it('precaches built assets for a first-visit offline reopen', () => {
-    expect(worker).toContain("const CACHE = 'typeverse-v124'");
+    expect(worker).toContain("const CACHE = 'typeverse-v125'");
     expect(worker).toContain('precacheBuildAssets');
     expect(worker).toContain('response.ok');
     // Previous cache kept for open tabs after a deploy.

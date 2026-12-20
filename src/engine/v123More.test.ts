@@ -38,8 +38,8 @@ describe('v123 flowering roses, superseded by v124 scalloped rose', () => {
     const html = markup();
     const heads = count(html, 'data-rose="scalloped"');
     expect(heads).toBeGreaterThan(8);
-    expect(count(html, 'data-swirl="true"')).toBe(heads);
-    expect(count(html, 'data-lower-contour="true"')).toBe(heads);
+    expect(count(html, 'data-swirl="true"')).toBe(heads + count(html, 'data-bud="mini-rose"'));
+    expect(count(html, 'data-lower-contour="true"')).toBe(heads + count(html, 'data-bud="mini-rose"'));
     for (const gone of ['data-petal=', 'data-petal-edge', 'data-calyx', 'data-sepal', 'data-rose-centre']) {
       expect(html, gone).not.toContain(gone);
     }
@@ -57,21 +57,20 @@ describe('v123 flowering roses, superseded by v124 scalloped rose', () => {
   it('scalloped structure holds on every Bloom palette', () => {
     for (const palette of WORLD_PALETTES.bloom) {
       const html = markup(palette, 'bloom');
-      expect(count(html, 'data-rose="scalloped"'), palette)
+      expect(count(html, 'data-rose="scalloped"') + count(html, 'data-bud="mini-rose"'), palette)
         .toBe(count(html, 'data-swirl="true"'));
       expect(html, palette).not.toMatch(/NaN|Infinity/);
     }
   });
 
-  it('buds are solid scalloped teardrops with a thin fold', () => {
+  it('buds are miniature open roses, not closed teardrops', () => {
     const html = markup('rose-noir', 'Abdul Saboor bloom garden roses');
-    expect(count(html, 'data-bud="scalloped"')).toBeGreaterThan(0);
-    expect(count(html, 'data-bud-fold="true"'))
-      .toBe(count(html, 'data-bud="scalloped"'));
+    expect(count(html, 'data-bud="mini-rose"')).toBeGreaterThan(0);
+    expect(html).not.toContain('data-bud-fold');
   });
 
-  it('service worker is v124', () => {
+  it('service worker is v125', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v124'");
+      .toContain("const CACHE = 'typeverse-v125'");
   });
 });

@@ -236,9 +236,12 @@ function lobePoints(flower: FlowerSpec, compact = false): LobePoint[] {
     const valley = compact
       ? 0.84 + (lobe.radius * lobe.valley - 0.84) * 0.45
       : lobe.radius * lobe.valley;
+    // Flatter underside: points below centre pull up, so the
+    // head sits like a shallow cloud, not a round disc.
+    const flat = (y: number) => (y > 0 ? y * 0.84 : y);
     return [
-      { x: Math.cos(angle) * radius * peak, y: Math.sin(angle) * radius * peak, angle, r: peak },
-      { x: Math.cos(valleyAngle) * radius * valley, y: Math.sin(valleyAngle) * radius * valley, angle: valleyAngle, r: valley },
+      { x: Math.cos(angle) * radius * peak, y: flat(Math.sin(angle) * radius * peak), angle, r: peak },
+      { x: Math.cos(valleyAngle) * radius * valley, y: flat(Math.sin(valleyAngle) * radius * valley), angle: valleyAngle, r: valley },
     ];
   });
 }
@@ -259,33 +262,83 @@ function flowerPath(flower: FlowerSpec, compact = false): string {
   return `${path} Z`;
 }
 
-/** Lower wavy contour of the scalloped rose: one gentle wave
- * across the lower third, seeded slightly per head. Together
- * with the thin central spiral this is the whole interior
- * drawing of option 4, no petal layers. */
-function lowerWave(flower: FlowerSpec): string {
-  const radius = flower.diameter / 2;
-  const seed = flower.contours[1] ?? flower.contours[0];
-  const lift = (seed?.cy ?? 0) * radius * 0.35;
-  const sway = (seed?.cx ?? 0) * radius * 0.3;
-  const y = radius * 0.46 + lift;
-  return `M ${f(-radius * 0.64)} ${f(y - radius * 0.04)}`
-    + ` Q ${f(-radius * 0.32 + sway)} ${f(y + radius * 0.2)} ${f(sway)} ${f(y + radius * 0.08)}`
-    + ` Q ${f(radius * 0.34 + sway)} ${f(y - radius * 0.06)} ${f(radius * 0.64)} ${f(y - radius * 0.1)}`;
+/** Lower wave of the rose: three shallow U scallops in the
+ * lower quarter, separate from the swirl with a solid band of
+ * head colour between them and below. */
+function lowerWave(radius: number, seedCx = 0, seedCy = 0): string {
+  const sway = seedCx * radius * 0.22;
+  const y = radius * 0.44 + seedCy * radius * 0.18;
+  const dip = radius * 0.15;
+  const x0 = -radius * 0.66 + sway;
+  const x1 = -radius * 0.22 + sway;
+  const x2 = radius * 0.22 + sway;
+  const x3 = radius * 0.66 + sway;
+  return `M ${f(x0)} ${f(y)}`
+    + ` Q ${f((x0 + x1) / 2)} ${f(y + dip)} ${f(x1)} ${f(y)}`
+    + ` Q ${f((x1 + x2) / 2)} ${f(y + dip)} ${f(x2)} ${f(y)}`
+    + ` Q ${f((x2 + x3) / 2)} ${f(y + dip)} ${f(x3)} ${f(y)}`;
 }
 
-/** Thin central spiral of the scalloped rose: about 1.5 turns
- * winding out from near the centre, sampled smooth. */
+/** Flattened elliptical swirl: 1.5 to 2 turns, wider than tall,
+ * sitting upper-middle. Outer loop spans about 60 percent of
+ * head width and about 40 percent of head height. */
 function spiralPath(radius: number, startDeg: number, cx: number, cy: number): string {
-  const steps = 44;
+  const turns = 1.5 + ((Math.abs(Math.round(startDeg)) % 51) / 100);
+  const steps = 56;
   let spiral = '';
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
-    const angle = ((startDeg + 540 * t) * Math.PI) / 180;
-    const r = radius * (0.22 + 0.78 * t);
-    spiral += `${i === 0 ? 'M' : 'L'} ${f(cx + Math.cos(angle) * r)} ${f(cy + Math.sin(angle) * r)} `;
+    const angle = ((startDeg + turns * 360 * t) * Math.PI) / 180;
+    const grow = 0.14 + 0.86 * t;
+    const rx = radius * 0.6 * grow;
+    const ry = radius * 0.3 * grow;
+    spiral += `${i === 0 ? 'M' : 'L'} ${f(cx + Math.cos(angle) * rx)} ${f(cy + Math.sin(angle) * ry)} `;
   }
   return spiral.trim();
+}
+
+/** Transverse stroke through the swirl centre, extending past
+ * the spiral toward both edges of the head. */
+function swirlBar(radius: number, cx: number, cy: number): string {
+  return `M ${f(cx - radius * 0.84)} ${f(cy + radius * 0.03)}`
+    + ` Q ${f(cx)} ${f(cy - radius * 0.05)} ${f(cx + radius * 0.84)} ${f(cy + radius * 0.02)}`;
+}
+
+/** Whole interior drawing of a head, shared by full roses and
+ * miniature roses: elliptical swirl, transverse stroke, lower
+ * three-U wave. Nothing else, no petal layers. */
+function RoseInterior({ radius, seed, rs, mode, birthDelay }: {
+  radius: number;
+  seed?: { start: number; cx: number; cy: number };
+  rs: RenderStyle;
+  mode: GrowthMode;
+  birthDelay: number;
+}) {
+  const cx = radius * (seed ? seed.cx * 0.35 : 0);
+  const cy = radius * -0.2;
+  const width = Math.max(0.8, Math.min(rs.crayonW * 0.14, radius * 0.045));
+  const contourStyle = (extra: number): React.CSSProperties | undefined => (
+    mode === 'grow'
+      ? {
+        animationDelay: `${motionDelay(birthDelay + BIRTH_TIMING.contourDelayMs + extra, rs.controls.growthSpeed)}ms`,
+        animationDuration: `${motionDuration(BIRTH_TIMING.contourMs, rs.controls.growthSpeed)}ms`,
+      }
+      : mode === 'ungrow'
+        ? { animationDuration: `${motionDuration(90, rs.controls.pruneMotion)}ms` }
+        : undefined
+  );
+  const cls = mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined;
+  return (
+    <>
+      <path data-swirl="true" className={cls} pathLength={1} style={contourStyle(0)}
+        d={spiralPath(radius, seed?.start ?? -30, cx, cy)} strokeWidth={width} />
+      <path data-swirl-bar="true" className={cls} pathLength={1} style={contourStyle(40)}
+        d={swirlBar(radius, cx, cy)} strokeWidth={width} />
+      <path data-lower-contour="true" className={cls} pathLength={1}
+        style={contourStyle(BIRTH_TIMING.contourStaggerMs)}
+        d={lowerWave(radius, seed?.cx ?? 0, seed?.cy ?? 0)} strokeWidth={width} />
+    </>
+  );
 }
 
 const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', ambientExtra = false, delayOverride, compact = false }: {
@@ -313,7 +366,7 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
   const spiralSeed = flower.contours[0];
   const headPath = flowerPath(flower, compact);
   return (
-    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(${compact ? 0.9 : 1} ${f((compact ? 0.9 : 1) * (compact ? Math.min(0.94, flower.squash + 0.07) : flower.squash))})`}>
+    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(${compact ? 0.9 : 1} ${f((compact ? 0.9 : 1) * (compact ? Math.min(0.85, flower.squash + 0.05) : flower.squash))})`}>
       {/* Ambient idle bloom: roses scale up about 1.4x over 5 to 6
           seconds, hold, then shrink back. Stems and leaves stay. */}
       <g
@@ -364,36 +417,7 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
             transition: `transform ${Math.round(ambientMs * 0.78)}ms ease-in-out`,
           }}
         >
-          <path
-            data-swirl="true"
-            className={mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined}
-            pathLength={1}
-            style={mode === 'grow'
-              ? {
-                animationDelay: `${motionDelay(birthDelay + BIRTH_TIMING.contourDelayMs, rs.controls.growthSpeed)}ms`,
-                animationDuration: `${motionDuration(BIRTH_TIMING.contourMs, rs.controls.growthSpeed)}ms`,
-              }
-              : mode === 'ungrow'
-                ? { animationDuration: `${motionDuration(90, rs.controls.pruneMotion)}ms` }
-                : undefined}
-            d={spiralPath(radius * 0.36, spiralSeed?.start ?? -30, radius * -0.06, radius * -0.1)}
-            strokeWidth={Math.max(1, rs.crayonW * 0.14)}
-          />
-          <path
-            data-lower-contour="true"
-            className={mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined}
-            pathLength={1}
-            style={mode === 'grow'
-              ? {
-                animationDelay: `${motionDelay(birthDelay + BIRTH_TIMING.contourDelayMs + BIRTH_TIMING.contourStaggerMs, rs.controls.growthSpeed)}ms`,
-                animationDuration: `${motionDuration(BIRTH_TIMING.contourMs, rs.controls.growthSpeed)}ms`,
-              }
-              : mode === 'ungrow'
-                ? { animationDuration: `${motionDuration(90, rs.controls.pruneMotion)}ms` }
-                : undefined}
-            d={lowerWave(flower)}
-            strokeWidth={Math.max(1, rs.crayonW * 0.14)}
-          />
+          <RoseInterior radius={radius} seed={spiralSeed} rs={rs} mode={mode} birthDelay={birthDelay} />
         </g>
       </g>
       </g>
@@ -403,36 +427,14 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
 
 function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: number; theme: BackgroundTheme; rs: RenderStyle; compact?: boolean; phase?: number }) {
   const l = length;
-  // Broad pointed blade, widest below the middle, so leaves read
-  // as leaves on the vine and not blue spikes.
-  // Compact leaves are slender willow blades, width and tip bend
-  // seeded by phase so pairs never mirror as paddles.
+  // Lanceolate pointed-oval blade, tapered base, pointed tip.
+  // One thin central vein only: no side veins, no fold shading.
   const w = l * (compact ? 0.09 + 0.02 * (0.5 + 0.5 * Math.sin(phase)) : 0.12 + 0.025 * (0.5 + 0.5 * Math.sin(phase)));
-  const bend = compact ? Math.sin(phase * 1.7) * l * 0.07 : 0;
+  const bend = compact ? Math.sin(phase * 1.7) * l * 0.07 : Math.sin(phase * 1.3) * l * 0.03;
   const blade = `M 0 0 C ${f(-w * 0.95)} ${f(-l * 0.16)}, ${f(-w * 1.05)} ${f(-l * 0.42)}, ${f(-w * 0.55)} ${f(-l * 0.76)} C ${f(-w * 0.3)} ${f(-l * 0.92)}, ${f(-w * 0.08)} ${f(-l * 0.97)}, ${f(w * 0.22 + bend)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`;
-  // Right half of the blade, shaded a step deeper so the leaf
-  // folds along its centre vein instead of reading flat.
-  const half = `M 0 0 C ${f(l * 0.02 + bend * 0.3)} ${f(-l * 0.38)}, ${f(l * 0.045 + bend * 0.7)} ${f(-l * 0.68)}, ${f(w * 0.22 + bend)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`;
-  // Side veins branching off the centre vein toward the margin,
-  // angled toward the tip like a real lanceolate leaf.
-  const sideVeins = [0.3, 0.52, 0.72].map((t) => {
-    const y = -l * t;
-    const cx = l * 0.05 * t + bend * t;
-    const reach = w * (1.05 - t * 0.55);
-    return `M ${f(cx)} ${f(y)} Q ${f(cx - reach * 0.6)} ${f(y - l * 0.07)} ${f(cx - reach)} ${f(y - l * 0.15)} M ${f(cx)} ${f(y)} Q ${f(cx + reach * 0.6)} ${f(y - l * 0.07)} ${f(cx + reach)} ${f(y - l * 0.15)}`;
-  }).join(' ');
   const lit = Math.sin(phase) > 0;
   return (
     <>
-      {/* Petiole stalk joining blade to stem. */}
-      <path
-        data-petiole="true"
-        d={`M 0 ${f(l * 0.09)} Q ${f(l * 0.012)} ${f(l * 0.02)} 0 ${f(-l * 0.06)}`}
-        fill="none"
-        stroke={rs.vine}
-        strokeWidth={rs.crayonW * 0.26}
-        strokeLinecap="round"
-      />
       {rs.quality.tier !== 'low' && <path data-artwork-shadow="true" d={blade}
         transform={`translate(${f(l * 0.035)} ${f(l * 0.045)})`}
         fill={rs.shadow} opacity={rs.shadowOpacity * 0.8} />}
@@ -444,32 +446,16 @@ function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: 
         strokeOpacity={0.38}
         strokeWidth={rs.crayonW * 0.26}
       />
-      {rs.quality.tier !== 'low' && <path
-        data-leaf-fold="true"
-        d={half}
-        fill={lit ? rs.vine : rs.leaf}
-        fillOpacity={0.17}
-      />}
       <path d={blade} fill={`url(#${rs.uid}-crayon-grain)`} />
-      {rs.quality.tier !== 'low' && <>
-        <path
-          data-leaf-veins="true"
-          d={sideVeins}
-          fill="none"
-          stroke={rs.contour}
-          strokeOpacity={0.3}
-          strokeWidth={Math.max(0.7, l * 0.009)}
-          strokeLinecap="round"
-        />
-        <path
-          d={`M 0 ${f(-l * 0.08)} C ${f(l * 0.02 + bend * 0.3)} ${f(-l * 0.38)}, ${f(l * 0.045 + bend * 0.7)} ${f(-l * 0.68)}, ${f(l * 0.055 + bend)} ${f(-l * 0.92)}`}
-          fill="none"
-          stroke={rs.contour}
-          strokeOpacity={0.45}
-          strokeWidth={Math.max(0.9, l * 0.014)}
-          strokeLinecap="round"
-        />
-      </>}
+      <path
+        data-leaf-vein="true"
+        d={`M 0 ${f(-l * 0.06)} C ${f(l * 0.015 + bend * 0.3)} ${f(-l * 0.38)}, ${f(l * 0.035 + bend * 0.7)} ${f(-l * 0.68)}, ${f(w * 0.18 + bend)} ${f(-l * 0.94)}`}
+        fill="none"
+        stroke={rs.contour}
+        strokeOpacity={0.45}
+        strokeWidth={Math.max(0.8, l * 0.013)}
+        strokeLinecap="round"
+      />
     </>
   );
 }
@@ -515,32 +501,42 @@ const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride }
   mode: GrowthMode;
   delayOverride?: number;
 }) {
-  const l = bud.length;
+  // No closed buds: the small scale is a miniature of the same
+  // open scalloped rose, swirl, bar and lower wave included.
+  // Lobes seed from position so a mini never reshuffles.
+  const seed = Math.sin(bud.x * 12.9898 + bud.y * 78.233) * 43758.5453;
+  const frac = (n: number) => { const v = Math.sin(seed + n * 17.17) * 24634.63; return v - Math.floor(v); };
+  const diameter = bud.length * 0.92;
+  const mini: FlowerSpec = {
+    x: 0, y: 0, diameter, rotation: 0, squash: 0.72 + frac(9) * 0.1,
+    delay: 0, layer: bud.layer,
+    lobes: Array.from({ length: 5 + Math.floor(frac(10) * 3) }, (_, i) => ({
+      radius: 0.92 + frac(i) * 0.11,
+      jitter: (frac(i + 20) - 0.5) * 0.22,
+      valley: 0.9 + frac(i + 40) * 0.07,
+    })),
+    contours: [{ r: 0.3, start: frac(60) * 360 - 180, sweep: 180, cx: (frac(61) - 0.5) * 0.3, cy: (frac(62) - 0.5) * 0.2, wavy: false }],
+  };
+  const headPath = flowerPath(mini);
   return (
-    <g transform={`translate(${f(bud.x)} ${f(bud.y)}) rotate(${f(bud.rotation)})`}>
+    <g transform={`translate(${f(bud.x)} ${f(bud.y)}) rotate(${f(bud.rotation)}) scale(1 ${f(mini.squash)})`}>
       <g
         className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
         style={headMotionStyle(rs, mode, delayOverride ?? 0, direction)}
       >
-        {/* Bud: small scalloped teardrop, solid like the heads. */}
         <path
-          data-bud="scalloped"
-          d={`M ${f(l * 0.04)} ${f(l * 0.36)} C ${f(-l * 0.46)} ${f(l * 0.12)}, ${f(-l * 0.48)} ${f(-l * 0.14)}, ${f(-l * 0.34)} ${f(-l * 0.36)} C ${f(-l * 0.26)} ${f(-l * 0.55)}, ${f(-l * 0.08)} ${f(-l * 0.42)}, ${f(l * 0.07)} ${f(-l * 0.64)} C ${f(l * 0.14)} ${f(-l * 0.46)}, ${f(l * 0.24)} ${f(-l * 0.5)}, ${f(l * 0.29)} ${f(-l * 0.3)} C ${f(l * 0.36)} ${f(-l * 0.1)}, ${f(l * 0.32)} ${f(l * 0.16)}, ${f(l * 0.04)} ${f(l * 0.36)} Z`}
+          data-bud="mini-rose"
+          d={headPath}
           fill={rs.flower}
           fillOpacity={1}
           stroke={rs.rim}
-          strokeOpacity={0.55}
-          strokeWidth={rs.crayonW * 0.3}
+          strokeOpacity={0.5}
+          strokeWidth={rs.crayonW * 0.28}
         />
-        <path
-          data-bud-fold="true"
-          d={`M ${f(-l * 0.3)} ${f(l * 0.2)} C ${f(-l * 0.12)} ${f(-l * 0.08)}, ${f(-l * 0.04)} ${f(-l * 0.34)}, ${f(l * 0.07)} ${f(-l * 0.6)} M ${f(l * 0.24)} ${f(l * 0.14)} C ${f(l * 0.14)} ${f(-l * 0.12)}, ${f(l * 0.1)} ${f(-l * 0.36)}, ${f(l * 0.07)} ${f(-l * 0.6)}`}
-          fill="none"
-          stroke={rs.contour}
-          strokeOpacity={0.65}
-          strokeWidth={Math.max(1, rs.crayonW * 0.18)}
-          strokeLinecap="round"
-        />
+        <path d={headPath} fill={`url(#${rs.uid}-crayon-grain)`} />
+        <g fill="none" stroke={rs.contour} strokeOpacity={0.78} strokeLinecap="round">
+          <RoseInterior radius={diameter / 2} seed={mini.contours[0]} rs={rs} mode={mode} birthDelay={delayOverride ?? 0} />
+        </g>
       </g>
     </g>
   );

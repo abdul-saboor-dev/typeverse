@@ -5,7 +5,7 @@
  * cache name is versioned; the previous version is kept so an
  * already-open tab can still load its lazy world/panel chunks
  * after a deploy. Nothing cross-origin is cached. */
-const CACHE = 'typeverse-v124';
+const CACHE = 'typeverse-v125';
 const CORE = [
   '/',
   '/index.html',
