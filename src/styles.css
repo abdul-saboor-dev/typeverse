@@ -3575,8 +3575,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   from { opacity: 0.16; }
   to { opacity: 0.42; }
 }
-.cosmic-spacecraft-station { animation: cosmic-craft-cross 74s linear -18s infinite both; }
-.cosmic-spacecraft-probe { animation: cosmic-craft-return 96s linear -52s infinite both; }
+.cosmic-spacecraft-station { animation: cosmic-craft-cross 118s linear -20s infinite both; }
+.cosmic-spacecraft-probe { animation: cosmic-craft-return 142s linear -80s infinite both; }
 .cosmic-craft-summon { animation: cosmic-craft-summon 8.5s cubic-bezier(0.3, 0.1, 0.4, 1) both; }
 @keyframes cosmic-craft-summon {
   0% { transform: translateX(0) translateY(0); opacity: 0; }
@@ -3592,18 +3592,18 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   to { transform: translate(9px, -3px); }
 }
 @keyframes cosmic-craft-cross {
-  0% { transform: translateX(-180px) translateY(0); opacity: 0; }
-  6% { opacity: 0.92; }
-  46% { transform: translateX(52vw) translateY(16px); opacity: 0.92; }
-  58% { opacity: 0; }
-  100% { transform: translateX(112vw) translateY(24px); opacity: 0; }
+  0% { transform: translateX(-220px) translateY(0); opacity: 0; }
+  3% { opacity: 1; }
+  17% { transform: translateX(112vw) translateY(18px); opacity: 1; }
+  19% { opacity: 0; }
+  100% { transform: translateX(112vw) translateY(18px); opacity: 0; }
 }
 @keyframes cosmic-craft-return {
-  0% { transform: translateX(180px) translateY(0); opacity: 0; }
-  7% { opacity: 0.88; }
-  44% { transform: translateX(-54vw) translateY(-14px); opacity: 0.88; }
-  56% { opacity: 0; }
-  100% { transform: translateX(-112vw) translateY(-20px); opacity: 0; }
+  0% { transform: translateX(220px) translateY(0); opacity: 0; }
+  3% { opacity: 1; }
+  15% { transform: translateX(-112vw) translateY(-16px); opacity: 1; }
+  17% { opacity: 0; }
+  100% { transform: translateX(-112vw) translateY(-16px); opacity: 0; }
 }
 .cosmic-craft-light { animation: cosmic-craft-light 1.9s ease-in-out infinite; }
 @keyframes cosmic-craft-light {

@@ -55,12 +55,12 @@ export const SOLAR_BODIES: Record<SolarBodyId, SolarBodySpec> = {
   mercury: { name: 'Mercury', radius: 0.3, period: 5.6, hero: false, moons: 0 },
   venus: { name: 'Venus', radius: 0.45, period: 6.6, hero: false, moons: 0 },
   earth: { name: 'Earth', radius: 0.49, period: 7.6, hero: true, moons: 1 },
-  mars: { name: 'Mars', radius: 0.37, period: 8.6, hero: false, moons: 1 },
-  jupiter: { name: 'Jupiter', radius: 0.66, period: 11.4, hero: true, moons: 3 },
-  saturn: { name: 'Saturn', radius: 0.57, period: 13.2, hero: true, moons: 2 },
-  uranus: { name: 'Uranus', radius: 0.48, period: 15, hero: false, moons: 1 },
-  neptune: { name: 'Neptune', radius: 0.51, period: 16.8, hero: true, moons: 1 },
-  pluto: { name: 'Pluto', radius: 0.28, period: 19.5, hero: false, moons: 1 },
+  mars: { name: 'Mars', radius: 0.37, period: 8.6, hero: false, moons: 0 },
+  jupiter: { name: 'Jupiter', radius: 0.58, period: 11.4, hero: true, moons: 2 },
+  saturn: { name: 'Saturn', radius: 0.54, period: 13.2, hero: true, moons: 1 },
+  uranus: { name: 'Uranus', radius: 0.46, period: 15, hero: false, moons: 0 },
+  neptune: { name: 'Neptune', radius: 0.49, period: 16.8, hero: true, moons: 0 },
+  pluto: { name: 'Pluto', radius: 0.27, period: 19.5, hero: false, moons: 0 },
   ceres: { name: 'Ceres', radius: 0.24, period: 10.2, hero: false, moons: 0 },
   eris: { name: 'Eris', radius: 0.25, period: 18.4, hero: false, moons: 0 },
   haumea: { name: 'Haumea', radius: 0.24, period: 17.6, hero: false, moons: 0 },
@@ -257,28 +257,26 @@ function generateSystem(
   // baseline, pushed out over letter edges and gaps. The old
   // centres sat inside the glyph band, so discs embedded in
   // counters and revolving carried them through the type.
-  const below = anchor.index % 3 === 2;
-  const side = (anchor.index % 2 === 0 ? -1 : 1) * (rng() < 0.18 ? -1 : 1);
-  const centre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.5, 0.86),
-    y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.72, 1.08)
-      : -X_HEIGHT * range(rng, 1.48, 1.86)),
-  };
-  // The orbit circles a shelf anchor beside the letter, not the
-  // glyph centre, so a full revolution stays on the silhouette:
-  // over the top, around the edge, below the baseline.
+  // Solar parade composition (v107): the first nine worlds
+  // ride one readable arc above the word in sequence, the
+  // next nine answer below it, then the rhythm repeats.
+  // Bodies stay over their own letter (small seeded offset
+  // only), so order reads left to right even in an 18-letter
+  // phrase and nothing drifts under the chrome at the edges.
+  const below = Math.floor(ordinal / 9) % 2 === 1;
+  const wave = Math.sin((ordinal % 9) / 8 * Math.PI);
+  const shelfY = below
+    ? X_HEIGHT * (0.82 + wave * 0.14)
+    : -X_HEIGHT * (1.42 + wave * 0.14 + (spec.hero ? 0.04 : 0));
   const orbitCentre: Point = {
-    x: anchor.x + side * anchor.width * range(rng, 0.3, 0.48),
-    y: anchor.y + (below ? X_HEIGHT * 0.84 : -X_HEIGHT * 1.58),
+    x: anchor.x + range(rng, -0.08, 0.08) * anchor.width,
+    y: anchor.y + shelfY,
   };
-  const orbitRx = Math.max(anchor.width * range(rng, 0.54, 0.74), X_HEIGHT * (spec.hero ? 0.68 : 0.54));
-  const orbitRy = orbitRx * range(rng, 0.4, 0.52);
-  const orbitTilt = planet === 'pluto' ? -32 : range(rng, -14, 14) + (below ? 5 : -5);
-  const bodyAngle = Math.atan2(
-    (centre.y - orbitCentre.y) / Math.max(1, orbitRy),
-    (centre.x - orbitCentre.x) / Math.max(1, orbitRx),
-  );
+  const orbitRx = Math.min(anchor.width * 0.42, X_HEIGHT * 0.46);
+  const orbitRy = orbitRx * 0.48;
+  const orbitTilt = planet === 'pluto' ? -32 : range(rng, -7, 7);
+  const bodyAngle = (below ? Math.PI / 2 : -Math.PI / 2)
+    + range(rng, -0.32, 0.32);
   const body = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, bodyAngle);
 
   const kind: CosmicBodyKind = planet === 'saturn' || planet === 'uranus'
@@ -315,37 +313,20 @@ function generateSystem(
   // tapering, so long phrases stay planted like Bloom). They
   // sit on the opposite shelf from the main body, out over the
   // neighbouring gap, and revolve with the system.
-  const companionCount = ordinal % 2 === 1 || ordinal % 6 === 5 ? 1 : 0;
+  const companionCount = ordinal % 9 === 8 || ordinal % 7 === 3 ? 1 : 0;
   const companions: CosmicCompanion[] = Array.from(
     { length: companionCount },
-    (_, i) => {
-      const kindRoll = rng();
-      // First companion clusters against the main body along
-      // the shelf, like a Bloom companion head. The second, on
-      // every third letter, carries the opposite shelf near
-      // the letter edge. Random opposite placement piled
-      // companions from neighbouring letters into one blob.
-      const clustered = i === 0;
-      const shelfY = below
-        ? -X_HEIGHT * range(rng, 1.32, 1.58)
-        : X_HEIGHT * range(rng, 0.6, 0.88);
-      return {
-        kind: (ordinal % 6 === 5 ? 'broken-star'
-          : kindRoll < 0.55 ? 'asteroid' : 'moon') as CosmicBodyKind,
-        dx: clustered
-          ? side * anchor.width * range(rng, 0.62, 0.95)
-          : -side * anchor.width * range(rng, 1.05, 1.35),
-        dy: clustered
-          ? (below ? -1 : 1) * X_HEIGHT * range(rng, 0.18, 0.42)
-          : (anchor.y + shelfY) - body.y,
-        radius: X_HEIGHT * (ordinal % 6 === 5 ? range(rng, 0.23, 0.29) : range(rng, 0.1, 0.16)),
-        tone: ((anchor.index + i + 1) % 4) as CosmicCompanion['tone'],
-        ringTilt: range(rng, -26, -12) * (rng() < 0.5 ? 1 : -1),
-        phase: range(rng, 0, Math.PI * 2),
-      };
-    },
+    (_, i) => ({
+      kind: (ordinal % 9 === 8 ? 'broken-star' : 'asteroid') as CosmicBodyKind,
+      dx: anchor.width * range(rng, 0.42, 0.58),
+      dy: (below ? -1 : 1) * X_HEIGHT * range(rng, 0.34, 0.48),
+      radius: X_HEIGHT * (ordinal % 9 === 8 ? 0.19 : range(rng, 0.07, 0.1)),
+      tone: ((anchor.index + i + 1) % 4) as CosmicCompanion['tone'],
+      ringTilt: range(rng, -26, -12),
+      phase: range(rng, 0, Math.PI * 2),
+    }),
   );
-  const sparks = Array.from({ length: ordinal % 4 === 2 ? 1 : 0 }, () => {
+  const sparks = Array.from({ length: 0 }, () => {
     const angle = range(rng, 0, Math.PI * 2);
     const point = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, angle);
     return {
@@ -373,7 +354,7 @@ function generateSystem(
     radius,
     tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as CosmicSystem['tone'],
     depth,
-    orbitStyle: hero ? (planet === 'jupiter' || planet === 'saturn' ? 'full' : 'arc') : 'none',
+    orbitStyle: hero ? 'arc' : 'none',
     ringScale: planet === 'saturn' ? 1.9 : planet === 'uranus' ? 1.55 : 1,
     bands,
     craters,
@@ -385,7 +366,7 @@ function generateSystem(
     nebulaTone: rng() < 0.5 ? 0 : 1,
     // Small and medium bodies weave in front on two of three
     // letters; hero discs stay behind so counters stay open.
-    layer: !hero && radius < X_HEIGHT * 0.4 && ordinal % 3 === 0 ? 'front' : 'back',
+    layer: !hero && ordinal % 3 === 0 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -483,7 +464,7 @@ function generateField(
       size: roll < 0.16 ? range(rng, 6, 9.5) : range(rng, 2, 6.8),
       depth: range(rng, 0.15, 1),
       phase: range(rng, 0, Math.PI * 2),
-      shape: (roll < 0.035 ? 1 : roll < 0.07 ? 2 : 0) as FieldStar['shape'],
+      shape: 0 as FieldStar['shape'],
     });
   }
   // Wrapped lines get their own quieter field. Line one stays
@@ -504,7 +485,7 @@ function generateField(
         size: roll < 0.12 ? range(rng, 6, 11) : range(rng, 1.8, 5.6),
         depth: range(rng, 0.15, 1),
         phase: range(rng, 0, Math.PI * 2),
-        shape: (roll < 0.03 ? 1 : roll < 0.06 ? 2 : 0) as FieldStar['shape'],
+        shape: 0 as FieldStar['shape'],
       });
     }
   }
@@ -607,23 +588,9 @@ export function generateCosmicScene(
     }
   });
 
+  // v107: no connecting lines anywhere. Sequence and
+  // negative space carry the composition, not chart string.
   const links: ConstellationLink[] = [];
-  // Visual neighbours per line, like Bloom: a logical span at a
-  // direction boundary slashed across intervening glyphs.
-  for (const y of [...new Set(letterAnchors.map((anchor) => anchor.y))]) {
-    const visual = systems
-      .map((system, i) => ({ system, anchor: letterAnchors[i] }))
-      .filter(({ anchor }) => anchor.y === y)
-      .sort((a, b) => a.anchor.x - b.anchor.x);
-    for (let i = 0; i < visual.length - 1; i += 1) {
-      const [from, to] = visual[i].system.characterIndex < visual[i + 1].system.characterIndex
-        ? [visual[i].system, visual[i + 1].system]
-        : [visual[i + 1].system, visual[i].system];
-      const bridgesGap = anchors.some((anchor) => anchor.char === ' '
-        && anchor.index > from.characterIndex && anchor.index < to.characterIndex);
-      links.push(cachedLink(from, to, seed, bridgesGap));
-    }
-  }
 
   const tails: CosmicTail[] = [];
   if (systems.length > 0) {

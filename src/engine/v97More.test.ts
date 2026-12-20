@@ -97,6 +97,6 @@ describe('v97 seamless visible loop video', () => {
   });
 
   it('bumps the service worker cache to v97', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });

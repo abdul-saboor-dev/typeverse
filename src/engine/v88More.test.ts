@@ -11,7 +11,7 @@ describe('v88 cosmic has no vines', () => {
   it('constellation spans are straight chart segments, M/L only', () => {
     for (const text of ['Typeverse', 'bloom garden', 'ABDUL SABOOR', 'orbit ']) {
       const scene = generateCosmicScene(text, 7, undefined, 980);
-      expect(scene.links.length).toBeGreaterThan(0);
+      expect(scene.links).toHaveLength(0); // v107: lines removed
       for (const link of scene.links) {
         const path = constellationPath(link.points);
         expect(path).not.toMatch(CURVE);
@@ -39,13 +39,12 @@ describe('v88 cosmic has no vines', () => {
   it('renderer draws chart segments, no smooth path helper remains', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).not.toContain('smoothPath');
-    expect(cosmic).toContain('data-constellations="background"');
-    expect(cosmic).toContain('strokeLinejoin="miter"');
+    expect(cosmic).not.toContain('data-constellations');
   });
 
   it('space gap still bridges and growth ids still cover links', () => {
     const bridged = generateCosmicScene('bloom garden', 5);
-    expect(bridged.links.some((link) => link.bridgesGap)).toBe(true);
+    expect(bridged.links).toHaveLength(0);
     const ids = cosmicGrowthIds(bridged);
     for (const link of bridged.links) expect(ids).toContain(link.id);
     const gap = generateCosmicScene('bloom ', 5);
@@ -57,11 +56,11 @@ describe('v88 cosmic has no vines', () => {
     const moons = scene.systems.reduce((sum, s) => sum + s.moons.length, 0);
     const sparks = scene.systems.reduce((sum, s) => sum + s.sparks.length, 0);
     expect(scene.systems).toHaveLength(9);
-    expect(moons).toBeGreaterThanOrEqual(9);
+    expect(moons).toBe(4); // v107: real moons only, no grey ball clutter
     expect(sparks).toBeLessThanOrEqual(4);
   });
 
   it('bumps the service worker cache to v88', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });

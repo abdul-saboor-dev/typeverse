@@ -60,10 +60,10 @@ describe('v89 constant wind and revolving', () => {
     expect(cosmic).toContain('prefers-reduced-motion: reduce');
     expect(cosmic).toContain('visibilitychange');
     expect(cosmic).toContain('requestAnimationFrame');
-    expect(cosmic).toContain('data-link-from');
+    expect(cosmic).not.toContain('data-link-from'); // v107 lines removed
   });
 
   it('bumps the service worker cache to v89', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });

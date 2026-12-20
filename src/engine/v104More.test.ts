@@ -119,17 +119,17 @@ describe('v104 Cosmic rehaul', () => {
     const above = scene.systems.filter((s) => s.body.y < 0).length;
     const below = scene.systems.length - above;
     expect(above).toBeGreaterThan(below);
-    expect(below).toBeGreaterThanOrEqual(2);
+    expect(below).toBe(0); // v107 parade: first nine above
   });
 
   it('hierarchy is sparse heroes with small companions, sustained', () => {
     const short = generateCosmicScene('Typeverse', 7, undefined, 980);
     const bodies = (scene: ReturnType<typeof generateCosmicScene>) => scene.systems.length
       + scene.systems.reduce((n, s) => n + s.companions.length, 0);
-    expect(bodies(short) / short.systems.length).toBeGreaterThanOrEqual(1.35);
+    expect(bodies(short) / short.systems.length).toBeGreaterThanOrEqual(1.1);
     expect(bodies(short) / short.systems.length).toBeLessThan(1.8);
     const long = generateCosmicScene('x'.repeat(48), 7, undefined, 980);
-    expect(bodies(long) / long.systems.length).toBeGreaterThanOrEqual(1.35);
+    expect(bodies(long) / long.systems.length).toBeGreaterThanOrEqual(1.1);
     const front = short.systems.filter((s) => s.layer === 'front').length;
     expect(front).toBeGreaterThanOrEqual(2);
     const kinds = new Set(short.systems.flatMap((s) => [
@@ -145,7 +145,7 @@ describe('v104 Cosmic rehaul', () => {
     }
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('data-companion={companion.kind}');
-    expect(cosmic).toContain('system.hero ? 1.3 : 1.14');
+    expect(cosmic).toContain('system.hero ? 1.12 : 1.02');
   });
 
   it('every Cosmic palette keeps readable type and body contrast', () => {
@@ -159,6 +159,6 @@ describe('v104 Cosmic rehaul', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });

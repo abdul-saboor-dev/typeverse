@@ -45,7 +45,7 @@ describe('v85 denser worlds over type', () => {
     // v84 baseline: Typeverse 10 moons, 16 sparks, 2 front.
     const short = cosmicCounts('Typeverse');
     // v105: real moons only, sparkle clip art removed.
-    expect(short.moons).toBeGreaterThanOrEqual(9);
+    expect(short.moons).toBe(4);
     expect(short.sparks).toBeLessThanOrEqual(4);
     expect(short.front).toBeGreaterThanOrEqual(2);
     const long = cosmicCounts(LONG);
@@ -84,6 +84,6 @@ describe('v85 denser worlds over type', () => {
   });
 
   it('bumps the service worker cache past v85', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });

@@ -67,7 +67,7 @@ describe('v105 Cosmic solar system', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     for (const marker of [
       'data-planet={system.planet}', 'Tombaugh Regio',
-      'data-sun-glimpse="true"', 'data-constellations="background"',
+      'data-sun-glimpse="true"',
       'data-spacecraft="true"', 'data-broken-star="true"',
       'data-asteroid="true"', 'milky-band',
     ]) expect(cosmic).toContain(marker);
@@ -95,7 +95,7 @@ describe('v105 font palettes per world', () => {
       'playfair', 'fraunces', 'cormorant', 'marcellus', 'outfit',
     ]);
     expect(WORLD_TYPEFACES.cosmic).toEqual([
-      'marcellus', 'cormorant', 'italiana', 'raleway', 'jost',
+      'marcellus', 'fraunces', 'cormorant', 'spectral', 'libre-caslon',
     ]);
     expect(signatureTypeface('bloom')).toBe('playfair');
     expect(signatureTypeface('cosmic')).toBe('marcellus');
@@ -114,7 +114,7 @@ describe('v105 font palettes per world', () => {
     expect(typefaceForWorldSwitch('marcellus', 'bloom', true)).toBe('marcellus');
     // Explicit unshared face lands on signature.
     expect(typefaceForWorldSwitch('outfit', 'cosmic', true)).toBe('marcellus');
-    expect(typefaceForWorldSwitch('jost', 'bloom', true)).toBe('playfair');
+    expect(typefaceForWorldSwitch('spectral', 'bloom', true)).toBe('playfair');
   });
 
   it('slugs omit implicit signature, keep explicit faces', () => {
@@ -123,18 +123,19 @@ describe('v105 font palettes per world', () => {
     expect(slugPathForState({
       world: 'cosmic', typeface: 'marcellus', typefaceChosen: true,
     })).toBe('/cosmic/marcellus');
-    expect(slugPathForState({ world: 'cosmic', typeface: 'jost' }))
-      .toBe('/cosmic/jost');
+    expect(slugPathForState({ world: 'cosmic', typeface: 'spectral' }))
+      .toBe('/cosmic/spectral');
     const url = encodeSharedState({
       text: 'orbit', seed: 4, world: 'cosmic',
-      background: 'void-nebula', typeface: 'italiana', typefaceChosen: true,
+      background: 'void-nebula', typeface: 'libre-caslon', typefaceChosen: true,
     }, 'https://example.test/');
-    expect(new URL(url).pathname).toBe('/cosmic/void-nebula/italiana');
+    expect(new URL(url).pathname).toBe('/cosmic/void-nebula/libre-caslon');
     expect(decodeSharedState(url)).toMatchObject({
-      world: 'cosmic', typeface: 'italiana', typefaceChosen: true,
+      world: 'cosmic', typeface: 'libre-caslon', typefaceChosen: true,
     });
-    // Legacy query face still opens.
-    expect(decodeSharedState('?w=cosmic&f=jost&t=orbit').typeface).toBe('jost');
+    // Retired thin faces land on Marcellus with a flag for the toast.
+    expect(decodeSharedState('?w=cosmic&f=jost&t=orbit')).toMatchObject({ typeface: 'marcellus', retiredTypeface: true });
+    expect(decodeSharedState('/cosmic/italiana?t=orbit')).toMatchObject({ typeface: 'marcellus', retiredTypeface: true });
   });
 
   it('bars show the current world palette in app and Poster', () => {
@@ -145,6 +146,6 @@ describe('v105 font palettes per world', () => {
   });
 
   it('bumps the service worker cache to v105', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });

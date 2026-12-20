@@ -17,12 +17,12 @@ describe('v92 typefaces', () => {
   it('keeps curated faces per world, Playfair Bloom default', () => {
     expect(TYPEFACE_ORDER).toEqual([
       'playfair', 'fraunces', 'cormorant', 'marcellus', 'outfit',
-      'italiana', 'raleway', 'jost',
+      'spectral', 'libre-caslon',
     ]);
     for (const id of TYPEFACE_ORDER) {
       expect(TYPEFACES[id].latinFile).toMatch(/^\/fonts\/.+\.woff2$/);
       expect(TYPEFACES[id].extFile).toMatch(/^\/fonts\/.+-ext\.woff2$/);
-      expect(TYPEFACES[id].scale).toBeGreaterThanOrEqual(1);
+      expect(TYPEFACES[id].scale).toBeGreaterThanOrEqual(0.9);
     }
     expect(resolveTypefaceId(null)).toBe('playfair');
     expect(resolveTypefaceId('bogus')).toBe('playfair');
@@ -95,6 +95,6 @@ describe('v92 typefaces', () => {
   });
 
   it('bumps the service worker cache to v92', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });
