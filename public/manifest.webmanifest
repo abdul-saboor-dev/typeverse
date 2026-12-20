@@ -88,5 +88,13 @@
   "start_url": "/",
   "theme_color": "#170a0e",
   "lang": "en",
-  "dir": "ltr"
+  "dir": "ltr",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "handle_links": "preferred"
 }
