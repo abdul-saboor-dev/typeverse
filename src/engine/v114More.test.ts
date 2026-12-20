@@ -118,7 +118,7 @@ describe('v114 Bloom themed garden background', () => {
 
   it('stills ambient garden motion under reduced motion', () => {
     const css = readFileSync('src/styles.css', 'utf8');
-    const reduced = css.slice(css.indexOf('.garden-canopy-sway { animation:'));
+    const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
     for (const cls of [
       'garden-canopy-sway', 'garden-hanging-sway', 'garden-rays',
       'garden-pollen-drift', 'garden-petal-drift',
@@ -144,6 +144,6 @@ describe('v114 Bloom themed garden background', () => {
 
   it('bumps the service worker to v114', () => {
     expect(readFileSync('public/sw.js', 'utf8'))
-      .toContain("const CACHE = 'typeverse-v115'");
+      .toContain("const CACHE = 'typeverse-v116'");
   });
 });

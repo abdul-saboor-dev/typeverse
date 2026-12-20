@@ -137,7 +137,7 @@ export function applyStyleUrl(
   const slug = parseSlugPath(url.pathname);
   const worldParam = url.searchParams.get('w');
   url.pathname = slugPathForState({
-    world: slug.world ?? (worldParam === 'cosmic' || worldParam === 'autumn' ? worldParam : 'bloom'),
+    world: slug.world ?? (worldParam === 'cosmic' ? 'cosmic' : 'bloom'),
     // Null means the palette is only a world signature default.
     // Writing it would turn that default into an explicit
     // choice after reload, changing world-switch behaviour.

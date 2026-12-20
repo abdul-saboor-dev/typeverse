@@ -39,7 +39,7 @@ describe('v43 polish shell', () => {
     expect(manifest.icons.map((icon: { purpose: string }) => icon.purpose))
       .toEqual(['any', 'any', 'any', 'any', 'maskable']);
     expect(manifest.shortcuts.map((shortcut: { url: string }) => shortcut.url))
-      .toEqual(['/bloom', '/cosmic', '/autumn', '/poster']);
+      .toEqual(['/bloom', '/cosmic', '/poster']);
   });
 
   it('carries canonical, social, security and fallback metadata', () => {
@@ -62,7 +62,7 @@ describe('v43 polish shell', () => {
 
   it('keeps offline caching network-first for navigations', () => {
     const worker = text('public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v115'");
+    expect(worker).toContain("const CACHE = 'typeverse-v116'");
     expect(worker).toContain('playfair-500-ext.woff2');
     expect(worker).toContain("request.mode === 'navigate'");
     expect(worker).toContain('ignoreSearch: true');

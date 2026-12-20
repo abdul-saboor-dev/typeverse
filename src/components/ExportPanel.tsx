@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
-import { AutumnScene } from './AutumnScene';
 import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
-import { autumnGrowthIds, generateAutumnScene } from '../engine/autumn';
 import type { WorldId } from '../engine/world';
 import {
   condenseWidths,
@@ -286,9 +284,7 @@ export function ExportPanel({
     const entries = prepared.map(({ line, glyphs, fitInfo }, index) => {
       const scene = world === 'cosmic'
         ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
-        : world === 'autumn'
-          ? generateAutumnScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
-          : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
+        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
       const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
       const scale = Math.min(
         lineWidth > 0 ? (spec.width * 0.88) / lineWidth : fitInfo.scale,
@@ -312,9 +308,7 @@ export function ExportPanel({
         viewBox: { x: 0, y: 0, width: spec.width, height: bandHeight },
         stillIds: new Set(world === 'cosmic'
           ? cosmicGrowthIds(scene as ReturnType<typeof generateCosmicScene>)
-          : world === 'autumn'
-            ? autumnGrowthIds(scene as ReturnType<typeof generateAutumnScene>)
-            : growthIds(scene as ReturnType<typeof generateBloomScene>)),
+          : growthIds(scene as ReturnType<typeof generateBloomScene>)),
         prunedLineIds: mapPrunedIdsForLine(prunedIds, text, lines, index, seed, new Set((scene as { tails?: { id: string }[] }).tails?.map((tail) => tail.id) ?? [])),
       };
     });
@@ -716,9 +710,6 @@ export function ExportPanel({
     if (world === 'cosmic') {
       return <CosmicScene ref={ref} scene={scene as ReturnType<typeof generateCosmicScene>} {...common} />;
     }
-    if (world === 'autumn') {
-      return <AutumnScene ref={ref} scene={scene as ReturnType<typeof generateAutumnScene>} ambient={false} {...common} />;
-    }
     return (
       <BloomScene
         ref={ref}
@@ -739,7 +730,7 @@ export function ExportPanel({
       className="export-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={world === 'cosmic' ? 'Export system' : world === 'autumn' ? 'Export autumn leaves' : 'Export garden'}
+      aria-label={world === 'cosmic' ? 'Export system' : 'Export garden'}
       onMouseDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (exporting) announce('Cancel the export before closing Export');
@@ -862,7 +853,7 @@ export function ExportPanel({
                 className={item.id === motion ? 'pill selected-chip' : 'pill'}
                 aria-pressed={item.id === motion}
                 disabled={Boolean(exporting)}
-                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Artwork reveals and opens over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop in reading direction' }[item.id] : world === 'autumn' ? { sway: 'Leaves fall, sway and turn over a still forest, then return home', grow: 'Leaves open and settle over a still forest, then rest', typed: 'Leaves reveal over a still forest in reading direction' }[item.id] : EXPORT_MOTION_HELP[item.id]}
+                title={world === 'cosmic' ? { sway: 'Whole artwork drifts on an ellipse, best for a calm loop', grow: 'Artwork reveals and opens over a still backdrop, then settles', typed: 'Artwork reveals over a still backdrop in reading direction' }[item.id] : EXPORT_MOTION_HELP[item.id]}
                 onClick={() => { setMotion(item.id); setExportError(''); setPreviewPaused(false); setPreviewNonce((n) => n + 1); }}
               >
                 {exportMotionLabel(item.id, world)}

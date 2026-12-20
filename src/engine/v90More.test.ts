@@ -18,24 +18,22 @@ import {
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-describe('v90 worlds, Autumn joined in v115', () => {
-  it('narrows the world type and selector to Bloom, Cosmic and Autumn', () => {
-    expect(WORLD_ORDER).toEqual(['bloom', 'cosmic', 'autumn']);
-    expect(WORLD_LABELS).toEqual({ bloom: 'Bloom', cosmic: 'Cosmic', autumn: 'Autumn' });
+describe('v90 two worlds', () => {
+  it('narrows the world type and selector to Bloom and Cosmic', () => {
+    expect(WORLD_ORDER).toEqual(['bloom', 'cosmic']);
+    expect(WORLD_LABELS).toEqual({ bloom: 'Bloom', cosmic: 'Cosmic' });
     expect(isWorldId('bloom')).toBe(true);
     expect(isWorldId('cosmic')).toBe(true);
     expect(isWorldId('ember')).toBe(false);
     const world = read('./world.ts');
-    expect(world).toContain("export type WorldId = 'bloom' | 'cosmic' | 'autumn';");
+    expect(world).toContain("export type WorldId = 'bloom' | 'cosmic';");
     const app = read('../App.tsx');
     expect(app).toContain('>bloom</button>');
     expect(app).toContain('>cosmic</button>');
-    expect(app).toContain('>autumn</button>');
     expect(app).not.toContain('Alt+F');
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('>Bloom</button>');
     expect(poster).toContain('>Cosmic</button>');
-    expect(poster).toContain('>Autumn</button>');
   });
 
   it('lands retired world links in Cosmic with words, seed and style intact', () => {
@@ -101,23 +99,21 @@ describe('v90 worlds, Autumn joined in v115', () => {
     const app = read('../App.tsx');
     expect(app).toContain('guardWorldId(stored.world)');
     expect(app).toContain('guardWorldId(storedNext.world)');
-    expect(app).toContain('That world retired. Your words opened in Cosmic');
+    expect(app).toContain('That world retired. Your words opened in');
   });
 
-  it('keeps poster presets, visitor labels and visitor words per world', () => {
+  it('keeps poster presets, visitor labels and visitor words two-world', () => {
     expect(POSTER_PRESETS.map((preset) => preset.id)).toEqual([
       'breathe', 'grow-wither', 'typed', 'gust', 'reach', 'scatter', 'visitor',
     ]);
     expect(POSTER_PRESETS.map((preset) => preset.durationSeconds))
       .toEqual([3, 6, 5, 4, 6, 6, 7]);
-    expect(Object.keys(POSTER_MOTION_COPY)).toEqual(['bloom', 'cosmic', 'autumn']);
+    expect(Object.keys(POSTER_MOTION_COPY)).toEqual(['bloom', 'cosmic']);
     expect(POSTER_MOTION_COPY.bloom.visitor.label).toBe('Butterfly visit');
     expect(POSTER_MOTION_COPY.cosmic.visitor.label).toBe('Spaceship visit');
-    expect(POSTER_MOTION_COPY.autumn.visitor.label).toBe('Squirrel visit');
     expect(exportMotionLabel('sway', 'bloom')).toBe('Garden sway');
     expect(exportMotionLabel('sway', 'cosmic')).toBe('Orbit drift');
-    expect(exportMotionLabel('sway', 'autumn')).toBe('Leaf fall');
-    for (const word of ['bloom', 'cosmic', 'autumn', 'typeverse', 'devjunex', 'butterfly', 'spaceship', 'squirrel']) {
+    for (const word of ['bloom', 'cosmic', 'typeverse', 'devjunex', 'butterfly', 'spaceship']) {
       expect(isVisitorWord(word), word).toBe(true);
     }
     for (const word of ['ember', 'firefly', 'fireflies']) {
@@ -139,6 +135,6 @@ describe('v90 worlds, Autumn joined in v115', () => {
   });
 
   it('bumps the service worker cache to v90', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v115'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v116'");
   });
 });

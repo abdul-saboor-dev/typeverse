@@ -5,7 +5,7 @@
     "creativity",
     "design"
   ],
-  "description": "Typeverse (Typeverse Hazel) is living typography by Abdul Saboor: type a word and watch Bloom roses, Cosmic planets or Autumn leaves grow around it, then export a loop, still or vector.",
+  "description": "Typeverse (Typeverse Hazel) is living typography by Abdul Saboor: type a word and watch Bloom roses or Cosmic planets grow around it, then export a loop, still or vector.",
   "display": "standalone",
   "icons": [
     {
@@ -63,19 +63,6 @@
       "short_name": "Cosmic",
       "description": "Orbit planets and constellations around your words in Typeverse Cosmic",
       "url": "/cosmic",
-      "icons": [
-        {
-          "sizes": "192x192",
-          "src": "/icons/icon-192.png",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Autumn",
-      "short_name": "Autumn",
-      "description": "Grow falling autumn leaves around your words in Typeverse Autumn",
-      "url": "/autumn",
       "icons": [
         {
           "sizes": "192x192",

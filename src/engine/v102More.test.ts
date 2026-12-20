@@ -34,7 +34,7 @@ describe('v102 favicon', () => {
     expect(srcs).toContain('/icons/android-chrome-512x512.png');
     expect(srcs).toContain('/icons/maskable-512.png');
     const worker = text('public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v115'");
+    expect(worker).toContain("const CACHE = 'typeverse-v116'");
     expect(worker).toContain("'/favicon.ico'");
   });
 });

@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="description" content="Typeverse, also found as Typeverse Hazel, is living typography by Abdul Saboor. Type a word and watch Bloom roses, Cosmic planets or Autumn leaves grow around your letters, then share the link or export a loop, still or vector." />
-    <meta name="keywords" content="Typeverse, Typeverse Hazel, hazel typeverse, living typography, generative typography, type art, animated typography, Bloom roses, Cosmic planets, Autumn leaves, poster maker, Abdul Saboor" />
+    <meta name="description" content="Typeverse, also found as Typeverse Hazel, is living typography by Abdul Saboor. Type a word and watch Bloom roses or Cosmic planets grow around your letters, then share the link or export a loop, still or vector." />
+    <meta name="keywords" content="Typeverse, Typeverse Hazel, hazel typeverse, living typography, generative typography, type art, animated typography, Bloom roses, Cosmic planets, poster maker, Abdul Saboor" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="googlebot" content="index, follow" />
     <meta name="author" content="Abdul Saboor" />
@@ -21,7 +21,7 @@
     <meta property="og:site_name" content="Typeverse" />
     <meta property="og:title" content="Typeverse Hazel: Type. Watch worlds grow." />
     <meta property="og:locale" content="en_US" />
-    <meta property="og:description" content="Typeverse is living typography by Abdul Saboor. Type a word and watch Bloom roses, Cosmic planets or Autumn leaves grow around it. Share the link or export a loop, still or vector." />
+    <meta property="og:description" content="Typeverse is living typography by Abdul Saboor. Type a word and watch Bloom roses or Cosmic planets grow around it. Share the link or export a loop, still or vector." />
     <meta property="og:url" content="https://typeverse-hazel.vercel.app/" />
     <meta property="og:image" content="https://typeverse-hazel.vercel.app/og-image.png" />
     <meta property="og:image:type" content="image/png" />
@@ -30,10 +30,10 @@
     <meta property="og:image:alt" content="Typeverse lettering in two rows: Bloom roses and vines, and Cosmic planets and orbits" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Typeverse Hazel: Type. Watch worlds grow." />
-    <meta name="twitter:description" content="Living typography by Abdul Saboor: Bloom roses, Cosmic planets or Autumn leaves grow around your words." />
+    <meta name="twitter:description" content="Living typography by Abdul Saboor: Bloom roses or Cosmic planets grow around your words." />
     <meta name="twitter:image:alt" content="Typeverse lettering in two rows: Bloom roses and vines, and Cosmic planets and orbits" />
     <meta name="twitter:title" content="Typeverse: Type. Watch worlds grow." />
-    <meta name="twitter:description" content="Living typography: Bloom roses, Cosmic planets or Autumn leaves grow around your words." />
+    <meta name="twitter:description" content="Living typography: Bloom roses or Cosmic planets grow around your words." />
     <meta name="twitter:image" content="https://typeverse-hazel.vercel.app/og-image.png" />
     <meta name="twitter:image:alt" content="Typeverse lettering with Bloom roses and Cosmic planets" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -49,7 +49,7 @@
           citrus: '#12241a', orchid: '#170d24', moss: '#133a2a', forest: '#133a2a',
           butter: '#ffe9a8', blush: '#fad4d8', sage: '#e9eedb', lagoon: '#04222b',
           plum: '#22102e', aurora: '#061a17', starlight: '#171310', dawn: '#f6e3d3',
-          tomato: '#fad4d8', mono: '#f3eee4', 'maple-dusk': '#1d0f0a', amber: '#2a1708', cider: '#f2dfc2', chestnut: '#241207', ochre: '#e8d29a', russet: '#200d0d', harvest: '#33200a', fog: '#d8d5cc'
+          tomato: '#fad4d8', mono: '#f3eee4'
         };
         var params = new URLSearchParams(window.location.search);
         var segments = window.location.pathname.split('/').filter(Boolean);
@@ -65,16 +65,13 @@
         for (var i = 0; i < segments.length; i++) {
           slugPalette = lookup(segments[i]) || slugPalette;
         }
-        // Any world segment other than Bloom paints its own
-        // signature ground first: Autumn maple dusk, Cosmic
-        // deep sky, retired worlds landing in Cosmic too.
-        var autumn = segments[0] === 'autumn' || params.get('w') === 'autumn';
+        // Any world segment other than Bloom paints the deep
+        // sky first, retired worlds included: they land Cosmic.
         var cosmic = segments.length > 0 && segments[0] !== 'bloom'
-          && segments[0] !== 'poster' && !autumn;
+          && segments[0] !== 'poster';
         var bg = slugPalette || lookup(params.get('p')) || lookup(params.get('bg'))
-          || (autumn ? '#1d0f0a'
-            : params.get('p') || params.get('bg') || cosmic
-              || (params.get('w') && params.get('w') !== 'bloom') ? '#030612' : '#170a0e');
+          || (params.get('p') || params.get('bg') || cosmic
+            || (params.get('w') && params.get('w') !== 'bloom') ? '#030612' : '#170a0e');
         document.documentElement.style.background = bg;
         // No visible boot text: the first paint is the palette
         // colour alone, then the TYPEVERSE typing preloader.
@@ -126,7 +123,7 @@
           "operatingSystem": "Any modern web browser",
           "browserRequirements": "Requires JavaScript",
           "inLanguage": "en",
-          "description": "Living typography by Abdul Saboor. Type a word and watch Bloom roses, Cosmic planets or Autumn leaves grow around your letters, then share the link or export a loop, still or vector.",
+          "description": "Living typography by Abdul Saboor. Type a word and watch Bloom roses or Cosmic planets grow around your letters, then share the link or export a loop, still or vector.",
           "image": "https://typeverse-hazel.vercel.app/og-image.png",
           "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
           "author": { "@id": "https://abdulsaboor.is-a.dev/#person" },
@@ -146,9 +143,9 @@
     <div id="root"></div>
     <section class="seo-about" aria-label="About Typeverse">
       <h1>Typeverse Hazel: living typography by Abdul Saboor</h1>
-      <p>Typeverse, also found as Typeverse Hazel, turns typed words into living artwork. In <a href="/bloom">Bloom</a>, roses, leaves and a weaving vine grow around your letters. In <a href="/cosmic">Cosmic</a>, planets, moons and rings revolve around them. In <a href="/autumn">Autumn</a>, maple, oak and birch leaves cluster on bare branches and keep falling, with a squirrel scampering through. Switch palettes like <a href="/bloom/butter">Butter</a>, <a href="/cosmic/void-nebula">Void Nebula</a> and <a href="/autumn/maple-dusk">Maple Dusk</a>, with typefaces from Playfair to Cormorant, then share the exact link or open the <a href="/poster">Poster studio</a> to export a seamless loop video, still PNG or vector SVG. A project by <a href="https://abdulsaboor.is-a.dev">Abdul Saboor</a>.</p>
+      <p>Typeverse, also found as Typeverse Hazel, turns typed words into living artwork. In <a href="/bloom">Bloom</a>, roses, leaves and a weaving vine grow around your letters. In <a href="/cosmic">Cosmic</a>, planets, moons, rings and constellations orbit them. Switch palettes like <a href="/bloom/butter">Butter</a> and <a href="/cosmic/void-nebula">Void Nebula</a>, with typefaces from Playfair to Cormorant, then share the exact link or open the <a href="/poster">Poster studio</a> to export a seamless loop video, still PNG or vector SVG. A project by <a href="https://abdulsaboor.is-a.dev">Abdul Saboor</a>.</p>
       <h2>Type a word. Watch a world grow.</h2>
-      <p>Every garden, system and leaf fall is generated from your words and a seed, so a shared Typeverse link regrows the same artwork for whoever opens it.</p>
+      <p>Every garden and system is generated from your words and a seed, so a shared Typeverse link regrows the same artwork for whoever opens it.</p>
     </section>
     <style>
       .seo-about{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
@@ -156,7 +153,7 @@
     <noscript>
       <div class="noscript-fallback">
         <h1>Typeverse Hazel: living typography</h1>
-        <p>Typeverse needs JavaScript to grow Bloom roses, Cosmic planets and Autumn leaves around your words. Please enable JavaScript and reload. A project by Abdul Saboor.</p>
+        <p>Typeverse needs JavaScript to grow Bloom roses and Cosmic planets around your words. Please enable JavaScript and reload. A project by Abdul Saboor.</p>
       </div>
     </noscript>
     <style>
