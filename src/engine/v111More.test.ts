@@ -38,7 +38,7 @@ describe('v111 slim layout, ship exit, astronaut visitor', () => {
     expect(css).toContain('translateX(-114vw)');
     // Removal timer outlasts the 9s crossing animation.
     const app = read('../App.tsx');
-    expect(app).toContain('motionDuration(9300');
+    expect(app).toContain('? 15500 : 9300');
     expect(app).not.toContain('motionDuration(4700');
     expect(css).toContain('cosmic-craft-summon 9s');
     // Smaller craft, path below the top chrome.
@@ -50,29 +50,22 @@ describe('v111 slim layout, ship exit, astronaut visitor', () => {
     expect(scene).toContain('h * 0.3');
   });
 
-  it('astronaut visitor wanders with gravity and exits the edge', () => {
+  it('astronaut visitor wanders with gravity and recedes', () => {
     const scene = read('../components/CosmicScene.tsx');
     for (const part of [
       'AstronautCraft', 'data-astronaut="true"', '#d99a2b',
       'cosmic-tether-sway', 'cosmic-limb-sway',
-      "astronaut ? 'astronaut' : 'station'",
-      'cosmic-spacecraft-astronaut', 'cosmic-astronaut-summon',
+      'data-astronaut-drift="ambient"', 'data-astronaut-drift="summon"',
+      'astronautPoseAt', 'ambientAstronautAt',
     ]) expect(scene, part).toContain(part);
     const css = read('../styles.css');
-    const wander = css.slice(css.indexOf('@keyframes cosmic-astronaut-wander'),
-      css.indexOf('@keyframes cosmic-astronaut-wander') + 800);
-    // Bobbing pull toward and away, slow tumble, full exit.
-    expect(wander).toContain('translateY(42px)');
-    expect(wander).toContain('translateY(-24px)');
-    expect(wander).toContain('rotate(-9deg)');
-    expect(wander).toContain('translateX(-116vw)');
-    const summon = css.slice(css.indexOf('@keyframes cosmic-astronaut-summon'),
-      css.indexOf('@keyframes cosmic-astronaut-summon') + 430);
-    expect(summon).toContain('translateX(134vw)');
-    expect(summon).not.toContain('opacity: 0');
+    expect(css).not.toContain('cosmic-astronaut-wander');
+    expect(css).not.toContain('cosmic-astronaut-summon');
+    expect(css).toContain('var(--limb-sway');
     const app = read('../App.tsx');
     expect(app).toContain('Astronaut visitor called');
     expect(app).toContain('nextCraftKey % 2 === 1');
+    expect(app).toContain('15500');
   });
 
   it('poster visitor is opaque and fully out at both frame edges', () => {
@@ -89,7 +82,7 @@ describe('v111 slim layout, ship exit, astronaut visitor', () => {
     expect(poster).toContain('Math.abs(seed) % 2');
   });
 
-  it('service worker is v111', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
+  it('service worker is current', () => {
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v113'");
   });
 });
