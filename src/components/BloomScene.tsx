@@ -118,6 +118,7 @@ interface RenderStyle {
   flower: string;
   flowerDeep: string;
   contour: string;
+  sepal: string;
   rim: string;
   shadow: string;
   shadowOpacity: number;
@@ -127,6 +128,16 @@ interface RenderStyle {
   crayonW: number;
   quality: QualityProfile;
   controls: BloomMotion;
+}
+
+function mixColour(a: string, b: string, amount: number): string {
+  const parse = (hex: string) => Number.parseInt(hex.slice(1), 16);
+  const va = parse(a); const vb = parse(b);
+  if (!Number.isFinite(va) || !Number.isFinite(vb)) return a;
+  const channel = (shift: number) => Math.round(
+    ((va >> shift) & 255) * (1 - amount) + ((vb >> shift) & 255) * amount,
+  );
+  return `#${[16, 8, 0].map((shift) => channel(shift).toString(16).padStart(2, '0')).join('')}`;
 }
 
 function shade(hex: string, factor: number): string {
@@ -151,6 +162,9 @@ function resolveRenderStyle(
     page: theme.page, text: theme.text, vine: theme.vine,
     leaf: theme.leaf, flower: theme.flower,
     flowerDeep: theme.flowerDeep, contour: theme.contour,
+    // Sepals stay recognisably green on every palette, even the
+    // blue-vine signatures, tinted toward the palette leaf.
+    sepal: crayonSaturate(mixColour(theme.leaf, '#276b45', 0.82)),
     ...artworkSeparation(theme),
     vein: shade(theme.leaf, 0.5),
     fitScale,
@@ -261,73 +275,125 @@ function flowerPath(flower: FlowerSpec, compact = false): string {
   return `${path} Z`;
 }
 
-/** Soft tonal petal crescents hugging the rim, one per lobe.
- * The v121 wedges ran from the centre to every valley and read
- * as citrus slices. These crescents never reach the centre and
- * carry no stroke, so petals read as gentle tonal layering on a
- * scalloped cloud, never slice lines. Shade and lit crescents
- * are combined into two paths, node budget flat at every tier. */
-function petalPaths(flower: FlowerSpec, compact = false): { shade: string; lit: string; inner: string } {
+/** Layered cup petals, one per lobe. Each petal is a scoop:
+ * rounded tip on the lobe peak, sides falling to the valleys,
+ * and a concave inner edge bowing toward the centre, so the
+ * head reads as an open flower at a glance. The inner edge
+ * stops well short of the centre and curves, so petals never
+ * read as citrus slices. Shade and lit petals alternate, an
+ * inner ring half a step round folds toward the heart, and a
+ * deep hairline traces each inner edge to define the layers.
+ * Combined paths keep the node budget flat at every tier. */
+function petalPaths(flower: FlowerSpec, compact = false): {
+  shade: string; lit: string; inner: string; edge: string;
+} {
   const radius = flower.diameter / 2;
   const points = lobePoints(flower, compact);
   const count = flower.lobes.length;
+  const step = (Math.PI * 2) / count;
   const polar = (angle: number, r: number) => ({
     x: Math.cos(angle) * radius * r,
     y: Math.sin(angle) * radius * r,
   });
-  const crescent = (i: number, scale: number, turn: number) => {
+  const petal = (i: number, scale: number, turn: number) => {
     const peak = points[i * 2];
     const valleyNext = points[i * 2 + 1];
     const valleyPrev = points[(i * 2 - 1 + points.length) % points.length];
-    const outer = (pt: LobePoint) => polar(pt.angle + turn, pt.r * 0.96 * scale);
-    const innerPt = (pt: LobePoint) => polar(pt.angle + turn, pt.r * 0.6 * scale);
-    const vP = outer(valleyPrev);
-    const pk = outer(peak);
-    const vN = outer(valleyNext);
-    const iN = innerPt(valleyNext);
-    const iPk = polar(peak.angle + turn, peak.r * 0.54 * scale);
-    const iP = innerPt(valleyPrev);
-    return `M ${f(vP.x)} ${f(vP.y)} Q ${f(pk.x)} ${f(pk.y)} ${f(vN.x)} ${f(vN.y)} Q ${f(iN.x)} ${f(iN.y)} ${f(iPk.x)} ${f(iPk.y)} Q ${f(iP.x)} ${f(iP.y)} ${f(vP.x)} ${f(vP.y)} Z`;
+    const a = peak.angle + turn;
+    const tip = polar(a, peak.r * 1.05 * scale);
+    const notchL = polar(valleyPrev.angle + turn, valleyPrev.r * 0.84 * scale);
+    const notchR = polar(valleyNext.angle + turn, valleyNext.r * 0.84 * scale);
+    // Shoulder controls bow the petal sides outward so the tip
+    // is a rounded cup lip, never a square corner or a point.
+    const shoulderL = polar(a - step * 0.34, peak.r * 1.0 * scale);
+    const shoulderR = polar(a + step * 0.34, peak.r * 1.0 * scale);
+    // Concave inner edge: the cup opening. It dips toward the
+    // centre at the petal middle and rises at the sides, the
+    // curve that makes overlapping petals readable.
+    const innerMid = polar(a, peak.r * 0.47 * scale);
+    const innerL = polar(a - step * 0.3, peak.r * 0.6 * scale);
+    const innerR = polar(a + step * 0.3, peak.r * 0.6 * scale);
+    const body = `M ${f(notchL.x)} ${f(notchL.y)}`
+      + ` C ${f(shoulderL.x)} ${f(shoulderL.y)}, ${f(shoulderL.x)} ${f(shoulderL.y)}, ${f(tip.x)} ${f(tip.y)}`
+      + ` C ${f(shoulderR.x)} ${f(shoulderR.y)}, ${f(shoulderR.x)} ${f(shoulderR.y)}, ${f(notchR.x)} ${f(notchR.y)}`
+      + ` Q ${f(innerR.x)} ${f(innerR.y)} ${f(innerMid.x)} ${f(innerMid.y)}`
+      + ` Q ${f(innerL.x)} ${f(innerL.y)} ${f(notchL.x)} ${f(notchL.y)} Z`;
+    const edge = `M ${f(notchR.x)} ${f(notchR.y)}`
+      + ` Q ${f(innerR.x)} ${f(innerR.y)} ${f(innerMid.x)} ${f(innerMid.y)}`
+      + ` Q ${f(innerL.x)} ${f(innerL.y)} ${f(notchL.x)} ${f(notchL.y)}`;
+    return { body, edge };
   };
   const shade: string[] = [];
   const lit: string[] = [];
   const inner: string[] = [];
+  const edge: string[] = [];
   for (let i = 0; i < count; i += 1) {
-    (i % 2 === 0 ? shade : lit).push(crescent(i, 1, 0));
-    // Inner crescents sit half a step round, smaller and quieter,
-    // the next petal layer folding toward the centre.
-    inner.push(crescent(i, 0.58, Math.PI / count));
+    const outer = petal(i, 1, 0);
+    (i % 2 === 0 ? shade : lit).push(outer.body);
+    edge.push(outer.edge);
+    // Inner ring half a step round and smaller, folding toward
+    // the heart over the outer petals.
+    const folded = petal(i, 0.6, step / 2);
+    inner.push(folded.body);
   }
-  return { shade: shade.join(' '), lit: lit.join(' '), inner: inner.join(' ') };
+  return {
+    shade: shade.join(' '), lit: lit.join(' '),
+    inner: inner.join(' '), edge: edge.join(' '),
+  };
 }
 
-/** Sepal cup where the stem meets the head: three pointed green
- * sepals fanning past the silhouette on the stem side, so the
- * head grows out of the vine instead of floating on it. One
- * combined path at every tier. */
+/** Sepal cup where the stem meets the head: five pointed green
+ * sepals fanning past the silhouette on the stem side, tips
+ * clearly visible, so the head grows out of the vine instead
+ * of floating on it. One combined path at every tier. */
 function sepalPath(flower: FlowerSpec, direction: -1 | 1): string {
   const radius = flower.diameter / 2;
   const attach = direction === -1 ? Math.PI / 2 : -Math.PI / 2;
-  return [-0.62, 0, 0.62].map((spread) => {
+  return [-0.95, -0.48, 0, 0.48, 0.95].map((spread) => {
     const angle = attach + spread;
-    const tipR = radius * (spread === 0 ? 1.16 : 1.08);
-    const baseR = radius * 0.42;
-    const width = radius * 0.34;
+    const tipR = radius * (spread === 0 ? 1.1 : Math.abs(spread) < 0.6 ? 1.06 : 1.0);
+    const baseR = radius * 0.34;
+    const width = radius * 0.44;
     const tip = { x: Math.cos(angle) * tipR, y: Math.sin(angle) * tipR };
     const base = { x: Math.cos(angle) * baseR, y: Math.sin(angle) * baseR };
     const perp = angle + Math.PI / 2;
     const left = { x: base.x + Math.cos(perp) * width, y: base.y + Math.sin(perp) * width };
     const right = { x: base.x - Math.cos(perp) * width, y: base.y - Math.sin(perp) * width };
     const midL = {
-      x: Math.cos(angle - 0.16) * radius * 0.82,
-      y: Math.sin(angle - 0.16) * radius * 0.82,
+      x: Math.cos(angle - 0.13) * radius * 0.88,
+      y: Math.sin(angle - 0.13) * radius * 0.88,
     };
     const midR = {
-      x: Math.cos(angle + 0.16) * radius * 0.82,
-      y: Math.sin(angle + 0.16) * radius * 0.82,
+      x: Math.cos(angle + 0.13) * radius * 0.88,
+      y: Math.sin(angle + 0.13) * radius * 0.88,
     };
     return `M ${f(left.x)} ${f(left.y)} Q ${f(midL.x)} ${f(midL.y)} ${f(tip.x)} ${f(tip.y)} Q ${f(midR.x)} ${f(midR.y)} ${f(right.x)} ${f(right.y)} Q ${f(base.x)} ${f(base.y)} ${f(left.x)} ${f(left.y)} Z`;
   }).join(' ');
+}
+
+/** Front calyx lip: a small green cup overlapping the stem
+ * side of the head, three scalloped points, so the sepal cup
+ * reads from the front and not only as tips behind. */
+function calyxPath(flower: FlowerSpec, direction: -1 | 1): string {
+  const radius = flower.diameter / 2;
+  const attach = direction === -1 ? Math.PI / 2 : -Math.PI / 2;
+  const polar = (angle: number, r: number) => ({
+    x: Math.cos(angle) * radius * r,
+    y: Math.sin(angle) * radius * r,
+  });
+  const left = polar(attach - 0.6, 0.74);
+  const right = polar(attach + 0.6, 0.74);
+  const tipL = polar(attach - 0.34, 0.9);
+  const tipM = polar(attach, 0.94);
+  const tipR = polar(attach + 0.34, 0.9);
+  const dipL = polar(attach - 0.17, 0.72);
+  const dipR = polar(attach + 0.17, 0.72);
+  const base = polar(attach, 0.66);
+  return `M ${f(left.x)} ${f(left.y)}`
+    + ` Q ${f(tipL.x)} ${f(tipL.y)} ${f(dipL.x)} ${f(dipL.y)}`
+    + ` Q ${f(tipM.x)} ${f(tipM.y)} ${f(dipR.x)} ${f(dipR.y)}`
+    + ` Q ${f(tipR.x)} ${f(tipR.y)} ${f(right.x)} ${f(right.y)}`
+    + ` Q ${f(base.x)} ${f(base.y)} ${f(left.x)} ${f(left.y)} Z`;
 }
 
 /** Broken inner contour arc, like a petal folding into the centre.
@@ -434,12 +500,16 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
         <path
           data-sepal="true"
           d={sepalPath(flower, direction)}
-          fill={rs.vine}
-          fillOpacity={0.88}
+          fill={rs.sepal}
+          fillOpacity={0.96}
+          stroke={rs.rim}
+          strokeOpacity={0.35}
+          strokeWidth={rs.crayonW * 0.22}
           strokeLinejoin="round"
         />
         <path
           d={headPath}
+          transform="scale(0.92)"
           fill={rs.flower}
           fillOpacity={1}
           stroke={rs.rim}
@@ -447,15 +517,15 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
           strokeWidth={rs.crayonW * 0.3}
           filter={rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
         />
-        {/* Soft tonal petal crescents, one per lobe: deep shade and pale lit
-            wedges alternating round the head, then the inner ring
+        {/* Layered cup petals, one per lobe: deep shade and pale lit
+            petals alternating round the head, then the inner ring
             folding toward the centre. Combined paths, so the
             structure costs three nodes at every tier. */}
         <path
           data-petal="shade"
           d={petals.shade}
           fill={rs.flowerDeep}
-          fillOpacity={0.17}
+          fillOpacity={0.45}
           strokeLinejoin="round"
           filter={rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
         />
@@ -463,7 +533,7 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
           data-petal="lit"
           d={petals.lit}
           fill={rs.contour}
-          fillOpacity={0.12}
+          fillOpacity={0.22}
           strokeLinejoin="round"
           filter={rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
         />
@@ -471,7 +541,29 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
           data-petal="inner"
           d={petals.inner}
           fill={rs.flowerDeep}
-          fillOpacity={0.13}
+          fillOpacity={0.34}
+          strokeLinejoin="round"
+        />
+        {/* Deep hairline along each petal inner edge: defines the
+            layered cups without slice lines to the centre. */}
+        <path
+          data-petal-edge="true"
+          d={petals.edge}
+          fill="none"
+          stroke={rs.flowerDeep}
+          strokeOpacity={0.45}
+          strokeWidth={Math.max(1, rs.crayonW * 0.14)}
+          strokeLinecap="round"
+        />
+        {/* Green calyx lip cupping the stem side of the head. */}
+        <path
+          data-calyx="true"
+          d={calyxPath(flower, direction)}
+          fill={rs.sepal}
+          fillOpacity={0.92}
+          stroke={rs.rim}
+          strokeOpacity={0.3}
+          strokeWidth={rs.crayonW * 0.2}
           strokeLinejoin="round"
         />
         <path d={headPath} fill={`url(#${rs.uid}-crayon-grain)`} />
@@ -480,9 +572,9 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
         <path
           data-rose-centre="true"
           d={headPath}
-          transform="scale(0.16)"
+          transform="scale(0.19)"
           fill={rs.flowerDeep}
-          fillOpacity={0.26}
+          fillOpacity={0.42}
         />
         {/* Contours lead the ambient bloom slightly. */}
         <g
@@ -528,7 +620,7 @@ function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: 
   // as leaves on the vine and not blue spikes.
   // Compact leaves are slender willow blades, width and tip bend
   // seeded by phase so pairs never mirror as paddles.
-  const w = l * (compact ? 0.08 + 0.02 * (0.5 + 0.5 * Math.sin(phase)) : 0.1 + 0.02 * (0.5 + 0.5 * Math.sin(phase)));
+  const w = l * (compact ? 0.09 + 0.02 * (0.5 + 0.5 * Math.sin(phase)) : 0.12 + 0.025 * (0.5 + 0.5 * Math.sin(phase)));
   const bend = compact ? Math.sin(phase * 1.7) * l * 0.07 : 0;
   const blade = `M 0 0 C ${f(-w * 0.95)} ${f(-l * 0.16)}, ${f(-w * 1.05)} ${f(-l * 0.42)}, ${f(-w * 0.55)} ${f(-l * 0.76)} C ${f(-w * 0.3)} ${f(-l * 0.92)}, ${f(-w * 0.08)} ${f(-l * 0.97)}, ${f(w * 0.22 + bend)} ${f(-l)} C ${f(w * 0.34)} ${f(-l * 0.9)}, ${f(w * 0.55)} ${f(-l * 0.74)}, ${f(w * 0.92)} ${f(-l * 0.44)} C ${f(w * 1.0)} ${f(-l * 0.2)}, ${f(w * 0.8)} ${f(-l * 0.06)}, 0 0 Z`;
   // Right half of the blade, shaded a step deeper so the leaf
@@ -578,7 +670,7 @@ function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: 
           d={sideVeins}
           fill="none"
           stroke={rs.contour}
-          strokeOpacity={0.2}
+          strokeOpacity={0.3}
           strokeWidth={Math.max(0.7, l * 0.009)}
           strokeLinecap="round"
         />
@@ -647,8 +739,8 @@ const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride }
             sepal cup, fold lines winding to the tip. */}
         <path
           data-sepal="true"
-          d={`M ${f(-l * 0.3)} ${f(l * 0.18)} Q ${f(-l * 0.42)} ${f(l * 0.44)} ${f(-l * 0.12)} ${f(l * 0.52)} Q 0 ${f(l * 0.34)} ${f(l * 0.14)} ${f(l * 0.52)} Q ${f(l * 0.4)} ${f(l * 0.42)} ${f(l * 0.26)} ${f(l * 0.14)} Q 0 ${f(l * 0.3)} ${f(-l * 0.3)} ${f(l * 0.18)} Z`}
-          fill={rs.leaf}
+          d={`M ${f(-l * 0.34)} ${f(l * 0.1)} Q ${f(-l * 0.5)} ${f(l * 0.42)} ${f(-l * 0.16)} ${f(l * 0.58)} Q ${f(-l * 0.04)} ${f(l * 0.36)} ${f(l * 0.05)} ${f(l * 0.6)} Q ${f(l * 0.16)} ${f(l * 0.36)} ${f(l * 0.3)} ${f(l * 0.52)} Q ${f(l * 0.48)} ${f(l * 0.36)} ${f(l * 0.3)} ${f(l * 0.08)} Q 0 ${f(l * 0.28)} ${f(-l * 0.34)} ${f(l * 0.1)} Z`}
+          fill={rs.sepal}
           fillOpacity={0.92}
           stroke={rs.rim}
           strokeOpacity={0.45}
@@ -662,6 +754,21 @@ const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride }
           stroke={rs.rim}
           strokeOpacity={0.55}
           strokeWidth={rs.crayonW * 0.3}
+        />
+        {/* Folded petal layers: deep side petal, lit centre petal
+            winding to the tip, so the bud reads as a flower
+            about to open, not a plain teardrop. */}
+        <path
+          data-bud-petal="shade"
+          d={`M ${f(l * 0.04)} ${f(l * 0.36)} C ${f(-l * 0.46)} ${f(l * 0.12)}, ${f(-l * 0.48)} ${f(-l * 0.14)}, ${f(-l * 0.34)} ${f(-l * 0.36)} C ${f(-l * 0.2)} ${f(-l * 0.18)}, ${f(-l * 0.12)} ${f(l * 0.08)}, ${f(l * 0.04)} ${f(l * 0.36)} Z`}
+          fill={rs.flowerDeep}
+          fillOpacity={0.38}
+        />
+        <path
+          data-bud-petal="lit"
+          d={`M ${f(l * 0.04)} ${f(l * 0.36)} C ${f(-l * 0.1)} ${f(l * 0.02)}, ${f(-l * 0.06)} ${f(-l * 0.36)}, ${f(l * 0.07)} ${f(-l * 0.64)} C ${f(l * 0.16)} ${f(-l * 0.34)}, ${f(l * 0.18)} ${f(l * 0.02)}, ${f(l * 0.04)} ${f(l * 0.36)} Z`}
+          fill={rs.contour}
+          fillOpacity={0.22}
         />
         <path
           data-bud-fold="true"
