@@ -1,6 +1,6 @@
 const VISITOR_WORDS = new Set([
-  'bloom', 'cosmic', 'typeverse', 'devjunex',
-  'butterfly', 'spaceship', 'station', 'pluto',
+  'bloom', 'cosmic', 'autumn', 'typeverse', 'devjunex',
+  'butterfly', 'spaceship', 'station', 'pluto', 'squirrel',
 ]);
 
 /** Typing a visitor word exactly calls the current world's

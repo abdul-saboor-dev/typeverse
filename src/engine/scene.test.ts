@@ -287,7 +287,8 @@ describe('shared URL state', () => {
 
   it('round-trips every palette through share links in its world', () => {
     for (const background of BACKGROUND_ORDER) {
-      const world = WORLD_PALETTES.bloom.includes(background) ? 'bloom' : 'cosmic';
+      const world = WORLD_PALETTES.bloom.includes(background) ? 'bloom'
+        : WORLD_PALETTES.autumn.includes(background) ? 'autumn' : 'cosmic';
       const url = encodeSharedState(
         { text: 'bloom', background, seed: 9, world },
         'https://example.com/typeverse',
@@ -334,14 +335,17 @@ describe('background palettes', () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
-  it('ships two pleasant palette sets with readable type', () => {
+  it('ships three pleasant palette sets with readable type', () => {
     expect(WORLD_PALETTES.bloom).toEqual([
       'rose-noir', 'paper', 'blush', 'butter', 'sage', 'moss', 'orchid', 'citrus',
     ]);
     expect(WORLD_PALETTES.cosmic).toEqual([
       'void-nebula', 'midnight', 'lagoon', 'plum', 'orchid', 'aurora', 'starlight', 'dawn',
     ]);
-    expect(BACKGROUND_ORDER).toHaveLength(15);
+    expect(WORLD_PALETTES.autumn).toEqual([
+      'maple-dusk', 'amber', 'cider', 'chestnut', 'ochre', 'russet', 'harvest', 'fog',
+    ]);
+    expect(BACKGROUND_ORDER).toHaveLength(23);
     // V35 richer values: stage, type, stem, rose, contour.
     const sampled: Record<string, string[]> = {
       'void-nebula': ['#030612', '#f7f3ff', '#8fb7ff', '#ff6b57', '#ffe8d6'],
@@ -359,6 +363,14 @@ describe('background palettes', () => {
       aurora: ['#061a17', '#ecfff7', '#4fe0b0', '#c9a7ff', '#eafff4'],
       starlight: ['#171310', '#fff6e8', '#d9b36c', '#ffa88f', '#fff8ec'],
       dawn: ['#f6e3d3', '#33202b', '#7a6fd0', '#e85a38', '#fff6ec'],
+      'maple-dusk': ['#1d0f0a', '#fff3e2', '#8a5a33', '#d63c1e', '#ffe3b8'],
+      amber: ['#2a1708', '#fff6e4', '#9a6a35', '#e89a1e', '#ffedc9'],
+      cider: ['#f2dfc2', '#33200f', '#7a5a2e', '#c6531d', '#fff6e0'],
+      chestnut: ['#241207', '#fdf0dd', '#8f6238', '#c1441f', '#ffe8c4'],
+      ochre: ['#e8d29a', '#2e2110', '#6d5a2a', '#b83a1c', '#fff3d0'],
+      russet: ['#200d0d', '#fdeeda', '#7d4b2d', '#e07b24', '#ffe9c2'],
+      harvest: ['#33200a', '#fff8e6', '#a87c3a', '#d63a20', '#fff0cc'],
+      fog: ['#d8d5cc', '#2b2620', '#6e6255', '#b4552a', '#f6efe2'],
     };
     for (const id of BACKGROUND_ORDER) {
       const theme = BACKGROUNDS[id];

@@ -55,13 +55,16 @@ export const TYPEFACE_ORDER: TypefaceId[] = [
  * were removed in v107 for reading weak against planets.
  * Exact case always survives. Cormorant and Marcellus are shared, so
  * an explicit pick of either survives a world switch. */
-export const WORLD_TYPEFACES: Record<'bloom' | 'cosmic', TypefaceId[]> = {
+export const WORLD_TYPEFACES: Record<'bloom' | 'cosmic' | 'autumn', TypefaceId[]> = {
   bloom: ['playfair', 'fraunces', 'cormorant', 'marcellus', 'outfit'],
   cosmic: ['marcellus', 'fraunces', 'cormorant', 'spectral', 'libre-caslon'],
+  // Autumn: Fraunces warm old style signature, then the
+  // bookish serifs that sit well among leaves. All hosted.
+  autumn: ['fraunces', 'playfair', 'cormorant', 'spectral', 'libre-caslon'],
 };
 
-export function signatureTypeface(world: 'bloom' | 'cosmic'): TypefaceId {
-  return world === 'cosmic' ? 'marcellus' : 'playfair';
+export function signatureTypeface(world: 'bloom' | 'cosmic' | 'autumn'): TypefaceId {
+  return world === 'cosmic' ? 'marcellus' : world === 'autumn' ? 'fraunces' : 'playfair';
 }
 
 /** Mirror of the palette rule: an explicit face survives a
@@ -70,7 +73,7 @@ export function signatureTypeface(world: 'bloom' | 'cosmic'): TypefaceId {
  * untouched signature simply becomes the new signature. */
 export function typefaceForWorldSwitch(
   current: TypefaceId,
-  world: 'bloom' | 'cosmic',
+  world: 'bloom' | 'cosmic' | 'autumn',
   chosen: boolean,
 ): TypefaceId {
   if (!chosen) return signatureTypeface(world);

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { BloomScene, type SceneFit } from './BloomScene';
 import { CosmicScene } from './CosmicScene';
+import { AutumnScene } from './AutumnScene';
 import { cosmicGrowthIds, generateCosmicScene } from '../engine/cosmic';
+import { autumnGrowthIds, generateAutumnScene } from '../engine/autumn';
 import type { WorldId } from '../engine/world';
 import { condenseWidths, generateBloomScene, growthIds, typeFit, type TypeFit } from '../engine/scene';
 import { measureGlyphs } from '../engine/glyphs';
@@ -135,7 +137,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 interface PosterLine {
   line: string;
-  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene>;
+  scene: ReturnType<typeof generateBloomScene> | ReturnType<typeof generateCosmicScene> | ReturnType<typeof generateAutumnScene>;
   fit: SceneFit;
   bandHeight: number;
   bandTop: number;
@@ -170,7 +172,9 @@ function posterLines(
   const entries = prepared.map(({ line, glyphs, fitInfo }, index) => {
     const scene = world === 'cosmic'
       ? generateCosmicScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
-      : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
+      : world === 'autumn'
+        ? generateAutumnScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection)
+        : generateBloomScene(line, seed + index * 7919, condenseWidths(glyphs.widths, commonCondense), Number.POSITIVE_INFINITY, baseDirection);
     const lineWidth = scene.contentWidth > 0 ? scene.contentWidth + 44 : 0;
     const scale = Math.min(
       lineWidth > 0 ? (size * 0.74) / lineWidth : fitInfo.scale,
@@ -413,7 +417,9 @@ export function Poster({
     setVisitorLoop((n) => n + 1);
     announce(world === 'cosmic'
       ? 'Spaceship visitor called. It crosses the preview and the saved loop'
-      : 'Butterfly visitor called. It crosses the preview and the saved loop');
+      : world === 'autumn'
+        ? 'Squirrel visitor called. It scampers across the preview and the saved loop'
+        : 'Butterfly visitor called. It crosses the preview and the saved loop');
   };
   const effectiveSettled = settledPreview || reducedMotion;
   const frame = effectiveSettled
@@ -429,7 +435,9 @@ export function Poster({
     viewBox: { x: 0, y: 0, width: size, height: item.bandHeight },
     stillIds: new Set(world === 'cosmic'
       ? cosmicGrowthIds(item.scene as ReturnType<typeof generateCosmicScene>)
-      : growthIds(item.scene as ReturnType<typeof generateBloomScene>)),
+      : world === 'autumn'
+        ? autumnGrowthIds(item.scene as ReturnType<typeof generateAutumnScene>)
+        : growthIds(item.scene as ReturnType<typeof generateBloomScene>)),
     prunedLineIds: mapPrunedIdsForLine(
       prunedIds, text, lines.map((line) => line.line), index, seed,
       new Set((item.scene as { tails?: { id: string }[] }).tails?.map((tail) => tail.id) ?? []),
@@ -715,6 +723,61 @@ export function Poster({
         context.fillStyle = colour;
         context.beginPath(); context.arc(px * unit, 0, 7 * unit, 0, Math.PI * 2); context.fill();
       }
+    } else if (world === 'autumn') {
+      // Squirrel in the saved loop: curled tail, russet body,
+      // cream belly, ear tufts, acorn held while seated.
+      const sitting = pose.flap;
+      context.scale(1.5 * unit, 1.5 * unit);
+      context.fillStyle = '#a8542a';
+      context.strokeStyle = '#6e3418';
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(-34, 18);
+      context.bezierCurveTo(-78, 6, -92, -52, -58, -86);
+      context.bezierCurveTo(-30, -112, 8, -96, 2, -62);
+      context.bezierCurveTo(-2, -38, -30, -34, -38, -14);
+      context.bezierCurveTo(-42, -2, -38, 10, -34, 18);
+      context.fill(); context.stroke();
+      context.fillStyle = '#8c4422';
+      context.beginPath(); context.ellipse(-18, 26, 24, 15, 0, 0, Math.PI * 2); context.fill(); context.stroke();
+      context.save();
+      context.rotate(-26 * sitting * Math.PI / 180);
+      context.fillStyle = '#c46a34';
+      context.beginPath();
+      context.moveTo(-30, 30);
+      context.bezierCurveTo(-38, -6, -22, -38, 8, -46);
+      context.bezierCurveTo(34, -52, 48, -30, 42, -2);
+      context.bezierCurveTo(38, 22, 18, 36, -6, 36);
+      context.bezierCurveTo(-18, 36, -27, 34, -30, 30);
+      context.fill(); context.stroke();
+      context.fillStyle = '#f2ddc0';
+      context.beginPath(); context.ellipse(14, 2, 17, 27, 0, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#c46a34';
+      context.beginPath(); context.arc(34, -52, 23, 0, Math.PI * 2); context.fill(); context.stroke();
+      context.fillStyle = '#a8542a';
+      for (const ear of [[20, -70, 14, -94, 30, -76], [42, -72, 44, -96, 54, -74]] as const) {
+        context.beginPath();
+        context.moveTo(ear[0], ear[1]); context.lineTo(ear[2], ear[3]); context.lineTo(ear[4], ear[5]);
+        context.closePath(); context.fill(); context.stroke();
+      }
+      context.fillStyle = '#e8c9a0';
+      context.beginPath(); context.ellipse(52, -44, 13, 10, 0, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#33200f';
+      context.beginPath(); context.arc(63, -47, 3.4, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#241207';
+      context.beginPath(); context.arc(40, -58, 4.6, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#fff6e8';
+      context.beginPath(); context.arc(41.6, -59.6, 1.5, 0, Math.PI * 2); context.fill();
+      context.globalAlpha = Math.max(0, Math.min(1, sitting));
+      context.fillStyle = '#a86a35';
+      context.beginPath();
+      context.moveTo(37, 6); context.quadraticCurveTo(46, 24, 55, 6);
+      context.quadraticCurveTo(46, 11, 37, 6); context.fill();
+      context.fillStyle = '#5d3a1e';
+      context.beginPath();
+      context.moveTo(35, 5); context.quadraticCurveTo(46, -6, 57, 5);
+      context.quadraticCurveTo(46, 9, 35, 5); context.fill();
+      context.restore();
     } else {
       const flapScale = 0.35 + 0.65 * Math.abs(pose.flap);
       for (const side of [-1, 1]) {
@@ -1085,6 +1148,18 @@ export function Poster({
         />
       );
     }
+    if (world === 'autumn') {
+      return (
+        <AutumnScene
+          ref={ref}
+          scene={scene as ReturnType<typeof generateAutumnScene>}
+          visitor={visitor && presetId === 'visitor' && !effectiveSettled && hasWords}
+          visitorKey={previewNonce + visitorLoop}
+          ambient={!options.exportSource && !effectiveSettled && hasWords}
+          {...common}
+        />
+      );
+    }
     return (
       <BloomScene
         ref={ref}
@@ -1195,6 +1270,7 @@ export function Poster({
           <div className="segmented poster-choice-row" role="group" aria-label="World">
             <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
             <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
+            <button type="button" aria-pressed={world === 'autumn'} className={world === 'autumn' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Autumn: falling leaves, branches and a squirrel" onClick={() => onWorldChange?.('autumn')}>Autumn</button>
           </div>
           <div className="poster-typeface-bar" role="group" aria-label="Typeface">
             {WORLD_TYPEFACES[world].map((id) => (
@@ -1290,13 +1366,15 @@ export function Poster({
               className="pill poster-visitor-button"
               disabled={Boolean(exporting)}
               aria-disabled={Boolean(summonBlocker)}
-              aria-label={world === 'cosmic' ? 'Call spaceship visitor' : 'Call butterfly visitor'}
+              aria-label={world === 'cosmic' ? 'Call spaceship visitor' : world === 'autumn' ? 'Call squirrel visitor' : 'Call butterfly visitor'}
               title={summonBlocker ?? (world === 'cosmic'
                 ? 'Call the spaceship. It crosses the preview and the saved loop'
-                : 'Call the butterfly. It crosses the preview and the saved loop')}
+                : world === 'autumn'
+                  ? 'Call the squirrel. It scampers across the preview and the saved loop'
+                  : 'Call the butterfly. It crosses the preview and the saved loop')}
               onClick={summonVisitor}
             >
-              <span aria-hidden="true">{world === 'cosmic' ? '✦' : '✿'}</span> visitor
+              <span aria-hidden="true">{world === 'cosmic' ? '✦' : world === 'autumn' ? '❧' : '✿'}</span> visitor
             </button>
           </div>
           <div className="poster-cards">
@@ -1338,7 +1416,7 @@ export function Poster({
             aria-label={`Background mode: ${BACKGROUND_MODE_LABELS[backgroundMode]}. Switch to ${backgroundMode === 'minimal' ? 'Themed' : 'Minimal'}`}
             title={backgroundMode === 'minimal'
               ? `Minimal: flat ${theme.label}. Switch to Themed`
-              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
+              : `Themed: ${world === 'cosmic' ? 'Cosmic sky' : world === 'autumn' ? 'Autumn forest' : 'Bloom garden'} in ${theme.label}. Switch to Minimal`}
             disabled={Boolean(exporting) || !onBackgroundModeChange}
             onClick={() => onBackgroundModeChange?.(backgroundMode === 'minimal' ? 'themed' : 'minimal')}
           >
