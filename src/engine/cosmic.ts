@@ -17,7 +17,71 @@ import {
  * already on stage, exactly like Bloom plants.
  */
 
-export type CosmicBodyKind = 'planet' | 'ringed' | 'moon' | 'star';
+export type CosmicBodyKind = 'planet' | 'ringed' | 'moon' | 'star' | 'asteroid' | 'broken-star';
+
+/** Our solar system, in order. Typing grows Mercury first,
+ * then Venus, Earth, Mars, Jupiter, Saturn, Uranus,
+ * Neptune and Pluto the dwarf, then named moons and dwarf
+ * companions for longer words. Identity is by letter
+ * ordinal (spaces grow nothing), so appending never
+ * renames a planet already on stage. */
+export type SolarBodyId =
+  | 'mercury' | 'venus' | 'earth' | 'mars' | 'jupiter' | 'saturn'
+  | 'uranus' | 'neptune' | 'pluto' | 'ceres' | 'eris' | 'haumea'
+  | 'makemake' | 'titan' | 'europa' | 'ganymede' | 'callisto'
+  | 'enceladus' | 'triton' | 'charon' | 'io' | 'rhea' | 'iapetus'
+  | 'oberon' | 'titania';
+
+export const SOLAR_SEQUENCE: SolarBodyId[] = [
+  'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn',
+  'uranus', 'neptune', 'pluto', 'ceres', 'titan', 'europa',
+  'ganymede', 'callisto', 'eris', 'haumea', 'makemake',
+  'enceladus', 'triton', 'charon', 'io', 'rhea', 'iapetus',
+  'oberon', 'titania',
+];
+
+export interface SolarBodySpec {
+  name: string;
+  /** Radius in X_HEIGHT units, relative size in spirit:
+   * Jupiter leads, Mercury and Pluto stay small. */
+  radius: number;
+  /** Revolve period seconds: inner worlds faster. */
+  period: number;
+  hero: boolean;
+  moons: number;
+}
+
+export const SOLAR_BODIES: Record<SolarBodyId, SolarBodySpec> = {
+  mercury: { name: 'Mercury', radius: 0.27, period: 5.6, hero: false, moons: 0 },
+  venus: { name: 'Venus', radius: 0.39, period: 6.6, hero: false, moons: 0 },
+  earth: { name: 'Earth', radius: 0.41, period: 7.6, hero: true, moons: 1 },
+  mars: { name: 'Mars', radius: 0.32, period: 8.6, hero: false, moons: 1 },
+  jupiter: { name: 'Jupiter', radius: 0.52, period: 11.4, hero: true, moons: 3 },
+  saturn: { name: 'Saturn', radius: 0.46, period: 13.2, hero: true, moons: 2 },
+  uranus: { name: 'Uranus', radius: 0.42, period: 15, hero: false, moons: 1 },
+  neptune: { name: 'Neptune', radius: 0.43, period: 16.8, hero: true, moons: 1 },
+  pluto: { name: 'Pluto', radius: 0.24, period: 19.5, hero: false, moons: 1 },
+  ceres: { name: 'Ceres', radius: 0.22, period: 10.2, hero: false, moons: 0 },
+  eris: { name: 'Eris', radius: 0.23, period: 18.4, hero: false, moons: 0 },
+  haumea: { name: 'Haumea', radius: 0.22, period: 17.6, hero: false, moons: 0 },
+  makemake: { name: 'Makemake', radius: 0.22, period: 18, hero: false, moons: 0 },
+  titan: { name: 'Titan', radius: 0.3, period: 12.4, hero: false, moons: 0 },
+  europa: { name: 'Europa', radius: 0.26, period: 10.8, hero: false, moons: 0 },
+  ganymede: { name: 'Ganymede', radius: 0.31, period: 11.8, hero: false, moons: 0 },
+  callisto: { name: 'Callisto', radius: 0.3, period: 12.8, hero: false, moons: 0 },
+  enceladus: { name: 'Enceladus', radius: 0.22, period: 11.2, hero: false, moons: 0 },
+  triton: { name: 'Triton', radius: 0.26, period: 15.8, hero: false, moons: 0 },
+  charon: { name: 'Charon', radius: 0.22, period: 19, hero: false, moons: 0 },
+  io: { name: 'Io', radius: 0.26, period: 10.4, hero: false, moons: 0 },
+  rhea: { name: 'Rhea', radius: 0.24, period: 12.2, hero: false, moons: 0 },
+  iapetus: { name: 'Iapetus', radius: 0.25, period: 13.6, hero: false, moons: 0 },
+  oberon: { name: 'Oberon', radius: 0.24, period: 14.6, hero: false, moons: 0 },
+  titania: { name: 'Titania', radius: 0.24, period: 14.2, hero: false, moons: 0 },
+};
+
+export function solarBodyForOrdinal(ordinal: number): SolarBodyId {
+  return SOLAR_SEQUENCE[ordinal % SOLAR_SEQUENCE.length];
+}
 
 export interface CosmicMoon {
   angle: number;
@@ -34,6 +98,7 @@ export interface CosmicCrater {
 
 export interface CosmicCompanion {
   kind: CosmicBodyKind;
+  planet?: SolarBodyId;
   /** Offset from the main body, scene units. Companions sit on
    * the opposite shelf from their main body, so every letter
    * carries artwork above the cap line and below the baseline
@@ -48,6 +113,9 @@ export interface CosmicCompanion {
 
 export interface CosmicSystem {
   id: string;
+  planet: SolarBodyId;
+  ordinal: number;
+  hero: boolean;
   characterIndex: number;
   char: string;
   /** Gravity anchor: the glyph centre the orbit threads. */
@@ -173,7 +241,10 @@ function nebulaPath(centre: Point, radius: number, rng: () => number): string {
 function generateSystem(
   anchor: CharacterAnchor,
   seed: number,
+  ordinal = anchor.index,
 ): CosmicSystem {
+  const planet = solarBodyForOrdinal(ordinal);
+  const spec = SOLAR_BODIES[planet];
   const rng = rngFor(['cosmic-system', seed, anchor.index, anchor.char]);
   // Alternate above the cap line and below the baseline, with the
   // same every-fourth drop Bloom uses, so the two worlds share a
@@ -203,44 +274,26 @@ function generateSystem(
   };
   const orbitRx = Math.max(anchor.width * range(rng, 0.48, 0.66), X_HEIGHT * 0.5);
   const orbitRy = orbitRx * range(rng, 0.36, 0.48);
-  const orbitTilt = range(rng, -18, 18) + (below ? 6 : -6);
+  const orbitTilt = planet === 'pluto' ? -32 : range(rng, -14, 14) + (below ? 5 : -5);
   const bodyAngle = Math.atan2(
     (centre.y - orbitCentre.y) / Math.max(1, orbitRy),
     (centre.x - orbitCentre.x) / Math.max(1, orbitRx),
   );
   const body = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, bodyAngle);
 
-  // Deterministic kind pattern by index, so every phrase shows a
-  // ringed planet, moons and a star, whatever the seed: variety
-  // is guaranteed, placement stays seeded.
-  const slot = anchor.index % 5;
-  // Star bodies at planet scale read as diamond badges; one in
-  // ten letters keeps the sparkle without the badge row.
-  const kind: CosmicBodyKind = slot === 1 || (slot === 4 && anchor.index % 10 !== 4) ? 'ringed'
-    : slot === 3 ? 'moon'
-      : slot === 4 ? 'star'
-        : 'planet';
-  const depth = Math.min(1, 0.22 + (anchor.index % 3) * 0.3 + range(rng, 0, 0.2));
-  const hero = anchor.index % 7 === 3;
-  // Authored size rhythm: narrow seeded ranges made a row of
-  // near-equal baubles. Neighbours now differ clearly, small
-  // bodies fill gaps, and the hero still leads.
-  const rhythm = [0.82, 1.12, 0.76, 0.98, 0.8, 1.06, 0.88][anchor.index % 7];
-  const radius = Math.min((kind === 'star'
-    ? range(rng, 0.28, 0.39)
-    : kind === 'moon'
-      ? range(rng, 0.32, 0.45)
-      : kind === 'ringed'
-        ? range(rng, 0.37, 0.5)
-        : range(rng, 0.35, 0.5)) * X_HEIGHT * (0.86 + depth * 0.22)
-    * rhythm * (hero ? 1.14 : 1.0), X_HEIGHT * 0.52);
+  const kind: CosmicBodyKind = planet === 'saturn' || planet === 'uranus'
+    ? 'ringed'
+    : ordinal >= SOLAR_SEQUENCE.length ? 'moon' : 'planet';
+  const depth = Math.min(1, 0.3 + (ordinal % 3) * 0.24 + range(rng, 0, 0.16));
+  const hero = spec.hero;
+  const radius = spec.radius * X_HEIGHT * range(rng, 0.96, 1.04);
 
   const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
-  const bands = kind === 'planet' || kind === 'ringed'
-    ? bandBases.map((base) => base + range(rng, -0.07, 0.07))
+  const bands = ['venus', 'jupiter', 'saturn', 'uranus', 'neptune'].includes(planet)
+    ? bandBases.map((base) => base + range(rng, -0.04, 0.04))
     : [];
-  const craters = kind === 'moon' || kind === 'planet'
-    ? Array.from({ length: kind === 'moon' ? 4 + Math.floor(rng() * 3) : 2 + Math.floor(rng() * 3) }, () => {
+  const craters = ['mercury', 'mars', 'pluto', 'ceres'].includes(planet) || kind === 'moon'
+    ? Array.from({ length: planet === 'mercury' ? 6 : 4 }, () => {
         const angle = range(rng, 0, Math.PI * 2);
         const dist = range(rng, 0.1, 0.62);
         return {
@@ -250,11 +303,7 @@ function generateSystem(
         };
       })
     : [];
-  // Every system carries companion moons now, planets and ringed
-  // bodies two or three, so no letter sits with a lone disc.
-  const moonCount = kind === 'planet' || kind === 'ringed'
-    ? 1 + Math.floor(rng() * 2)
-    : 1;
+  const moonCount = spec.moons;
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
     distance: radius * range(rng, 1.7, 2.15) + i * radius * 0.62,
@@ -266,7 +315,7 @@ function generateSystem(
   // tapering, so long phrases stay planted like Bloom). They
   // sit on the opposite shelf from the main body, out over the
   // neighbouring gap, and revolve with the system.
-  const companionCount = anchor.index % 3 === 1 ? 2 : 1;
+  const companionCount = ordinal % 2 === 1 || ordinal % 6 === 5 ? 1 : 0;
   const companions: CosmicCompanion[] = Array.from(
     { length: companionCount },
     (_, i) => {
@@ -281,35 +330,37 @@ function generateSystem(
         ? -X_HEIGHT * range(rng, 1.32, 1.58)
         : X_HEIGHT * range(rng, 0.6, 0.88);
       return {
-        kind: (kindRoll < 0.34 ? 'planet'
-          : kindRoll < 0.58 ? 'moon'
-            : kindRoll < 0.8 ? 'ringed' : 'star') as CosmicBodyKind,
+        kind: (ordinal % 6 === 5 ? 'broken-star'
+          : kindRoll < 0.55 ? 'asteroid' : 'moon') as CosmicBodyKind,
         dx: clustered
           ? side * anchor.width * range(rng, 0.62, 0.95)
           : -side * anchor.width * range(rng, 1.05, 1.35),
         dy: clustered
           ? (below ? -1 : 1) * X_HEIGHT * range(rng, 0.18, 0.42)
           : (anchor.y + shelfY) - body.y,
-        radius: X_HEIGHT * range(rng, 0.15, 0.24) * (i ? 0.82 : 1),
+        radius: X_HEIGHT * (ordinal % 6 === 5 ? range(rng, 0.16, 0.2) : range(rng, 0.09, 0.15)),
         tone: ((anchor.index + i + 1) % 4) as CosmicCompanion['tone'],
         ringTilt: range(rng, -26, -12) * (rng() < 0.5 ? 1 : -1),
         phase: range(rng, 0, Math.PI * 2),
       };
     },
   );
-  const sparks = Array.from({ length: anchor.index >= 24 ? 2 : 3 + Math.floor(rng() * 2) }, () => {
+  const sparks = Array.from({ length: ordinal % 4 === 2 ? 1 : 0 }, () => {
     const angle = range(rng, 0, Math.PI * 2);
     const point = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, angle);
     return {
       x: point.x + range(rng, -14, 14),
       y: point.y + range(rng, -14, 14),
-      size: range(rng, 6, 11),
+      size: range(rng, 4, 6),
       phase: range(rng, 0, Math.PI * 2),
     };
   });
 
   return {
     id: `cosmic-${seed}-${anchor.index}-${anchor.char}`,
+    planet,
+    ordinal,
+    hero,
     characterIndex: anchor.index,
     char: anchor.char,
     anchor: orbitCentre,
@@ -322,11 +373,11 @@ function generateSystem(
     radius,
     tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as CosmicSystem['tone'],
     depth,
-    orbitStyle: anchor.index % 4 === 2 || anchor.index % 7 === 2 ? 'full' : anchor.index % 8 === 3 ? 'none' : 'arc',
-    ringScale: range(rng, 1.45, 1.85),
+    orbitStyle: hero ? (planet === 'jupiter' || planet === 'saturn' ? 'full' : 'arc') : 'none',
+    ringScale: planet === 'saturn' ? 1.9 : planet === 'uranus' ? 1.55 : 1,
     bands,
     craters,
-    ringTilt: range(rng, -24, -10) * (rng() < 0.5 ? 1 : -1),
+    ringTilt: planet === 'saturn' ? -18 : planet === 'uranus' ? 72 : -14,
     moons,
     companions,
     sparks,
@@ -334,7 +385,7 @@ function generateSystem(
     nebulaTone: rng() < 0.5 ? 0 : 1,
     // Small and medium bodies weave in front on two of three
     // letters; hero discs stay behind so counters stay open.
-    layer: !hero && radius < X_HEIGHT * 0.46 && anchor.index % 2 === 0 ? 'front' : 'back',
+    layer: !hero && radius < X_HEIGHT * 0.36 && ordinal % 3 === 0 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -432,7 +483,7 @@ function generateField(
       size: roll < 0.16 ? range(rng, 6, 9.5) : range(rng, 2, 6.8),
       depth: range(rng, 0.15, 1),
       phase: range(rng, 0, Math.PI * 2),
-      shape: (roll < 0.14 ? 1 : roll < 0.24 ? 2 : 0) as FieldStar['shape'],
+      shape: (roll < 0.035 ? 1 : roll < 0.07 ? 2 : 0) as FieldStar['shape'],
     });
   }
   // Wrapped lines get their own quieter field. Line one stays
@@ -453,7 +504,7 @@ function generateField(
         size: roll < 0.12 ? range(rng, 6, 11) : range(rng, 1.8, 5.6),
         depth: range(rng, 0.15, 1),
         phase: range(rng, 0, Math.PI * 2),
-        shape: (roll < 0.08 ? 1 : roll < 0.16 ? 2 : 0) as FieldStar['shape'],
+        shape: (roll < 0.03 ? 1 : roll < 0.06 ? 2 : 0) as FieldStar['shape'],
       });
     }
   }
@@ -470,14 +521,15 @@ const systemCache = new Map<string, CosmicSystem>();
 function cachedSystem(
   anchor: Parameters<typeof generateSystem>[0],
   seed: number,
+  ordinal: number,
 ): CosmicSystem {
-  const key = [seed, anchor.index, anchor.char,
+  const key = [seed, anchor.index, anchor.char, ordinal,
     anchor.x.toFixed(2), anchor.y, anchor.width.toFixed(2),
     anchor.direction].join('|');
   let base = systemCache.get(key);
   if (!base) {
     evictOldest(systemCache, 600);
-    base = generateSystem(anchor, seed);
+    base = generateSystem(anchor, seed, ordinal);
     systemCache.set(key, base);
   }
   return base;
@@ -519,7 +571,7 @@ export function generateCosmicScene(
 ): CosmicScene {
   const anchors = layoutText(text, widths, maxLineWidth, baseDirection);
   const letterAnchors = anchors.filter((anchor) => anchor.char.trim());
-  const systems = letterAnchors.map((anchor) => cachedSystem(anchor, seed));
+  const systems = letterAnchors.map((anchor, ordinal) => cachedSystem(anchor, seed, ordinal));
   // Append-safe de-collision: a body only ever shrinks toward
   // the previous same-line body, never moves an earlier one,
   // so typing a new letter cannot reshuffle planets on stage.
@@ -543,7 +595,7 @@ export function generateCosmicScene(
     );
     const room = distance - previous.radius - 14;
     if (room < system.radius) {
-      const radius = Math.max(X_HEIGHT * 0.26, room);
+      const radius = Math.max(system.radius * 0.9, Math.min(system.radius, room));
       const key = `${system.id}|${system.body.x.toFixed(2)}|${radius.toFixed(3)}`;
       let shrunk = shrunkCache.get(key);
       if (!shrunk) {
@@ -646,10 +698,12 @@ export function gravityPull(point: Point, well: Point | null, strength = 1): Poi
  * renderer drives DOM transforms from it without
  * re-rendering the scene. */
 export function revolvePeriod(system: CosmicSystem): number {
-  return 6.2 + (system.characterIndex % 5) * 0.92 + system.depth * 1.05;
+  return SOLAR_BODIES[system.planet].period;
 }
-export function revolveDirection(system: CosmicSystem): 1 | -1 {
-  return (system.characterIndex + Math.floor(system.phase)) % 3 === 2 ? -1 : 1;
+export function revolveDirection(_system: CosmicSystem): 1 | -1 {
+  // One shared orbital direction, like the real system.
+  // Pluto distinction is its tilted orbit, not reversal.
+  return 1;
 }
 export function revolvePoint(
   system: CosmicSystem, tSeconds: number,

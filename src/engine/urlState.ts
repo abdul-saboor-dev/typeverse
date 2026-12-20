@@ -32,6 +32,7 @@ export interface SharedState {
   mode?: 'type' | 'poster';
   posterPreset?: PosterPresetId;
   typeface?: TypefaceId;
+  typefaceChosen?: boolean;
   /** Decode only: the link named a retired world or style, or
    * a slug segment nothing knows. The app says where the
    * words landed once, then rewrites the link to slugs. */
@@ -238,9 +239,12 @@ export function decodeSharedState(input: string): Partial<SharedState> {
     || params.get('style') === 'ink' || params.get('s') === 'thread'
     || params.get('s') === 'ink') result.retiredStyle = true;
   if (slug.invalid) result.slugInvalid = true;
-  if (slug.typeface) result.typeface = slug.typeface;
-  else if (params.get('f') !== null) {
+  if (slug.typeface) {
+    result.typeface = slug.typeface;
+    result.typefaceChosen = true;
+  } else if (params.get('f') !== null) {
     result.typeface = resolveTypefaceId(params.get('f'));
+    result.typefaceChosen = true;
   }
   if (slug.poster || params.get('mode') === 'poster') result.mode = 'poster';
   if (result.mode === 'poster') {

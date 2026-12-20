@@ -3578,3 +3578,47 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Keyboard open: credit yields its row to the stage, like the
    hint and typeface row, and returns when the keyboard closes. */
 .app[data-keyboard-open="true"] .project-credit { display: none; }
+
+/* v105 Cosmic solar system motion */
+.cosmic-surface-drift { animation: cosmic-surface-drift 9s ease-in-out infinite alternate; }
+@keyframes cosmic-surface-drift {
+  from { transform: translateX(-3px); }
+  to { transform: translateX(3px); }
+}
+.cosmic-broken-drift { animation: cosmic-broken-drift 11s ease-in-out infinite alternate; transform-origin: center; }
+@keyframes cosmic-broken-drift {
+  from { transform: translateY(-4px) rotate(-4deg); }
+  to { transform: translateY(4px) rotate(5deg); }
+}
+.cosmic-corona-ray { animation: cosmic-corona 5.5s ease-in-out infinite alternate; }
+@keyframes cosmic-corona {
+  from { opacity: 0.16; }
+  to { opacity: 0.42; }
+}
+.cosmic-spacecraft-station { animation: cosmic-craft-cross 74s linear -18s infinite both; }
+.cosmic-spacecraft-probe { animation: cosmic-craft-return 96s linear -52s infinite both; }
+@keyframes cosmic-craft-cross {
+  0% { transform: translateX(-180px) translateY(0); opacity: 0; }
+  6% { opacity: 0.92; }
+  46% { transform: translateX(52vw) translateY(16px); opacity: 0.92; }
+  58% { opacity: 0; }
+  100% { transform: translateX(112vw) translateY(24px); opacity: 0; }
+}
+@keyframes cosmic-craft-return {
+  0% { transform: translateX(180px) translateY(0); opacity: 0; }
+  7% { opacity: 0.88; }
+  44% { transform: translateX(-54vw) translateY(-14px); opacity: 0.88; }
+  56% { opacity: 0; }
+  100% { transform: translateX(-112vw) translateY(-20px); opacity: 0; }
+}
+.cosmic-craft-light { animation: cosmic-craft-light 1.9s ease-in-out infinite; }
+@keyframes cosmic-craft-light {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cosmic-spacecraft, .cosmic-surface-drift, .cosmic-broken-drift, .cosmic-corona-ray {
+    display: none !important;
+    animation: none !important;
+  }
+}

@@ -81,7 +81,7 @@ describe('v71 more', () => {
     expect(bloom).toContain('const PlantLayer = memo');
     expect(bloom).toContain('const Flower = memo');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v104'");
+    expect(worker).toContain("const CACHE = 'typeverse-v105'");
   });
 
   it('wraps a 48-character poster phrase fast and losslessly', () => {

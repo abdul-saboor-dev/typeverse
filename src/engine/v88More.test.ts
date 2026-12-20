@@ -39,7 +39,7 @@ describe('v88 cosmic has no vines', () => {
   it('renderer draws chart segments, no smooth path helper remains', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).not.toContain('smoothPath');
-    expect(cosmic).toContain('constellationPath(link.points)');
+    expect(cosmic).toContain('data-constellations="background"');
     expect(cosmic).toContain('strokeLinejoin="miter"');
   });
 
@@ -52,17 +52,16 @@ describe('v88 cosmic has no vines', () => {
     expect(gap.tails.some((tail) => tail.gapMoon)).toBe(true);
   });
 
-  it('v85 density over text stays', () => {
+  it('v105 sparse hierarchy stays', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
     const moons = scene.systems.reduce((sum, s) => sum + s.moons.length, 0);
     const sparks = scene.systems.reduce((sum, s) => sum + s.sparks.length, 0);
     expect(scene.systems).toHaveLength(9);
-    // v104: density moved from pale moons to companion bodies.
-    expect(moons).toBeGreaterThanOrEqual(12);
-    expect(sparks).toBeGreaterThanOrEqual(27);
+    expect(moons).toBeGreaterThanOrEqual(9);
+    expect(sparks).toBeLessThanOrEqual(4);
   });
 
   it('bumps the service worker cache to v88', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v104'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
   });
 });
