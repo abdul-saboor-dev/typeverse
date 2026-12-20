@@ -31,9 +31,9 @@ describe('v111 slim layout, ship exit, astronaut visitor', () => {
       expect(block, name).toContain('opacity: 1');
       // Any opacity 0 comes only after the fully out position.
       const fade = block.indexOf('opacity: 0');
-      if (fade > -1) expect(block.slice(0, fade)).toMatch(/1(14|34)vw/);
+      if (fade > -1) expect(block.slice(0, fade)).toMatch(/1(14|34|52)vw/);
     }
-    expect(css).toContain('translateX(134vw)');
+    expect(css).toContain('translateX(152vw)');
     expect(css).toContain('translateX(114vw)');
     expect(css).toContain('translateX(-114vw)');
     // Removal timer outlasts the 9s crossing animation.
@@ -83,6 +83,6 @@ describe('v111 slim layout, ship exit, astronaut visitor', () => {
   });
 
   it('service worker is current', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v118'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
   });
 });

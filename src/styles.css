@@ -3496,7 +3496,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .cosmic-craft-summon { animation: cosmic-craft-summon 9s linear both; }
 @keyframes cosmic-craft-summon {
   0% { transform: translateX(0) translateY(0); opacity: 1; }
-  100% { transform: translateX(134vw) translateY(26px); opacity: 1; }
+  100% { transform: translateX(152vw) translateY(26px); opacity: 1; }
 }
 .cosmic-engine-glow { animation: cosmic-engine-glow 1.6s ease-in-out infinite alternate; }
 @keyframes cosmic-engine-glow { from { opacity: 0.22; } to { opacity: 0.55; } }
@@ -4593,3 +4593,115 @@ html, body, .app { max-width: 100dvw; overflow-x: clip; }
 }
 .app[data-quality="low"] .garden-canopy-sway,
 .app[data-quality="low"] .garden-rays { animation-duration: 26s; }
+
+/* v119 deep audit fixes. */
+.chrome-top .chrome-top-left { position: relative; }
+@media (max-width: 760px) {
+  /* Actions sit right on phones, so the menu hangs from the
+     right edge of its own container, never off screen. */
+  .more-menu { left: auto; right: 0; }
+  /* Sticky Poster preview keeps its height cap: the v117
+     phone rule dropped the 42dvh limit and the square ate
+     the whole viewport above the controls. */
+  .poster-square { width: min(100%, 42dvh, calc(100dvw - 24px)); }
+  .app[data-keyboard-open="true"] .poster-square {
+    width: min(100%, 30dvh, calc(100dvw - 24px));
+  }
+  /* Export is a flow on phones: frame, then controls below
+     it, scrolling together. Absolute controls overlapped
+     the frame by over 100px at common phone sizes. */
+  .export-overlay {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(max(10px, env(safe-area-inset-top)) + 64px) 12px
+      calc(max(10px, env(safe-area-inset-bottom)) + var(--dock-height, 150px) + 16px);
+  }
+  .export-frame {
+    flex: 0 0 auto;
+    margin-bottom: 12px;
+    width: min(92vw, 420px, calc(46dvh * var(--frame-ratio, 0.8))) !important;
+    max-height: 46dvh;
+  }
+  .export-controls {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    flex: 0 0 auto;
+    width: min(92vw, 360px);
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .poster-square { width: min(94%, calc(100dvh - 86px)); }
+}
+@media (min-width: 761px) {
+  /* Controls card owns the right side; the frame centres in
+     the space left of it instead of sliding underneath. */
+  .export-frame { transform: translateX(-176px); }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .export-frame { transform: translateX(-164px); }
+}
+/* Selected palette name shows on hover, focus and tap, not
+   permanently over the row above the dots. */
+.theme-dot.selected .palette-label,
+.poster-palette-dot.selected .palette-label { opacity: 0; }
+.theme-dot:hover .palette-label,
+.theme-dot:focus-visible .palette-label,
+.theme-dot:active .palette-label,
+.poster-palette-dot:hover .palette-label,
+.poster-palette-dot:focus-visible .palette-label,
+.poster-palette-dot:active .palette-label {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.theme-dot:first-child .palette-label,
+.poster-palette-dot:first-child .palette-label {
+  left: 0;
+  transform: translate(0, 4px) scale(0.96);
+}
+.theme-dot:first-child:hover .palette-label,
+.theme-dot:first-child:focus-visible .palette-label,
+.theme-dot:first-child:active .palette-label,
+.poster-palette-dot:first-child:hover .palette-label,
+.poster-palette-dot:first-child:focus-visible .palette-label,
+.poster-palette-dot:first-child:active .palette-label {
+  transform: translate(0, 0) scale(1);
+}
+.theme-dot:last-child .palette-label,
+.poster-palette-dot:last-child .palette-label {
+  left: auto;
+  right: 0;
+  transform: translate(0, 4px) scale(0.96);
+}
+.theme-dot:last-child:hover .palette-label,
+.theme-dot:last-child:focus-visible .palette-label,
+.theme-dot:last-child:active .palette-label,
+.poster-palette-dot:last-child:hover .palette-label,
+.poster-palette-dot:last-child:focus-visible .palette-label,
+.poster-palette-dot:last-child:active .palette-label {
+  transform: translate(0, 0) scale(1);
+}
+/* Glass text stays readable over bright artwork. */
+.app { --glass: color-mix(in srgb, var(--page-bg) 86%, transparent); }
+.hint { opacity: 1; }
+/* Reduced motion lands neutral, not frozen at a final
+   keyframe offset. */
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .app *::before,
+  .app *::after,
+  .garden-canopy-sway,
+  .garden-hanging-sway,
+  .garden-rays,
+  .garden-pollen-drift,
+  .garden-petal-drift {
+    animation: none !important;
+  }
+}

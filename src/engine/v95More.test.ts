@@ -56,6 +56,6 @@ describe('v95 mobile layout', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v118';");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119';");
   });
 });

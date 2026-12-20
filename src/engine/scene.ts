@@ -1558,7 +1558,7 @@ export function generateBloomScene(
     x: plant.base.x + plant.flower!.x,
     y: plant.base.y + plant.flower!.y - plant.flower!.diameter * 0.6,
   }));
-  const butterfly = text.trim().length >= 3 && perches.length > 0
+  const butterfly = graphemeLength(text.trim()) >= 3 && perches.length > 0
     ? {
         perches,
         // Small accent once fitted at desktop scale.

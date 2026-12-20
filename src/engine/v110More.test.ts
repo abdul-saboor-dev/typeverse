@@ -99,7 +99,7 @@ describe('v110 orbital weave, no grab, always revolving', () => {
     // Stage driver runs for growing and settled systems alike,
     // and only reduced motion stills it.
     const cosmic = read('../components/CosmicScene.tsx');
-    expect(cosmic).toContain("data-revolve={mode === 'ungrow' ? undefined : system.id}");
+    expect(cosmic).toContain("data-revolve={system.id}");
     expect(cosmic).toContain('prefers-reduced-motion: reduce');
     expect(cosmic).toContain('cosmic-moon-orbit');
   });
@@ -129,7 +129,7 @@ describe('v110 orbital weave, no grab, always revolving', () => {
   });
 
   it('service worker is v110 and no em dashes in touched copy', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v118'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
     for (const source of [read('./cosmic.ts'), read('./world.ts'), read('../../README.md')]) {
       expect(source).not.toContain('\u2014');
       expect(source).not.toContain('\u2013');

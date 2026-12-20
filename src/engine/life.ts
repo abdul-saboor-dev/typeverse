@@ -198,9 +198,9 @@ function perchStep(state: ButterflyState, perch: Point, dt: number, timeSeconds:
   while (angleDelta < -180) angleDelta += 360;
   pose.angle += angleDelta * Math.min(1, dt * 1.5);
   const relocating = pose.speed > 24;
-  state.flapPhase += dt * Math.PI * 2 * (relocating ? 8 : 0.55);
-  pose.flapHz = relocating ? 8 : 0.55;
-  pose.wingOpen = 0.38 + 0.34 * (0.5 + 0.5 * Math.sin(state.flapPhase));
+  state.flapPhase += dt * Math.PI * 2 * (relocating ? 9 : 2.2);
+  pose.flapHz = relocating ? 9 : 2.2;
+  pose.wingOpen = 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(state.flapPhase));
 }
 
 type DuoPhase =
@@ -292,6 +292,31 @@ export function stepButterflyDuo(
     phaseTime: duo.phaseTime + dt,
   };
   const { lonely, visitor } = next;
+  // Watchdog: a non-finite pose or velocity (bad bounds from a
+  // zero-scale fit, a resize mid-flight) must never freeze a
+  // butterfly mid-stage. The lonely one re-enters from an
+  // edge, the visitor waits offscreen for its next call.
+  for (const butterfly of [lonely, visitor]) {
+    const pose = butterfly.pose;
+    if (![pose.x, pose.y, pose.angle, pose.wingOpen, butterfly.vx, butterfly.vy]
+      .every(Number.isFinite)) {
+      if (butterfly.pose.role === 'visitor') {
+        const start = offscreenPoint(bounds, 1, bounds.minY + 200);
+        pose.x = start.x; pose.y = start.y;
+        butterfly.vx = 0; butterfly.vy = 0;
+        setMode(butterfly, 'away');
+      } else {
+        beginEnter(butterfly, bounds,
+          perches[0] ?? { x: (bounds.minX + bounds.maxX) / 2, y: bounds.minY + 220 }, -1);
+        if (next.phase === 'away' || next.phase === 'lonely-exit') {
+          next.phase = 'lonely-enter';
+          next.phaseTime = 0;
+        }
+      }
+      pose.angle = Number.isFinite(pose.angle) ? pose.angle : 0;
+      pose.wingOpen = 0.5;
+    }
+  }
   // Resize or rotation can move the stage bounds far from a
   // flying butterfly. Pull a far-outside pose back to just past
   // the nearest edge so it flies in again instead of spending
@@ -324,22 +349,51 @@ export function stepButterflyDuo(
 
   };
 
+  // Exit watchdog: steering wander can orbit a target without
+  // crossing the edge on odd bounds. After nine seconds the
+  // exit becomes a direct fast line out, so no phase can hold
+  // a butterfly on stage forever.
+  const exitStep = (butterfly: ButterflyState) => {
+    if (butterfly.modeTime > 9) {
+      const dx = butterfly.target.x - butterfly.pose.x;
+      const dy = butterfly.target.y - butterfly.pose.y;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      butterfly.vx = (dx / dist) * 330;
+      butterfly.vy = (dy / dist) * 330;
+    } else {
+      flyToward(butterfly, butterfly.target, dt, timeSeconds, 178, 24);
+    }
+    integrate(butterfly, dt);
+  };
+
   // Garden gone: everyone flies out, then waits offscreen.
   if (perches.length === 0) {
     for (const butterfly of [lonely, visitor]) {
       if (butterfly.pose.mode === 'away') continue;
       if (butterfly.pose.mode !== 'exit') beginExit(butterfly, bounds);
-      flyToward(butterfly, butterfly.target, dt, timeSeconds, 175, 26);
-      integrate(butterfly, dt);
+      exitStep(butterfly);
       if (isOffscreen(butterfly.pose, bounds)) setMode(butterfly, 'away');
     }
-    next.phase = 'away';
-    next.phaseFor = 0;
+    // Only truly away when both are offscreen: claiming away
+    // while visible made a quick regrow teleport them.
+    if (lonely.pose.mode === 'away' && visitor.pose.mode === 'away') {
+      next.phase = 'away';
+      next.phaseFor = 0;
+    }
     return next;
   }
 
   switch (next.phase) {
     case 'away': {
+      if (lonely.pose.visible || visitor.pose.visible) {
+        for (const butterfly of [lonely, visitor]) {
+          if (!butterfly.pose.visible) continue;
+          if (butterfly.pose.mode !== 'exit') beginExit(butterfly, bounds);
+          exitStep(butterfly);
+          if (isOffscreen(butterfly.pose, bounds)) setMode(butterfly, 'away');
+        }
+        break;
+      }
       if (next.phaseTime >= next.phaseFor) {
         const side = random() < 0.5 ? -1 : 1;
         beginEnter(lonely, bounds, perch, side as -1 | 1);
@@ -404,8 +458,7 @@ export function stepButterflyDuo(
       break;
     }
     case 'lonely-exit': {
-      flyToward(lonely, lonely.target, dt, timeSeconds, 178, 24);
-      integrate(lonely, dt);
+      exitStep(lonely);
       if (isOffscreen(lonely.pose, bounds)) {
         setMode(lonely, 'away');
         next.phase = 'away';
@@ -472,12 +525,11 @@ export function stepButterflyDuo(
       break;
     }
     case 'visitor-exit': {
-      flyToward(visitor, visitor.target, dt, timeSeconds, 178, 24);
-      integrate(visitor, dt);
+      exitStep(visitor);
       if (isOffscreen(visitor.pose, bounds)) setMode(visitor, 'away');
       const dist = flyToward(lonely, { x: perch.x, y: perch.y - 22 }, dt, timeSeconds, 112, 48);
       integrate(lonely, dt);
-      if (dist < 28 && visitor.pose.mode === 'away') toPerch();
+      if ((dist < 28 && visitor.pose.mode === 'away') || next.phaseTime > 16) toPerch();
       else if (dist < 28) {
         // Lonely settles while the visitor is still on its way out.
         perchStep(lonely, perch, dt, timeSeconds);

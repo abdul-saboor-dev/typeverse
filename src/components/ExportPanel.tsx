@@ -615,10 +615,12 @@ export function ExportPanel({
       // first) so element motion is smooth at any frame rate
       // and the seam has no step.
       const backdropImage = await loadFrameImage('backdrop', controller.signal, loopSize);
-      const keyframeCount = Math.max(16, Math.min(48, Math.round(duration * 12)));
+      const keyframeCap = quality.tier === 'low' ? 16 : quality.tier === 'balanced' ? 24 : 48;
+      const keyframeEdge = quality.tier === 'low' ? 540 : quality.tier === 'balanced' ? 720 : 960;
+      const keyframeCount = Math.max(12, Math.min(keyframeCap, Math.round(duration * 12)));
       const keyframeSize = {
-        width: Math.min(loopSize.width, 960),
-        height: Math.round(Math.min(loopSize.width, 960) * (loopSize.height / loopSize.width)),
+        width: Math.min(loopSize.width, keyframeEdge),
+        height: Math.round(Math.min(loopSize.width, keyframeEdge) * (loopSize.height / loopSize.width)),
       };
       const keyframes: HTMLImageElement[] = [];
       setExporting('Loop video, moving elements');
