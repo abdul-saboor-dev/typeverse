@@ -3,21 +3,22 @@ import type { BloomScene, Point } from './scene';
 import type { WorldId } from './world';
 
 /**
- * Click and tap life. A tap never edits the words: Bloom finds
- * the nearest rose and pops drops from it, Cosmic finds the
- * nearest body and pulses its orbit. Bursts are transient stage
- * feedback, rendered with data-export-ignore and capped by the
- * adaptive quality tier, so exports and low-end phones stay clean.
+ * Tap life. A tap never edits the words: Bloom sends a soft
+ * wind gust ripple through the flowers from the tap point,
+ * Cosmic sends a gentle gravity and starlight ripple that
+ * nearby planets lean into. Ripples are transient stage
+ * feedback, rendered with data-export-ignore and capped by
+ * the adaptive quality tier. No pop, no pulse burst.
  */
-export interface ClickBurst {
+export interface TapRipple {
   id: number;
   world: WorldId;
   x: number;
   y: number;
   radius: number;
-  /** Authored tap energy, 1 at the designed pace. */
+  /** Authored ripple energy, 1 at the designed pace. */
   energy: number;
-  /** Fit at tap time, so recentring never drags the burst. */
+  /** Fit at tap time, so recentring never drags the ripple. */
   fit: { scale: number; tx: number; ty: number };
 }
 
@@ -125,18 +126,15 @@ export function visitorSummonReady(
   return now - lastSummonAt >= 9000;
 }
 
-/** Burst budget by quality tier name, kept tiny on low-end. */
-export function clickBurstLimit(tier: 'high' | 'balanced' | 'low'): number {
+/** Ripple budget by quality tier name, kept tiny on low-end. */
+export function tapRippleLimit(tier: 'high' | 'balanced' | 'low'): number {
   return tier === 'low' ? 2 : tier === 'balanced' ? 3 : 4;
 }
 
-export function clickDropCount(tier: 'high' | 'balanced' | 'low'): number {
-  return tier === 'low' ? 3 : tier === 'balanced' ? 5 : 7;
-}
 
 const VISITOR_WORDS = new Set([
   'bloom', 'cosmic', 'typeverse', 'devjunex',
-  'butterfly', 'comet',
+  'butterfly', 'spaceship', 'station', 'pluto',
 ]);
 
 /** Typing a visitor word exactly calls the current world's

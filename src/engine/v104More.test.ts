@@ -145,7 +145,7 @@ describe('v104 Cosmic rehaul', () => {
     }
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('data-companion={companion.kind}');
-    expect(cosmic).toContain('paint.compact ? 1.16 : 1');
+    expect(cosmic).toContain('system.hero ? 1.3 : 1.14');
   });
 
   it('every Cosmic palette keeps readable type and body contrast', () => {
@@ -159,6 +159,6 @@ describe('v104 Cosmic rehaul', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
   });
 });

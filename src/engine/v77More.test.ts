@@ -69,9 +69,9 @@ describe('v77 more', () => {
 
   it('calms Cosmic edges', () => {
     const cosmic = read('../components/CosmicScene.tsx');
-    expect(cosmic).toContain('paint.compact ? 1.16 : 1');
+    expect(cosmic).toContain('system.hero ? 1.3 : 1.14');
     expect(cosmic).toContain('M 0 0 L -64 -14');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v105'");
+    expect(worker).toContain("const CACHE = 'typeverse-v106'");
   });
 });

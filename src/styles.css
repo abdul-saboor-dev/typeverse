@@ -1675,8 +1675,8 @@ button:focus-visible {
 }
 
 /* Cosmic world: orbits draw in, planets pop with overshoot, moons
-   circle their planet, stars twinkle at seeded phases, and a comet
-   visitor crosses edge to edge in place of the butterfly. Dragging
+   circle their planet, stars twinkle at seeded phases, and a
+   spaceship visitor crosses in place of the butterfly. Dragging
    bends every system toward the gravity well; release springs back
    through the transition on each system group. */
 .stage[data-world="cosmic"] { cursor: grab; }
@@ -1706,17 +1706,15 @@ button:focus-visible {
   from { transform: scale(1); opacity: 1; }
   to { transform: scale(0.1); opacity: 0; }
 }
-.cosmic-pop {
+.cosmic-form {
   transform-box: fill-box;
   transform-origin: 50% 50%;
-  animation: cosmic-pop 720ms linear both;
+  animation: cosmic-form 860ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
-@keyframes cosmic-pop {
-  0% { transform: scale(0.04) rotate(-7deg); animation-timing-function: cubic-bezier(0.3, 0.55, 0.45, 1); }
-  18% { transform: scale(0.55); animation-timing-function: cubic-bezier(0.25, 0.65, 0.35, 1); }
-  42% { transform: scale(1.04) rotate(2deg); animation-timing-function: cubic-bezier(0.33, 0.7, 0.4, 1); }
-  70% { transform: scale(0.96) rotate(-2deg); animation-timing-function: ease-out; }
-  100% { transform: scale(1) rotate(0deg); }
+@keyframes cosmic-form {
+  0% { transform: scale(0.52); opacity: 0.25; }
+  62% { transform: scale(1.025); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
 .cosmic-collapse {
   transform-box: fill-box;
@@ -1724,9 +1722,8 @@ button:focus-visible {
   animation: cosmic-collapse 620ms ease-in both;
 }
 @keyframes cosmic-collapse {
-  0% { transform: scale(1); }
-  24% { transform: scale(1.3) rotate(8deg); }
-  100% { transform: scale(0.03) rotate(-38deg); }
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.18); opacity: 0; }
 }
 .cosmic-drift {
   animation: cosmic-drift 7s ease-in-out infinite alternate;
@@ -1775,16 +1772,6 @@ button:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .cosmic-shooting-star { display: none !important; }
-}
-.cosmic-comet {
-  opacity: 0;
-  animation: cosmic-comet-cross 23s linear 1.4s infinite both;
-}
-@keyframes cosmic-comet-cross {
-  0% { opacity: 0; transform: translate(-260px, 130px); }
-  3% { opacity: 1; }
-  18% { opacity: 1; transform: translate(118vw, 300px); }
-  19%, 100% { opacity: 0; transform: translate(124vw, 312px); }
 }
 .hint-compact { display: none; }
 @media (max-width: 760px) {
@@ -2214,69 +2201,65 @@ button:focus-visible {
    roses pop, planets pulse, visitors answer. Panel buttons get
    a short tactile press. Every burst is finite, export-ignored
    in the SVG, and still under reduced motion. */
-.flower-tap-pop {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: flower-tap-pop 720ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
-}
-@keyframes flower-tap-pop {
-  0% { transform: scale(1) rotate(0deg); }
-  28% { transform: scale(1.18) rotate(-2.5deg); }
-  52% { transform: scale(0.94) rotate(1.6deg); }
-  76% { transform: scale(1.05) rotate(-0.7deg); }
-  100% { transform: scale(1) rotate(0deg); }
-}
-.cosmic-tap-pulse {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: cosmic-tap-pulse 760ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
-}
-@keyframes cosmic-tap-pulse {
-  0% { transform: scale(1) rotate(0deg); }
-  30% { transform: scale(1.16) rotate(2deg); }
-  55% { transform: scale(0.95) rotate(-1.2deg); }
-  100% { transform: scale(1) rotate(0deg); }
-}
-.cosmic-orbit-tap {
-  stroke-dasharray: 1;
-  animation: cosmic-orbit-tap 820ms cubic-bezier(0.45, 0.1, 0.35, 1) both;
-}
-@keyframes cosmic-orbit-tap {
-  0% { stroke-dashoffset: 1; opacity: 0.25; }
-  45% { opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 0.72; }
-}
-.click-burst-ring,
-.click-burst-orbit {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: click-burst-ring 860ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
-}
-.click-burst-ring-late { animation-delay: 110ms; }
-@keyframes click-burst-ring {
-  0% { opacity: 0.95; transform: scale(calc(0.45 + 0.2 * var(--tap-energy, 1))); }
-  100% { opacity: 0; transform: scale(calc(1.65 + 0.75 * var(--tap-energy, 1))); }
-}
-.click-burst-petal,
-.click-burst-spark {
+/* Tap ripples: Bloom wind gust with drifting petals, Cosmic
+   gravity and starlight wave. Soft, premium, no pop burst. */
+.bloom-plant-lean {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: click-burst-fly 820ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  animation: bloom-plant-lean 1500ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
-@keyframes click-burst-fly {
-  0% {
-    opacity: 0;
-    transform: rotate(var(--burst-angle, 0deg)) translateY(0) scale(0.45);
-  }
-  22% { opacity: 1; }
+@keyframes bloom-plant-lean {
+  0% { transform: rotate(0deg); }
+  34% { transform: rotate(var(--lean-deg, 1.6deg)); }
+  68% { transform: rotate(calc(var(--lean-deg, 1.6deg) * -0.32)); }
+  100% { transform: rotate(0deg); }
+}
+.cosmic-planet-lean {
+  animation: cosmic-planet-lean 1500ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes cosmic-planet-lean {
+  0% { transform: translate(0, 0); }
+  36% { transform: translate(var(--lean-x, 6px), var(--lean-y, 3px)); }
+  72% { transform: translate(calc(var(--lean-x, 6px) * -0.28), calc(var(--lean-y, 3px) * -0.28)); }
+  100% { transform: translate(0, 0); }
+}
+.tap-ripple-wave {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: tap-ripple-wave 1550ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+@keyframes tap-ripple-wave {
+  0% { opacity: 0.55; transform: scale(0.32); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+.tap-ripple-petal {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: tap-ripple-petal 1600ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes tap-ripple-petal {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(0.7); }
+  18% { opacity: 0.92; }
+  72% { opacity: 0.78; }
   100% {
     opacity: 0;
-    transform: rotate(var(--burst-angle, 0deg))
-      translateY(calc(-54px * var(--tap-energy, 1))) scale(1.08);
+    transform: translate(var(--drift-x, 60px), var(--drift-y, 44px))
+      rotate(var(--drift-rot, 60deg)) scale(1);
   }
 }
-.app[data-quality="low"] .click-burst-petal:nth-of-type(n + 5),
-.app[data-quality="low"] .click-burst-spark:nth-of-type(n + 4) {
+.tap-ripple-star {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  animation: tap-ripple-star 1450ms ease-in-out both;
+}
+@keyframes tap-ripple-star {
+  0% { opacity: 0; transform: scale(0.4); }
+  38% { opacity: 0.95; transform: scale(1.25); }
+  100% { opacity: 0; transform: scale(0.7); }
+}
+.app[data-quality="low"] .tap-ripple-petal:nth-of-type(n + 4),
+.app[data-quality="low"] .tap-ripple-star:nth-of-type(n + 5) {
   display: none;
 }
 
@@ -2309,13 +2292,10 @@ button:active:not(:disabled),
   100% { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .flower-tap-pop,
-  .cosmic-tap-pulse,
-  .cosmic-orbit-tap,
-  .click-burst-ring,
-  .click-burst-orbit,
-  .click-burst-petal,
-  .click-burst-spark,
+  .cosmic-planet-lean, .bloom-plant-lean,
+  .tap-ripple-wave,
+  .tap-ripple-petal,
+  .tap-ripple-star,
   .segmented button.selected,
   .background-mode-toggle button.selected,
   .visitor-trigger:active {
@@ -3585,10 +3565,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   from { transform: translateX(-3px); }
   to { transform: translateX(3px); }
 }
-.cosmic-broken-drift { animation: cosmic-broken-drift 11s ease-in-out infinite alternate; transform-origin: center; }
+.cosmic-broken-drift { animation: cosmic-broken-drift 13s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 50%; }
 @keyframes cosmic-broken-drift {
-  from { transform: translateY(-4px) rotate(-4deg); }
-  to { transform: translateY(4px) rotate(5deg); }
+  from { transform: translateY(-5px) rotate(-11deg); }
+  to { transform: translateY(5px) rotate(13deg); }
 }
 .cosmic-corona-ray { animation: cosmic-corona 5.5s ease-in-out infinite alternate; }
 @keyframes cosmic-corona {
@@ -3597,6 +3577,20 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 }
 .cosmic-spacecraft-station { animation: cosmic-craft-cross 74s linear -18s infinite both; }
 .cosmic-spacecraft-probe { animation: cosmic-craft-return 96s linear -52s infinite both; }
+.cosmic-craft-summon { animation: cosmic-craft-summon 8.5s cubic-bezier(0.3, 0.1, 0.4, 1) both; }
+@keyframes cosmic-craft-summon {
+  0% { transform: translateX(0) translateY(0); opacity: 0; }
+  7% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translateX(124vw) translateY(-46px); opacity: 0; }
+}
+.cosmic-engine-glow { animation: cosmic-engine-glow 1.6s ease-in-out infinite alternate; }
+@keyframes cosmic-engine-glow { from { opacity: 0.22; } to { opacity: 0.55; } }
+.cosmic-milky-near { animation: cosmic-milky-near 58s ease-in-out infinite alternate; }
+@keyframes cosmic-milky-near {
+  from { transform: translate(-7px, 2px); }
+  to { transform: translate(9px, -3px); }
+}
 @keyframes cosmic-craft-cross {
   0% { transform: translateX(-180px) translateY(0); opacity: 0; }
   6% { opacity: 0.92; }
@@ -3617,7 +3611,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cosmic-spacecraft, .cosmic-surface-drift, .cosmic-broken-drift, .cosmic-corona-ray {
+  .cosmic-spacecraft, .cosmic-craft-summon, .cosmic-surface-drift, .cosmic-broken-drift, .cosmic-corona-ray, .cosmic-milky-near {
     display: none !important;
     animation: none !important;
   }

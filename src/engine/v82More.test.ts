@@ -97,7 +97,7 @@ describe('v82 more', () => {
     expect(app).toContain('toastRemainingRef');
     expect(app).toContain('exportOpen || helpOpen || isCosmic');
     expect(app).toContain('setGhosts([]);');
-    expect(app).toContain('window.clearTimeout(cometSummonTimerRef.current);');
+    expect(app).toContain('window.clearTimeout(craftSummonTimerRef.current);');
   });
 
   it('keeps Cosmic heroes behind type and discs under the cap', () => {
@@ -107,7 +107,7 @@ describe('v82 more', () => {
       const scene = generateCosmicScene('gravity holds the quiet light', seed);
       for (const system of scene.systems) {
         total += 1;
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.56);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.7);
         if (system.layer === 'front') {
           front += 1;
           expect(system.radius).toBeLessThan(X_HEIGHT * 0.52);
@@ -120,6 +120,6 @@ describe('v82 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
   });
 });

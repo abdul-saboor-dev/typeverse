@@ -11,7 +11,7 @@ const styles = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 describe('v63 delight', () => {
   it('visitor words match exactly, with one trailing mark', () => {
     expect(isVisitorWord('bloom')).toBe(true);
-    expect(isVisitorWord(' Comet! ')).toBe(true);
+    expect(isVisitorWord(' Spaceship! ')).toBe(true);
     expect(isVisitorWord('devjunex.')).toBe(true);
     expect(isVisitorWord('blooming')).toBe(false);
     expect(isVisitorWord('my bloom')).toBe(false);
@@ -27,7 +27,7 @@ describe('v63 delight', () => {
   });
 
   it('poster visitor restarts by key and empty poster invites', () => {
-    expect(poster).toContain('cometKey={previewNonce * 1000 + visitorLoop}');
+    expect(poster).toContain('craftKey={previewNonce * 1000 + visitorLoop}');
     expect(poster).toContain('Call butterfly visitor');
     expect(poster).toContain('poster-empty-invite');
     expect(styles).toContain('.poster-empty-invite');

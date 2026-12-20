@@ -12,19 +12,16 @@ import {
 import { isLightColour, relativeLuminance, themedSky, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, crayonSaturate, crayonWidth, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
 import { TYPEFACES, type TypefaceId } from '../engine/typefaces';
-import {
-  popDropOpacity, popDropScale, type PopDrop,
-} from '../engine/life';
 import { range, rngFor } from '../engine/rng';
 import { QUALITY_PROFILES, thinParticles, type QualityProfile } from '../engine/quality';
 import {
   COSMIC_MOTION, motionDelay, motionDuration, type CosmicMotion,
 } from '../engine/authoredMotion';
 import type { SceneFit, StageViewBox } from './BloomScene';
-import type { ClickBurst } from '../engine/clickMotion';
+import type { TapRipple } from '../engine/clickMotion';
 import { shootingStarSchedule, shootingStarsAt } from '../engine/shootingStars';
 
-/** Removed Cosmic system lingering while it collapses to stardust. */
+/** Removed Cosmic system lingering while it settles back to its anchor. */
 export interface CosmicGhostLayer {
   key: number;
   scene: Scene;
@@ -48,12 +45,11 @@ interface Props {
   styleMode?: StyleMode;
   typeface?: TypefaceId;
   styleParams?: StyleParams;
-  /** Stardust shards from a collapsed system. Never exported. */
-  popDrops?: PopDrop[];
   /** Active gravity well in local scene coordinates, while dragging. */
   gravityWell?: Point | null;
-  /** Comet visitor crossing the stage. Stage only, never exported. */
-  comet?: boolean;
+  /** Summoned spaceship flyby. Stage and Poster preview only;
+   * the saved Poster loop draws it on canvas instead. */
+  craftVisitor?: boolean;
   birthStartIndex?: number;
   /** Full stage sky, or one band of a stacked export/poster frame. */
   backdrop?: 'full' | 'band' | 'frame' | 'none';
@@ -69,10 +65,9 @@ interface Props {
    * Milky Way, nebula, aurora and stars in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
-  clickBursts?: ClickBurst[];
-  tappedSystem?: { id: string; nonce: number } | null;
-  cometKey?: number;
-  cometSummoned?: boolean;
+  tapRipples?: TapRipple[];
+  craftKey?: number;
+  craftSummoned?: boolean;
   /** Ambient shooting stars. Stage only: Poster and Export
    * never enable them, so saved loops stay seamless. */
   shootingStars?: boolean;
@@ -286,22 +281,39 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
     );
   }
   if (system.kind === 'broken-star') {
-    // Shattered star: cracked glowing shards around an ember
-    // core, sparse and slow, distinct from grey asteroids.
+    // Shattered star: irregular cracked shards of uneven length
+    // around a hot ember core, detached fragments drifting off,
+    // slow tumble. Never a symmetrical sparkle stamp.
+    const shards: Array<[number, number, number]> = [
+      [-64, 1.22, 0.13], [-28, 0.68, 0.09], [6, 1.06, 0.11],
+      [44, 0.52, 0.08], [82, 1.14, 0.12], [126, 0.62, 0.08],
+      [168, 0.98, 0.1], [214, 0.48, 0.07], [256, 1.12, 0.12],
+      [304, 0.66, 0.08],
+    ];
     return (
       <g data-broken-star="true" className={mode === 'still' ? 'cosmic-broken-drift' : undefined}>
-        <circle r={f(r * 1.25)} fill="#ffb35c" opacity="0.16" />
-        {[-52, -14, 28, 74, 128, 196, 252, 308].map((angle, i) => (
+        <circle r={f(r * 1.7)} fill={`url(#${paint.uid}-ember-glow)`} />
+        {shards.map(([angle, len, wid], i) => (
           <polygon key={angle}
-            points={`0,${f(-r * (i % 2 ? 0.62 : 0.95))} ${f(r * 0.2)},${f(-r * 0.12)} ${f(-r * 0.16)},${f(-r * 0.08)}`}
-            transform={`rotate(${angle}) translate(0 ${f(-r * 0.18)})`}
-            fill={i % 2 ? '#ffd98a' : '#fff3cf'} stroke="#e08a3c"
-            strokeWidth={Math.max(1, r * 0.05)} opacity={0.92} />
+            points={`0,${f(-r * len)} ${f(r * wid)},${f(-r * 0.1)} ${f(r * wid * 0.3)},${f(r * 0.14)} ${f(-r * wid * 0.8)},${f(-r * 0.06)}`}
+            transform={`rotate(${angle}) translate(0 ${f(-r * 0.16)})`}
+            fill={i % 3 === 0 ? '#fff3cf' : i % 3 === 1 ? '#ffd98a' : '#f5b45e'}
+            stroke="#c96a24" strokeWidth={Math.max(1, r * 0.045)}
+            strokeLinejoin="round" opacity={0.96} />
         ))}
-        <circle r={f(r * 0.3)} fill="#ff9a3c" />
-        <circle r={f(r * 0.16)} fill="#fff0c4" />
-        <path d={`M ${f(-r * 0.5)} ${f(r * 0.1)} L ${f(-r * 0.1)} ${f(-r * 0.22)} L ${f(r * 0.24)} ${f(r * 0.16)} L ${f(r * 0.56)} ${f(-r * 0.14)}`}
-          fill="none" stroke="#7a3c14" strokeWidth={Math.max(1.2, r * 0.07)} strokeLinecap="round" />
+        {[[-1.28, -0.72, 0.16], [1.18, -0.94, 0.12], [1.34, 0.62, 0.14], [-1.08, 0.96, 0.1]].map(([x, y, fr], i) => (
+          <polygon key={i}
+            points={`0,${f(-r * fr * 1.6)} ${f(r * fr)},${f(r * fr * 0.7)} ${f(-r * fr)},${f(r * fr * 0.5)}`}
+            transform={`translate(${f(x * r)} ${f(y * r)}) rotate(${i * 67})`}
+            fill="#ffdf9e" stroke="#c96a24" strokeWidth="1" opacity="0.9" />
+        ))}
+        <circle r={f(r * 0.27)} fill="#ff8a2a" />
+        <circle r={f(r * 0.2)} fill="#ffc46b" />
+        <circle r={f(r * 0.1)} fill="#fff6dc" />
+        <path d={`M ${f(-r * 0.62)} ${f(r * 0.18)} L ${f(-r * 0.2)} ${f(-r * 0.3)} L ${f(r * 0.08)} ${f(r * 0.05)} L ${f(r * 0.42)} ${f(-r * 0.34)} L ${f(r * 0.68)} ${f(-r * 0.08)}`}
+          fill="none" stroke="#7a3c14" strokeWidth={Math.max(1.4, r * 0.07)} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={`M ${f(-r * 0.4)} ${f(-r * 0.52)} L ${f(-r * 0.08)} ${f(-r * 0.12)} L ${f(r * 0.3)} ${f(r * 0.44)}`}
+          fill="none" stroke="#8a4a1c" strokeWidth={Math.max(1.1, r * 0.05)} strokeLinecap="round" opacity="0.85" />
       </g>
     );
   }
@@ -317,11 +329,16 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
           <path d={`M ${f(-ringRx)} 0 A ${f(ringRx)} ${f(ringRy)} 0 0 1 ${f(ringRx)} 0`}
             fill="none" stroke={ringStroke} strokeOpacity={system.planet === 'saturn' ? 0.82 : 0.42}
             strokeWidth={r * (system.planet === 'saturn' ? 0.2 : 0.07)} strokeLinecap="round" />
-          {system.planet === 'saturn' && (
-            <path d={`M ${f(-ringRx * 0.82)} 0 A ${f(ringRx * 0.82)} ${f(ringRy * 0.82)} 0 0 1 ${f(ringRx * 0.82)} 0`}
-              fill="none" stroke="#b89a64" strokeOpacity="0.7" strokeWidth={r * 0.07} />
-          )}
+          {system.planet === 'saturn' && [0.88, 0.76, 0.64].map((k, i) => (
+            <path key={k} d={`M ${f(-ringRx * k)} 0 A ${f(ringRx * k)} ${f(ringRy * k)} 0 0 1 ${f(ringRx * k)} 0`}
+              fill="none" stroke={i === 1 ? '#8a6f42' : '#e8d5a8'}
+              strokeOpacity={i === 1 ? 0.85 : 0.62} strokeWidth={r * (i === 1 ? 0.035 : 0.055)} />
+          ))}
         </g>
+      )}
+      {(system.hero || system.planet === 'earth') && (
+        <circle r={f(r * 1.42)} fill={`url(#${paint.uid}-atmosphere)`}
+          opacity={paint.lightStage ? 0.55 : 0.8} />
       )}
       <circle r={f(r)} fill={base} stroke={paint.mode === 'cross-stitch' ? `url(#${paint.uid}-stitch-planet)` : 'none'}
         strokeWidth={paint.stitchCell * 0.5} filter={rough} />
@@ -333,8 +350,8 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
             <path key={i}
               d={`M ${f(-r * 1.1)} ${f(band * r)} Q 0 ${f(band * r + (i % 2 ? r * 0.1 : -r * 0.08))}, ${f(r * 1.1)} ${f(band * r)}`}
               fill="none" stroke={i % 2 ? light : deep}
-              strokeOpacity={system.planet === 'venus' ? 0.5 : 0.42}
-              strokeWidth={r * (i % 2 ? 0.13 : 0.2)} strokeLinecap="round" />
+              strokeOpacity={system.planet === 'venus' ? 0.44 : 0.34}
+              strokeWidth={r * (i % 2 ? 0.09 : 0.14)} strokeLinecap="round" />
           ))}
           {system.planet === 'earth' && (<>
             <path d={`M ${f(-r * 0.72)} ${f(-r * 0.42)} Q ${f(-r * 0.3)} ${f(-r * 0.78)}, ${f(r * 0.08)} ${f(-r * 0.5)} Q ${f(r * 0.3)} ${f(-r * 0.2)}, ${f(-r * 0.05)} ${f(-r * 0.08)} Q ${f(-r * 0.5)} ${f(r * 0.05)}, ${f(-r * 0.72)} ${f(-r * 0.42)} Z`} fill={accent} />
@@ -364,10 +381,62 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
             <path d={`M 0 ${f(r * 0.52)} C ${f(-r * 0.78)} ${f(r * 0.05)}, ${f(-r * 0.62)} ${f(-r * 0.52)}, ${f(-r * 0.28)} ${f(-r * 0.5)} C ${f(-r * 0.08)} ${f(-r * 0.5)}, 0 ${f(-r * 0.34)}, 0 ${f(-r * 0.2)} C 0 ${f(-r * 0.34)}, ${f(r * 0.08)} ${f(-r * 0.5)}, ${f(r * 0.28)} ${f(-r * 0.5)} C ${f(r * 0.62)} ${f(-r * 0.52)}, ${f(r * 0.78)} ${f(r * 0.05)}, 0 ${f(r * 0.52)} Z`}
               fill={accent} opacity="0.96" />
           )}
+          {system.planet === 'venus' && [-0.52, -0.18, 0.2, 0.54].map((y, i) => (
+            <path key={i} d={`M ${f(-r * 1.02)} ${f(y * r)} Q ${f(-r * 0.34)} ${f(y * r - r * 0.3)}, ${f(r * 0.22)} ${f(y * r - r * 0.06)} Q ${f(r * 0.68)} ${f(y * r + r * 0.14)}, ${f(r * 1.04)} ${f(y * r - r * 0.12)}`}
+              fill="none" stroke={i % 2 ? '#f8ead0' : accent} strokeOpacity="0.62"
+              strokeWidth={r * 0.09} strokeLinecap="round" />
+          ))}
+          {system.planet === 'earth' && (<>
+            <path d={`M ${f(r * 0.42)} ${f(-r * 0.66)} Q ${f(r * 0.82)} ${f(-r * 0.52)}, ${f(r * 0.78)} ${f(-r * 0.18)} Q ${f(r * 0.56)} ${f(-r * 0.34)}, ${f(r * 0.42)} ${f(-r * 0.66)} Z`} fill={accent} opacity="0.92" />
+            {[-0.3, 0.08, 0.52].map((y, i) => (
+              <path key={i} d={`M ${f(-r * 0.72)} ${f(y * r)} Q ${f(-r * 0.2)} ${f(y * r - r * 0.24)}, ${f(r * 0.3)} ${f(y * r - r * 0.04)} Q ${f(r * 0.62)} ${f(y * r + r * 0.1)}, ${f(r * 0.88)} ${f(y * r - r * 0.02)}`}
+                fill="none" stroke="#ffffff" strokeOpacity="0.55" strokeWidth={r * 0.06} strokeLinecap="round" />
+            ))}
+          </>)}
+          {system.planet === 'jupiter' && (<>
+            {[-0.58, -0.24, 0.08, 0.56].map((y, i) => (
+              <path key={i} d={`M ${f(-r * 1.05)} ${f(y * r)} ${Array.from({ length: 6 }, (_, k) => `Q ${f(-r * 0.86 + k * r * 0.34)} ${f(y * r + (k % 2 ? -r * 0.075 : r * 0.075))}, ${f(-r * 0.68 + k * r * 0.34)} ${f(y * r)}`).join(' ')}`}
+                fill="none" stroke={i % 2 ? '#fff0d4' : '#8a5a38'} strokeOpacity="0.5"
+                strokeWidth={r * 0.055} strokeLinecap="round" />
+            ))}
+            <ellipse cx={f(-r * 0.44)} cy={f(-r * 0.36)} rx={f(r * 0.17)} ry={f(r * 0.1)} fill="#f4e4c4" opacity="0.9" />
+            <ellipse cx={f(r * 0.58)} cy={f(-r * 0.12)} rx={f(r * 0.14)} ry={f(r * 0.085)} fill="#e8cba0" opacity="0.9" />
+            <ellipse cx={f(r * 0.34)} cy={f(r * 0.3)} rx={f(r * 0.19)} ry={f(r * 0.1)} fill="none" stroke="#8a3a26" strokeOpacity="0.65" strokeWidth={r * 0.04} />
+          </>)}
+          {system.planet === 'mars' && (<>
+            <path d={`M ${f(-r * 0.9)} ${f(r * 0.08)} Q ${f(-r * 0.3)} ${f(-r * 0.08)}, ${f(r * 0.34)} ${f(r * 0.04)} Q ${f(r * 0.72)} ${f(r * 0.1)}, ${f(r * 0.96)} ${f(-r * 0.02)}`}
+              fill="none" stroke="#5d2a18" strokeOpacity="0.62" strokeWidth={r * 0.075} strokeLinecap="round" />
+            <ellipse cx={f(r * 0.44)} cy={f(-r * 0.42)} rx={f(r * 0.34)} ry={f(r * 0.2)} fill={light} opacity="0.42" />
+            <ellipse cy={f(r * 0.93)} rx={f(r * 0.3)} ry={f(r * 0.13)} fill="#ffe9d6" opacity="0.9" />
+          </>)}
+          {system.planet === 'uranus' && (<>
+            <ellipse cy={f(-r * 0.78)} rx={f(r * 0.58)} ry={f(r * 0.24)} fill={light} opacity="0.55" />
+            {[-0.2, 0.24, 0.62].map((y, i) => (
+              <path key={i} d={`M ${f(-r)} ${f(y * r)} Q 0 ${f(y * r - r * 0.07)}, ${f(r)} ${f(y * r)}`}
+                fill="none" stroke="#ffffff" strokeOpacity="0.4" strokeWidth={r * 0.05} strokeLinecap="round" />
+            ))}
+          </>)}
+          {system.planet === 'neptune' && [-0.58, 0.02, 0.66].map((y, i) => (
+            <path key={i} d={`M ${f(-r * 0.94)} ${f(y * r)} Q ${f(-r * 0.24)} ${f(y * r - r * 0.16)}, ${f(r * 0.42)} ${f(y * r - r * 0.02)} Q ${f(r * 0.76)} ${f(y * r + r * 0.06)}, ${f(r * 1.02)} ${f(y * r - r * 0.08)}`}
+              fill="none" stroke="#dbe8ff" strokeOpacity="0.58" strokeWidth={r * 0.055} strokeLinecap="round" />
+          ))}
+          {system.planet === 'pluto' && (<>
+            <path d={`M ${f(-r * 0.96)} ${f(r * 0.44)} Q ${f(-r * 0.4)} ${f(r * 0.2)}, ${f(r * 0.1)} ${f(r * 0.62)} Q ${f(r * 0.6)} ${f(r * 0.96)}, ${f(r * 0.98)} ${f(r * 0.5)} L ${f(r)} ${f(r)} L ${f(-r)} ${f(r)} Z`}
+              fill={deep} opacity="0.5" />
+            <path d={`M 0 ${f(r * 0.52)} C ${f(-r * 0.78)} ${f(r * 0.05)}, ${f(-r * 0.62)} ${f(-r * 0.52)}, ${f(-r * 0.28)} ${f(-r * 0.5)} C ${f(-r * 0.08)} ${f(-r * 0.5)}, 0 ${f(-r * 0.34)}, 0 ${f(-r * 0.2)} C 0 ${f(-r * 0.34)}, ${f(r * 0.08)} ${f(-r * 0.5)}, ${f(r * 0.28)} ${f(-r * 0.5)} C ${f(r * 0.62)} ${f(-r * 0.52)}, ${f(r * 0.78)} ${f(r * 0.05)}, 0 ${f(r * 0.52)} Z`}
+              fill="none" stroke="#a97e56" strokeOpacity="0.8" strokeWidth={r * 0.045} />
+          </>)}
+          {system.planet === 'io' && [[-0.4, -0.3], [0.3, -0.44], [0.46, 0.34], [-0.18, 0.48]].map(([x, y], i) => (
+            <circle key={i} cx={f(x * r)} cy={f(y * r)} r={f(r * 0.13)} fill={accent} opacity="0.85" />
+          ))}
+          {system.planet === 'titan' && [-0.44, -0.08, 0.34].map((y, i) => (
+            <path key={i} d={`M ${f(-r)} ${f(y * r)} Q 0 ${f(y * r - r * 0.12)}, ${f(r)} ${f(y * r)}`}
+              fill="none" stroke={light} strokeOpacity="0.5" strokeWidth={r * 0.1} strokeLinecap="round" />
+          ))}
           {system.craters.map((crater, i) => (
             <circle key={i} cx={f(crater.x * r)} cy={f(crater.y * r)} r={f(crater.r * r)}
-              fill={deep} fillOpacity="0.34" stroke={deep} strokeOpacity="0.5"
-              strokeWidth={Math.max(1.2, r * 0.04)} />
+              fill={deep} fillOpacity="0.36" stroke={light} strokeOpacity="0.55"
+              strokeWidth={Math.max(1.1, r * 0.035)} />
           ))}
           {system.planet === 'europa' && [-0.4, 0.05, 0.45].map((y, i) => (
             <path key={i} d={`M ${f(-r)} ${f(y * r)} L ${f(-r * 0.2)} ${f(y * r + r * 0.18)} L ${f(r * 0.5)} ${f(y * r - r * 0.12)} L ${f(r)} ${f(y * r + r * 0.1)}`}
@@ -376,13 +445,19 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
         </g>
         {/* Terminator: the Sun glimpse sits off the left edge,
             so light falls from the left on every world. */}
-        <circle cx={f(r * 0.62)} cy={f(r * 0.1)} r={f(r * 0.98)}
-          fill="#060a18" opacity={paint.lightStage ? 0.26 : 0.4} />
+        <rect x={f(-r)} y={f(-r)} width={f(r * 2)} height={f(r * 2)}
+          fill={`url(#${paint.uid}-terminator)`}
+          opacity={paint.lightStage ? 0.62 : 1} />
         <ellipse cx={f(-r * 0.52)} cy={f(-r * 0.42)} rx={f(r * 0.34)} ry={f(r * 0.15)}
           transform={`rotate(-30 ${f(-r * 0.52)} ${f(-r * 0.42)})`}
           fill={light} opacity="0.5" />
       </g>
       {paint.mode === 'crayon' && <circle r={f(r)} fill={`url(#${paint.uid}-crayon-grain)`} />}
+      {(system.hero || system.planet === 'earth' || system.planet === 'venus') && (
+        <circle r={f(r * 1.045)} fill="none" stroke={light}
+          strokeOpacity={paint.lightStage ? 0.34 : 0.42}
+          strokeWidth={Math.max(1.4, r * 0.05)} />
+      )}
       {/* Lit limb on the sunward side only. */}
       <path d={`M ${f(-r * 0.72)} ${f(-r * 0.68)} A ${f(r)} ${f(r)} 0 0 0 ${f(-r * 0.72)} ${f(r * 0.68)}`}
         fill="none" stroke={light} strokeOpacity="0.75"
@@ -392,10 +467,11 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
           <path d={`M ${f(-ringRx)} 0 A ${f(ringRx)} ${f(ringRy)} 0 0 0 ${f(ringRx)} 0`}
             fill="none" stroke={ringStroke} strokeOpacity={system.planet === 'saturn' ? 0.98 : 0.55}
             strokeWidth={r * (system.planet === 'saturn' ? 0.2 : 0.07)} strokeLinecap="round" />
-          {system.planet === 'saturn' && (
-            <path d={`M ${f(-ringRx * 0.82)} ${f(ringRy * 0.3)} A ${f(ringRx * 0.82)} ${f(ringRy * 0.82)} 0 0 0 ${f(ringRx * 0.82)} ${f(ringRy * 0.3)}`}
-              fill="none" stroke="#a98a58" strokeOpacity="0.85" strokeWidth={r * 0.06} />
-          )}
+          {system.planet === 'saturn' && [0.88, 0.76, 0.64].map((k, i) => (
+            <path key={k} d={`M ${f(-ringRx * k)} ${f(ringRy * k * 0.36)} A ${f(ringRx * k)} ${f(ringRy * k)} 0 0 0 ${f(ringRx * k)} ${f(ringRy * k * 0.36)}`}
+              fill="none" stroke={i === 1 ? '#7a5f36' : '#d9c08e'}
+              strokeOpacity={i === 1 ? 0.95 : 0.8} strokeWidth={r * (i === 1 ? 0.04 : 0.06)} />
+          ))}
         </g>
       )}
     </g>
@@ -417,14 +493,14 @@ function orbitArcPath(system: CosmicSystem, from: number, to: number): string {
   return path.trim();
 }
 
-const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, tapPulseNonce = 0 }: {
+const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, tapRipple = null }: {
   system: CosmicSystem;
   paint: Paint;
   part: 'back' | 'front';
   mode: 'grow' | 'still' | 'ungrow';
   gravityWell: Point | null;
   birthStartIndex: number;
-  tapPulseNonce?: number;
+  tapRipple?: TapRipple | null;
 }) {
   const pull = gravityPull(
     system.body, gravityWell,
@@ -461,8 +537,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
             fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.42 : 0.4}
-            key={tapPulseNonce || undefined}
-            className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
+            className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
             pathLength={1}
             style={orbitMotionStyle(paint.controls, mode, delay)}
           />
@@ -497,8 +572,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             data-orbit-tilt={f(system.orbitTilt)}
           d={orbitArcPath(system, system.bodyAngle - 1.05, system.bodyAngle + 0.36)}
           fill="none" {...orbitPaint} strokeOpacity={Math.min(1, (paint.lightStage ? 0.55 : 0.62) + system.depth * 0.06)} strokeLinecap="round"
-          key={tapPulseNonce || undefined}
-          className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : tapPulseNonce ? 'cosmic-orbit-tap' : undefined}
+          className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
           pathLength={1}
           style={orbitMotionStyle(paint.controls, mode, delay + 180)}
         />
@@ -512,10 +586,10 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
           data-orbit-tilt={f(system.orbitTilt)} data-body-angle={system.bodyAngle}
           data-revolve-period={revolvePeriod(system)}
           data-revolve-dir={revolveDirection(system)}
-          data-compact-scale={paint.compact ? 1.16 : 1}
-          transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(${paint.compact ? 1.16 : 1})`}>
+          data-compact-scale={paint.compact ? (system.hero ? 1.3 : 1.14) : (system.hero ? 1.08 : 1)}
+          transform={`translate(${f(system.body.x)} ${f(system.body.y)}) scale(${paint.compact ? (system.hero ? 1.3 : 1.14) : (system.hero ? 1.08 : 1)})`}>
           <g
-            className={mode === 'grow' ? 'cosmic-pop' : mode === 'ungrow' ? 'cosmic-collapse' : undefined}
+            className={mode === 'grow' ? 'cosmic-form' : mode === 'ungrow' ? 'cosmic-collapse' : undefined}
             style={mode === 'grow'
               ? {
                 animationDelay: `${motionDelay(delay + 220, paint.controls.birthSpeed)}ms`,
@@ -525,12 +599,18 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                 ? { animationDuration: `${motionDuration(620, paint.controls.collapseSpeed)}ms` }
                 : undefined}
           >
-            <g key={tapPulseNonce || undefined} data-tap-pulse={tapPulseNonce || undefined} className={mode === 'still' && tapPulseNonce ? 'cosmic-tap-pulse' : undefined}
+            <g key={tapRipple && mode === 'still' ? tapRipple.id : undefined}
+              className={mode === 'still' && tapRipple ? 'cosmic-planet-lean' : undefined}
               style={{
-                animationDelay: !tapPulseNonce && paint.controls.drift > 0
+                ...(tapRipple && mode === 'still' ? {
+                  '--lean-x': `${Math.max(-12, Math.min(12, (tapRipple.x - system.body.x) * 0.03))}px`,
+                  '--lean-y': `${Math.max(-8, Math.min(8, (tapRipple.y - system.body.y) * 0.02))}px`,
+                  animationDelay: `${Math.round(Math.hypot(system.body.x - tapRipple.x, system.body.y - tapRipple.y) * 0.5)}ms`,
+                } as React.CSSProperties : {}),
+                animationDelay: !tapRipple && paint.controls.drift > 0
                   ? `${-system.phase * 100 / paint.controls.drift}s`
                   : undefined,
-                animationDuration: !tapPulseNonce && paint.controls.drift > 0
+                animationDuration: !tapRipple && paint.controls.drift > 0
                   ? `${(4.6 + (1 - system.depth) * 4.2) * 100 / paint.controls.drift}s`
                   : undefined,
                 opacity: (paint.lightStage ? 0.93 : 0.96) + system.depth * 0.04,
@@ -628,24 +708,53 @@ const cosmicSkyCache = new Map<string, {
  * a quiet arc in Minimal. Poster and Export carry it. */
 function SunGlimpse({ paint, viewBox }: { paint: Paint; viewBox: StageViewBox }) {
   const { x, y, width: w, height: h } = viewBox;
-  const cx = x - w * 0.145;
+  const r = Math.min(h * 0.3, w * 0.36);
+  const cx = x - r * 0.62;
   const cy = y + h * 0.2;
-  const r = h * 0.3;
   const minimal = paint.backgroundMode === 'minimal';
+  const granules = Array.from({ length: paint.quality.tier === 'low' ? 14 : 34 }, (_, i) => {
+    const rng = rngFor(['sun-granule', i]);
+    const angle = range(rng, -1.15, 1.15);
+    const dist = r * range(rng, 0.62, 0.97);
+    return { x: cx + Math.cos(angle) * dist, y: cy + Math.sin(angle) * dist, r: range(rng, 2.2, 6.5), o: range(rng, 0.14, 0.4) };
+  });
   return (
-    <g aria-hidden="true" data-sun-glimpse="true" opacity={minimal ? 0.55 : 0.95}>
-      <circle cx={f(cx)} cy={f(cy)} r={f(r * 1.55)} fill={`url(#${paint.uid}-sun-corona)`} />
-      {!minimal && [-38, -22, -8, 6, 20, 34].map((angle, i) => (
-        <path key={angle}
-          d={`M ${f(cx + Math.cos(angle * Math.PI / 180) * r * 0.92)} ${f(cy + Math.sin(angle * Math.PI / 180) * r * 0.92)} L ${f(cx + Math.cos(angle * Math.PI / 180) * r * (1.5 + (i % 3) * 0.22))} ${f(cy + Math.sin(angle * Math.PI / 180) * r * (1.5 + (i % 3) * 0.22))}`}
-          stroke={paint.lightStage ? '#e8a34e' : '#ffd98a'} strokeOpacity={0.34}
-          strokeWidth={Math.max(2, h * 0.006)} strokeLinecap="round"
-          className="cosmic-corona-ray" style={{ animationDelay: `${-i * 1.3}s` }} />
-      ))}
+    <g aria-hidden="true" data-sun-glimpse="true" opacity={minimal ? 0.55 : 0.97}>
+      <circle cx={f(cx)} cy={f(cy)} r={f(r * 1.85)} fill={`url(#${paint.uid}-sun-corona)`} />
+      {!minimal && [-52, -38, -24, -11, 2, 15, 28, 42].map((angle, i) => {
+        const rad = angle * Math.PI / 180;
+        const len = r * (1.42 + (i % 3) * 0.3);
+        const wid = r * 0.045;
+        const px = -Math.sin(rad) * wid; const py = Math.cos(rad) * wid;
+        return (
+          <polygon key={angle}
+            points={`${f(cx + Math.cos(rad) * r * 0.9 + px)},${f(cy + Math.sin(rad) * r * 0.9 + py)} ${f(cx + Math.cos(rad) * len)},${f(cy + Math.sin(rad) * len)} ${f(cx + Math.cos(rad) * r * 0.9 - px)},${f(cy + Math.sin(rad) * r * 0.9 - py)}`}
+            fill={paint.lightStage ? '#e8a34e' : '#ffd98a'} opacity="0.3"
+            className="cosmic-corona-ray" style={{ animationDelay: `${-i * 0.9}s` }} />
+        );
+      })}
       <circle cx={f(cx)} cy={f(cy)} r={f(r)} fill={`url(#${paint.uid}-sun-limb)`} />
+      <clipPath id={`${paint.uid}-sun-clip`}><circle cx={f(cx)} cy={f(cy)} r={f(r)} /></clipPath>
+      <g clipPath={`url(#${paint.uid}-sun-clip)`}>
+        {granules.map((g, i) => (
+          <circle key={i} cx={f(g.x)} cy={f(g.y)} r={f(g.r)}
+            fill={i % 2 ? '#fff0c0' : '#e88f3a'} opacity={g.o} />
+        ))}
+        <ellipse cx={f(cx + r * 0.86)} cy={f(cy - r * 0.34)} rx={f(r * 0.2)} ry={f(r * 0.1)}
+          fill="#c96a24" opacity="0.35" transform={`rotate(-24 ${f(cx + r * 0.86)} ${f(cy - r * 0.34)})`} />
+      </g>
+      {!minimal && (
+        <path d={`M ${f(cx + r * 0.78)} ${f(cy - r * 0.62)} Q ${f(cx + r * 1.18)} ${f(cy - r * 0.86)}, ${f(cx + r * 0.94)} ${f(cy - r * 0.34)}`}
+          fill="none" stroke="#ffb35c" strokeOpacity="0.72"
+          strokeWidth={Math.max(2.4, h * 0.007)} strokeLinecap="round"
+          className="cosmic-corona-ray" />
+      )}
       <circle cx={f(cx)} cy={f(cy)} r={f(r)} fill="none"
-        stroke={paint.lightStage ? '#e8a34e' : '#ffe6ae'} strokeOpacity="0.85"
+        stroke={paint.lightStage ? '#e8a34e' : '#ffe6ae'} strokeOpacity="0.9"
         strokeWidth={Math.max(2, h * 0.005)} />
+      <path d={`M ${f(cx + r * 0.72)} ${f(cy - r * 0.68)} A ${f(r)} ${f(r)} 0 0 1 ${f(cx + r * 0.72)} ${f(cy + r * 0.68)}`}
+        fill="none" stroke="#fff6d8" strokeOpacity="0.95"
+        strokeWidth={Math.max(2.6, h * 0.007)} strokeLinecap="round" />
     </g>
   );
 }
@@ -678,42 +787,81 @@ function BackgroundConstellations({ paint, viewBox }: { paint: Paint; viewBox: S
   );
 }
 
-/** Tasteful spacecraft crossing rarely and slowly: an
- * ISS-like station and a tiny explorer probe, blinking
- * lights, no cartoon rocket. Stage only, like shooting
- * stars, so Poster and Export loops stay seamless. */
-function Spacecraft({ paint, viewBox }: { paint: Paint; viewBox: StageViewBox }) {
+/** Detailed spacecraft: an ISS-like station with truss, panel
+ * grid, modules, dish and robotic arm, a tiny explorer probe
+ * with dish and thruster glow, and the summoned flyby ship.
+ * Blinking navigation lights, engine glow, no cartoon rocket.
+ * Ambient craft are stage only; the summoned flyby also plays
+ * in the Poster preview while the saved loop draws it on
+ * canvas, so loops stay seamless. */
+function StationCraft() {
+  return (
+    <g>
+      <rect x="-72" y="-2.5" width="144" height="5" rx="2.5" fill="#8a97a5" />
+      {[-68, -48, 34, 54].map((px) => (
+        <g key={px}>
+          <rect x={px} y="-21" width="17" height="42" rx="2" fill="#2e4a73" stroke="#9fc2e8" strokeWidth="1.1" />
+          <path d={`M ${px} -14 L ${px + 17} -14 M ${px} -7 L ${px + 17} -7 M ${px} 0 L ${px + 17} 0 M ${px} 7 L ${px + 17} 7 M ${px} 14 L ${px + 17} 14 M ${px + 8.5} -21 L ${px + 8.5} 21`}
+            stroke="#9fc2e8" strokeOpacity="0.55" strokeWidth="0.8" />
+        </g>
+      ))}
+      <rect x="-24" y="-9" width="42" height="18" rx="8" fill="#eef2f6" stroke="#8a97a5" strokeWidth="1.2" />
+      <rect x="16" y="-6.5" width="24" height="13" rx="6" fill="#c7d2dc" stroke="#8a97a5" strokeWidth="1.1" />
+      <rect x="-34" y="-6" width="12" height="12" rx="5" fill="#d5dee7" stroke="#8a97a5" />
+      {[-16, -6, 4].map((px) => <circle key={px} cx={px} cy="0" r="2.6" fill="#7db8e8" stroke="#5d7d99" strokeWidth="0.8" />)}
+      <path d="M -4 9 L 12 24 L 28 20" fill="none" stroke="#aab8c4" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="12" cy="24" r="3" fill="#8a97a5" />
+      <path d="M 28 -6 L 40 -18 M 34 -20 A 9 9 0 0 1 46 -12 L 40 -18" fill="#dfe6ec" stroke="#8a97a5" strokeWidth="1.1" />
+      <circle cx="40" cy="0" r="3.2" fill="#ffd98a" className="cosmic-craft-light" />
+      <circle cx="-72" cy="0" r="2.8" fill="#ff7a6b" className="cosmic-craft-light" style={{ animationDelay: '-0.6s' }} />
+      <circle cx="72" cy="0" r="2.8" fill="#8affc1" className="cosmic-craft-light" style={{ animationDelay: '-1.2s' }} />
+    </g>
+  );
+}
+
+function ProbeCraft() {
+  return (
+    <g>
+      <polygon points="-34,7 -58,13 -34,13" fill="#ffd98a" opacity="0.4" className="cosmic-engine-glow" />
+      <ellipse rx="26" ry="10.5" fill="#e6edf3" stroke="#8a97a5" strokeWidth="1.2" />
+      <path d="M -10 -7 L -36 -28 M -48 -30 A 15 15 0 0 1 -24 -34 L -36 -28 Z" fill="#c9d6e1" stroke="#8a97a5" strokeWidth="1.1" />
+      <circle cx="-36" cy="-28" r="2.4" fill="#5d7d99" />
+      <rect x="-30" y="2" width="16" height="7" rx="3" fill="#aab8c4" />
+      {[-26, -21, -16].map((px) => <path key={px} d={`M ${px} 9 L ${px - 3} 17`} stroke="#8a97a5" strokeWidth="2" strokeLinecap="round" />)}
+      <circle cx="9" cy="-2.5" r="5" fill="#7db8e8" stroke="#5d7d99" strokeWidth="1" />
+      <circle cx="7.5" cy="-4" r="1.6" fill="#eaf6ff" />
+      <circle cx="24" cy="2" r="2.8" fill="#8affc1" className="cosmic-craft-light" style={{ animationDelay: '-1.1s' }} />
+      <circle cx="-24" cy="-4" r="2.4" fill="#ff7a6b" className="cosmic-craft-light" style={{ animationDelay: '-0.4s' }} />
+    </g>
+  );
+}
+
+function Spacecraft({ paint, viewBox, ambient, summoned, craftKey }: {
+  paint: Paint; viewBox: StageViewBox; ambient: boolean; summoned: boolean; craftKey: number;
+}) {
   const { x, y, width: w, height: h } = viewBox;
   const low = paint.quality.tier === 'low';
   return (
     <g aria-hidden="true" data-export-ignore="true" data-spacecraft="true">
-      <g transform={`translate(${f(x)} ${f(y + h * 0.14)})`}>
-        <g className="cosmic-spacecraft cosmic-spacecraft-station">
-          <g transform="scale(1.15)">
-            <rect x="-58" y="-3" width="116" height="6" rx="3" fill="#9aa7b4" />
-            {[-52, -34, 22, 40].map((px) => (
-              <g key={px}>
-                <rect x={px} y="-17" width="15" height="34" rx="2" fill="#3d5a80" stroke="#9fc2e8" strokeWidth="1" />
-                <path d={`M ${px} -6 L ${px + 15} -6 M ${px} 5 L ${px + 15} 5`} stroke="#9fc2e8" strokeOpacity="0.6" />
-              </g>
-            ))}
-            <rect x="-16" y="-8" width="34" height="16" rx="7" fill="#e8edf2" stroke="#8a97a5" />
-            <rect x="14" y="-5" width="16" height="10" rx="5" fill="#c7d2dc" stroke="#8a97a5" />
-            <circle cx="24" cy="0" r="3" fill="#ffd98a" className="cosmic-craft-light" />
-            <circle cx="-58" cy="0" r="2.6" fill="#ff7a6b" className="cosmic-craft-light" style={{ animationDelay: '-0.7s' }} />
+      {ambient && (
+        <g transform={`translate(${f(x)} ${f(y + h * 0.13)})`}>
+          <g className="cosmic-spacecraft cosmic-spacecraft-station">
+            <g transform="scale(1.25)"><StationCraft /></g>
           </g>
         </g>
-      </g>
-      {!low && (
-        <g transform={`translate(${f(x + w)} ${f(y + h * 0.82)})`}>
+      )}
+      {ambient && !low && (
+        <g transform={`translate(${f(x + w)} ${f(y + h * 0.84)})`}>
           <g className="cosmic-spacecraft cosmic-spacecraft-probe">
-            <g transform="scale(-0.9 0.9)">
-              <ellipse rx="22" ry="9" fill="#dfe6ec" stroke="#8a97a5" />
-              <path d="M -8 -6 L -30 -22 M -30 -22 L -18 -24 L -24 -12 Z" fill="#b9c6d2" stroke="#8a97a5" />
-              <circle cx="8" cy="-2" r="4.5" fill="#7db8e8" />
-              <path d="M -20 4 L -44 10 M -20 7 L -40 16" stroke="#ffd98a" strokeOpacity="0.55" strokeLinecap="round" />
-              <circle cx="20" cy="2" r="2.6" fill="#8affc1" className="cosmic-craft-light" style={{ animationDelay: '-1.2s' }} />
-            </g>
+            <g transform="scale(-1.05 1.05)"><ProbeCraft /></g>
+          </g>
+        </g>
+      )}
+      {summoned && (
+        <g key={craftKey} data-craft-visitor="true"
+          transform={`translate(${f(x - w * 0.16)} ${f(y + h * 0.26)})`}>
+          <g className="cosmic-craft-summon">
+            <g transform="scale(1.65)"><StationCraft /></g>
           </g>
         </g>
       )}
@@ -817,23 +965,53 @@ const CosmicBackdrop = memo(function CosmicBackdrop({ paint, viewBox, seed, band
               opacity={(cloud.tone === 1 ? 0.09 : 0.15) * strength}
               filter={paint.quality.heavyFilters ? `url(#${paint.uid}-sky-blur-lg)` : paint.quality.filters ? `url(#${paint.uid}-sky-blur-md)` : undefined} />
           ))}
-          {Array.from({ length: paint.quality.tier === 'low' ? 70 : 190 }, (_, i) => {
+          {paint.quality.tier !== 'low' && [0.16, 0.42, 0.68].map((at, i) => (
+            <ellipse key={i} cx={f(x + w * at)} cy={f(centreY + (i - 1) * h * 0.035)}
+              rx={f(w * 0.13)} ry={f(h * 0.038)}
+              fill={i === 1 ? '#7fd4c9' : '#d98ab8'} opacity={paint.lightStage ? 0.05 : 0.1}
+              filter={paint.quality.filters ? `url(#${paint.uid}-sky-blur-md)` : undefined} />
+          ))}
+          <g className="cosmic-milky-near">
+          {Array.from({ length: paint.quality.tier === 'low' ? 90 : 300 }, (_, i) => {
             const rng = rngFor(['milky-band', seed, index, i]);
             const bx = x - w * 0.08 + rng() * w * 1.16;
             const spread = (rng() + rng() + rng()) / 3 - 0.5;
-            const by = centreY + spread * h * 0.3;
-            return <circle key={i} cx={f(bx)} cy={f(by)} r={f(0.6 + rng() * 1.5)}
-              fill={rng() < 0.3 ? '#ffe2b0' : paint.sky.star}
-              opacity={(0.25 + rng() * 0.65) * (paint.lightStage ? 0.45 : 1)} />;
+            const by = centreY + spread * h * 0.34;
+            const roll = rng();
+            const colour = roll < 0.42 ? paint.sky.star
+              : roll < 0.68 ? '#ffe2b0' : roll < 0.86 ? '#a9c8ff' : '#ffb59a';
+            const bright = rng() < 0.06;
+            return <circle key={i} cx={f(bx)} cy={f(by)}
+              r={f(bright ? 1.9 + rng() * 1.5 : 0.5 + rng() * 1.3)}
+              fill={colour}
+              opacity={(bright ? 0.85 : 0.22 + rng() * 0.62) * (paint.lightStage ? 0.45 : 1)} />;
           })}
-          <ellipse cx={f(x + w * 0.3)} cy={f(centreY)} rx={f(w * 0.2)} ry={f(h * 0.11)}
-            fill={`url(#${paint.uid}-sun-corona)`} opacity={paint.lightStage ? 0.24 : 0.5} />
+          </g>
+          <ellipse cx={f(x + w * 0.3)} cy={f(centreY)} rx={f(w * 0.22)} ry={f(h * 0.12)}
+            fill={`url(#${paint.uid}-sun-corona)`} opacity={paint.lightStage ? 0.28 : 0.62} />
+          {Array.from({ length: paint.quality.tier === 'low' ? 12 : 36 }, (_, i) => {
+            const rng = rngFor(['galactic-core', seed, index, i]);
+            return <circle key={i}
+              cx={f(x + w * 0.3 + (rng() + rng() - 1) * w * 0.13)}
+              cy={f(centreY + (rng() + rng() - 1) * h * 0.055)}
+              r={f(0.8 + rng() * 1.7)} fill="#ffe9c4"
+              opacity={(0.4 + rng() * 0.55) * (paint.lightStage ? 0.4 : 1)} />;
+          })}
           <path
             d={`M ${f(x - w * 0.12)} ${f(centreY + h * 0.018)} C ${f(x + w * 0.24)} ${f(centreY - h * 0.045)}, ${f(x + w * 0.58)} ${f(centreY + h * 0.052)}, ${f(x + w * 1.12)} ${f(centreY - h * 0.02)}`}
             fill="none" stroke={paint.sky.deep}
             strokeWidth={Math.max(10, h * 0.035)} strokeLinecap="round"
             opacity={paint.lightStage ? 0.05 : 0.2}
             filter={paint.quality.filters ? `url(#${paint.uid}-sky-blur-md)` : undefined} />
+          {[-0.028, 0.012, 0.048].map((off, i) => (
+            <path key={i}
+              d={`M ${f(x - w * 0.1)} ${f(centreY + h * off)} C ${f(x + w * 0.26)} ${f(centreY + h * (off - 0.05))}, ${f(x + w * 0.6)} ${f(centreY + h * (off + 0.04))}, ${f(x + w * 1.1)} ${f(centreY + h * (off - 0.02))}`}
+              fill="none" stroke={paint.sky.deep}
+              strokeWidth={Math.max(4, h * (0.012 + i * 0.005))} strokeLinecap="round"
+              strokeDasharray={`${Math.max(18, w * 0.05)} ${Math.max(10, w * 0.028)}`}
+              opacity={paint.lightStage ? 0.04 : 0.16}
+              filter={paint.quality.filters ? `url(#${paint.uid}-sky-blur-sm)` : undefined} />
+          ))}
           <path
             d={`M ${f(x - w * 0.08)} ${f(centreY - h * 0.055)} C ${f(x + w * 0.3)} ${f(centreY - h * 0.1)}, ${f(x + w * 0.66)} ${f(centreY - h * 0.018)}, ${f(x + w * 1.08)} ${f(centreY - h * 0.075)}`}
             fill="none" stroke={paint.sky.star}
@@ -888,34 +1066,32 @@ const CosmicBackdrop = memo(function CosmicBackdrop({ paint, viewBox, seed, band
   );
 });
 
-const CosmicClickBursts = memo(function CosmicClickBursts({ bursts, paint }: { bursts: ClickBurst[]; paint: Paint }) {
+const CosmicTapRipples = memo(function CosmicTapRipples({ ripples, paint }: { ripples: TapRipple[]; paint: Paint }) {
   return (
     <>
-      {bursts.map((burst) => (
+      {ripples.map((ripple) => (
         <g
-          key={burst.id}
+          key={ripple.id}
           aria-hidden="true"
           data-export-ignore="true"
-          data-click-burst="cosmic"
-          transform={`translate(${f(burst.fit.tx)} ${f(burst.fit.ty)}) scale(${burst.fit.scale})`}
+          data-tap-ripple="cosmic"
+          transform={`translate(${f(ripple.fit.tx)} ${f(ripple.fit.ty)}) scale(${ripple.fit.scale})`}
         >
-          <g
-            transform={`translate(${f(burst.x)} ${f(burst.y)})`}
-            style={{ '--tap-energy': String(burst.energy) } as React.CSSProperties}
-          >
-            <ellipse className="click-burst-orbit" rx={f(burst.radius * 1.35)} ry={f(burst.radius * 0.48)}
-              transform="rotate(-14)" fill="none" stroke={paint.orbit} strokeWidth="3" strokeDasharray="3 9" />
-            <circle className="click-burst-ring" r={f(burst.radius * 0.52)} fill="none"
-              stroke={paint.contour} strokeWidth="3" />
-            {[0, 72, 144, 216, 288].map((angle, i) => (
-              <path
-                key={angle}
-                className="click-burst-spark"
-                style={{ '--burst-angle': `${angle}deg`, animationDelay: `${i * 22}ms` } as React.CSSProperties}
-                d={sparklePath(burst.radius * 0.22)}
-                transform={`translate(0 ${f(-burst.radius * 0.92)})`}
-                fill={i % 2 ? paint.orbit : paint.contour}
-              />
+          <g transform={`translate(${f(ripple.x)} ${f(ripple.y)})`}>
+            {[0, 1, 2].map((i) => (
+              <ellipse key={i} className="tap-ripple-wave"
+                style={{ animationDelay: `${i * 210}ms` }}
+                rx={f(ripple.radius * 1.7)} ry={f(ripple.radius * 0.72)}
+                transform="rotate(-12)"
+                fill="none" stroke={i === 1 ? paint.contour : paint.orbit}
+                strokeWidth={i === 1 ? 2 : 2.6} />
+            ))}
+            {[[-120, -54, 9], [-64, -92, 7], [28, -104, 10], [104, -62, 8], [132, 18, 7], [-138, 26, 8]].map(([x, y, size], i) => (
+              <path key={i} className="tap-ripple-star"
+                style={{ animationDelay: `${120 + i * 110}ms` }}
+                d={sparklePath(size)}
+                transform={`translate(${x} ${y})`}
+                fill={paint.contour} />
             ))}
           </g>
         </g>
@@ -928,10 +1104,10 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, caretDim, styleMode = 'original', typeface = 'playfair',
-    styleParams = DEFAULT_STYLE_PARAMS, popDrops = [], gravityWell = null,
-    comet = false, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
-    clickBursts = [], tappedSystem = null,
-    cometKey = 0, cometSummoned = false, shootingStars = false,
+    styleParams = DEFAULT_STYLE_PARAMS, gravityWell = null,
+    craftVisitor = false, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
+    tapRipples = [],
+    craftKey = 0, craftSummoned = false, shootingStars = false,
   },
   ref,
 ) {
@@ -1191,7 +1367,28 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <stop offset="58%" stopColor={mixHex(paint.contour, paint.moon, 0.34)} />
           <stop offset="100%" stopColor={paint.moon} />
         </radialGradient>
-        <linearGradient id={`${uid}-comet-tail`} x1="1" y1="0.5" x2="0" y2="0.5">
+        <linearGradient id={`${uid}-terminator`} x1="0" y1="0" x2="1" y2="0.12">
+          <stop offset="0%" stopColor="#060a18" stopOpacity="0" />
+          <stop offset="46%" stopColor="#060a18" stopOpacity="0.06" />
+          <stop offset="72%" stopColor="#060a18" stopOpacity="0.34" />
+          <stop offset="100%" stopColor="#04060f" stopOpacity="0.58" />
+        </linearGradient>
+        <radialGradient id={`${uid}-atmosphere`}>
+          <stop offset="62%" stopColor="#dcebff" stopOpacity="0" />
+          <stop offset="78%" stopColor="#dcebff" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#dcebff" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${uid}-ember-glow`}>
+          <stop offset="0%" stopColor="#ffb35c" stopOpacity="0.5" />
+          <stop offset="55%" stopColor="#ff8a2a" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="#ff8a2a" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={`${uid}-starlight-text`} x1="0" y1="0" x2="0.24" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="58%" stopColor={paint.text} />
+          <stop offset="100%" stopColor={paint.lightStage ? paint.text : '#c9d8ff'} />
+        </linearGradient>
+        <linearGradient id={`${uid}-gap-tail`} x1="1" y1="0.5" x2="0" y2="0.5">
           <stop offset="0%" stopColor={paint.contour} stopOpacity="0.95" />
           <stop offset="45%" stopColor={paint.orbit} stopOpacity="0.45" />
           <stop offset="100%" stopColor={paint.orbit} stopOpacity="0" />
@@ -1280,7 +1477,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
         </g>
       )}
-      {shootingStars && artwork && <Spacecraft paint={paint} viewBox={viewBox} />}
+      {artwork && (shootingStars || craftVisitor) && <Spacecraft paint={paint} viewBox={viewBox} ambient={shootingStars} summoned={craftVisitor} craftKey={craftKey} />}
       {artwork && (<>
       <g
         className="scene-fit"
@@ -1329,11 +1526,11 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
                   <circle cx="5" cy="-4" r="4.5" fill="none" stroke={paint.moon} strokeOpacity="0.7" strokeWidth="2" />
                 </g>
               ) : (
-                <g transform={`translate(${f(tail.comet.x)} ${f(tail.comet.y)}) rotate(${f(tail.cometAngle)})`}>
-                  <path d="M 0 0 L -64 -14 M 0 0 L -82 1 M 0 0 L -58 17" stroke={`url(#${uid}-comet-tail)`}
+                <g transform={`translate(${f(tail.head.x)} ${f(tail.head.y)}) rotate(${f(tail.headAngle)})`}>
+                  <path d="M 0 0 L -64 -14 M 0 0 L -82 1 M 0 0 L -58 17" stroke={`url(#${uid}-gap-tail)`}
                     strokeWidth="3.4" strokeLinecap="round" opacity="0.8"
-                    className={controls.cometSpeed > 0 ? 'cosmic-tail-trail' : undefined}
-                    style={controls.cometSpeed > 0 ? { animationDuration: `${2.8 * 100 / controls.cometSpeed}s` } : undefined} />
+                    className={controls.craftSpeed > 0 ? 'cosmic-tail-trail' : undefined}
+                    style={controls.craftSpeed > 0 ? { animationDuration: `${2.8 * 100 / controls.craftSpeed}s` } : undefined} />
                   {[-34, -58, -82].map((x, i) => (
                     <circle key={x} cx={x} cy={i - 1} r={5.5 - i * 1.2} fill={paint.contour} opacity={0.42 - i * 0.11} />
                   ))}
@@ -1346,7 +1543,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
           {scene.systems.map((system) => (
             <SystemLayer key={`${system.id}-back`} system={system} paint={paint} part="back"
-              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapPulseNonce={tappedSystem?.id === system.id ? tappedSystem.nonce : 0} />
+              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapRipple={tapRipples[tapRipples.length - 1] ?? null} />
           ))}
         </g>
         {glyphRuns(scene.anchors).map((run) => {
@@ -1389,7 +1586,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           }
           const textPaint = paint.mode === 'cross-stitch'
             ? { fill: `url(#${uid}-stitch-text)`, stroke: `url(#${uid}-stitch-text)`, strokeWidth: paint.stitchCell * 0.58 }
-            : { fill: paint.text, stroke: 'none', strokeWidth: 0 };
+            : { fill: `url(#${uid}-starlight-text)`, stroke: 'none', strokeWidth: 0 };
           return (
             <g key={anchor.index} aria-hidden="true" style={{ transform }}>
               <g style={{ transform: glyphScale, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
@@ -1410,7 +1607,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <g aria-hidden="true">
           {scene.systems.map((system) => (
             <SystemLayer key={`${system.id}-front`} system={system} paint={paint} part="front"
-              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapPulseNonce={tappedSystem?.id === system.id ? tappedSystem.nonce : 0} />
+              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapRipple={tapRipples[tapRipples.length - 1] ?? null} />
           ))}
         </g>
       </g>
@@ -1440,7 +1637,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
                 style={orbitMotionStyle(controls, 'ungrow')} pathLength={1} />
               <g transform={tail.gapMoon
                   ? `translate(${f(tail.gapMoon.x)} ${f(tail.gapMoon.y)})`
-                  : `translate(${f(tail.comet.x)} ${f(tail.comet.y)})`}>
+                  : `translate(${f(tail.head.x)} ${f(tail.head.y)})`}>
                 <g className="cosmic-ghost-head">
                 {tail.gapMoon ? (
                   <>
@@ -1468,19 +1665,6 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
         </g>
       ))}
-      {/* Stardust: a collapsed system bursts into shards, never a fade. */}
-      {popDrops.map((drop) => (
-        <g key={drop.id} aria-hidden="true" data-export-ignore="true" data-stardust="true"
-          opacity={popDropOpacity(drop)}
-          transform={drop.fit
-            ? `translate(${f(drop.fit.tx)} ${f(drop.fit.ty)}) scale(${drop.fit.scale})`
-            : `translate(${f(fit.tx)} ${f(fit.ty)}) scale(${fit.scale})`}>
-          <g transform={`translate(${f(drop.x)} ${f(drop.y)}) rotate(${f(drop.rotation)}) scale(${f(popDropScale(drop))})`}>
-            <path d={sparklePath(drop.size * 1.35)} fill={paint.contour} />
-            <circle r={f(drop.size * 0.28)} fill={paint.planet} />
-          </g>
-        </g>
-      ))}
       {/* Gravity well marker while dragging: concentric falloff
           rings around the pointer, gone on release. */}
       {gravityWell && (
@@ -1500,33 +1684,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <Sparkle x={gravityWell.x} y={gravityWell.y} size={21} fill={paint.contour} still />
         </g>
       )}
-      {/* Comet visitor in place of the butterfly: enters from one
-          edge, crosses high over the words, leaves the other edge. */}
-      {comet && controls.cometSpeed > 0 && (
-        <g key={cometKey} aria-hidden="true" data-export-ignore="true" data-comet-visitor="true"
-          data-comet-summoned={cometSummoned || undefined} className="cosmic-comet"
-          style={{
-            animationDuration: `${(cometSummoned
-              ? 23
-              : 4.14 + 18.86 * 100 / Math.max(10, controls.visitorCall)) * 100 / controls.cometSpeed}s`,
-            animationDelay: cometSummoned
-              ? '0s'
-              : `${1.4 * 100 / Math.max(10, controls.visitorCall) * 100 / controls.cometSpeed}s`,
-          }}>
-          <g transform={`scale(${0.55 + 100 / 111} 1)`}>
-          <path d="M 0 0 L -210 -38 M 0 0 L -286 -6 M 0 0 L -196 30" stroke={`url(#${uid}-comet-tail)`}
-            strokeWidth="5" strokeLinecap="round" opacity="0.78" />
-          {thinParticles([-52, -96, -142, -190, -238], quality.particleScale).map((x, i) => (
-            <circle key={x} cx={x} cy={(i % 3 - 1) * 7} r={8 - i * 1.15}
-              fill={paint.contour} opacity={0.5 - i * 0.08} />
-          ))}
-          <circle r="24" fill={paint.orbit} opacity="0.3" />
-          <circle r="13" fill={paint.contour} />
-          <circle r="5.5" fill={paint.text} />
-          </g>
-        </g>
-      )}
-      <CosmicClickBursts bursts={clickBursts} paint={paint} />
+      <CosmicTapRipples ripples={tapRipples} paint={paint} />
       {!hideCaret && (showCaret ?? displayText.length === 0) && (
         <g aria-hidden="true" data-export-ignore="true" className="scene-fit"
           style={{ transform: `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.scale})` }}>

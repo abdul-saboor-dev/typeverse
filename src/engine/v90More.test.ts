@@ -110,10 +110,10 @@ describe('v90 two worlds', () => {
       .toEqual([3, 6, 5, 4, 6, 6, 7]);
     expect(Object.keys(POSTER_MOTION_COPY)).toEqual(['bloom', 'cosmic']);
     expect(POSTER_MOTION_COPY.bloom.visitor.label).toBe('Butterfly visit');
-    expect(POSTER_MOTION_COPY.cosmic.visitor.label).toBe('Comet visit');
+    expect(POSTER_MOTION_COPY.cosmic.visitor.label).toBe('Spaceship visit');
     expect(exportMotionLabel('sway', 'bloom')).toBe('Garden sway');
     expect(exportMotionLabel('sway', 'cosmic')).toBe('Orbit drift');
-    for (const word of ['bloom', 'cosmic', 'typeverse', 'devjunex', 'butterfly', 'comet']) {
+    for (const word of ['bloom', 'cosmic', 'typeverse', 'devjunex', 'butterfly', 'spaceship']) {
       expect(isVisitorWord(word), word).toBe(true);
     }
     for (const word of ['ember', 'firefly', 'fireflies']) {
@@ -135,6 +135,6 @@ describe('v90 two worlds', () => {
   });
 
   it('bumps the service worker cache to v90', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
   });
 });

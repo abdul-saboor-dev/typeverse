@@ -173,7 +173,7 @@ export interface VisitorPose {
   /** Fractions of the square frame, 0..1. */
   x: number;
   y: number;
-  /** Heading in degrees, for comet and butterfly body. */
+  /** Heading in degrees, for spaceship and butterfly body. */
   angleDeg: number;
   /** Wing or glow pulse, -1..1. */
   flap: number;
@@ -228,7 +228,7 @@ export const POSTER_MOTION_COPY: Record<WorldId, Record<PosterPresetId, {
     gust: { label: 'Solar wind', description: 'Solar wind pushes each system as it passes', glyph: '≋' },
     reach: { label: 'Orbit reach', description: 'Systems swing out on wider orbits', glyph: '↗' },
     scatter: { label: 'Drift and fade', description: 'Systems drift apart and fade', glyph: '✦' },
-    visitor: { label: 'Comet visit', description: 'Comet crosses the saved loop', glyph: '☄' },
+    visitor: { label: 'Spaceship visit', description: 'Spaceship crosses the saved loop', glyph: '✦' },
   },
 };
 
@@ -254,6 +254,6 @@ export function elementMotionTransform(
  * gust travel along the word even though back/front layers
  * interleave in the DOM. Falls back to document order. */
 export function growthOrdinal(id: string, fallback: number): number {
-  const match = /^(?:plant|runner|tail|cosmic|constellation|comet-tail)-\d+-(\d+)/.exec(id);
+  const match = /^(?:plant|runner|tail|cosmic|constellation|gap-tail)-\d+-(\d+)/.exec(id);
   return match ? Number(match[1]) : fallback;
 }

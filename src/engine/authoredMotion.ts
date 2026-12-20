@@ -25,12 +25,12 @@ export interface CosmicMotion {
   orbitSpeed: number;
   drift: number;
   twinkle: number;
-  cometSpeed: number;
+  craftSpeed: number;
   gravitySpring: number;
   birthSpeed: number;
   collapseSpeed: number;
   nebulaDrift: number;
-  tapPulse: number;
+  tapRipple: number;
   visitorCall: number;
 }
 
@@ -50,12 +50,12 @@ export const COSMIC_MOTION: CosmicMotion = {
   orbitSpeed: 100,
   drift: 100,
   twinkle: 100,
-  cometSpeed: 100,
+  craftSpeed: 100,
   gravitySpring: 100,
   birthSpeed: 100,
   collapseSpeed: 100,
   nebulaDrift: 100,
-  tapPulse: 100,
+  tapRipple: 100,
   visitorCall: 100,
 };
 

@@ -38,7 +38,7 @@ describe('v73 more', () => {
       const scene = generateCosmicScene('cosmic orbit garden', seed);
       for (const system of scene.systems) {
         radii.push(system.radius);
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.551);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.7);
       }
       const before = generateCosmicScene('orbit', seed);
       const after = generateCosmicScene('orbits', seed);
@@ -63,7 +63,7 @@ describe('v73 more', () => {
     expect(app).toContain("connection?.effectiveType === '3g'");
     const worker = read('../../public/sw.js');
     expect(worker).toContain("connection.effectiveType === '3g'");
-    expect(worker).toContain('typeverse-v105');
+    expect(worker).toContain('typeverse-v106');
   });
 });
 

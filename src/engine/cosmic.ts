@@ -52,31 +52,31 @@ export interface SolarBodySpec {
 }
 
 export const SOLAR_BODIES: Record<SolarBodyId, SolarBodySpec> = {
-  mercury: { name: 'Mercury', radius: 0.27, period: 5.6, hero: false, moons: 0 },
-  venus: { name: 'Venus', radius: 0.39, period: 6.6, hero: false, moons: 0 },
-  earth: { name: 'Earth', radius: 0.41, period: 7.6, hero: true, moons: 1 },
-  mars: { name: 'Mars', radius: 0.32, period: 8.6, hero: false, moons: 1 },
-  jupiter: { name: 'Jupiter', radius: 0.52, period: 11.4, hero: true, moons: 3 },
-  saturn: { name: 'Saturn', radius: 0.46, period: 13.2, hero: true, moons: 2 },
-  uranus: { name: 'Uranus', radius: 0.42, period: 15, hero: false, moons: 1 },
-  neptune: { name: 'Neptune', radius: 0.43, period: 16.8, hero: true, moons: 1 },
-  pluto: { name: 'Pluto', radius: 0.24, period: 19.5, hero: false, moons: 1 },
-  ceres: { name: 'Ceres', radius: 0.22, period: 10.2, hero: false, moons: 0 },
-  eris: { name: 'Eris', radius: 0.23, period: 18.4, hero: false, moons: 0 },
-  haumea: { name: 'Haumea', radius: 0.22, period: 17.6, hero: false, moons: 0 },
-  makemake: { name: 'Makemake', radius: 0.22, period: 18, hero: false, moons: 0 },
-  titan: { name: 'Titan', radius: 0.3, period: 12.4, hero: false, moons: 0 },
-  europa: { name: 'Europa', radius: 0.26, period: 10.8, hero: false, moons: 0 },
-  ganymede: { name: 'Ganymede', radius: 0.31, period: 11.8, hero: false, moons: 0 },
-  callisto: { name: 'Callisto', radius: 0.3, period: 12.8, hero: false, moons: 0 },
-  enceladus: { name: 'Enceladus', radius: 0.22, period: 11.2, hero: false, moons: 0 },
-  triton: { name: 'Triton', radius: 0.26, period: 15.8, hero: false, moons: 0 },
-  charon: { name: 'Charon', radius: 0.22, period: 19, hero: false, moons: 0 },
-  io: { name: 'Io', radius: 0.26, period: 10.4, hero: false, moons: 0 },
-  rhea: { name: 'Rhea', radius: 0.24, period: 12.2, hero: false, moons: 0 },
-  iapetus: { name: 'Iapetus', radius: 0.25, period: 13.6, hero: false, moons: 0 },
-  oberon: { name: 'Oberon', radius: 0.24, period: 14.6, hero: false, moons: 0 },
-  titania: { name: 'Titania', radius: 0.24, period: 14.2, hero: false, moons: 0 },
+  mercury: { name: 'Mercury', radius: 0.3, period: 5.6, hero: false, moons: 0 },
+  venus: { name: 'Venus', radius: 0.45, period: 6.6, hero: false, moons: 0 },
+  earth: { name: 'Earth', radius: 0.49, period: 7.6, hero: true, moons: 1 },
+  mars: { name: 'Mars', radius: 0.37, period: 8.6, hero: false, moons: 1 },
+  jupiter: { name: 'Jupiter', radius: 0.66, period: 11.4, hero: true, moons: 3 },
+  saturn: { name: 'Saturn', radius: 0.57, period: 13.2, hero: true, moons: 2 },
+  uranus: { name: 'Uranus', radius: 0.48, period: 15, hero: false, moons: 1 },
+  neptune: { name: 'Neptune', radius: 0.51, period: 16.8, hero: true, moons: 1 },
+  pluto: { name: 'Pluto', radius: 0.28, period: 19.5, hero: false, moons: 1 },
+  ceres: { name: 'Ceres', radius: 0.24, period: 10.2, hero: false, moons: 0 },
+  eris: { name: 'Eris', radius: 0.25, period: 18.4, hero: false, moons: 0 },
+  haumea: { name: 'Haumea', radius: 0.24, period: 17.6, hero: false, moons: 0 },
+  makemake: { name: 'Makemake', radius: 0.24, period: 18, hero: false, moons: 0 },
+  titan: { name: 'Titan', radius: 0.33, period: 12.4, hero: false, moons: 0 },
+  europa: { name: 'Europa', radius: 0.28, period: 10.8, hero: false, moons: 0 },
+  ganymede: { name: 'Ganymede', radius: 0.34, period: 11.8, hero: false, moons: 0 },
+  callisto: { name: 'Callisto', radius: 0.33, period: 12.8, hero: false, moons: 0 },
+  enceladus: { name: 'Enceladus', radius: 0.24, period: 11.2, hero: false, moons: 0 },
+  triton: { name: 'Triton', radius: 0.28, period: 15.8, hero: false, moons: 0 },
+  charon: { name: 'Charon', radius: 0.24, period: 19, hero: false, moons: 0 },
+  io: { name: 'Io', radius: 0.29, period: 10.4, hero: false, moons: 0 },
+  rhea: { name: 'Rhea', radius: 0.26, period: 12.2, hero: false, moons: 0 },
+  iapetus: { name: 'Iapetus', radius: 0.27, period: 13.6, hero: false, moons: 0 },
+  oberon: { name: 'Oberon', radius: 0.26, period: 14.6, hero: false, moons: 0 },
+  titania: { name: 'Titania', radius: 0.26, period: 14.2, hero: false, moons: 0 },
 };
 
 export function solarBodyForOrdinal(ordinal: number): SolarBodyId {
@@ -169,8 +169,8 @@ export interface ConstellationLink {
 export interface CosmicTail {
   id: string;
   path: string;
-  comet: Point;
-  cometAngle: number;
+  head: Point;
+  headAngle: number;
   /** A trailing space parks a small moon in the gap instead. */
   gapMoon: Point | null;
 }
@@ -262,18 +262,18 @@ function generateSystem(
   const centre: Point = {
     x: anchor.x + side * anchor.width * range(rng, 0.5, 0.86),
     y: anchor.y + (below
-      ? X_HEIGHT * range(rng, 0.62, 0.95)
-      : -X_HEIGHT * range(rng, 1.34, 1.68)),
+      ? X_HEIGHT * range(rng, 0.72, 1.08)
+      : -X_HEIGHT * range(rng, 1.48, 1.86)),
   };
   // The orbit circles a shelf anchor beside the letter, not the
   // glyph centre, so a full revolution stays on the silhouette:
   // over the top, around the edge, below the baseline.
   const orbitCentre: Point = {
     x: anchor.x + side * anchor.width * range(rng, 0.3, 0.48),
-    y: anchor.y + (below ? X_HEIGHT * 0.72 : -X_HEIGHT * 1.42),
+    y: anchor.y + (below ? X_HEIGHT * 0.84 : -X_HEIGHT * 1.58),
   };
-  const orbitRx = Math.max(anchor.width * range(rng, 0.48, 0.66), X_HEIGHT * 0.5);
-  const orbitRy = orbitRx * range(rng, 0.36, 0.48);
+  const orbitRx = Math.max(anchor.width * range(rng, 0.54, 0.74), X_HEIGHT * (spec.hero ? 0.68 : 0.54));
+  const orbitRy = orbitRx * range(rng, 0.4, 0.52);
   const orbitTilt = planet === 'pluto' ? -32 : range(rng, -14, 14) + (below ? 5 : -5);
   const bodyAngle = Math.atan2(
     (centre.y - orbitCentre.y) / Math.max(1, orbitRy),
@@ -288,12 +288,12 @@ function generateSystem(
   const hero = spec.hero;
   const radius = spec.radius * X_HEIGHT * range(rng, 0.96, 1.04);
 
-  const bandBases = [[-0.66, -0.3, 0.12, 0.52], [-0.48, 0.02, 0.46], [-0.74, -0.42, -0.08, 0.3, 0.64], [-0.2, 0.34]][anchor.index % 4];
+  const bandBases = [[-0.82, -0.62, -0.4, -0.16, 0.1, 0.36, 0.62, 0.84], [-0.7, -0.44, -0.18, 0.08, 0.36, 0.64], [-0.86, -0.64, -0.42, -0.2, 0.04, 0.28, 0.52, 0.76], [-0.58, -0.3, -0.02, 0.28, 0.58]][anchor.index % 4];
   const bands = ['venus', 'jupiter', 'saturn', 'uranus', 'neptune'].includes(planet)
     ? bandBases.map((base) => base + range(rng, -0.04, 0.04))
     : [];
-  const craters = ['mercury', 'mars', 'pluto', 'ceres'].includes(planet) || kind === 'moon'
-    ? Array.from({ length: planet === 'mercury' ? 6 : 4 }, () => {
+  const craters = ['mercury', 'mars', 'ceres'].includes(planet) || kind === 'moon'
+    ? Array.from({ length: planet === 'mercury' ? 11 : planet === 'mars' ? 7 : 5 }, () => {
         const angle = range(rng, 0, Math.PI * 2);
         const dist = range(rng, 0.1, 0.62);
         return {
@@ -306,7 +306,7 @@ function generateSystem(
   const moonCount = spec.moons;
   const moons: CosmicMoon[] = Array.from({ length: moonCount }, (_, i) => ({
     angle: range(rng, 0, Math.PI * 2),
-    distance: radius * range(rng, 1.7, 2.15) + i * radius * 0.62,
+    distance: radius * range(rng, 1.52, 1.88) + i * radius * 0.55,
     radius: range(rng, 0.085, 0.13) * X_HEIGHT,
     phase: range(rng, 0, Math.PI * 2),
   }));
@@ -338,7 +338,7 @@ function generateSystem(
         dy: clustered
           ? (below ? -1 : 1) * X_HEIGHT * range(rng, 0.18, 0.42)
           : (anchor.y + shelfY) - body.y,
-        radius: X_HEIGHT * (ordinal % 6 === 5 ? range(rng, 0.16, 0.2) : range(rng, 0.09, 0.15)),
+        radius: X_HEIGHT * (ordinal % 6 === 5 ? range(rng, 0.23, 0.29) : range(rng, 0.1, 0.16)),
         tone: ((anchor.index + i + 1) % 4) as CosmicCompanion['tone'],
         ringTilt: range(rng, -26, -12) * (rng() < 0.5 ? 1 : -1),
         phase: range(rng, 0, Math.PI * 2),
@@ -385,7 +385,7 @@ function generateSystem(
     nebulaTone: rng() < 0.5 ? 0 : 1,
     // Small and medium bodies weave in front on two of three
     // letters; hero discs stay behind so counters stay open.
-    layer: !hero && radius < X_HEIGHT * 0.36 && ordinal % 3 === 0 ? 'front' : 'back',
+    layer: !hero && radius < X_HEIGHT * 0.4 && ordinal % 3 === 0 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -436,16 +436,16 @@ function generateTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGa
     y: start.y + range(rng, -0.5, 0.34) * X_HEIGHT,
   };
   // One angular kink, straight segments: a plotted chart span
-  // to the gap moon / comet head, never a curving tendril.
+  // to the gap moon head, never a curving tendril.
   const kink: Point = {
     x: start.x + side * reach * 0.52,
     y: start.y + (end.y - start.y) * 0.52 + range(rng, -0.16, 0.16) * X_HEIGHT,
   };
   return {
-    id: `comet-tail-${seed}-${system.characterIndex}-${side}`,
+    id: `gap-tail-${seed}-${system.characterIndex}-${side}`,
     path: constellationPath([start, kink, end]),
-    comet: end,
-    cometAngle: Math.atan2(end.y - kink.y, end.x - kink.x) * 180 / Math.PI,
+    head: end,
+    headAngle: Math.atan2(end.y - kink.y, end.x - kink.x) * 180 / Math.PI,
     gapMoon: beforeGap ? end : null,
   };
 }

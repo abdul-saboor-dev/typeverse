@@ -35,7 +35,7 @@ export function guardWorldId(value: string | null | undefined): WorldId {
 
 /** Stage hint per world and style. Bloom keeps its exact wording;
  * Cosmic names its own verbs: space leaves an orbital gap,
- * backspace collapses a system into stardust, drag is a gravity
+ * backspace settles a system back to its anchor, drag is a gravity
  * well instead of scissors. */
 export function hintForWorldStyle(world: WorldId, style: StyleMode, compact = false): string {
   if (world === 'bloom') {

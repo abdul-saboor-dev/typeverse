@@ -64,7 +64,7 @@ describe('v103 wind and revolving tuning', () => {
     for (const system of scene.systems) {
       // Taller ellipse reads as revolving, not sliding.
       expect(system.orbitRy / system.orbitRx).toBeGreaterThanOrEqual(0.35);
-      expect(system.orbitRy / system.orbitRx).toBeLessThanOrEqual(0.49);
+      expect(system.orbitRy / system.orbitRx).toBeLessThanOrEqual(0.53);
       const start = revolvePoint(system, 0);
       const two = revolvePoint(system, 2);
       expect(Math.hypot(two.x - start.x, two.y - start.y)).toBeGreaterThan(25);
@@ -110,6 +110,6 @@ describe('v103 wind and revolving tuning', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
   });
 });
