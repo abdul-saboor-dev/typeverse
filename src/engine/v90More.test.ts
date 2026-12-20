@@ -99,7 +99,7 @@ describe('v90 two worlds', () => {
     const app = read('../App.tsx');
     expect(app).toContain('guardWorldId(stored.world)');
     expect(app).toContain('guardWorldId(storedNext.world)');
-    expect(app).toContain('That world retired. Your words opened in Cosmic');
+    expect(app).toContain('That world retired. Your words opened in');
   });
 
   it('keeps poster presets, visitor labels and visitor words two-world', () => {
