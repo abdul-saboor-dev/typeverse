@@ -53,6 +53,21 @@ export function posterElementMotion(
   const wave = Math.sin(t * TAU + phase);
   const wave2 = Math.sin(t * TAU * 2 + phase * 1.7);
   const m: ElementMotion = { ...STILL_ELEMENT_MOTION };
+  // Cosmic planets revolve constantly in every preset, in
+  // preview and in the saved loop alike: a base elliptical
+  // travel under the preset motion, inner ordinals faster,
+  // one full circuit per loop so the seam stays seamless.
+  const cosmicOrbit = world === 'cosmic'
+    ? {
+      x: 17 * Math.cos(t * TAU + phase),
+      y: 11 * Math.sin(t * TAU + phase),
+    }
+    : { x: 0, y: 0 };
+  const finish = (): ElementMotion => {
+    m.translateX += cosmicOrbit.x;
+    m.translateY += cosmicOrbit.y;
+    return m;
+  };
 
   if (preset === 'breathe') {
     if (world === 'cosmic') {
@@ -69,7 +84,7 @@ export function posterElementMotion(
       m.translateX = 7 * Math.sin(t * TAU + phase + 0.5);
       m.translateY = -5 * Math.max(0, wave);
     }
-    return m;
+    return finish();
   }
 
   if (preset === 'grow-wither') {
@@ -85,7 +100,7 @@ export function posterElementMotion(
       m.rotateDeg = -9 * (1 - open);
       m.opacity = 0.12 + 0.88 * open;
     }
-    return m;
+    return finish();
   }
 
   if (preset === 'typed') {
@@ -100,7 +115,7 @@ export function posterElementMotion(
     m.opacity = amount;
     m.translateY = 8 * (1 - amount);
     m.rotateDeg = world === 'bloom' ? -6 * (1 - amount) : 0;
-    return m;
+    return finish();
   }
 
   if (preset === 'gust') {
@@ -119,7 +134,7 @@ export function posterElementMotion(
       m.translateY = -6 * gust;
       m.scale = 1 - 0.04 * gust;
     }
-    return m;
+    return finish();
   }
 
   if (preset === 'reach') {
@@ -133,7 +148,7 @@ export function posterElementMotion(
       m.translateY = -13 * reach;
       m.rotateDeg = 3 * reach * Math.sin(phase);
     }
-    return m;
+    return finish();
   }
 
   if (preset === 'scatter') {
@@ -152,7 +167,7 @@ export function posterElementMotion(
       m.opacity = 1 - 0.6 * drift;
       m.scale = 1 - 0.15 * drift;
     }
-    return m;
+    return finish();
   }
 
   // Visitor: the growth makes room, swaying gently while the
@@ -166,7 +181,7 @@ export function posterElementMotion(
     m.scale = 1 + 0.065 * Math.sin(t * TAU + phase + 0.9);
     m.translateX = 5 * Math.sin(t * TAU + phase + 0.5);
   }
-  return m;
+  return finish();
 }
 
 export interface VisitorPose {

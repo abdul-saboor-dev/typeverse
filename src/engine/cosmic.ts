@@ -5,7 +5,7 @@ import {
 } from './scene';
 
 /**
- * Cosmic: each letter is a gravity anchor. A tilted orbit ring
+ * Cosmic: each letter is a orbit centre. A tilted orbit ring
  * threads the glyph, a banded planet or moon rides the ring, small
  * moons circle the planet, and a straight star-chart segment
  * joins one letter system to the next. Chart geometry only:
@@ -52,31 +52,31 @@ export interface SolarBodySpec {
 }
 
 export const SOLAR_BODIES: Record<SolarBodyId, SolarBodySpec> = {
-  mercury: { name: 'Mercury', radius: 0.3, period: 5.6, hero: false, moons: 0 },
-  venus: { name: 'Venus', radius: 0.45, period: 6.6, hero: false, moons: 0 },
-  earth: { name: 'Earth', radius: 0.49, period: 7.6, hero: true, moons: 1 },
-  mars: { name: 'Mars', radius: 0.37, period: 8.6, hero: false, moons: 0 },
-  jupiter: { name: 'Jupiter', radius: 0.58, period: 11.4, hero: true, moons: 2 },
-  saturn: { name: 'Saturn', radius: 0.54, period: 13.2, hero: true, moons: 1 },
-  uranus: { name: 'Uranus', radius: 0.46, period: 15, hero: false, moons: 0 },
-  neptune: { name: 'Neptune', radius: 0.49, period: 16.8, hero: true, moons: 0 },
-  pluto: { name: 'Pluto', radius: 0.27, period: 19.5, hero: false, moons: 0 },
-  ceres: { name: 'Ceres', radius: 0.24, period: 10.2, hero: false, moons: 0 },
-  eris: { name: 'Eris', radius: 0.25, period: 18.4, hero: false, moons: 0 },
-  haumea: { name: 'Haumea', radius: 0.24, period: 17.6, hero: false, moons: 0 },
-  makemake: { name: 'Makemake', radius: 0.24, period: 18, hero: false, moons: 0 },
-  titan: { name: 'Titan', radius: 0.33, period: 12.4, hero: false, moons: 0 },
-  europa: { name: 'Europa', radius: 0.28, period: 10.8, hero: false, moons: 0 },
-  ganymede: { name: 'Ganymede', radius: 0.34, period: 11.8, hero: false, moons: 0 },
-  callisto: { name: 'Callisto', radius: 0.33, period: 12.8, hero: false, moons: 0 },
-  enceladus: { name: 'Enceladus', radius: 0.24, period: 11.2, hero: false, moons: 0 },
-  triton: { name: 'Triton', radius: 0.28, period: 15.8, hero: false, moons: 0 },
-  charon: { name: 'Charon', radius: 0.24, period: 19, hero: false, moons: 0 },
-  io: { name: 'Io', radius: 0.29, period: 10.4, hero: false, moons: 0 },
-  rhea: { name: 'Rhea', radius: 0.26, period: 12.2, hero: false, moons: 0 },
-  iapetus: { name: 'Iapetus', radius: 0.27, period: 13.6, hero: false, moons: 0 },
-  oberon: { name: 'Oberon', radius: 0.26, period: 14.6, hero: false, moons: 0 },
-  titania: { name: 'Titania', radius: 0.26, period: 14.2, hero: false, moons: 0 },
+  mercury: { name: 'Mercury', radius: 0.3, period: 4.8, hero: false, moons: 0 },
+  venus: { name: 'Venus', radius: 0.45, period: 5.6, hero: false, moons: 0 },
+  earth: { name: 'Earth', radius: 0.49, period: 6.4, hero: true, moons: 1 },
+  mars: { name: 'Mars', radius: 0.37, period: 7.2, hero: false, moons: 0 },
+  jupiter: { name: 'Jupiter', radius: 0.58, period: 9.2, hero: true, moons: 2 },
+  saturn: { name: 'Saturn', radius: 0.54, period: 10.6, hero: true, moons: 1 },
+  uranus: { name: 'Uranus', radius: 0.46, period: 12.0, hero: false, moons: 0 },
+  neptune: { name: 'Neptune', radius: 0.49, period: 13.4, hero: true, moons: 0 },
+  pluto: { name: 'Pluto', radius: 0.27, period: 15.0, hero: false, moons: 0 },
+  ceres: { name: 'Ceres', radius: 0.24, period: 8.4, hero: false, moons: 0 },
+  eris: { name: 'Eris', radius: 0.25, period: 14.2, hero: false, moons: 0 },
+  haumea: { name: 'Haumea', radius: 0.24, period: 13.6, hero: false, moons: 0 },
+  makemake: { name: 'Makemake', radius: 0.24, period: 13.9, hero: false, moons: 0 },
+  titan: { name: 'Titan', radius: 0.33, period: 10.0, hero: false, moons: 0 },
+  europa: { name: 'Europa', radius: 0.28, period: 8.8, hero: false, moons: 0 },
+  ganymede: { name: 'Ganymede', radius: 0.34, period: 9.6, hero: false, moons: 0 },
+  callisto: { name: 'Callisto', radius: 0.33, period: 10.3, hero: false, moons: 0 },
+  enceladus: { name: 'Enceladus', radius: 0.24, period: 9.0, hero: false, moons: 0 },
+  triton: { name: 'Triton', radius: 0.28, period: 12.6, hero: false, moons: 0 },
+  charon: { name: 'Charon', radius: 0.24, period: 14.6, hero: false, moons: 0 },
+  io: { name: 'Io', radius: 0.29, period: 8.6, hero: false, moons: 0 },
+  rhea: { name: 'Rhea', radius: 0.26, period: 9.9, hero: false, moons: 0 },
+  iapetus: { name: 'Iapetus', radius: 0.27, period: 11.0, hero: false, moons: 0 },
+  oberon: { name: 'Oberon', radius: 0.26, period: 11.8, hero: false, moons: 0 },
+  titania: { name: 'Titania', radius: 0.26, period: 11.5, hero: false, moons: 0 },
 };
 
 export function solarBodyForOrdinal(ordinal: number): SolarBodyId {
@@ -118,7 +118,7 @@ export interface CosmicSystem {
   hero: boolean;
   characterIndex: number;
   char: string;
-  /** Gravity anchor: the glyph centre the orbit threads. */
+  /** Orbit centre: the glyph centre the ellipse weaves around. */
   anchor: Point;
   /** Orbit ellipse around the anchor. */
   orbitRx: number;
@@ -246,38 +246,31 @@ function generateSystem(
   const planet = solarBodyForOrdinal(ordinal);
   const spec = SOLAR_BODIES[planet];
   const rng = rngFor(['cosmic-system', seed, anchor.index, anchor.char]);
-  // Alternate above the cap line and below the baseline, with the
-  // same every-fourth drop Bloom uses, so the two worlds share a
-  // composition rhythm without sharing artwork.
-  // A six-step sky rhythm keeps neighbours on different shelves.
-  // Bodies sit clear of glyph centres, so type stays readable and
-  // adjacent planets do not merge into one row of balls.
-  // v104 rehaul: bodies live on the silhouette like Bloom
-  // heads, on or above the cap line or hanging below the
-  // baseline, pushed out over letter edges and gaps. The old
-  // centres sat inside the glyph band, so discs embedded in
-  // counters and revolving carried them through the type.
-  // Solar parade composition (v107): the first nine worlds
-  // ride one readable arc above the word in sequence, the
-  // next nine answer below it, then the rhythm repeats.
-  // Bodies stay over their own letter (small seeded offset
-  // only), so order reads left to right even in an 18-letter
-  // phrase and nothing drifts under the chrome at the edges.
-  const below = Math.floor(ordinal / 9) % 2 === 1;
-  const wave = Math.sin((ordinal % 9) / 8 * Math.PI);
-  const shelfY = below
-    ? X_HEIGHT * (0.82 + wave * 0.14)
-    : -X_HEIGHT * (1.42 + wave * 0.14 + (spec.hero ? 0.04 : 0));
+  // Orbital weave composition (v110): planets are not stuck
+  // in a line above the text. Each world rides a large faint
+  // ellipse centred on its glyph, and the seeded start angles
+  // scatter the sequence organically around the word: above
+  // the cap line, below the baseline, out over gaps and
+  // edges, varied heights, solar order still reading left to
+  // right because every body stays over its own letter.
+  // Revolving then carries each planet continuously around
+  // its ellipse, weaving front and behind the glyphs, inner
+  // worlds faster than outer ones, never settling static.
+  const WEAVE_ANGLES = [-128, 42, -68, 118, -112, 55, -52, 128, -142];
+  const startDeg = WEAVE_ANGLES[ordinal % WEAVE_ANGLES.length]
+    + Math.floor(ordinal / WEAVE_ANGLES.length) * 24
+    + range(rng, -9, 9);
   const orbitCentre: Point = {
-    x: anchor.x + range(rng, -0.08, 0.08) * anchor.width,
-    y: anchor.y + shelfY,
+    x: anchor.x + range(rng, -0.06, 0.06) * anchor.width,
+    y: anchor.y - X_HEIGHT * 0.46,
   };
-  const orbitRx = Math.min(anchor.width * 0.42, X_HEIGHT * 0.46);
-  const orbitRy = orbitRx * 0.48;
-  const orbitTilt = planet === 'pluto' ? -32 : range(rng, -7, 7);
-  const bodyAngle = (below ? Math.PI / 2 : -Math.PI / 2)
-    + range(rng, -0.32, 0.32);
+  const orbitRx = Math.max(anchor.width * 0.6, X_HEIGHT * 0.54)
+    * range(rng, 0.94, 1.08);
+  const orbitRy = X_HEIGHT * range(rng, 0.88, 1.0);
+  const orbitTilt = planet === 'pluto' ? -32 : range(rng, -13, 13);
+  const bodyAngle = (startDeg * Math.PI) / 180;
   const body = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, bodyAngle);
+  const below = body.y > anchor.y - X_HEIGHT * 0.46;
 
   const kind: CosmicBodyKind = planet === 'saturn' || planet === 'uranus'
     ? 'ringed'
@@ -319,7 +312,7 @@ function generateSystem(
     (_, i) => ({
       kind: (ordinal % 9 === 8 ? 'broken-star' : 'asteroid') as CosmicBodyKind,
       dx: anchor.width * range(rng, 0.42, 0.58),
-      dy: (below ? -1 : 1) * X_HEIGHT * range(rng, 0.34, 0.48),
+      dy: (below ? -1 : 1) * X_HEIGHT * range(rng, 0.95, 1.12),
       radius: X_HEIGHT * (ordinal % 9 === 8 ? 0.19 : range(rng, 0.07, 0.1)),
       tone: ((anchor.index + i + 1) % 4) as CosmicCompanion['tone'],
       ringTilt: range(rng, -26, -12),
@@ -354,7 +347,7 @@ function generateSystem(
     radius,
     tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as CosmicSystem['tone'],
     depth,
-    orbitStyle: hero ? 'arc' : 'none',
+    orbitStyle: 'full',
     ringScale: planet === 'saturn' ? 1.9 : planet === 'uranus' ? 1.55 : 1,
     bands,
     craters,
@@ -366,7 +359,7 @@ function generateSystem(
     nebulaTone: rng() < 0.5 ? 0 : 1,
     // Small and medium bodies weave in front on two of three
     // letters; hero discs stay behind so counters stay open.
-    layer: !hero && ordinal % 3 === 0 ? 'front' : 'back',
+    layer: !hero && ordinal % 2 === 0 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
   };
@@ -637,21 +630,6 @@ export function cosmicGrowthIds(scene: CosmicScene): string[] {
     ...scene.links.map((link) => link.id),
     ...scene.tails.map((tail) => tail.id),
   ];
-}
-
-/** Gravity well pull for one point: bodies near the drag point
- * lean toward it, far bodies barely move. Pure, so the drag feel
- * is testable without a browser. */
-export function gravityPull(point: Point, well: Point | null, strength = 1): Point {
-  if (!well) return { x: 0, y: 0 };
-  const dx = well.x - point.x;
-  const dy = well.y - point.y;
-  const dist = Math.hypot(dx, dy);
-  if (dist < 1) return { x: 0, y: 0 };
-  // Rises quickly into the well, then fades with distance, so the
-  // lean is strongest in the ring around the pointer, not at it.
-  const pull = 285 * (dist / (dist + 170)) * Math.exp(-dist / 720) * strength;
-  return { x: (dx / dist) * pull, y: (dy / dist) * pull };
 }
 
 /** Constant revolving: the signature Cosmic motion. Each body

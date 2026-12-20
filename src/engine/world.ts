@@ -35,8 +35,8 @@ export function guardWorldId(value: string | null | undefined): WorldId {
 
 /** Stage hint per world and style. Bloom keeps its exact wording;
  * Cosmic names its own verbs: space leaves an orbital gap,
- * backspace settles a system back to its anchor, drag is a gravity
- * well instead of scissors. */
+ * backspace settles a system back to its anchor, and the
+ * planets revolve constantly around the word. */
 export function hintForWorldStyle(world: WorldId, _style: StyleMode, compact = false): string {
   if (world === 'bloom') {
     const verb = 'rubs out';
@@ -48,8 +48,8 @@ export function hintForWorldStyle(world: WorldId, _style: StyleMode, compact = f
   const verb = 'rubs out';
   // Phones get the short form so the hint stays one line above
   // the dock; the full verbs live in the aria label.
-  if (compact) return 'tap, type to orbit · drag gravity · enter clears';
-  return `type a word to orbit · drag bends gravity · backspace ${verb} · enter clears`;
+  if (compact) return 'tap, type to orbit · enter clears';
+  return `type a word to orbit · planets keep revolving · backspace ${verb} · enter clears`;
 }
 
 /** After the first word the empty stage only needs the

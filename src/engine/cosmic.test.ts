@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cosmicGrowthIds, generateCosmicScene, gravityPull,
+  cosmicGrowthIds, generateCosmicScene,
 } from './cosmic';
 import { hintForWorldStyle } from './world';
 import { decodeSharedState, encodeSharedState } from './urlState';
@@ -59,14 +59,6 @@ describe('Cosmic scene', () => {
     }
   });
 
-  it('gravity pull leans near bodies hardest and fades with distance', () => {
-    const well = { x: 500, y: -100 };
-    const near = gravityPull({ x: 430, y: -100 }, well);
-    const far = gravityPull({ x: -400, y: -100 }, well);
-    expect(near.x).toBeGreaterThan(10);
-    expect(Math.abs(far.x)).toBeLessThan(Math.abs(near.x));
-    expect(gravityPull({ x: 0, y: 0 }, null)).toEqual({ x: 0, y: 0 });
-  });
 });
 
 describe('Cosmic world state', () => {
@@ -88,7 +80,8 @@ describe('Cosmic world state', () => {
 
   it('names Cosmic verbs and keeps Bloom wording exact', () => {
     expect(hintForWorldStyle('cosmic', 'crayon')).not.toContain('tap a planet');
-    expect(hintForWorldStyle('cosmic', 'crayon')).toContain('drag bends gravity');
+    expect(hintForWorldStyle('cosmic', 'crayon')).toContain('planets keep revolving');
+    expect(hintForWorldStyle('cosmic', 'crayon')).not.toContain('drag');
     expect(hintForWorldStyle('cosmic', 'crayon')).toContain('backspace rubs out');
     expect(hintForWorldStyle('bloom', 'crayon'))
       .toBe('type a word to grow · drag to prune · backspace rubs out · enter clears');
@@ -99,25 +92,21 @@ describe('Cosmic v39 depth and variety', () => {
   it('varies body tones, depths and orbit treatments in one phrase', () => {
     const scene = generateCosmicScene('ABDUL SABOOR', 42);
     expect(new Set(scene.systems.map((system) => system.tone)).size).toBeGreaterThanOrEqual(3);
-    expect(new Set(scene.systems.map((system) => system.orbitStyle)).size).toBeGreaterThanOrEqual(2);
+    expect(scene.systems.every((system) => system.orbitStyle === 'full')).toBe(true);
     expect(Math.max(...scene.systems.map((system) => system.depth))
       - Math.min(...scene.systems.map((system) => system.depth))).toBeGreaterThan(0.35);
     expect(scene.field.length).toBeGreaterThan(45);
     expect(scene.field.every((star) => star.depth >= 0.15 && star.depth <= 1)).toBe(true);
   });
 
-  it('gravity reaches farther and pulls harder than v38', () => {
-    const pull = gravityPull({ x: 0, y: 0 }, { x: 260, y: 0 });
-    expect(pull.x).toBeGreaterThan(70);
-  });
 });
 
 describe('Cosmic v45 composition', () => {
-  it('keeps bodies smaller, shelfed clear of glyph centres and moons sparse', () => {
+  it('keeps bodies smaller, woven clear of glyph centres and moons sparse', () => {
     const scene = generateCosmicScene('ABDUL SABOOR', 42);
     expect(Math.max(...scene.systems.map((system) => system.radius))).toBeLessThan(72);
-    expect(scene.systems.every((system) => Math.abs(system.body.y) > 32)).toBe(true);
+    expect(scene.systems.every((system) => Math.hypot(system.body.x - system.anchor.x, system.body.y - system.anchor.y) > 62)).toBe(true);
     expect(scene.systems.every((system) => system.moons.length <= 3)).toBe(true);
-    expect(scene.systems.filter((system) => system.body.y > 0).length).toBeGreaterThanOrEqual(2); // v107 parade
+    expect(scene.systems.filter((system) => system.body.y > 0).length).toBeGreaterThanOrEqual(2); // v110 weave below baseline too
   });
 });

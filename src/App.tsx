@@ -493,7 +493,6 @@ export default function App() {
   // Removed growth lingering for the fast un-grow, about 150ms.
   const [ghosts, setGhosts] = useState<GhostLayer[]>([]);
   const [cosmicGhosts, setCosmicGhosts] = useState<CosmicGhostLayer[]>([]);
-  const [gravityWell, setGravityWell] = useState<Point | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [qualityTier, setQualityTier] = useState<QualityTier>(() => initialQualityTier(
     browserQualitySignals(
@@ -635,9 +634,6 @@ export default function App() {
   const lastVisitorSummonRef = useRef(0);
   const craftSummonTimerRef = useRef(0);
   const lastSnipAtRef = useRef(0);
-  const pendingGravityRef = useRef<Point | null>(null);
-  const gravityRafRef = useRef(0);
-  const lastGravityPaintRef = useRef(0);
   const sceneRef = useRef<Scene | null>(null);
   const previousSceneRef = useRef<{ scene: Scene; fit: SceneFit; seed: number } | null>(null);
   const previousCosmicRef = useRef<{ scene: CosmicSceneModel; fit: SceneFit; seed: number } | null>(null);
@@ -1674,7 +1670,7 @@ export default function App() {
     };
     // Stage focus waits for tap pointerup/click. Focusing on
     // pointerdown reopened a dismissed keyboard at the start
-    // of every prune, gravity and wind drag.
+    // of every prune and wind drag.
     window.addEventListener('focus', onWindowFocus);
     return () => {
       window.removeEventListener('focus', onWindowFocus);
@@ -1791,7 +1787,6 @@ export default function App() {
     suppressGhostOnce();
     setGhosts([]);
     setCosmicGhosts([]);
-    setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
     clearVisitorMotion();
@@ -1829,7 +1824,6 @@ export default function App() {
     suppressGhostOnce();
     setGhosts([]);
     setCosmicGhosts([]);
-    setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
     clearVisitorMotion();
@@ -2304,7 +2298,6 @@ export default function App() {
     clearVisitorMotion();
     setGhosts([]);
     setCosmicGhosts([]);
-    setGravityWell(null);
     // Butterflies leave with the stage and fly back in from an
     // edge on return, instead of reappearing mid-screen.
     duoRef.current = null;
@@ -2731,7 +2724,7 @@ export default function App() {
       return;
     }
     // A drag never survives into another world, where the same
-    // pointer would be reinterpreted as scissors or gravity.
+    // pointer would be reinterpreted as scissors in Bloom.
     dragRef.current = null;
     posterEditHistoryRef.current = false;
     // Stale per-world scenes must not un-grow on return.
@@ -2745,7 +2738,6 @@ export default function App() {
     setStillIds(new Set(allGrowthIds(state.text, state.seed)));
     setGhosts([]);
     setCosmicGhosts([]);
-    setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
     clearVisitorMotion();
@@ -2761,7 +2753,7 @@ export default function App() {
     updateWithHistory({
       ...state, world, background: nextBackground, typeface: nextTypeface,
     }, 'world');
-    announce(`${world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : 'Bloom world selected. Drag across stems to prune'}${nextBackground !== state.background ? `. ${BACKGROUNDS[nextBackground].label} palette` : ''}${nextTypeface !== state.typeface ? `. ${TYPEFACES[nextTypeface].label} typeface` : ''}`);
+    announce(`${world === 'cosmic' ? 'Cosmic world selected. Planets keep revolving' : 'Bloom world selected. Drag across stems to prune'}${nextBackground !== state.background ? `. ${BACKGROUNDS[nextBackground].label} palette` : ''}${nextTypeface !== state.typeface ? `. ${TYPEFACES[nextTypeface].label} typeface` : ''}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -3028,42 +3020,17 @@ export default function App() {
     announce('Stem pruned. Undo restores it');
   };
 
-  const queueGravityWell = (point: Point) => {
-    pendingGravityRef.current = point;
-    if (gravityRafRef.current) return;
-    const paint = () => {
-      gravityRafRef.current = 0;
-      const wait = qualityRef.current.frameIntervalMs
-        - (performance.now() - lastGravityPaintRef.current);
-      if (wait > 0) {
-        gravityRafRef.current = window.setTimeout(paint, wait);
-        return;
-      }
-      lastGravityPaintRef.current = performance.now();
-      if (pendingGravityRef.current) setGravityWell(pendingGravityRef.current);
-    };
-    gravityRafRef.current = requestAnimationFrame(paint);
-  };
-  const clearGravityWell = () => {
-    pendingGravityRef.current = null;
-    cancelAnimationFrame(gravityRafRef.current);
-    window.clearTimeout(gravityRafRef.current);
-    gravityRafRef.current = 0;
-    setGravityWell(null);
-  };
-
   const onStagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if (Date.now() - moreDismissAtRef.current < 100) return;
     // A second finger means pinch, not play. Cancel the active
-    // drag so zooming never prunes or bends the artwork.
+    // drag so zooming never prunes the artwork.
     if (dragRef.current && event.pointerId !== dragRef.current.pointerId) {
       pinchAtRef.current = Date.now();
       dragRef.current = null;
-      clearGravityWell();
       return;
     }
     // Only the primary button plays. A right- or middle-button
-    // drag must not prune or bend gravity.
+    // drag must not prune.
     if (!event.isPrimary || event.button !== 0 || dragRef.current) return;
     if ((event.target as HTMLElement).closest(
       'button, input, a, .chrome-top, .dock, .hint-full, .hint-compact, .more-menu',
@@ -3090,22 +3057,18 @@ export default function App() {
     // A missed pointer-up must not turn hover into pruning.
     if (event.buttons === 0) {
       dragRef.current = null;
-      clearGravityWell();
       return;
     }
     if (exportOpen || helpOpen) {
       dragRef.current = null;
-      clearGravityWell();
       return;
     }
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
     if (distance > tapSlopPx(drag.pointerType)) drag.pruning = true;
     if (!drag.pruning) return;
     if (isCosmic) {
-      // Drag is a gravity well, not scissors: systems lean toward
-      // the pointer and spring back on release.
-      const point = toScenePoint(event.clientX, event.clientY);
-      if (point) queueGravityWell(point);
+      // No grab effect in Cosmic: dragging does nothing to the
+      // artwork. Planets revolve on their own, constantly.
       drag.lastX = event.clientX;
       drag.lastY = event.clientY;
       return;
@@ -3130,7 +3093,6 @@ export default function App() {
     // click after a long pinch must not reopen a dismissed keyboard.
     if (!drag && Date.now() - pinchAtRef.current < 10000) pinchAtRef.current = Date.now();
     dragRef.current = null;
-    clearGravityWell();
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (drag.pruning) lastPruneAtRef.current = Date.now();
     if (preloader) {
@@ -3360,7 +3322,7 @@ export default function App() {
         data-background-mode={state.backgroundMode}
         data-preloader={preloader ? preloader.phase : 'done'}
         aria-label={isCosmic
-          ? 'Typeverse Cosmic stage. Type to orbit planets, drag to bend gravity.'
+          ? 'Typeverse Cosmic stage. Type to orbit planets around your words.'
           : 'Typeverse Bloom stage. Type to grow flowers, drag to prune.'}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
@@ -3372,15 +3334,13 @@ export default function App() {
         }}
         onLostPointerCapture={() => {
           dragRef.current = null;
-          clearGravityWell();
-        }}
+            }}
         onPointerCancel={(event) => {
           if (dragRef.current?.pointerId !== event.pointerId) return;
           if (dragRef.current.pruning) lastPruneAtRef.current = Date.now();
           const wasFocused = dragRef.current.inputWasActive;
           dragRef.current = null;
-          clearGravityWell();
-          // A system gesture must not close an open keyboard.
+              // A system gesture must not close an open keyboard.
           if (wasFocused) focusStage();
         }}
       >
@@ -3408,8 +3368,7 @@ export default function App() {
           styleMode={styleMode}
           styleParams={styleParams}
           typeface={state.typeface}
-          gravityWell={gravityWell}
-          craftVisitor={!preloader && !reducedMotion && craftSummoned}
+                    craftVisitor={!preloader && !reducedMotion && craftSummoned}
           craftKey={craftKey}
           craftSummoned={craftSummoned}
           shootingStars={!preloader && !reducedMotion}
@@ -3499,7 +3458,7 @@ export default function App() {
         />
         <span id="typeverse-help" className="sr-only">
           {isCosmic
-            ? 'Typing orbits planets around your words. Drag to bend gravity. Press Enter to clear. Use Undo to restore.'
+            ? 'Typing orbits planets around your words and they keep revolving. Press Enter to clear. Use Undo to restore.'
             : 'Typing grows the Bloom world around your words. Press Enter to clear. Use Undo to restore.'}
         </span>
 
@@ -3878,11 +3837,11 @@ export default function App() {
             </div>
             <p id="typeverse-help-summary">
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
-              and Enter clears. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
+              and Enter clears. {isCosmic ? 'Planets keep revolving.' : 'Drag to prune stems.'}
             </p>
             <h3>On touch</h3>
             <p className="help-touch">
-              Tap the stage to open the keyboard and type. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
+              Tap the stage to open the keyboard and type. {isCosmic ? 'Planets keep revolving.' : 'Drag to prune stems.'}
               The dots change background and bloom / cosmic change world. Your words stay put.
             </p>
             <h3>Shortcuts</h3>

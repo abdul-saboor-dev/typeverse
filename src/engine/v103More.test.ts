@@ -58,13 +58,12 @@ describe('v103 wind and revolving tuning', () => {
   it('Cosmic revolving is faster, taller and depth-cued', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
     const periods = scene.systems.map(revolvePeriod);
-    expect(Math.min(...periods)).toBeGreaterThanOrEqual(5.6);
-    expect(Math.max(...periods)).toBeLessThanOrEqual(19.5);
+    expect(Math.min(...periods)).toBeGreaterThanOrEqual(4.8);
+    expect(Math.max(...periods)).toBeLessThanOrEqual(15);
     expect(new Set(scene.systems.map(revolveDirection))).toEqual(new Set([1]));
     for (const system of scene.systems) {
       // Taller ellipse reads as revolving, not sliding.
-      expect(system.orbitRy / system.orbitRx).toBeGreaterThanOrEqual(0.35);
-      expect(system.orbitRy / system.orbitRx).toBeLessThanOrEqual(0.53);
+      expect(system.orbitRy / system.orbitRx).toBeGreaterThanOrEqual(0.9); // v110 tall weave ellipse
       const start = revolvePoint(system, 0);
       const two = revolvePoint(system, 2);
       expect(Math.hypot(two.x - start.x, two.y - start.y)).toBeGreaterThan(25);
@@ -80,14 +79,14 @@ describe('v103 wind and revolving tuning', () => {
     }
   });
 
-  it('Cosmic driver follows arcs, mids, gravity and quality rules', () => {
+  it('Cosmic driver follows arcs, mids and quality rules', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('data-orbit-arc');
     expect(cosmic).not.toContain('data-constellations');
     expect(cosmic).toContain('prefers-reduced-motion: reduce');
     expect(cosmic).toContain('visibilitychange');
     expect(cosmic).toContain("quality.tier === 'low' && frame % 2 === 1");
-    expect(cosmic).toContain('gravityPull(');
+    expect(cosmic).not.toContain('gravityPull');
     // Straight chart segments only, no curve commands in links.
     expect(cosmic).not.toContain('data-link-from');
   });
@@ -110,6 +109,6 @@ describe('v103 wind and revolving tuning', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v109'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
   });
 });
