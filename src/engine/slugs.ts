@@ -3,7 +3,7 @@ import {
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
 import type { StyleMode } from './styleModes';
-import { isTypefaceId, signatureTypeface, type TypefaceId } from './typefaces';
+import { isTypefaceId, RETIRED_TYPEFACES, signatureTypeface, type TypefaceId } from './typefaces';
 import { isRetiredWorldParam, isWorldId, type WorldId } from './world';
 import type { PosterPresetId } from './poster';
 
@@ -12,7 +12,7 @@ import type { PosterPresetId } from './poster';
  *   /                                    Bloom Rose noir Original
  *   /cosmic                              Cosmic Void Nebula
  *   /bloom/butter/crayon/minimal/cormorant
- *   /cosmic/lagoon/cross-stitch/outfit/poster/gust
+ *   /cosmic/lagoon/cross-stitch/spectral/poster/gust
  * Text, seed, cuts and slider values stay in the query: they
  * are state, not look choices, and text belongs readable.
  * Canonical order is world, palette, style, background mode,
@@ -37,6 +37,7 @@ export interface SlugLook {
   retiredStyle?: boolean;
   backgroundMode?: BackgroundMode;
   typeface?: TypefaceId;
+  retiredTypeface?: boolean;
   poster?: boolean;
   posterPreset?: PosterPresetId;
   /** A segment named nothing we know. The app falls back to
@@ -70,6 +71,9 @@ export function parseSlugPath(pathname: string): SlugLook {
       look.hasStyleToken = true;
     } else if (segment === 'minimal' || segment === 'themed') {
       look.backgroundMode = segment;
+    } else if (RETIRED_TYPEFACES.has(segment)) {
+      look.typeface = 'marcellus';
+      look.retiredTypeface = true;
     } else if (isTypefaceId(segment)) {
       look.typeface = segment;
     } else if (segment === 'poster') {

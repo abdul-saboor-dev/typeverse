@@ -153,6 +153,6 @@ describe('v98 slugs', () => {
     expect(read('../../README.md')).toContain(
       'https://typeverse-hazel.vercel.app/bloom/butter/crayon/minimal/cormorant',
     );
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });

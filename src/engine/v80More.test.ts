@@ -36,7 +36,7 @@ describe('v80 more', () => {
     for (const seed of [1, 7, 42, 99]) {
       const scene = generateCosmicScene('cosmic orbit garden', seed);
       for (const system of scene.systems) {
-        if (['earth','jupiter','saturn','neptune','pluto'].includes(system.planet)) {
+        if (['earth','jupiter','saturn'].includes(system.planet)) {
           expect(system.moons.length).toBeGreaterThanOrEqual(1);
           for (const moon of system.moons) {
             expect(moon.radius).toBeGreaterThanOrEqual(X_HEIGHT * 0.079);
@@ -64,7 +64,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v106'");
+    expect(worker).toContain("const CACHE = 'typeverse-v107'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');

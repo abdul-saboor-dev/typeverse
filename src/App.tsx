@@ -466,6 +466,9 @@ export default function App() {
       && !WORLD_TYPEFACES[shared.world].includes(shared.typeface)) {
       return `That typeface is not in ${shared.world === 'cosmic' ? 'Cosmic' : 'Bloom'}. Your words opened in ${TYPEFACES[signatureTypeface(shared.world)].label}`;
     }
+    if (shared.retiredTypeface) {
+      return 'That typeface retired. Your words opened in Marcellus';
+    }
     if (shared.retiredStyle) {
       return 'That style retired. Your words opened in Original';
     }
@@ -736,7 +739,7 @@ export default function App() {
       .reduce((widest, anchor) => Math.max(widest, anchor.x + anchor.width / 2), 0);
   }, [displayText, glyphs, stageLineWidth]);
   const fitInfo = useMemo(
-    () => typeFit(displayText, naturalWidth, viewport.width, viewport.height, state.typeface),
+    () => typeFit(displayText, naturalWidth, viewport.width, viewport.height, state.typeface, state.world),
     [displayText, naturalWidth, viewport, state.typeface],
   );
   const isCosmic = state.world === 'cosmic';
@@ -769,7 +772,7 @@ export default function App() {
     [activeScene, viewBox, fitInfo, isCosmic, dockHeight],
   );
   const exportFit = useMemo(() => {
-    const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT, state.typeface);
+    const stage = typeFit(displayText, naturalWidth, STAGE_WIDTH, STAGE_HEIGHT, state.typeface, state.world);
     return fitScene(
       activeScene ?? { contentWidth: 0, lineCount: 1, lineHeight: 380 },
       { x: 0, y: 0, width: STAGE_WIDTH, height: STAGE_HEIGHT },

@@ -83,13 +83,13 @@ describe('v103 wind and revolving tuning', () => {
   it('Cosmic driver follows arcs, mids, gravity and quality rules', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('data-orbit-arc');
-    expect(cosmic).toContain('data-constellations="background"');
+    expect(cosmic).not.toContain('data-constellations');
     expect(cosmic).toContain('prefers-reduced-motion: reduce');
     expect(cosmic).toContain('visibilitychange');
     expect(cosmic).toContain("quality.tier === 'low' && frame % 2 === 1");
     expect(cosmic).toContain('gravityPull(');
     // Straight chart segments only, no curve commands in links.
-    expect(cosmic).toContain("`${i ? 'L' : 'M'}");
+    expect(cosmic).not.toContain('data-link-from');
   });
 
   it('Poster breathe matches the tuned stage amplitudes', () => {
@@ -110,6 +110,6 @@ describe('v103 wind and revolving tuning', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });

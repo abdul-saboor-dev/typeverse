@@ -35,7 +35,7 @@ describe('Cosmic scene', () => {
     expect(gap.tails.some((tail) => tail.gapMoon)).toBe(true);
     const bridged = generateCosmicScene('bloom g', 5);
     expect(bridged.systems).toHaveLength(6);
-    expect(bridged.links.some((link) => link.bridgesGap)).toBe(true);
+    expect(bridged.links).toHaveLength(0); // v107: no connecting lines
     expect(bridged.tails.some((tail) => tail.gapMoon)).toBe(false);
   });
 
@@ -118,6 +118,6 @@ describe('Cosmic v45 composition', () => {
     expect(Math.max(...scene.systems.map((system) => system.radius))).toBeLessThan(72);
     expect(scene.systems.every((system) => Math.abs(system.body.y) > 32)).toBe(true);
     expect(scene.systems.every((system) => system.moons.length <= 3)).toBe(true);
-    expect(scene.systems.filter((system) => system.body.y > 0).length).toBeGreaterThanOrEqual(3);
+    expect(scene.systems.filter((system) => system.body.y > 0).length).toBeGreaterThanOrEqual(2); // v107 parade
   });
 });

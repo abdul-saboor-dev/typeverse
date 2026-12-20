@@ -11,7 +11,7 @@ import { isRetiredWorldParam, resolveWorldId, type WorldId } from './world';
 import { stripLegacyMotionParams } from './authoredMotion';
 import { graphemeUnits, removeLastGrapheme } from './textUnits';
 import type { PosterPresetId } from './poster';
-import { resolveTypefaceId, type TypefaceId } from './typefaces';
+import { resolveTypefaceId, RETIRED_TYPEFACES, type TypefaceId } from './typefaces';
 
 export interface SharedState {
   text: string;
@@ -38,6 +38,7 @@ export interface SharedState {
    * words landed once, then rewrites the link to slugs. */
   retiredWorld?: boolean;
   retiredStyle?: boolean;
+  retiredTypeface?: boolean;
   slugInvalid?: boolean;
 }
 
@@ -239,7 +240,11 @@ export function decodeSharedState(input: string): Partial<SharedState> {
     || params.get('style') === 'ink' || params.get('s') === 'thread'
     || params.get('s') === 'ink') result.retiredStyle = true;
   if (slug.invalid) result.slugInvalid = true;
-  if (slug.typeface) {
+  if (slug.retiredTypeface || RETIRED_TYPEFACES.has(params.get('f') ?? '')) {
+    result.typeface = 'marcellus';
+    result.typefaceChosen = true;
+    result.retiredTypeface = true;
+  } else if (slug.typeface) {
     result.typeface = slug.typeface;
     result.typefaceChosen = true;
   } else if (params.get('f') !== null) {

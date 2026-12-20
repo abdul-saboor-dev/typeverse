@@ -273,7 +273,7 @@ export function ExportPanel({
       return {
         line,
         glyphs,
-        fitInfo: typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42), typeface),
+        fitInfo: typeFit(line, natural, spec.width, Math.max(bandHeight, spec.height * 0.42), typeface, world),
       };
     });
     // One scale and condense for the whole block, so a short

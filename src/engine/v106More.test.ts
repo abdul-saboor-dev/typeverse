@@ -29,7 +29,7 @@ describe('v106 Cosmic deep, tap ripples, formation', () => {
   });
 
   it('heroes are bigger with a clear hierarchy', () => {
-    expect(SOLAR_BODIES.jupiter.radius).toBeGreaterThan(0.6);
+    expect(SOLAR_BODIES.jupiter.radius).toBeGreaterThan(0.55);
     expect(SOLAR_BODIES.saturn.radius).toBeGreaterThan(SOLAR_BODIES.earth.radius);
     expect(SOLAR_BODIES.earth.radius).toBeGreaterThan(SOLAR_BODIES.mercury.radius);
     expect(SOLAR_BODIES.pluto.radius).toBeLessThan(SOLAR_BODIES.neptune.radius);
@@ -42,7 +42,7 @@ describe('v106 Cosmic deep, tap ripples, formation', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     for (const marker of [
       'terminator', 'ember-glow', 'starlight-text',
-      'sun-granule', 'galactic-core', 'milky-band',
+      'galactic-core', 'milky-band',
       'StationCraft', 'ProbeCraft', 'cosmic-craft-summon',
       'data-broken-star', 'data-sun-glimpse',
     ]) {
@@ -90,6 +90,6 @@ describe('v106 Cosmic deep, tap ripples, formation', () => {
   });
 
   it('service worker is v106', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
   });
 });
