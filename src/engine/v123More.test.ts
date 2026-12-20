@@ -33,63 +33,45 @@ function markup(palette: keyof typeof BACKGROUNDS = 'rose-noir', text = 'Abdul S
 
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
-describe('v123 flowering roses', () => {
-  it('every head carries layered cup petals, petal edges and a calyx', () => {
+describe('v123 flowering roses, superseded by v124 scalloped rose', () => {
+  it('every head is one solid scalloped rose with swirl and lower wave', () => {
     const html = markup();
-    const heads = count(html, 'data-rose-centre="true"');
+    const heads = count(html, 'data-rose="scalloped"');
     expect(heads).toBeGreaterThan(8);
-    for (const layer of ['shade', 'lit', 'inner']) {
-      expect(count(html, `data-petal="${layer}"`), layer).toBe(heads);
+    expect(count(html, 'data-swirl="true"')).toBe(heads);
+    expect(count(html, 'data-lower-contour="true"')).toBe(heads);
+    for (const gone of ['data-petal=', 'data-petal-edge', 'data-calyx', 'data-sepal', 'data-rose-centre']) {
+      expect(html, gone).not.toContain(gone);
     }
-    expect(count(html, 'data-petal-edge="true"')).toBe(heads);
-    expect(count(html, 'data-calyx="true"')).toBe(heads);
-    expect(count(html, 'data-sepal="true"')).toBeGreaterThanOrEqual(heads);
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 
-  it('petal layers are strong enough to read, edges stay hairline', () => {
+  it('swirl stays thin, never thick', () => {
     const html = markup();
-    const shade = html.match(/<path data-petal="shade"[^>]*>/)?.[0] ?? '';
-    const lit = html.match(/<path data-petal="lit"[^>]*>/)?.[0] ?? '';
-    const inner = html.match(/<path data-petal="inner"[^>]*>/)?.[0] ?? '';
-    expect(shade).toContain('fill-opacity="0.45"');
-    expect(lit).toContain('fill-opacity="0.22"');
-    expect(inner).toContain('fill-opacity="0.34"');
-    // Petal bodies carry no stroke, so no citrus slice lines.
-    for (const tag of [shade, lit, inner]) expect(tag).not.toContain('stroke=');
-    const edge = html.match(/<path data-petal-edge="true"[^>]*>/)?.[0] ?? '';
-    expect(edge).toContain('stroke-opacity="0.45"');
-    // Thin swirl kept, never thick.
-    expect(html).toContain('stroke-opacity="0.62"');
+    expect(html).toContain('stroke-opacity="0.78"');
     const source = readFileSync(new URL('../components/BloomScene.tsx', import.meta.url), 'utf8');
     expect(source).not.toContain('crayonW * 0.62');
-    expect(source).toContain('crayonW * 0.26');
+    expect(source).toContain('crayonW * 0.14');
   });
 
-  it('sepals and calyx are green on every Bloom palette', () => {
+  it('scalloped structure holds on every Bloom palette', () => {
     for (const palette of WORLD_PALETTES.bloom) {
       const html = markup(palette, 'bloom');
-      const calyx = html.match(/<path data-calyx="true"[^>]*fill="([^"]+)"/)?.[1] ?? '';
-      expect(calyx, palette).toMatch(/^rgb\(|^#/);
-      const rgb = calyx.startsWith('#')
-        ? [1, 3, 5].map((i) => Number.parseInt(calyx.slice(i, i + 2), 16))
-        : calyx.match(/\d+/g)!.map(Number);
-      // Green channel leads or nearly leads: recognisably green
-      // even on the blue-vine signatures.
-      expect(rgb[1], palette).toBeGreaterThanOrEqual(rgb[0]);
-      expect(rgb[1], palette).toBeGreaterThanOrEqual(rgb[2] - 30);
+      expect(count(html, 'data-rose="scalloped"'), palette)
+        .toBe(count(html, 'data-swirl="true"'));
+      expect(html, palette).not.toMatch(/NaN|Infinity/);
     }
   });
 
-  it('buds carry folded petal layers', () => {
+  it('buds are solid scalloped teardrops with a thin fold', () => {
     const html = markup('rose-noir', 'Abdul Saboor bloom garden roses');
-    expect(count(html, 'data-bud-petal="shade"')).toBeGreaterThan(0);
-    expect(count(html, 'data-bud-petal="shade"'))
-      .toBe(count(html, 'data-bud-petal="lit"'));
+    expect(count(html, 'data-bud="scalloped"')).toBeGreaterThan(0);
+    expect(count(html, 'data-bud-fold="true"'))
+      .toBe(count(html, 'data-bud="scalloped"'));
   });
 
-  it('service worker is v123', () => {
+  it('service worker is v124', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v123'");
+      .toContain("const CACHE = 'typeverse-v124'");
   });
 });

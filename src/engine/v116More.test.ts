@@ -49,6 +49,6 @@ describe('v116 Autumn removed completely', () => {
   });
 
   it('service worker is v116', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v123'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v124'");
   });
 });

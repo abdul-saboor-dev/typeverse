@@ -55,16 +55,11 @@ describe('v122 flower fix', () => {
     }
   });
 
-  it('petal crescents carry no slice strokes and contours are hairline', () => {
+  it('scalloped heads carry no petal layers and contours are hairline', () => {
     const html = markup();
-    expect(html).toContain('data-petal="shade"');
-    // No stroke on petal layers: tonal crescents, not citrus slices.
-    for (const layer of ['shade', 'lit', 'inner']) {
-      const tag = html.match(new RegExp(`<path data-petal="${layer}"[^>]*>`))?.[0] ?? '';
-      expect(tag, layer).not.toContain('stroke=');
-    }
-    // Contour group is pale and translucent, stroke hairline.
-    expect(html).toContain('stroke-opacity="0.62"');
+    expect(html).toContain('data-rose="scalloped"');
+    expect(html).not.toContain('data-petal=');
+    expect(html).toContain('stroke-opacity="0.78"');
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 
@@ -77,6 +72,6 @@ describe('v122 flower fix', () => {
 
   it('service worker is v122', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v123'");
+      .toContain("const CACHE = 'typeverse-v124'");
   });
 });
