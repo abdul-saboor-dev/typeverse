@@ -75,7 +75,7 @@ describe('v105 Cosmic solar system', () => {
     expect(cosmic).not.toContain('data-link-from-x');
     const css = read('../styles.css');
     expect(css).toContain('.cosmic-spacecraft-station');
-    expect(css).toContain('.cosmic-spacecraft, .cosmic-surface-drift');
+    expect(css).toContain('.cosmic-craft-summon');
     // Spacecraft stage-only, Poster and Export never enable them.
     expect(read('../components/Poster.tsx')).not.toContain('Spacecraft');
     expect(read('../components/ExportPanel.tsx')).not.toContain('Spacecraft');
@@ -145,6 +145,6 @@ describe('v105 font palettes per world', () => {
   });
 
   it('bumps the service worker cache to v105', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
   });
 });

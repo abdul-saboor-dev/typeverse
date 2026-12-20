@@ -412,7 +412,7 @@ export function Poster({
     setPreviewNonce((n) => n + 1);
     setVisitorLoop((n) => n + 1);
     announce(world === 'cosmic'
-      ? 'Comet visitor called. It crosses the preview and the saved loop'
+      ? 'Spaceship visitor called. It crosses the preview and the saved loop'
       : 'Butterfly visitor called. It crosses the preview and the saved loop');
   };
   const effectiveSettled = settledPreview || reducedMotion;
@@ -603,7 +603,7 @@ export function Poster({
 
   /** The visitor in the saved file, drawn on canvas at the
    * same deterministic pose the preview suggests: butterfly
-   * or comet crossing edge to edge. */
+   * or spaceship crossing edge to edge. */
   const drawVisitor = (
     context: CanvasRenderingContext2D,
     size: number,
@@ -619,22 +619,47 @@ export function Poster({
     context.rotate((pose.angleDeg * Math.PI) / 180);
     context.globalAlpha = Math.max(0, Math.min(1, pose.presence * 1.6));
     if (world === 'cosmic') {
-      const tail = context.createLinearGradient(-300 * unit, 0, 0, 0);
-      tail.addColorStop(0, 'rgba(255,255,255,0)');
-      tail.addColorStop(1, theme.contour);
-      context.strokeStyle = tail;
+      // Spaceship flyby in the saved loop: station truss, panel
+      // grid, modules, dish, engine glow, blinking lights.
+      const blink = 0.35 + 0.65 * Math.abs(pose.flap);
+      context.strokeStyle = '#8a97a5';
+      context.lineWidth = 7 * unit;
       context.lineCap = 'round';
-      for (const [dy, width] of [[-34, 7], [0, 10], [30, 6]] as const) {
-        context.lineWidth = width * unit;
-        context.beginPath();
-        context.moveTo(-290 * unit, dy * 1.6 * unit);
-        context.lineTo(0, dy * 0.3 * unit);
-        context.stroke();
+      context.beginPath(); context.moveTo(-150 * unit, 0); context.lineTo(150 * unit, 0); context.stroke();
+      for (const px of [-142, -104, 62, 102]) {
+        context.fillStyle = '#2e4a73';
+        context.strokeStyle = '#9fc2e8';
+        context.lineWidth = 2 * unit;
+        context.beginPath(); context.rect(px * unit, -44 * unit, 36 * unit, 88 * unit); context.fill(); context.stroke();
+        context.strokeStyle = 'rgba(159,194,232,0.55)';
+        context.lineWidth = 1.4 * unit;
+        for (const gy of [-29, -15, 0, 15, 29]) {
+          context.beginPath(); context.moveTo(px * unit, gy * unit); context.lineTo((px + 36) * unit, gy * unit); context.stroke();
+        }
       }
-      context.fillStyle = theme.contour;
-      context.beginPath(); context.arc(0, 0, 17 * unit, 0, Math.PI * 2); context.fill();
-      context.fillStyle = theme.vine;
-      context.beginPath(); context.arc(0, 0, 8 * unit, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#eef2f6';
+      context.strokeStyle = '#8a97a5';
+      context.lineWidth = 2.4 * unit;
+      context.beginPath(); context.ellipse(-8 * unit, 0, 52 * unit, 20 * unit, 0, 0, Math.PI * 2); context.fill(); context.stroke();
+      context.fillStyle = '#c7d2dc';
+      context.beginPath(); context.ellipse(58 * unit, 0, 30 * unit, 15 * unit, 0, 0, Math.PI * 2); context.fill(); context.stroke();
+      for (const px of [-34, -12, 10]) {
+        context.fillStyle = '#7db8e8';
+        context.beginPath(); context.arc(px * unit, 0, 6 * unit, 0, Math.PI * 2); context.fill();
+      }
+      context.strokeStyle = '#aab8c4';
+      context.lineWidth = 6 * unit;
+      context.beginPath(); context.moveTo(-8 * unit, 18 * unit); context.lineTo(26 * unit, 50 * unit); context.lineTo(60 * unit, 42 * unit); context.stroke();
+      const glow = context.createRadialGradient(-168 * unit, 0, 0, -168 * unit, 0, 52 * unit);
+      glow.addColorStop(0, `rgba(255,217,138,${0.75 * blink})`);
+      glow.addColorStop(1, 'rgba(255,217,138,0)');
+      context.fillStyle = glow;
+      context.beginPath(); context.arc(-168 * unit, 0, 52 * unit, 0, Math.PI * 2); context.fill();
+      for (const [px, colour] of [[150, '#ffd98a'], [-150, '#ff7a6b'], [88, '#8affc1']] as const) {
+        context.globalAlpha = Math.max(0, Math.min(1, pose.presence * 1.6)) * blink;
+        context.fillStyle = colour;
+        context.beginPath(); context.arc(px * unit, 0, 7 * unit, 0, Math.PI * 2); context.fill();
+      }
     } else {
       const flapScale = 0.35 + 0.65 * Math.abs(pose.flap);
       for (const side of [-1, 1]) {
@@ -998,9 +1023,9 @@ export function Poster({
         <CosmicScene
           ref={ref}
           scene={scene as ReturnType<typeof generateCosmicScene>}
-          comet={visitor && presetId === 'visitor' && !effectiveSettled && hasWords}
-          cometKey={previewNonce * 1000 + visitorLoop}
-          cometSummoned={presetId === 'visitor'}
+          craftVisitor={visitor && presetId === 'visitor' && !effectiveSettled && hasWords}
+          craftKey={previewNonce * 1000 + visitorLoop}
+          craftSummoned={presetId === 'visitor'}
           {...common}
         />
       );
@@ -1218,13 +1243,13 @@ export function Poster({
               className="pill poster-visitor-button"
               disabled={Boolean(exporting)}
               aria-disabled={Boolean(summonBlocker)}
-              aria-label={world === 'cosmic' ? 'Call comet visitor' : 'Call butterfly visitor'}
+              aria-label={world === 'cosmic' ? 'Call spaceship visitor' : 'Call butterfly visitor'}
               title={summonBlocker ?? (world === 'cosmic'
-                ? 'Call the comet. It crosses the preview and the saved loop'
+                ? 'Call the spaceship. It crosses the preview and the saved loop'
                 : 'Call the butterfly. It crosses the preview and the saved loop')}
               onClick={summonVisitor}
             >
-              <span aria-hidden="true">{world === 'cosmic' ? '☄' : '✿'}</span> visitor
+              <span aria-hidden="true">{world === 'cosmic' ? '✦' : '✿'}</span> visitor
             </button>
           </div>
           <div className="poster-cards">

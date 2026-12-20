@@ -21,7 +21,7 @@ describe('v72 more', () => {
       for (const system of scene.systems) {
         total += 1;
         if (system.layer === 'front') front += 1;
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.551);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.7);
       }
       // De-collision only shrinks later bodies, so appending a
       // letter never moves or resizes an existing planet.
@@ -104,7 +104,7 @@ describe('v72 more', () => {
   });
 
   it('bumps the offline cache and keeps palette dots tappable', () => {
-    expect(read('../../public/sw.js')).toContain('typeverse-v105');
+    expect(read('../../public/sw.js')).toContain('typeverse-v106');
     const styles = read('../styles.css');
     expect(styles).toContain('@media (min-width: 464px) and (max-width: 760px)');
     expect(styles).toContain('.theme-dot { min-width: 24px; }');

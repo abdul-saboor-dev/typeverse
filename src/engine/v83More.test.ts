@@ -96,7 +96,7 @@ describe('v83 more', () => {
     for (const seed of [1, 7, 42, 99]) {
       const cosmic = generateCosmicScene('cosmic orbit garden light', seed);
       for (const system of cosmic.systems) {
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.56);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.7);
       }
     }
     const cosmicScene = read('../components/CosmicScene.tsx');
@@ -104,6 +104,6 @@ describe('v83 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
   });
 });

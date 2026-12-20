@@ -53,8 +53,8 @@ import {
   type OverlayEntry, type OverlayLayer,
 } from './engine/navigation';
 import {
-  clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap,
-  isVisitorWord, visitorSummonReady, type ClickBurst,
+  tapRippleLimit, nearestBloomTap, nearestCosmicTap,
+  isVisitorWord, visitorSummonReady, type TapRipple,
 } from './engine/clickMotion';
 
 declare global {
@@ -236,7 +236,7 @@ function allGrowthIds(text: string, seed: number): string[] {
   // Mark both sides of every letter; phantom ids intersect away.
   for (const letter of letters) {
     ids.push(`tail-${seed}-${letter.index}--1`, `tail-${seed}-${letter.index}-1`);
-    ids.push(`comet-tail-${seed}-${letter.index}--1`, `comet-tail-${seed}-${letter.index}-1`);
+    ids.push(`gap-tail-${seed}-${letter.index}--1`, `gap-tail-${seed}-${letter.index}-1`);
   }
   return ids;
 }
@@ -250,7 +250,7 @@ function exposedTailIds(text: string, seed: number): string[] {
     if (units[index] === ' ') continue;
     return [
       `tail-${seed}-${index}-1`, `tail-${seed}-${index}--1`,
-      `comet-tail-${seed}-${index}-1`, `comet-tail-${seed}-${index}--1`,
+      `gap-tail-${seed}-${index}-1`, `gap-tail-${seed}-${index}--1`,
     ];
   }
   return [];
@@ -585,11 +585,9 @@ export default function App() {
   const [butterflyPoses, setButterflyPoses] = useState<ButterflyPose[]>([]);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
   const [popDrops, setPopDrops] = useState<PopDrop[]>([]);
-  const [clickBursts, setClickBursts] = useState<ClickBurst[]>([]);
-  const [tappedPlant, setTappedPlant] = useState<{ id: string; nonce: number } | null>(null);
-  const [tappedSystem, setTappedSystem] = useState<{ id: string; nonce: number } | null>(null);
-  const [cometSummoned, setCometSummoned] = useState(false);
-  const [cometKey, setCometKey] = useState(0);
+  const [tapRipples, setTapRipples] = useState<TapRipple[]>([]);
+  const [craftSummoned, setCraftSummoned] = useState(false);
+  const [craftKey, setCraftKey] = useState(0);
   const [caretDim, setCaretDim] = useState(false);
   // IME draft held in the hidden input until composition ends.
   // Planting pinyin or kana drafts would push them onto undo
@@ -634,10 +632,10 @@ export default function App() {
   const dragRef = useRef<{ pointerId: number; pointerType: string; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean; inputWasActive: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const pinchAtRef = useRef(0);
-  const clickBurstIdRef = useRef(0);
+  const tapRippleIdRef = useRef(0);
   const tapNonceRef = useRef(0);
   const lastVisitorSummonRef = useRef(0);
-  const cometSummonTimerRef = useRef(0);
+  const craftSummonTimerRef = useRef(0);
   const lastSnipAtRef = useRef(0);
   const pendingGravityRef = useRef<Point | null>(null);
   const gravityRafRef = useRef(0);
@@ -1010,24 +1008,6 @@ export default function App() {
     }, motionDuration(620, COSMIC_MOTION.collapseSpeed) + 60);
   }, []);
 
-  /** A Cosmic system collapses into stardust: shards burst off the
-   * body while the orbit retracts in the ghost layer. No fade. */
-  const burstStardust = useCallback((
-    fromScene: CosmicSceneModel,
-    ids: string[],
-    fromFit: SceneFit,
-    perBody = 7,
-  ) => {
-    const idSet = new Set(ids);
-    const fitArg = { scale: fromFit.scale, tx: fromFit.tx, ty: fromFit.ty };
-    const bodies = fromScene.systems.filter((system) => idSet.has(system.id)).slice(0, qualityRef.current.maxFalling);
-    const collapse = COSMIC_MOTION.collapseSpeed;
-    spawnDrops(bodies.flatMap((system) => makePopDrops(
-      system.body.x, system.body.y, perBody, Math.random, fitArg,
-      1.05 * collapse / 100, collapse / 100,
-    )));
-  }, [spawnDrops]);
-
   // Un-grow on backspace, enter and preloader backspacing: when
   // the new text is a shorter prefix of the old, the removed plant
   // reverses its birth over about 150ms while the letter and
@@ -1056,8 +1036,9 @@ export default function App() {
   }, [scene, fit, state.seed, reducedMotion, prunedSet, addGhost, detachRoses, preloader, isCosmic]);
 
   // Cosmic collapse on backspace and preloader backspacing: the
-  // removed system shrinks into its anchor while stardust shards
-  // burst off the body. Letter and recentring stay instant.
+  // removed system gently settles back into its orbit anchor
+  // while the orbit retracts. No falling particles. Letter and
+  // recentring stay instant.
   useEffect(() => {
     if (!cosmicScene) return;
     const previous = previousCosmicRef.current;
@@ -1075,8 +1056,7 @@ export default function App() {
     const removed = cosmicGrowthIds(previous.scene).filter((id) => !present.has(id));
     if (removed.length === 0) return;
     addCosmicGhost(previous.scene, removed, previous.fit);
-    burstStardust(previous.scene, removed, previous.fit);
-  }, [cosmicScene, fit, state.seed, reducedMotion, isCosmic, addCosmicGhost, burstStardust]);
+  }, [cosmicScene, fit, state.seed, reducedMotion, isCosmic, addCosmicGhost]);
 
   // Birth pops too: a few drops jump off each new rose as it
   // blooms open, timed to the rose delay rather than the key.
@@ -1104,14 +1084,8 @@ export default function App() {
       birthTimersRef.current.add(timer);
     };
     if (isCosmic) {
-      const freshSystems = (cosmicScene?.systems ?? [])
-        .filter((system) => system.characterIndex >= graphemeLength(before))
-        .slice(0, 5);
-      if (freshSystems.length === 0) return;
-      schedule((fitArg) => spawnDrops(freshSystems.flatMap((system) => makePopDrops(
-        system.body.x, system.body.y, 3, Math.random, fitArg,
-        0.6 * COSMIC_MOTION.birthSpeed / 100, COSMIC_MOTION.birthSpeed / 100,
-      ))), motionDuration(760, COSMIC_MOTION.birthSpeed));
+      // Planet formation is the settle-in itself: gentle scale,
+      // atmosphere glow and orbit draw-in. No falling particles.
       return;
     }
     if (!scene) return;
@@ -1138,7 +1112,7 @@ export default function App() {
   const announce = useCallback((message: string) => {
     // Routine selections are already visible on the control.
     // Keep them for screen readers without covering artwork.
-    setToastVisible(!/(selected|pinned|studio open|mode open|arrangement grown|reset to|visitor called|Comet visitor called|Butterfly visitor called|background on\.|background off\.)/.test(message));
+    setToastVisible(!/(selected|pinned|studio open|mode open|arrangement grown|reset to|visitor called|Spaceship visitor called|Butterfly visitor called|background on\.|background off\.)/.test(message));
     setToast(message);
     setToastNonce((current) => current + 1);
     window.clearTimeout(toastTimer.current);
@@ -1184,11 +1158,9 @@ export default function App() {
       }
       setGhosts([]);
       setCosmicGhosts([]);
-      setClickBursts([]);
-      setTappedPlant(null);
-      setTappedSystem(null);
-      window.clearTimeout(cometSummonTimerRef.current);
-      setCometSummoned(false);
+      setTapRipples([]);
+      window.clearTimeout(craftSummonTimerRef.current);
+      setCraftSummoned(false);
     } else if (toastRemainingRef.current > 0) {
       const remaining = toastRemainingRef.current;
       toastRemainingRef.current = 0;
@@ -2532,9 +2504,6 @@ export default function App() {
     dragRef.current = null;
     setGhosts([]);
     setCosmicGhosts([]);
-    if (!reducedMotion && isCosmic && cosmicScene) {
-      burstStardust(cosmicScene, cosmicScene.systems.map((system) => system.id), fit, 6);
-    }
     if (!reducedMotion && !isCosmic && scene) {
       detachRoses(
         scene,
@@ -2883,18 +2852,16 @@ export default function App() {
   };
 
   function clearClickMotion() {
-    setClickBursts([]);
-    setTappedPlant(null);
-    setTappedSystem(null);
-    setCometSummoned(false);
-    window.clearTimeout(cometSummonTimerRef.current);
-    cometSummonTimerRef.current = 0;
+    setTapRipples([]);
+    setCraftSummoned(false);
+    window.clearTimeout(craftSummonTimerRef.current);
+    craftSummonTimerRef.current = 0;
   }
 
   function visitorSummonBlocker(): string | null {
     if (reducedMotion) return 'Reduced motion is on, so visitors stay still';
     if (!state.text.trim()) return isCosmic
-      ? 'Add a word first, then call the comet visitor'
+      ? 'Add a word first, then call the spaceship visitor'
       : 'Add a word first, then call the butterfly visitor';
     if (!isCosmic && !scene?.butterfly) return 'Grow a rose first, then call the visitor';
     return null;
@@ -2910,24 +2877,24 @@ export default function App() {
     }
     // Spam clicks restart nothing: a visitor already crossing
     // finishes its crossing, and the toast fires once.
-    const alreadyVisiting = isCosmic ? cometSummoned
+    const alreadyVisiting = isCosmic ? craftSummoned
       : butterflyVisitorActive(duoRef.current);
     if (alreadyVisiting && Date.now() - lastVisitorSummonRef.current < 9000) {
       if (source !== 'tap') announce(isCosmic
-        ? 'The comet is already crossing' : 'The butterfly visitor is already here');
+        ? 'The spaceship is already crossing' : 'The butterfly visitor is already here');
       return false;
     }
     noteInteraction();
     lastVisitorSummonRef.current = Date.now();
     if (isCosmic) {
-      window.clearTimeout(cometSummonTimerRef.current);
-      setCometSummoned(true);
-      setCometKey((current) => current + 1);
-      cometSummonTimerRef.current = window.setTimeout(() => {
-        setCometSummoned(false);
-        setCometKey((current) => current + 1);
-      }, motionDuration(4700, COSMIC_MOTION.cometSpeed));
-      if (source !== 'tap') announce('Comet visitor called. Watch it cross the stage');
+      window.clearTimeout(craftSummonTimerRef.current);
+      setCraftSummoned(true);
+      setCraftKey((current) => current + 1);
+      craftSummonTimerRef.current = window.setTimeout(() => {
+        setCraftSummoned(false);
+        setCraftKey((current) => current + 1);
+      }, motionDuration(4700, COSMIC_MOTION.craftSpeed));
+      if (source !== 'tap') announce('Spaceship visitor called. Watch it cross the stage');
       return true;
     }
     if (!duoRef.current) {
@@ -2956,81 +2923,55 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.text, mode, preloader, exportOpen]);
 
-  function addClickBurst(burst: Omit<ClickBurst, 'id'>) {
-    clickBurstIdRef.current += 1;
-    const id = clickBurstIdRef.current;
-    setClickBursts((current) => [
-      ...current.slice(-(clickBurstLimit(qualityTier) - 1)),
-      { ...burst, id },
+  function addTapRipple(ripple: Omit<TapRipple, 'id'>) {
+    tapRippleIdRef.current += 1;
+    const id = tapRippleIdRef.current;
+    setTapRipples((current) => [
+      ...current.slice(-(tapRippleLimit(qualityTier) - 1)),
+      { ...ripple, id },
     ]);
     window.setTimeout(() => {
-      setClickBursts((current) => current.filter((item) => item.id !== id));
-    }, 920);
+      setTapRipples((current) => current.filter((item) => item.id !== id));
+    }, 1750);
   }
 
-  /** A tap is play, never an edit. Bloom pops the nearest rose
-   * and calls the butterfly visitor; Cosmic pulses the nearest
-   * body, ripples its orbit and calls the comet. Drag still owns
-   * pruning and gravity, and typing focus is restored by caller. */
+  /** A tap is play, never an edit. Bloom sends a soft wind
+   * gust ripple through the flowers with petals drifting and
+   * settling; Cosmic sends a gentle gravity and starlight
+   * ripple nearby planets lean into. Both call the visitor
+   * occasionally. Drag still owns pruning and gravity, and
+   * typing focus is restored by caller. */
   function handleStageTap(clientX: number, clientY: number) {
     if (reducedMotion || preloader || mode !== 'type' || exportOpen) return;
     const point = toScenePoint(clientX, clientY);
     if (!point) return;
     const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
-    tapNonceRef.current += 1;
-    const nonce = tapNonceRef.current;
     if (isCosmic) {
-      const controls = COSMIC_MOTION;
       const target = cosmicScene ? nearestCosmicTap(cosmicScene, point) : null;
-      if (controls.tapPulse > 0) {
-        addClickBurst({
-          world: 'cosmic',
-          x: target?.x ?? point.x,
-          y: target?.y ?? point.y,
-          radius: target?.radius ?? 54,
-          energy: controls.tapPulse / 100,
-          fit: fitArg,
-        });
-        if (target) {
-          setTappedSystem({ id: target.systemId, nonce });
-          window.setTimeout(() => {
-            setTappedSystem((current) => (current?.nonce === nonce ? null : current));
-          }, 780);
-          spawnDrops(makePopDrops(
-            target.x, target.y, clickDropCount(qualityTier), Math.random, fitArg,
-            0.82 * controls.tapPulse / 100, controls.tapPulse / 100,
-          ));
-        }
-      }
+      addTapRipple({
+        world: 'cosmic',
+        x: point.x,
+        y: point.y,
+        radius: target?.radius ?? 54,
+        energy: COSMIC_MOTION.tapRipple / 100,
+        fit: fitArg,
+      });
       if (target && visitorSummonReady(
-        lastVisitorSummonRef.current, Date.now(), cometSummoned,
+        lastVisitorSummonRef.current, Date.now(), craftSummoned,
       )) {
         summonVisitor('tap');
       }
       return;
     }
-    const controls = BLOOM_MOTION;
     const target = scene ? nearestBloomTap(scene, prunedSet, point) : null;
-    if (controls.tapBloom > 0) {
-      addClickBurst({
-        world: 'bloom',
-        x: target?.x ?? point.x,
-        y: target?.y ?? point.y,
-        radius: target?.radius ?? 54,
-        energy: controls.tapBloom / 100,
-        fit: fitArg,
-      });
-      if (target) {
-        setTappedPlant({ id: target.plantId, nonce });
-        window.setTimeout(() => {
-          setTappedPlant((current) => (current?.nonce === nonce ? null : current));
-        }, 780);
-        spawnDrops(makePopDrops(
-          target.x, target.y, clickDropCount(qualityTier), Math.random, fitArg,
-          0.9 * controls.tapBloom / 100, controls.tapBloom / 100,
-        ));
-      }
-    }
+    addTapRipple({
+      world: 'bloom',
+      x: point.x,
+      y: point.y,
+      radius: target?.radius ?? 54,
+      energy: BLOOM_MOTION.tapBloom / 100,
+      fit: fitArg,
+    });
     if (target && visitorSummonReady(
       lastVisitorSummonRef.current, Date.now(),
       butterflyVisitorActive(duoRef.current),
@@ -3530,14 +3471,12 @@ export default function App() {
           styleMode={styleMode}
           styleParams={styleParams}
           typeface={state.typeface}
-          popDrops={popDrops}
           gravityWell={gravityWell}
-          comet={!preloader && !reducedMotion && state.text.trim().length > 0 && (cometSummoned || (qualityTier !== 'low' && state.text.trim().length >= 3))}
-          cometKey={cometKey}
-          cometSummoned={cometSummoned}
+          craftVisitor={!preloader && !reducedMotion && craftSummoned}
+          craftKey={craftKey}
+          craftSummoned={craftSummoned}
           shootingStars={!preloader && !reducedMotion}
-          clickBursts={clickBursts}
-          tappedSystem={tappedSystem}
+          tapRipples={tapRipples}
           quality={quality}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
@@ -3568,8 +3507,7 @@ export default function App() {
           showCaret={showStageCaret}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
           quality={quality}
-          clickBursts={clickBursts}
-          tappedPlant={tappedPlant}
+          tapRipples={tapRipples}
         />
         ) : null}
         </Suspense></ChunkBoundary>
@@ -3761,15 +3699,15 @@ export default function App() {
               <button
                 type="button"
                 className="pill visitor-trigger"
-                aria-label={isCosmic ? 'Call comet visitor' : 'Call butterfly visitor'}
+                aria-label={isCosmic ? 'Call spaceship visitor' : 'Call butterfly visitor'}
                 aria-disabled={Boolean(visitorSummonBlocker())}
                 aria-keyshortcuts="Alt+V"
                 title={visitorSummonBlocker() ?? (isCosmic
-                  ? 'Call the comet visitor now (Alt+V)'
+                  ? 'Call the spaceship visitor now (Alt+V)'
                   : 'Call the butterfly visitor now (Alt+V)')}
                 onClick={() => { summonVisitor('button'); focusStage(); }}
               >
-                <span aria-hidden="true">{isCosmic ? '☄' : '✿'}</span>
+                <span aria-hidden="true">{isCosmic ? '✦' : '✿'}</span>
                 <span className="visitor-label" aria-hidden="true">visitor</span>
               </button>
             </div>
@@ -4025,7 +3963,7 @@ export default function App() {
             </div>
             <p id="typeverse-help-summary">
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
-              and Enter clears. Tap {isCosmic ? 'a planet to pulse its orbit and call the comet' : 'a rose to pop drops and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
+              and Enter clears. Tap {isCosmic ? 'to send a gravity ripple and call the spaceship' : 'to send a wind gust through the flowers and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
             </p>
             <h3>On touch</h3>
             <p className="help-touch">
@@ -4044,7 +3982,7 @@ export default function App() {
               <div><dt><kbd>Alt</kbd> + <kbd>E</kbd></dt><dd>Export</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>P</kbd></dt><dd>Type / Poster mode</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>M</kbd></dt><dd>Minimal / Themed background</dd></div>
-              <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly or comet visitor</dd></div>
+              <div><dt><kbd>Alt</kbd> + <kbd>V</kbd></dt><dd>Call the butterfly or spaceship visitor</dd></div>
               <div><dt><kbd>Alt</kbd> + <kbd>X</kbd></dt><dd>Prune one Bloom stem</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels, or cancel a running export</dd></div>
             </dl>

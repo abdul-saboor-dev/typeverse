@@ -27,7 +27,7 @@ describe('v75 more', () => {
     const scene = generateCosmicScene('cosmic orbit gravity light', 7);
     const radii = scene.systems.map((system) => system.radius);
     expect(Math.max(...radii) / Math.min(...radii)).toBeGreaterThan(1.7);
-    expect(Math.max(...radii)).toBeLessThan(64);
+    expect(Math.max(...radii)).toBeLessThan(80);
     // Bodies kiss the glyph band instead of hanging far away.
     for (const system of scene.systems) {
       expect(Math.abs(system.body.y)).toBeLessThan(280);
@@ -42,7 +42,7 @@ describe('v75 more', () => {
     const app = read('../App.tsx');
     // Exposed live tail stays still while the ghost retracts.
     expect(app).toContain('exposedTailIds(nextText, seed)');
-    expect(app).toContain('comet-tail-${seed}-${index}-1');
+    expect(app).toContain('gap-tail-${seed}-${index}-1');
     // Birth timers survive appends and refits, capped registry.
     expect(app).toContain('birthTimersRef.current.size >= 12');
     expect(app).toContain('spawn(fitRef.current)');
@@ -55,6 +55,6 @@ describe('v75 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
   });
 });

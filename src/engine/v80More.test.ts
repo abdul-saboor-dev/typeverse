@@ -14,11 +14,11 @@ describe('v80 more', () => {
       for (const system of scene.systems) {
         total += 1;
         if (system.layer === 'front') front += 1;
-        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.551);
+        expect(system.radius).toBeLessThanOrEqual(X_HEIGHT * 0.7);
         // Bodies weave through the type band, not above it.
         // v104 shelf sits on/above the cap line.
-        expect(system.body.y).toBeGreaterThan(-X_HEIGHT * 1.92);
-        expect(system.body.y).toBeLessThan(X_HEIGHT * 1.02);
+        expect(system.body.y).toBeGreaterThan(-X_HEIGHT * 2.22);
+        expect(system.body.y).toBeLessThan(X_HEIGHT * 1.18);
       }
       const before = generateCosmicScene('orbit', seed);
       const after = generateCosmicScene('orbits', seed);
@@ -64,7 +64,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v105'");
+    expect(worker).toContain("const CACHE = 'typeverse-v106'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');

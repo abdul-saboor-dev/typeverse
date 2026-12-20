@@ -22,7 +22,7 @@ import {
 } from '../engine/life';
 import { X_HEIGHT } from '../engine/scene';
 import { QUALITY_PROFILES, thinParticles, type QualityProfile } from '../engine/quality';
-import type { ClickBurst } from '../engine/clickMotion';
+import type { TapRipple } from '../engine/clickMotion';
 import {
   BLOOM_MOTION, motionDelay, motionDuration, type BloomMotion,
 } from '../engine/authoredMotion';
@@ -105,8 +105,7 @@ interface Props {
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
   /** Transient tap ripples. Stage only, never exported. */
-  clickBursts?: ClickBurst[];
-  tappedPlant?: { id: string; nonce: number } | null;
+  tapRipples?: TapRipple[];
 }
 
 /** Resolved rendering for one style mode. Original is flat colour,
@@ -319,7 +318,7 @@ function innerArc(
   return path.trim();
 }
 
-const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', ambientExtra = false, delayOverride, compact = false, tapPulseNonce = 0 }: {
+const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambientPhase = 'idle', ambientExtra = false, delayOverride, compact = false }: {
   flower: FlowerSpec;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -330,7 +329,6 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
   ambientExtra?: boolean;
   delayOverride?: number;
   compact?: boolean;
-  tapPulseNonce?: number;
 }) {
   const birthDelay = delayOverride ?? flower.delay;
   const ambientOn = ambientPhase === 'bloom' || ambientPhase === 'hold';
@@ -362,9 +360,7 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
           at the stem tip with a spring overshoot, no fade or
           rotation. On removal it shrinks back to that bud. */}
       <g
-        key={tapPulseNonce || undefined}
-        data-tap-pulse={tapPulseNonce || undefined}
-        className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : tapPulseNonce ? 'flower-tap-pop' : undefined}
+        className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
         style={headMotionStyle(rs, mode, birthDelay, direction)}
       >
         {(rs.mode === 'original' || rs.mode === 'crayon') && rs.quality.tier !== 'low' && (
@@ -522,22 +518,19 @@ const Leaf = memo(function Leaf({ leaf, theme, rs, mode = 'still', delayOverride
   );
 });
 
-const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride, tapPulseNonce = 0 }: {
+const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride }: {
   bud: BudSpec;
   theme: BackgroundTheme;
   rs: RenderStyle;
   direction: -1 | 1;
   mode: GrowthMode;
   delayOverride?: number;
-  tapPulseNonce?: number;
 }) {
   const l = bud.length;
   return (
     <g transform={`translate(${f(bud.x)} ${f(bud.y)}) rotate(${f(bud.rotation)})`}>
       <g
-        key={tapPulseNonce || undefined}
-        data-tap-pulse={tapPulseNonce || undefined}
-        className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : tapPulseNonce ? 'flower-tap-pop' : undefined}
+        className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
         style={headMotionStyle(rs, mode, delayOverride ?? 0, direction)}
       >
         {/* Plain bud: small scalloped teardrop, no contours. */}
@@ -556,7 +549,7 @@ const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride, 
   );
 });
 
-const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true, compact = false, tapPulseNonce = 0 }: {
+const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true, compact = false, tapRipple = null }: {
   plant: PlantSystem;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -568,7 +561,7 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
    * falling rose with drops, only stem and leaves un-grow. */
   heads?: boolean;
   compact?: boolean;
-  tapPulseNonce?: number;
+  tapRipple?: TapRipple | null;
 }) {
   const showBack = layer === 'back';
   const showFront = layer === 'front';
@@ -578,9 +571,18 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
   // used to take about 8 seconds to finish blooming.
   const roseDelay = 320 + Math.min(12, Math.max(0, plant.characterIndex - birthStartIndex)) * 70;
   const stemClass = mode === 'grow' ? 'stem-draw' : mode === 'ungrow' ? 'stem-retract' : undefined;
+  const rippleDistance = tapRipple
+    ? Math.hypot(plant.base.x - tapRipple.x, plant.base.y - 120 - tapRipple.y) : Infinity;
+  const lean = tapRipple && rippleDistance < 620 && mode === 'still';
   const stemStyle = stemMotionStyle(rs, mode);
   return (
     <g data-growth-id={plant.id} transform={`translate(${f(plant.base.x)} ${f(plant.base.y)})`}>
+      <g key={lean ? tapRipple.id : undefined}
+        className={lean ? 'bloom-plant-lean' : undefined}
+        style={lean ? {
+          animationDelay: `${Math.round(rippleDistance * 0.55)}ms`,
+          '--lean-deg': `${(plant.base.x >= tapRipple.x ? 1 : -1) * Math.max(0.6, 2.6 - rippleDistance / 280)}deg`,
+        } as React.CSSProperties : undefined}>
       <g
         className="plant-sway"
         style={rs.controls.sway > 0 ? {
@@ -635,11 +637,11 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
               <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={leaf.delay} compact={compact} />
             ))}
             {heads && plant.flower?.layer === 'back' && (
-              <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} compact={compact} tapPulseNonce={tapPulseNonce} />
+              <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} compact={compact} />
             )}
-            {heads && plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} tapPulseNonce={tapPulseNonce} />}
+            {heads && plant.bud?.layer === 'back' && <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />}
             {heads && plant.extraHeads.filter((head) => head.layer === 'back').map((head, i) => (
-              <Flower key={`extra-back-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} compact={compact} tapPulseNonce={tapPulseNonce} />
+              <Flower key={`extra-back-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} compact={compact} />
             ))}
           </>
         )}
@@ -660,16 +662,17 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
               <Leaf key={leaf.id} leaf={leaf} theme={theme} rs={rs} mode={mode} delayOverride={leaf.delay} compact={compact} />
             ))}
             {heads && plant.flower?.layer === 'front' && (
-              <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} compact={compact} tapPulseNonce={tapPulseNonce} />
+              <Flower flower={plant.flower} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay} compact={compact} />
             )}
             {heads && plant.bud?.layer === 'front' && (
-              <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} tapPulseNonce={tapPulseNonce} />
+              <Bud bud={plant.bud} theme={theme} rs={rs} direction={plant.direction} mode={mode} delayOverride={roseDelay} />
             )}
             {heads && plant.extraHeads.filter((head) => head.layer === 'front').map((head, i) => (
-              <Flower key={`extra-front-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} compact={compact} tapPulseNonce={tapPulseNonce} />
+              <Flower key={`extra-front-${i}`} flower={head} theme={theme} rs={rs} direction={plant.direction} mode={mode} ambientPhase={ambientPhase} delayOverride={roseDelay + 90} compact={compact} />
             ))}
           </>
         )}
+      </g>
       </g>
     </g>
   );
@@ -898,34 +901,35 @@ const BloomBackdrop = memo(function BloomBackdrop({ theme, rs, viewBox, band, in
   );
 });
 
-const BloomClickBursts = memo(function BloomClickBursts({ bursts, rs }: { bursts: ClickBurst[]; rs: RenderStyle }) {
+const BloomTapRipples = memo(function BloomTapRipples({ ripples, rs }: { ripples: TapRipple[]; rs: RenderStyle }) {
   return (
     <>
-      {bursts.map((burst) => (
+      {ripples.map((ripple) => (
         <g
-          key={burst.id}
+          key={ripple.id}
           aria-hidden="true"
           data-export-ignore="true"
-          data-click-burst="bloom"
-          transform={`translate(${f(burst.fit.tx)} ${f(burst.fit.ty)}) scale(${burst.fit.scale})`}
+          data-tap-ripple="bloom"
+          transform={`translate(${f(ripple.fit.tx)} ${f(ripple.fit.ty)}) scale(${ripple.fit.scale})`}
         >
-          <g
-            transform={`translate(${f(burst.x)} ${f(burst.y)})`}
-            style={{ '--tap-energy': String(burst.energy) } as React.CSSProperties}
-          >
-            <circle className="click-burst-ring" r={f(burst.radius * 0.42)} fill="none"
-              stroke={rs.contour} strokeWidth="3" />
-            <circle className="click-burst-ring click-burst-ring-late" r={f(burst.radius * 0.42)} fill="none"
-              stroke={rs.flower} strokeWidth="2.2" />
-            {[0, 60, 120, 180, 240, 300].map((angle, i) => (
-              <path
-                key={angle}
-                className="click-burst-petal"
-                style={{ '--burst-angle': `${angle}deg`, animationDelay: `${i * 18}ms` } as React.CSSProperties}
-                d={`M 0 ${f(-burst.radius * 0.34)} C ${f(burst.radius * 0.14)} ${f(-burst.radius * 0.58)}, ${f(burst.radius * 0.1)} ${f(-burst.radius * 0.82)}, 0 ${f(-burst.radius * 0.98)} C ${f(-burst.radius * 0.1)} ${f(-burst.radius * 0.82)}, ${f(-burst.radius * 0.14)} ${f(-burst.radius * 0.58)}, 0 ${f(-burst.radius * 0.34)} Z`}
-                fill={i % 2 ? rs.leaf : rs.flower}
-                opacity="0.9"
-              />
+          <g transform={`translate(${f(ripple.x)} ${f(ripple.y)})`}>
+            {[0, 1, 2].map((i) => (
+              <ellipse key={i} className="tap-ripple-wave"
+                style={{ animationDelay: `${i * 190}ms` }}
+                rx={f(ripple.radius * 1.5)} ry={f(ripple.radius * 0.62)}
+                fill="none" stroke={i === 1 ? rs.flower : rs.contour}
+                strokeWidth={i === 1 ? 2 : 2.6} />
+            ))}
+            {[[52, 34, 38], [96, 58, 74], [-38, 46, -42], [132, 22, 96], [-84, 70, -78]].map(([dx, dy, rot], i) => (
+              <path key={i} className="tap-ripple-petal"
+                style={{
+                  '--drift-x': `${dx * ripple.energy}px`,
+                  '--drift-y': `${dy * ripple.energy}px`,
+                  '--drift-rot': `${rot}deg`,
+                  animationDelay: `${i * 90}ms`,
+                } as React.CSSProperties}
+                d={`M 0 ${f(-ripple.radius * 0.3)} C ${f(ripple.radius * 0.16)} ${f(-ripple.radius * 0.12)}, ${f(ripple.radius * 0.13)} ${f(ripple.radius * 0.18)}, 0 ${f(ripple.radius * 0.34)} C ${f(-ripple.radius * 0.13)} ${f(ripple.radius * 0.18)}, ${f(-ripple.radius * 0.16)} ${f(-ripple.radius * 0.12)}, 0 ${f(-ripple.radius * 0.3)} Z`}
+                fill={i % 2 ? rs.leaf : rs.flower} opacity="0.88" />
             ))}
           </g>
         </g>
@@ -935,7 +939,7 @@ const BloomClickBursts = memo(function BloomClickBursts({ bursts, rs }: { bursts
 });
 
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', typeface = 'playfair', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, clickBursts = [], tappedPlant = null },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'original', typeface = 'playfair', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, tapRipples = [] },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -1101,7 +1105,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             <Runner key={`${runner.id}-main`} runner={runner} theme={theme} rs={rs} part="main" compact={compact} mode={stillIds.has(runner.id) ? 'still' : 'grow'} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} rs={rs} layer="back" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} tapPulseNonce={tappedPlant?.id === plant.id ? tappedPlant.nonce : 0} />
+            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} rs={rs} layer="back" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} tapRipple={tapRipples[tapRipples.length - 1] ?? null} />
           ))}
         </g>
         {/* One text element per glyph so uppercase can squash
@@ -1171,7 +1175,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             <Runner key={`${runner.id}-front`} runner={runner} theme={theme} rs={rs} part="front" compact={compact} mode={stillIds.has(runner.id) ? 'still' : 'grow'} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} rs={rs} layer="front" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} tapPulseNonce={tappedPlant?.id === plant.id ? tappedPlant.nonce : 0} />
+            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} rs={rs} layer="front" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} tapRipple={tapRipples[tapRipples.length - 1] ?? null} />
           ))}
         </g>
         {/* Ambient extra roses and falling drops. Both are idle-only
@@ -1326,7 +1330,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
           </g>
         </g>
       ))}
-      <BloomClickBursts bursts={clickBursts} rs={rs} />
+      <BloomTapRipples ripples={tapRipples} rs={rs} />
       {!hideCaret && (showCaret ?? displayText.length === 0) && (
       <g
         aria-hidden="true"

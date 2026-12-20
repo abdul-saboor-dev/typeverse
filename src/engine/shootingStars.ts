@@ -3,9 +3,9 @@ import type { QualityTier } from './quality';
 
 /** Cosmic shooting stars: small, fast, irregular sky events.
  *
- * They are deliberately distinct from the comet visitor. A comet
- * is a large summoned guest that crosses high over the words on
- * a long cycle. A shooting star is a bright head with a short
+ * They are deliberately distinct from the spaceship visitor,
+ * a large summoned guest that crosses high over the words.
+ * A shooting star is a bright head with a short
  * straight tapering trail, gone in about a second, arriving at
  * irregular intervals with quiet stretches and the occasional
  * overlapping pair. Stage ambience only: Poster and Export

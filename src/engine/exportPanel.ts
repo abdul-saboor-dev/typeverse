@@ -412,7 +412,7 @@ export function mapPrunedIdsForLine(
       // neither local first nor local last.
       const local = global - offset;
       const candidate = `tail-${lineSeed}-${local}-${side}`;
-      if (sceneTailIds ? sceneTailIds.has(candidate) || sceneTailIds.has(candidate.replace('tail-', 'comet-tail-'))
+      if (sceneTailIds ? sceneTailIds.has(candidate) || sceneTailIds.has(candidate.replace('tail-', 'gap-tail-'))
         : (side === '-1' && local === 0)
           || (side === '1' && local === lineChars.length - 1)) {
         mapped.add(candidate);

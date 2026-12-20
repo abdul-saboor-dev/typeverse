@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clickBurstLimit, clickDropCount, nearestBloomTap, nearestCosmicTap,
+  tapRippleLimit, nearestBloomTap, nearestCosmicTap,
   visitorSummonReady,
 } from './clickMotion';
 import { generateCosmicScene } from './cosmic';
@@ -42,10 +42,8 @@ describe('click motion', () => {
     expect(visitorSummonReady(1000, 10000, false)).toBe(true);
   });
 
-  it('caps bursts and drops on low-end quality', () => {
-    expect(clickBurstLimit('low')).toBeLessThan(clickBurstLimit('high'));
-    expect(clickDropCount('low')).toBeLessThan(clickDropCount('balanced'));
-    expect(clickDropCount('balanced')).toBeLessThan(clickDropCount('high'));
+  it('caps ripples on low-end quality', () => {
+    expect(tapRippleLimit('low')).toBeLessThan(tapRippleLimit('high'));
   });
 
   it('summons the butterfly visitor in from an edge to play', () => {

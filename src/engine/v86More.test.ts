@@ -32,7 +32,7 @@ describe('v86 poster element motion and compact panel', () => {
 
   it('labels name the visitor in the saved loop for each world', () => {
     expect(POSTER_MOTION_COPY.bloom.visitor.label).toBe('Butterfly visit');
-    expect(POSTER_MOTION_COPY.cosmic.visitor.label).toBe('Comet visit');
+    expect(POSTER_MOTION_COPY.cosmic.visitor.label).toBe('Spaceship visit');
     for (const world of WORLDS) {
       expect(POSTER_MOTION_COPY[world].visitor.description).toContain('saved loop');
       for (const preset of POSTER_PRESETS) {
@@ -89,6 +89,6 @@ describe('v86 poster element motion and compact panel', () => {
   });
 
   it('bumps the service worker cache past v86', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v106'");
   });
 });
