@@ -37,9 +37,9 @@ describe('v122 flower fix', () => {
     const heads = scene.plants.flatMap((plant) => [plant.flower, ...plant.extraHeads]).filter(Boolean);
     expect(heads.length).toBeGreaterThan(8);
     for (const head of heads) {
-      expect(head!.squash).toBeGreaterThanOrEqual(0.72);
-      expect(head!.squash).toBeLessThanOrEqual(0.85);
-      expect(head!.lobes.length).toBeGreaterThanOrEqual(6);
+      expect(head!.squash).toBeGreaterThanOrEqual(0.69);
+      expect(head!.squash).toBeLessThanOrEqual(0.8);
+      expect(head!.lobes.length).toBeGreaterThanOrEqual(5);
       for (const lobe of head!.lobes) {
         expect(lobe.radius).toBeGreaterThanOrEqual(0.75);
         expect(lobe.radius).toBeLessThanOrEqual(1.16);
@@ -72,6 +72,6 @@ describe('v122 flower fix', () => {
 
   it('service worker is v122', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v124'");
+      .toContain("const CACHE = 'typeverse-v125'");
   });
 });

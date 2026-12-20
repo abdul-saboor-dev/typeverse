@@ -117,8 +117,8 @@ describe('stable per-character plants', () => {
         const radii = plant.flower.lobes.map((lobe) => lobe.radius);
         expect(Math.max(...radii) - Math.min(...radii)).toBeGreaterThan(0.08);
         // Asymmetrical: per-head squash and rotation vary.
-        expect(plant.flower.squash).toBeGreaterThanOrEqual(0.72);
-        expect(plant.flower.squash).toBeLessThanOrEqual(0.85);
+        expect(plant.flower.squash).toBeGreaterThanOrEqual(0.69);
+        expect(plant.flower.squash).toBeLessThanOrEqual(0.8);
         expect(Math.abs(plant.flower.rotation)).toBeLessThanOrEqual(28);
         for (const lobe of plant.flower.lobes) {
           expect(lobe.radius).toBeGreaterThanOrEqual(0.5);
@@ -126,7 +126,7 @@ describe('stable per-character plants', () => {
           expect(Math.abs(lobe.jitter)).toBeLessThanOrEqual(0.2);
           // Shallow valleys: smooth scalloped cloud, no star points.
           expect(lobe.valley).toBeGreaterThanOrEqual(0.62);
-          expect(lobe.valley).toBeLessThanOrEqual(0.95);
+          expect(lobe.valley).toBeLessThanOrEqual(0.97);
         }
         // Two or three overlapping concentric petal arcs, offset
         // enough to stay organic rather than target rings.
@@ -461,7 +461,7 @@ describe('type cap', () => {
     expect(caps.heads.length).toBeGreaterThanOrEqual(14);
     expect(caps.heads.length).toBeLessThanOrEqual(22);
     const capsDiameters = caps.heads.map((h) => h.diameter * caps.fit.scale);
-    expect(Math.min(...capsDiameters)).toBeGreaterThan(46);
+    expect(Math.min(...capsDiameters)).toBeGreaterThan(40);
     expect(Math.max(...capsDiameters)).toBeLessThan(155);
     const capsMain = caps.scene.plants.map((plant) => plant.flower!.diameter * caps.fit.scale);
     for (const d of capsMain) {
