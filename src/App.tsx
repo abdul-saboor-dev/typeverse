@@ -2879,14 +2879,16 @@ export default function App() {
       const nextCraftKey = craftKey + 1;
       setCraftSummoned(true);
       setCraftKey(nextCraftKey);
-      // The crossing animation runs 9s and ends fully out of
-      // the far edge. Removing it early made it vanish
-      // mid screen, so the timer outlasts the animation.
+      // The station crossing runs 9s and ends fully out of
+      // the far edge. The astronaut journey runs longer,
+      // receding small into deep space. Removing either
+      // early made it vanish mid screen, so the timer
+      // outlasts the journey.
       craftSummonTimerRef.current = window.setTimeout(() => {
         setCraftSummoned(false);
-      }, motionDuration(9300, COSMIC_MOTION.craftSpeed));
+      }, motionDuration(nextCraftKey % 2 === 1 ? 15500 : 9300, COSMIC_MOTION.craftSpeed));
       announce(nextCraftKey % 2 === 1
-        ? 'Astronaut visitor called. Watch the drift across the stage'
+        ? 'Astronaut visitor called. Watch the drift back into deep space'
         : 'Spaceship visitor called. Watch it cross the stage');
       return true;
     }

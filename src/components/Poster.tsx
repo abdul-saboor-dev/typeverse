@@ -38,6 +38,7 @@ import {
 } from '../engine/svgExport';
 import { loopRecordingSupported, recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
+import { astronautPlan, astronautPoseAt } from '../engine/astronaut';
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
@@ -618,10 +619,18 @@ export function Poster({
     context.rotate((pose.angleDeg * Math.PI) / 180);
     context.globalAlpha = Math.max(0, Math.min(1, pose.presence * 1.6));
     if (world === 'cosmic' && Math.abs(seed) % 2 === 1) {
-      // Astronaut visitor in the saved loop: white suit, gold
-      // visor with star reflections, backpack, curling tether.
-      // Opaque the whole crossing, exits the frame edge.
-      const sway = Math.sin(atProgress * Math.PI * 6) * 8 * unit;
+      // Astronaut visitor in the saved loop: small, seeded
+      // organic wander, receding and shrinking into deep
+      // space until tiny and gone. The seam is seamless:
+      // the loop starts off frame and ends invisible or out.
+      const plan = astronautPlan(`poster-${seed}`);
+      const drift = astronautPoseAt(plan, atProgress);
+      context.translate((drift.x - pose.x) * size, (drift.y - pose.y) * size);
+      context.rotate(((drift.angleDeg - pose.angleDeg) * Math.PI) / 180);
+      context.scale(plan.direction * drift.scale * 1.05, drift.scale * 1.05);
+      context.globalAlpha = drift.opacity;
+      context.filter = `blur(${(drift.blurPx * unit * 2).toFixed(2)}px) saturate(${drift.saturate.toFixed(2)})`;
+      const sway = Math.sin(atProgress * Math.PI * 2 * plan.limbCycles + plan.limbPhase) * 8 * unit;
       context.strokeStyle = '#c7d2dc';
       context.lineWidth = 5 * unit;
       context.setLineDash([12 * unit, 9 * unit]);

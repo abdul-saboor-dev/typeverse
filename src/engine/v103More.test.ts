@@ -109,6 +109,6 @@ describe('v103 wind and revolving tuning', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v113'");
   });
 });

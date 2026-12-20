@@ -19,6 +19,7 @@ import {
 } from '../engine/authoredMotion';
 import type { SceneFit, StageViewBox } from './BloomScene';
 import { shootingStarSchedule, shootingStarsAt } from '../engine/shootingStars';
+import { ambientAstronautAt, astronautPlan, astronautPoseAt } from '../engine/astronaut';
 
 /** Removed Cosmic system lingering while it settles back to its anchor. */
 export interface CosmicGhostLayer {
@@ -621,6 +622,8 @@ function AstronautCraft() {
         strokeDasharray="7 5" className="cosmic-tether-sway" />
       <rect x="-30" y="-34" width="30" height="52" rx="9" fill="#d5dee7" stroke="#8a97a5" strokeWidth="1.4" />
       <rect x="-25" y="-28" width="20" height="12" rx="3" fill="#aab8c4" />
+      <rect x="-27" y="-14" width="7" height="26" rx="3.5" fill="#c7d2dc" stroke="#8a97a5" strokeWidth="0.9" />
+      <rect x="-17" y="-14" width="7" height="26" rx="3.5" fill="#dfe6ec" stroke="#8a97a5" strokeWidth="0.9" />
       <circle cx="-15" cy="-6" r="3" fill="#ff7a6b" className="cosmic-craft-light" />
       <path d="M -6 22 L -20 48 L -12 72" fill="none" stroke="#eef2f6" strokeWidth="15" strokeLinecap="round" strokeLinejoin="round" className="cosmic-limb-sway" />
       <path d="M 10 22 L 24 44 L 38 62" fill="none" stroke="#e2e9f0" strokeWidth="15" strokeLinecap="round" strokeLinejoin="round" className="cosmic-limb-sway cosmic-limb-late" />
@@ -630,8 +633,12 @@ function AstronautCraft() {
       <circle cx="-4" cy="-4" r="3.4" fill="#7db8e8" />
       <circle cx="6" cy="-4" r="3.4" fill="#ff7a6b" />
       <rect x="-8" y="4" width="18" height="4" rx="2" fill="#8a97a5" />
+      <path d="M -19 14 L 21 14" stroke="#c7d2dc" strokeWidth="3" />
+      <rect x="12" y="-22" width="7" height="10" rx="1.5" fill="#ff7a6b" opacity="0.85" />
+      <path d="M -16 24 L -4 24 M 4 24 L 16 24" stroke="#aab8c4" strokeWidth="2.4" strokeLinecap="round" />
       <path d="M -18 -16 L -42 -2 L -52 20" fill="none" stroke="#eef2f6" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" className="cosmic-limb-sway cosmic-limb-late" />
       <path d="M 20 -16 L 42 -26 L 58 -16" fill="none" stroke="#e2e9f0" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" className="cosmic-limb-sway" />
+      <path d="M -42 -2 L -34 4 M 42 -26 L 36 -18" stroke="#c7d2dc" strokeWidth="3" strokeLinecap="round" />
       <circle cx="-53" cy="23" r="8" fill="#f4f7fa" stroke="#8a97a5" />
       <circle cx="61" cy="-15" r="8" fill="#f4f7fa" stroke="#8a97a5" />
       <circle cx="2" cy="-46" r="27" fill="#f4f7fa" stroke="#8a97a5" strokeWidth="1.6" />
@@ -650,9 +657,11 @@ function Spacecraft({ paint, viewBox, ambient, summoned, craftKey }: {
 }) {
   const { x, y, width: w, height: h } = viewBox;
   const low = paint.quality.tier === 'low';
-  // Summoned visitors alternate: sometimes the astronaut drifts
-  // through instead of the station. Both start fully off one
-  // edge, stay opaque, and leave fully out the other edge.
+  // Summoned visitors alternate: sometimes the astronaut
+  // instead of the station. The station crosses edge to edge;
+  // the astronaut is small, wanders organically on a seeded
+  // journey, recedes shrinking into deep space and
+  // disappears, different every appearance.
   const astronaut = craftKey % 2 === 1;
   return (
     <g aria-hidden="true" data-export-ignore="true" data-spacecraft="true">
@@ -671,20 +680,20 @@ function Spacecraft({ paint, viewBox, ambient, summoned, craftKey }: {
         </g>
       )}
       {ambient && !low && (
-        <g transform={`translate(${f(x + w)} ${f(y + h * 0.58)})`}>
-          <g className="cosmic-spacecraft cosmic-spacecraft-astronaut">
-            <g transform="scale(-0.9 0.9)"><AstronautCraft /></g>
-          </g>
+        <g data-astronaut-drift="ambient" opacity="0">
+          <AstronautCraft />
         </g>
       )}
-      {summoned && (
-        <g key={craftKey} data-craft-visitor="true" data-visitor-kind={astronaut ? 'astronaut' : 'station'}
-          transform={`translate(${f(x - w * 0.16)} ${f(y + h * (astronaut ? 0.42 : 0.3))})`}>
-          <g className={astronaut ? 'cosmic-astronaut-summon' : 'cosmic-craft-summon'}>
-            {astronaut
-              ? <g transform="scale(1)"><AstronautCraft /></g>
-              : <g transform="scale(1.1)"><StationCraft /></g>}
-          </g>
+      {summoned && astronaut && (
+        <g key={craftKey} data-craft-visitor="true" data-visitor-kind="astronaut"
+          data-astronaut-drift="summon" data-astronaut-seed={craftKey} opacity="0">
+          <AstronautCraft />
+        </g>
+      )}
+      {summoned && !astronaut && (
+        <g key={craftKey} data-craft-visitor="true" data-visitor-kind="station"
+          transform={`translate(${f(x - w * 0.16)} ${f(y + h * 0.3)})`}>
+          <g className="cosmic-craft-summon"><g transform="scale(1.1)"><StationCraft /></g></g>
         </g>
       )}
     </g>
@@ -1030,6 +1039,67 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       shootingRefs.current.forEach((node) => { if (node) node.style.opacity = '0'; });
     };
   }, [shootingStars, shootingSchedule, quality.tier]);
+  // Astronaut driver: seeded organic journeys by direct DOM
+  // transforms. Ambient appearances and summons each get a
+  // different plan, recede shrinking into deep space, and
+  // disappear tiny and soft. Poster preview compresses the
+  // journey into its 7s loop. Reduced motion never runs it.
+  const astronautSummonStart = useRef<{ key: number; at: number } | null>(null);
+  useEffect(() => {
+    if ((!shootingStars && !craftVisitor) || typeof window === 'undefined') return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let raf = 0;
+    let start = performance.now();
+    let pausedAt = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const svg = svgRef.current;
+      if (!svg || document.hidden) return;
+      const box = viewBoxRef.current;
+      const elapsed = (now - start) / 1000;
+      svg.querySelectorAll<SVGGElement>('[data-astronaut-drift]').forEach((node) => {
+        let plan = null as ReturnType<typeof astronautPlan> | null;
+        let progress = 0;
+        if (node.dataset.astronautDrift === 'ambient') {
+          const found = ambientAstronautAt(elapsed);
+          if (!found) { node.style.opacity = '0'; return; }
+          plan = astronautPlan(`ambient-${found.appearance}`);
+          progress = found.progress;
+        } else {
+          const key = Number(node.dataset.astronautSeed ?? craftKey);
+          if (!astronautSummonStart.current || astronautSummonStart.current.key !== key) {
+            astronautSummonStart.current = { key, at: now };
+          }
+          plan = astronautPlan(`summon-${key}`);
+          const inPoster = Boolean(svg.closest('.poster-layout'));
+          const duration = inPoster ? 7 : plan.durationSeconds;
+          progress = (now - astronautSummonStart.current.at) / 1000 / duration;
+          if (progress > 1) { node.style.opacity = '0'; return; }
+        }
+        const pose = astronautPoseAt(plan, progress);
+        node.setAttribute('transform',
+          `translate(${(box.x + pose.x * box.width).toFixed(1)} ${(box.y + pose.y * box.height).toFixed(1)}) rotate(${pose.angleDeg.toFixed(1)}) scale(${(plan.direction * pose.scale).toFixed(3)} ${pose.scale.toFixed(3)})`);
+        node.style.opacity = pose.opacity.toFixed(3);
+        node.style.filter = `blur(${pose.blurPx.toFixed(2)}px) saturate(${pose.saturate.toFixed(2)})`;
+        node.style.setProperty('--limb-sway', `${pose.limbSwayDeg.toFixed(1)}deg`);
+        node.style.setProperty('--tether-sway', `${pose.tetherSwayDeg.toFixed(1)}deg`);
+      });
+    };
+    const onVisibility = () => {
+      if (document.hidden) { pausedAt = performance.now(); }
+      else if (pausedAt) {
+        start += performance.now() - pausedAt;
+        if (astronautSummonStart.current) astronautSummonStart.current.at += performance.now() - pausedAt;
+        pausedAt = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [shootingStars, craftVisitor, craftKey]);
   const controls = COSMIC_MOTION;
   const bucketScale = paintScale(fit.scale);
   const compactStage = viewBox.width < 700;

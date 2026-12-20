@@ -3493,19 +3493,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 }
 .cosmic-spacecraft-station { animation: cosmic-craft-cross 118s linear -7s infinite both; }
 .cosmic-spacecraft-probe { animation: cosmic-craft-return 142s linear -100s infinite both; }
-.cosmic-spacecraft-astronaut { animation: cosmic-astronaut-wander 156s linear -128s infinite both; }
 .cosmic-craft-summon { animation: cosmic-craft-summon 9s linear both; }
-.cosmic-astronaut-summon { animation: cosmic-astronaut-summon 9s linear both; }
 @keyframes cosmic-craft-summon {
   0% { transform: translateX(0) translateY(0); opacity: 1; }
   100% { transform: translateX(134vw) translateY(26px); opacity: 1; }
-}
-@keyframes cosmic-astronaut-summon {
-  0% { transform: translateX(0) translateY(0) rotate(-8deg); opacity: 1; }
-  22% { transform: translateX(30vw) translateY(38px) rotate(7deg); opacity: 1; }
-  45% { transform: translateX(60vw) translateY(-16px) rotate(-5deg); opacity: 1; }
-  68% { transform: translateX(90vw) translateY(30px) rotate(9deg); opacity: 1; }
-  100% { transform: translateX(134vw) translateY(-8px) rotate(-4deg); opacity: 1; }
 }
 .cosmic-engine-glow { animation: cosmic-engine-glow 1.6s ease-in-out infinite alternate; }
 @keyframes cosmic-engine-glow { from { opacity: 0.22; } to { opacity: 0.55; } }
@@ -3526,33 +3517,18 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   14.1% { transform: translateX(-114vw) translateY(-18px); opacity: 0; }
   100% { transform: translateX(-114vw) translateY(-18px); opacity: 0; }
 }
-@keyframes cosmic-astronaut-wander {
-  0% { transform: translateX(170px) translateY(0) rotate(6deg); opacity: 1; }
-  5% { transform: translateX(-26vw) translateY(42px) rotate(-9deg); opacity: 1; }
-  10% { transform: translateX(-58vw) translateY(-24px) rotate(8deg); opacity: 1; }
-  15% { transform: translateX(-90vw) translateY(34px) rotate(-6deg); opacity: 1; }
-  19% { transform: translateX(-116vw) translateY(-6px) rotate(4deg); opacity: 1; }
-  19.1% { transform: translateX(-116vw) translateY(-6px) rotate(4deg); opacity: 0; }
-  100% { transform: translateX(-116vw) translateY(-6px) rotate(4deg); opacity: 0; }
-}
-.cosmic-limb-sway { animation: cosmic-limb-sway 5.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0%; }
-.cosmic-limb-late { animation-delay: -2.6s; }
-@keyframes cosmic-limb-sway {
-  from { transform: rotate(-4deg); }
-  to { transform: rotate(5deg); }
-}
-.cosmic-tether-sway { animation: cosmic-tether-sway 6.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 100% 50%; }
-@keyframes cosmic-tether-sway {
-  from { transform: rotate(-3deg) translateY(-2px); }
-  to { transform: rotate(4deg) translateY(3px); }
-}
+/* Limb and tether sway are driven per journey from the
+   astronaut engine, so each appearance moves differently. */
+.cosmic-limb-sway { transform: rotate(var(--limb-sway, 0deg)); transform-box: fill-box; transform-origin: 50% 0%; }
+.cosmic-limb-late { transform: rotate(calc(var(--limb-sway, 0deg) * -0.8)); }
+.cosmic-tether-sway { transform: rotate(var(--tether-sway, 0deg)); transform-box: fill-box; transform-origin: 100% 50%; }
 .cosmic-craft-light { animation: cosmic-craft-light 1.9s ease-in-out infinite; }
 @keyframes cosmic-craft-light {
   0%, 100% { opacity: 0.25; }
   50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cosmic-spacecraft, .cosmic-craft-summon, .cosmic-astronaut-summon, .cosmic-limb-sway, .cosmic-tether-sway, .cosmic-surface-drift, .cosmic-corona-ray, .cosmic-milky-near {
+  .cosmic-spacecraft, .cosmic-craft-summon, [data-astronaut-drift], .cosmic-limb-sway, .cosmic-tether-sway, .cosmic-surface-drift, .cosmic-corona-ray, .cosmic-milky-near {
     display: none !important;
     animation: none !important;
   }
