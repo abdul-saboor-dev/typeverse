@@ -92,7 +92,7 @@ describe('Cosmic v39 depth and variety', () => {
   it('varies body tones, depths and orbit treatments in one phrase', () => {
     const scene = generateCosmicScene('ABDUL SABOOR', 42);
     expect(new Set(scene.systems.map((system) => system.tone)).size).toBeGreaterThanOrEqual(3);
-    expect(scene.systems.every((system) => system.orbitStyle === 'full')).toBe(true);
+    expect(new Set(scene.systems.map((system) => system.orbitEccentricity.toFixed(2))).size).toBeGreaterThan(3);
     expect(Math.max(...scene.systems.map((system) => system.depth))
       - Math.min(...scene.systems.map((system) => system.depth))).toBeGreaterThan(0.35);
     expect(scene.field.length).toBeGreaterThan(45);

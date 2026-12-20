@@ -3057,6 +3057,19 @@ export default function App() {
   };
 
   const onStagePointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    // Cosmic gravity cursor: a moving mouse or pen gently
+    // attracts nearby planets and stars. Touch never stamps
+    // it, reduced motion stays calm, and leaving the stage
+    // clears it so everything eases back home.
+    if (isCosmic && event.pointerType !== 'touch' && !reducedMotion) {
+      const point = toScenePoint(event.clientX, event.clientY);
+      const stage = stageRef.current;
+      if (point && stage) {
+        stage.dataset.gravityX = String(point.x);
+        stage.dataset.gravityY = String(point.y);
+        stage.dataset.gravityActive = '1';
+      }
+    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     // A missed pointer-up must not turn hover into pruning.
@@ -3327,11 +3340,14 @@ export default function App() {
         data-background-mode={state.backgroundMode}
         data-preloader={preloader ? preloader.phase : 'done'}
         aria-label={isCosmic
-          ? 'Typeverse Cosmic stage. Type to orbit planets around your words.'
+          ? 'Typeverse Cosmic stage. Type to orbit planets around your words. Moving the pointer gently attracts nearby planets and stars.'
           : 'Typeverse Bloom stage. Type to grow flowers, drag to prune.'}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
+        onPointerLeave={(event) => {
+          delete event.currentTarget.dataset.gravityActive;
+        }}
         onClick={onStageClick}
         onContextMenu={(event) => {
           // Long-press prune drags must not raise the Android menu.
@@ -3842,11 +3858,11 @@ export default function App() {
             </div>
             <p id="typeverse-help-summary">
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
-              and Enter clears. {isCosmic ? 'Planets keep revolving.' : 'Drag to prune stems.'}
+              and Enter clears. {isCosmic ? 'Planets keep revolving, and the gravity cursor gently attracts nearby planets and stars.' : 'Drag the scissors across stems to prune.'}
             </p>
             <h3>On touch</h3>
             <p className="help-touch">
-              Tap the stage to open the keyboard and type. {isCosmic ? 'Planets keep revolving.' : 'Drag to prune stems.'}
+              Tap the stage to open the keyboard and type. {isCosmic ? 'Planets keep revolving, and the gravity cursor gently attracts nearby planets and stars.' : 'Drag the scissors across stems to prune.'}
               The dots change background and bloom / cosmic change world. Your words stay put.
             </p>
             <h3>Shortcuts</h3>

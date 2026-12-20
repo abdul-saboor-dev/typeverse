@@ -28,14 +28,14 @@ describe('v107 Cosmic fix from screenshot rejection', () => {
     expect(scene.links).toHaveLength(0);
   });
 
-  it('renderer: small Sun glimpse, no halo, no lines, crystal broken star', () => {
+  it('renderer: small Sun glimpse, no halo, no lines, no broken star', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('Math.min(h * 0.15, w * 0.13)');
     expect(cosmic).not.toContain('cosmic-corona-ray');
     expect(cosmic).not.toContain('data-constellations');
     expect(cosmic).not.toContain('data-link-from');
     expect(cosmic).not.toContain('-atmosphere)`}');
-    expect(cosmic).toContain('Crystalline shattered star');
+    expect(cosmic).not.toContain('data-broken-star'); // v112 deleted
     expect(cosmic).not.toContain('#ff8a2a');
     const css = read('../styles.css');
     expect(css).toContain('cosmic-craft-cross 118s');
@@ -65,6 +65,6 @@ describe('v107 Cosmic fix from screenshot rejection', () => {
   });
 
   it('service worker is v107', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });

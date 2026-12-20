@@ -4,6 +4,7 @@ import {
   constellationPath,
   revolveDirection,
   revolvePeriod,
+  revolvePoint,
   type CosmicScene as Scene,
   type CosmicSystem,
   type SolarBodyId,
@@ -188,23 +189,6 @@ function Sparkle({ x, y, size, fill, phase = 0, still = false, twinkle = 100 }: 
   );
 }
 
-function orbitMotionStyle(
-  controls: CosmicMotion,
-  mode: 'grow' | 'still' | 'ungrow',
-  delayMs = 0,
-): React.CSSProperties | undefined {
-  if (mode === 'grow') {
-    return {
-      animationDelay: `${motionDelay(delayMs, controls.birthSpeed)}ms`,
-      animationDuration: `${motionDuration(850, controls.birthSpeed)}ms`,
-    };
-  }
-  if (mode === 'ungrow') {
-    return { animationDuration: `${motionDuration(520, controls.collapseSpeed)}ms` };
-  }
-  return undefined;
-}
-
 function bodyFill(paint: Paint, system?: CosmicSystem): string {
   return `url(#${paint.uid}-planet-${system?.tone ?? 0})`;
 }
@@ -260,42 +244,6 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
           fill="#8a7a68" stroke="#5d5044" strokeWidth={Math.max(1.2, r * 0.08)} filter={rough} />
         <circle cx={f(-r * 0.3)} cy={f(-r * 0.2)} r={f(r * 0.22)} fill="#6e5f4e" opacity="0.8" />
         <circle cx={f(r * 0.38)} cy={f(r * 0.3)} r={f(r * 0.16)} fill="#6e5f4e" opacity="0.7" />
-      </g>
-    );
-  }
-  if (system.kind === 'broken-star') {
-    // Crystalline shattered star: pale gold glass shards of
-    // uneven length around a small ember core, detached
-    // fragments, slow tumble. No orange explosion, no sparkle.
-    const shards: Array<[number, number, number]> = [
-      [-58, 1.15, 0.16], [-14, 0.62, 0.1], [28, 0.95, 0.14],
-      [74, 0.5, 0.09], [118, 1.05, 0.15], [164, 0.58, 0.1],
-      [208, 0.9, 0.13], [252, 0.46, 0.08], [296, 1.0, 0.14],
-      [332, 0.6, 0.1],
-    ];
-    return (
-      <g data-broken-star="true" className={mode === 'still' ? 'cosmic-broken-drift' : undefined}>
-        <circle r={f(r * 1.25)} fill={`url(#${paint.uid}-ember-glow)`} opacity="0.55" />
-        {shards.map(([angle, len, wid], i) => (
-          <g key={angle} transform={`rotate(${angle})`}>
-            <polygon
-              points={`0,${f(-r * len)} ${f(r * wid)},${f(-r * len * 0.32)} ${f(r * wid * 0.35)},${f(r * 0.1)} ${f(-r * wid * 0.7)},${f(-r * len * 0.2)}`}
-              fill={i % 3 === 0 ? '#fff8e2' : i % 3 === 1 ? '#f3dfae' : '#e6c98c'}
-              stroke="#b08d4e" strokeWidth={Math.max(0.8, r * 0.03)}
-              strokeLinejoin="round" opacity={0.94} />
-            <path d={`M 0 ${f(-r * len * 0.92)} L ${f(r * wid * 0.2)} ${f(-r * 0.06)}`}
-              stroke="#fffdf2" strokeOpacity="0.8" strokeWidth={Math.max(0.7, r * 0.025)} />
-          </g>
-        ))}
-        {[[-1.22, -0.6, 0.13], [1.14, -0.82, 0.1], [1.26, 0.54, 0.11], [-1.02, 0.86, 0.09]].map(([x, y, fr], i) => (
-          <polygon key={i}
-            points={`0,${f(-r * fr * 1.9)} ${f(r * fr)},${f(r * fr * 0.6)} ${f(-r * fr * 0.8)},${f(r * fr * 0.4)}`}
-            transform={`translate(${f(x * r)} ${f(y * r)}) rotate(${i * 67})`}
-            fill="#f7e7bc" stroke="#b08d4e" strokeWidth="0.8" opacity="0.9" />
-        ))}
-        <circle r={f(r * 0.2)} fill="#e8a34e" />
-        <circle r={f(r * 0.13)} fill="#ffd98a" />
-        <circle r={f(r * 0.06)} fill="#fff8e2" />
       </g>
     );
   }
@@ -454,21 +402,6 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
   );
 }
 
-function orbitArcPath(system: CosmicSystem, from: number, to: number): string {
-  const steps = 26;
-  const tilt = (system.orbitTilt * Math.PI) / 180;
-  let path = '';
-  for (let i = 0; i <= steps; i += 1) {
-    const angle = from + ((to - from) * i) / steps;
-    const ex = Math.cos(angle) * system.orbitRx;
-    const ey = Math.sin(angle) * system.orbitRy;
-    const x = system.anchor.x + ex * Math.cos(tilt) - ey * Math.sin(tilt);
-    const y = system.anchor.y + ex * Math.sin(tilt) + ey * Math.cos(tilt);
-    path += `${i === 0 ? 'M' : 'L'} ${f(x)} ${f(y)} `;
-  }
-  return path.trim();
-}
-
 const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, birthStartIndex }: {
   system: CosmicSystem;
   paint: Paint;
@@ -477,57 +410,17 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, birth
   birthStartIndex: number;
 }) {
   const delay = Math.min(12, Math.max(0, system.characterIndex - birthStartIndex)) * 75;
-  const orbitPaint = { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.42 };
   const showBody = (part === 'front') === (system.layer === 'front');
   return (
     <g data-growth-id={system.id}>
       {part === 'back' && (
         <>
-          {system.orbitStyle === 'full' && (
-          <ellipse
-            cx={f(system.anchor.x)} cy={f(system.anchor.y)}
-            rx={f(system.orbitRx)} ry={f(system.orbitRy)}
-            transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.2 : 0.15}
-            className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
-            pathLength={1}
-            style={orbitMotionStyle(paint.controls, mode, delay)}
-          />
-          )}
-          {system.orbitStyle === 'arc' && system.layer !== 'front' && (
-          <path
-            data-orbit-arc={system.characterIndex}
-            data-anchor-x={f(system.anchor.x)} data-anchor-y={f(system.anchor.y)}
-            data-orbit-rx={f(system.orbitRx)} data-orbit-ry={f(system.orbitRy)}
-            data-orbit-tilt={f(system.orbitTilt)}
-            d={orbitArcPath(system, system.bodyAngle - 1.05, system.bodyAngle + 0.36)}
-            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.28 : 0.24}
-            strokeLinecap="round"
-            className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
-            pathLength={1}
-            style={orbitMotionStyle(paint.controls, mode, delay)}
-          />
-          )}
           {thinParticles(system.sparks, paint.quality.particleScale).map((spark, i) => (
             <Sparkle key={i} x={spark.x} y={spark.y} size={spark.size}
               fill={paint.contour} phase={spark.phase} twinkle={paint.controls.twinkle}
               still={mode !== 'grow' || paint.quality.tier === 'low'} />
           ))}
         </>
-      )}
-      {part === 'front' && system.orbitStyle !== 'none'
-        && (system.layer === 'front' || system.orbitStyle === 'full') && (
-        <path
-          data-orbit-arc={system.characterIndex}
-            data-anchor-x={f(system.anchor.x)} data-anchor-y={f(system.anchor.y)}
-            data-orbit-rx={f(system.orbitRx)} data-orbit-ry={f(system.orbitRy)}
-            data-orbit-tilt={f(system.orbitTilt)}
-          d={orbitArcPath(system, system.bodyAngle - 1.05, system.bodyAngle + 0.36)}
-          fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.34 : 0.3} strokeLinecap="round"
-          className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
-          pathLength={1}
-          style={orbitMotionStyle(paint.controls, mode, delay + 180)}
-        />
       )}
       {showBody && (
         <g
@@ -572,8 +465,8 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, birth
                       style={paint.controls.orbitSpeed > 0 ? {
                         transform: `translate(${f(Math.cos(moon.angle) * moon.distance)}px, ${f(Math.sin(moon.angle) * moon.distance * 0.36)}px)`,
                         '--moon-d': `${f(moon.distance)}px`,
-                        animationDelay: `${-(moon.phase / (Math.PI * 2)) * (5.5 + i * 3 + (1 - system.depth) * 3.5) * 100 / paint.controls.orbitSpeed}s`,
-                        animationDuration: `${(5.5 + i * 3 + (1 - system.depth) * 3.5) * 100 / paint.controls.orbitSpeed}s`,
+                        animationDelay: `${-(moon.phase / (Math.PI * 2)) * (11 + i * 5 + (1 - system.depth) * 7) * 100 / paint.controls.orbitSpeed}s`,
+                        animationDuration: `${(11 + i * 5 + (1 - system.depth) * 7) * 100 / paint.controls.orbitSpeed}s`,
                       } as React.CSSProperties : {
                         transform: `translate(${f(Math.cos(moon.angle) * moon.distance)}px, ${f(Math.sin(moon.angle) * moon.distance * 0.36)}px)`,
                       }}>
@@ -1017,6 +910,35 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
     let start = performance.now();
     let pausedAt = 0;
     let frame = 0;
+    const systemsById = new Map(scene.systems.map((system) => [system.id, system]));
+    // Gravity cursor: the stage stamps the pointer in scene
+    // space while a mouse or pen moves over Cosmic. Nearby
+    // planets and stars lean gently toward it and ease back
+    // when it leaves. No circles, no tap effect, touch never
+    // stamps it, and Poster or Export scenes sit outside the
+    // stage so they never attract.
+    const stage = svg.closest<HTMLElement>('.stage');
+    const lean = new Map<string, { x: number; y: number }>();
+    const gravityOffset = (key: string, x: number, y: number, reach: number, maxPull: number) => {
+      const active = stage?.dataset.gravityActive === '1';
+      let tx = 0;
+      let ty = 0;
+      if (active) {
+        const dx = Number(stage.dataset.gravityX) - x;
+        const dy = Number(stage.dataset.gravityY) - y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1 && dist < reach) {
+          const pull = maxPull * (1 - dist / reach) ** 2;
+          tx = (dx / dist) * pull;
+          ty = (dy / dist) * pull;
+        }
+      }
+      const current = lean.get(key) ?? { x: 0, y: 0 };
+      current.x += (tx - current.x) * 0.08;
+      current.y += (ty - current.y) * 0.08;
+      lean.set(key, current);
+      return current;
+    };
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       if (document.hidden) return;
@@ -1024,41 +946,23 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       if (quality.tier === 'low' && frame % 2 === 1) return;
       const t = (now - start) / 1000;
       const nodes = svg.querySelectorAll<SVGGElement>('[data-revolve]');
-      const angles = new Map<string, number>();
       nodes.forEach((node) => {
-        const period = Number(node.dataset.revolvePeriod) * (quality.tier === 'low' ? 1.6 : 1);
-        const angle = Number(node.dataset.bodyAngle)
-          + Number(node.dataset.revolveDir) * (t / period) * Math.PI * 2;
-        const tilt = Number(node.dataset.orbitTilt) * Math.PI / 180;
-        const ex = Math.cos(angle) * Number(node.dataset.orbitRx);
-        const ey = Math.sin(angle) * Number(node.dataset.orbitRy);
-        const x = Number(node.dataset.anchorX) + ex * Math.cos(tilt) - ey * Math.sin(tilt);
-        const y = Number(node.dataset.anchorY) + ex * Math.sin(tilt) + ey * Math.cos(tilt);
-        const scale = Number(node.dataset.compactScale) * (1 + Math.sin(angle) * 0.06);
-        node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})`);
+        const system = systemsById.get(node.dataset.revolve ?? '');
+        if (!system) return;
+        // Same asymmetrical orbit maths as the engine, so the
+        // stage, Poster and Export travel identical paths.
+        // The path itself is never drawn.
+        const point = revolvePoint(system, quality.tier === 'low' ? t / 1.6 : t);
+        const pull = gravityOffset(system.id, point.x, point.y, 460, 20);
+        const scale = Number(node.dataset.compactScale) * (1 + (point.scale - 1) * 0.45);
+        node.setAttribute('transform', `translate(${(point.x + pull.x).toFixed(1)} ${(point.y + pull.y).toFixed(1)}) scale(${scale.toFixed(3)})`);
         node.style.opacity = '1';
-        angles.set(node.dataset.charIndex ?? '', angle);
       });
-      // Orbit arcs travel with their body instead of being left
-      // behind at the birth angle.
-      svg.querySelectorAll<SVGPathElement>('[data-orbit-arc]').forEach((path) => {
-        const angle = angles.get(path.dataset.orbitArc ?? '');
-        if (angle === undefined) return;
-        const tilt = Number(path.dataset.orbitTilt) * Math.PI / 180;
-        const ax = Number(path.dataset.anchorX);
-        const ay = Number(path.dataset.anchorY);
-        const rx = Number(path.dataset.orbitRx);
-        const ry = Number(path.dataset.orbitRy);
-        let d = '';
-        for (let i = 0; i <= 18; i += 1) {
-          const a = angle - 1.05 + (1.41 * i) / 18;
-          const ex = Math.cos(a) * rx;
-          const ey = Math.sin(a) * ry;
-          const x = ax + ex * Math.cos(tilt) - ey * Math.sin(tilt);
-          const y = ay + ex * Math.sin(tilt) + ey * Math.cos(tilt);
-          d += `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)} `;
-        }
-        path.setAttribute('d', d.trim());
+      svg.querySelectorAll<SVGCircleElement>('[data-gravity-star]').forEach((star, i) => {
+        const pull = gravityOffset(`star-${i}`,
+          Number(star.dataset.starX), Number(star.dataset.starY), 380, 13);
+        star.setAttribute('transform',
+          `translate(${pull.x.toFixed(1)} ${pull.y.toFixed(1)})`);
       });
     };
     const onVisibility = () => {
@@ -1219,11 +1123,6 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <stop offset="78%" stopColor="#dcebff" stopOpacity="0.16" />
           <stop offset="100%" stopColor="#dcebff" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id={`${uid}-ember-glow`}>
-          <stop offset="0%" stopColor="#f3dfae" stopOpacity="0.32" />
-          <stop offset="55%" stopColor="#e8a34e" stopOpacity="0.1" />
-          <stop offset="100%" stopColor="#e8a34e" stopOpacity="0" />
-        </radialGradient>
         <linearGradient id={`${uid}-starlight-text`} x1="0" y1="0" x2="0.24" y2="1">
           <stop offset="0%" stopColor="#ffffff" />
           <stop offset="58%" stopColor={paint.text} />
@@ -1338,7 +1237,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               );
             }
             return (
-              <circle key={i} cx={f(x)} cy={f(y)} r={f(star.size * (0.3 + star.depth * 0.28))}
+              <circle key={i} data-gravity-star="true" data-star-x={f(x)} data-star-y={f(y)}
+                cx={f(x)} cy={f(y)} r={f(star.size * (0.3 + star.depth * 0.28))}
                 fill={paint.star} opacity={0.18 + star.depth * 0.52}
                 className={quality.tier !== 'low' && i % 6 === 0 && controls.twinkle > 0 ? 'cosmic-twinkle' : undefined}
                 style={quality.tier !== 'low' && i % 6 === 0 && controls.twinkle > 0 ? {
@@ -1432,7 +1332,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               <g transform={tail.gapMoon
                   ? `translate(${f(tail.gapMoon.x)} ${f(tail.gapMoon.y)})`
                   : `translate(${f(tail.head.x)} ${f(tail.head.y)})`}>
-                <g className="cosmic-ghost-head cosmic-orbit-retract">
+                <g className="cosmic-ghost-head">
                   <circle r="15" fill={paint.contour} stroke={paint.moon} strokeWidth="2.2" />
                   <circle cx="4.5" cy="-3.5" r="4" fill="none" stroke={paint.moon} strokeOpacity="0.7" strokeWidth="1.8" />
                 </g>

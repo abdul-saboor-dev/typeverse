@@ -13,9 +13,10 @@ describe('v87 density survives low quality', () => {
       .toEqual([2, 5, 8]);
   });
 
-  it('back-layer Cosmic systems still draw their orbit arc', () => {
+  it('Cosmic systems draw no orbit path at all since v112', () => {
     const cosmic = read('../components/CosmicScene.tsx');
-    expect(cosmic).toContain("system.orbitStyle === 'arc' && system.layer !== 'front'");
+    expect(cosmic).not.toContain('data-orbit-arc');
+    expect(cosmic).not.toContain('orbitStyle');
   });
 
   it('panel resists font scaling and clamps card meta', () => {
@@ -25,6 +26,6 @@ describe('v87 density survives low quality', () => {
   });
 
   it('bumps the service worker cache to v87', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });

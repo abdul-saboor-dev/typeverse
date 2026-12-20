@@ -100,6 +100,6 @@ describe('v76 more', () => {
     const app = read('../App.tsx');
     expect(app).toContain('setGhosts(dropLive)');
     expect(app).toContain('if (ordinal < letters.length - 1)');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });

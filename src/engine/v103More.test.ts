@@ -55,18 +55,18 @@ describe('v103 wind and revolving tuning', () => {
     expect(bloom).toContain('plant.characterIndex * 0.44');
   });
 
-  it('Cosmic revolving is faster, taller and depth-cued', () => {
+  it('Cosmic revolving is calm, tall and depth-cued', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
     const periods = scene.systems.map(revolvePeriod);
-    expect(Math.min(...periods)).toBeGreaterThanOrEqual(4.8);
-    expect(Math.max(...periods)).toBeLessThanOrEqual(15);
-    expect(new Set(scene.systems.map(revolveDirection))).toEqual(new Set([1]));
+    expect(Math.min(...periods)).toBeGreaterThanOrEqual(12); // v112 calm majestic pace
+    expect(Math.max(...periods)).toBeLessThanOrEqual(42);
+    expect(scene.systems.filter((s) => revolveDirection(s) === 1).length).toBeGreaterThan(scene.systems.length / 2);
     for (const system of scene.systems) {
       // Taller ellipse reads as revolving, not sliding.
-      expect(system.orbitRy / system.orbitRx).toBeGreaterThanOrEqual(0.9); // v110 tall weave ellipse
+      expect(system.orbitRy / system.orbitRx).toBeGreaterThanOrEqual(0.8); // v112 varied axis ratios
       const start = revolvePoint(system, 0);
       const two = revolvePoint(system, 2);
-      expect(Math.hypot(two.x - start.x, two.y - start.y)).toBeGreaterThan(25);
+      expect(Math.hypot(two.x - start.x, two.y - start.y)).toBeGreaterThan(14); // calm majestic pace since v112
       // Periodic: a full period returns to the start point.
       const full = revolvePoint(system, revolvePeriod(system));
       expect(full.x).toBeCloseTo(start.x, 0);
@@ -81,7 +81,7 @@ describe('v103 wind and revolving tuning', () => {
 
   it('Cosmic driver follows arcs, mids and quality rules', () => {
     const cosmic = read('../components/CosmicScene.tsx');
-    expect(cosmic).toContain('data-orbit-arc');
+    expect(cosmic).not.toContain('data-orbit-arc'); // v112 paths hidden
     expect(cosmic).not.toContain('data-constellations');
     expect(cosmic).toContain('prefers-reduced-motion: reduce');
     expect(cosmic).toContain('visibilitychange');
@@ -109,6 +109,6 @@ describe('v103 wind and revolving tuning', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });
