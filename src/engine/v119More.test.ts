@@ -166,7 +166,7 @@ describe('v119 audit regressions', () => {
     const index = read('../../index.html');
     expect(index).toContain('aria-hidden="true"');
     expect(index).not.toContain('<a href="/bloom">');
-    expect(read('../../public/sw.js')).toContain('typeverse-v125');
+    expect(read('../../public/sw.js')).toContain('typeverse-v126');
   });
 });
 

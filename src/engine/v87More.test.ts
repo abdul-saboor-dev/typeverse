@@ -26,6 +26,6 @@ describe('v87 density survives low quality', () => {
   });
 
   it('bumps the service worker cache to v87', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v125'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v126'");
   });
 });
