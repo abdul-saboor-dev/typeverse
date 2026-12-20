@@ -153,6 +153,6 @@ describe('v98 slugs', () => {
     expect(read('../../README.md')).toContain(
       '`/bloom/butter/minimal/cormorant`',
     );
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v117'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v118'");
   });
 });

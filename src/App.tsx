@@ -42,7 +42,7 @@ import { undoActionState, wordsActionState } from './engine/panel';
 import { PaletteIcon } from './components/PaletteIcon';
 import {
   QUALITY_PROFILES, browserQualitySignals, initialQualityTier,
-  qualityDowngradeDecision, type QualityTier,
+  qualityDowngradeDecision, qualityUpgradeDecision, type QualityTier,
 } from './engine/quality';
 import {
   BLOOM_MOTION, COSMIC_MOTION, motionDuration,
@@ -504,6 +504,13 @@ export default function App() {
   const quality = QUALITY_PROFILES[qualityTier];
   const qualityRef = useRef(quality);
   qualityRef.current = quality;
+  // Load-time ceiling: measured recovery may climb back to
+  // this tier after a thermal dip, never above it.
+  const qualityCeilingRef = useRef(qualityTier);
+  const [installPrompt, setInstallPrompt] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: string }>;
+  } | null>(null);
   const [documentPaused, setDocumentPaused] = useState(
     () => typeof document !== 'undefined' && document.hidden,
   );
@@ -982,7 +989,7 @@ export default function App() {
     ghostKeyRef.current += 1;
     const key = ghostKeyRef.current;
     setGhosts((current) => [
-      ...current.slice(-3),
+      ...current.slice(-(qualityRef.current.maxGhosts - 1)),
       { key, scene: ghostScene, ids: new Set(ids), fit: ghostFit },
     ]);
     window.setTimeout(() => {
@@ -995,7 +1002,7 @@ export default function App() {
     ghostKeyRef.current += 1;
     const key = ghostKeyRef.current;
     setCosmicGhosts((current) => [
-      ...current.slice(-3),
+      ...current.slice(-(qualityRef.current.maxGhosts - 1)),
       { key, scene: ghostScene, ids: new Set(ids), fit: ghostFit },
     ]);
     window.setTimeout(() => {
@@ -1200,26 +1207,60 @@ export default function App() {
   // stop there; this stops the compositor keeping sway, twinkle
   // and aurora layers alive for a page nobody can see.
   useEffect(() => {
-    const update = () => setDocumentPaused(document.hidden);
+    const update = () => {
+      setDocumentPaused(document.hidden);
+      if (document.hidden) {
+        // Ghost layers hold whole scenes; a hidden tab keeps
+        // none of them. They are 200ms effects, not state.
+        setGhosts([]);
+        setCosmicGhosts([]);
+        setFallingRoses([]);
+        setPopDrops([]);
+      }
+    };
     update();
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
 
-  // Measured downgrade: sample real frame times in short windows
-  // and step quality down if the device cannot hold them. It
-  // never steps back up mid-session, so the look never oscillates.
+  // Android install: keep the browser prompt for the More
+  // menu instead of an interrupting banner. The entry only
+  // exists while the browser says install is possible.
+  useEffect(() => {
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as unknown as {
+        prompt: () => Promise<void>;
+        userChoice: Promise<{ outcome: string }>;
+      });
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  // Measured quality: sample real frame times in short windows.
+  // Downgrade fast when frames slip; climb back one tier only
+  // after four headroom windows, never above the load ceiling,
+  // so the look recovers from a thermal dip without oscillating.
   useEffect(() => {
     // Never downgrade mid-export or inside Poster: the spec
     // line promised a size, and shrinking it in the studio
     // after it was read breaks trust. Initial tier still
     // protects Poster preview comfort.
-    if (qualityTier === 'low' || preloader || documentPaused
+    if ((qualityTier === 'low'
+      && qualityCeilingRef.current === 'low')
+      || preloader || documentPaused
       || exportOpen || posterExporting || mode === 'poster') return;
     let raf = 0;
     let timer = 0;
     let cancelled = false;
     let badWindows = 0;
+    let goodWindows = 0;
     const sample = () => {
       const frames: number[] = [];
       let last = performance.now();
@@ -1235,11 +1276,22 @@ export default function App() {
           // Two consecutive bad windows before stepping down:
           // one hitch must not thin the stage for the session.
           setQualityTier((current) => {
-            const decision = qualityDowngradeDecision(current, frames, badWindows);
-            badWindows = decision.badWindows;
-            return decision.tier;
+            const down = qualityDowngradeDecision(current, frames, badWindows);
+            badWindows = down.badWindows;
+            if (down.tier !== current) {
+              goodWindows = 0;
+              return down.tier;
+            }
+            const up = qualityUpgradeDecision(
+              current, qualityCeilingRef.current, frames, goodWindows,
+            );
+            goodWindows = up.goodWindows;
+            return up.tier;
           });
-          timer = window.setTimeout(sample, badWindows > 0 ? 4000 : 25000);
+          timer = window.setTimeout(
+            sample,
+            badWindows > 0 || goodWindows > 0 ? 4000 : 25000,
+          );
           return;
         }
         raf = requestAnimationFrame(tick);
@@ -3576,6 +3628,27 @@ export default function App() {
               >
                 Help and shortcuts
               </button>
+              {installPrompt && (
+                <button
+                  type="button"
+                  title="Install Typeverse as an app on this device"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    const promptEvent = installPrompt;
+                    setInstallPrompt(null);
+                    void promptEvent.prompt()
+                      .then(() => promptEvent.userChoice)
+                      .then((choice) => announce(
+                        choice.outcome === 'accepted'
+                          ? 'Typeverse is installing'
+                          : 'Install dismissed. It stays in the browser',
+                      ))
+                      .catch(() => announce('Install is not available right now'));
+                  }}
+                >
+                  Install app
+                </button>
+              )}
               <p className="more-credit">typeverse by Abdul Saboor</p>
             </div>
           )}

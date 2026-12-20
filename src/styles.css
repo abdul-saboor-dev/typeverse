@@ -4507,3 +4507,89 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 380px) {
   .dock .dot-face.palette-icon { width: 23px; height: 23px; }
 }
+
+/* v118 Android boss: coarse-pointer targets, keyboard-open
+   compacting, large font scaling guards, bottom sheets and
+   safe areas, on top of the v117 glass layout. */
+html, body, .app { max-width: 100dvw; overflow-x: clip; }
+@media (pointer: coarse) {
+  .chrome-top button, .dock button, .more-menu button,
+  .poster-panel button, .export-controls button,
+  .help-dialog button, .project-credit a {
+    min-height: 44px;
+  }
+  .dock .theme-dot { min-height: 44px; height: 44px; }
+  .dock input[type="range"] { min-height: 44px; }
+  /* Large Android font scaling grows text, not layout: labels
+     ellipsise inside their pills instead of pushing chrome
+     off screen or wrapping into a second line. */
+  .chrome-top button, .dock button {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.15;
+  }
+  .chrome-top .segmented, .dock .background-group { min-width: 0; }
+  .mode-toggle, .world-toggle { flex: 0 1 auto; min-width: 0; }
+}
+/* Keyboard open: credit and hint yield, top chrome compacts
+   to its two control rows, dock is the single mode and
+   Export row sitting above the keys via the visual viewport
+   fit, and the word keeps the remaining stage. */
+.app[data-keyboard-open="true"] .project-credit { display: none; }
+@media (max-width: 760px) {
+  .app[data-keyboard-open="true"] .chrome-top { gap: 4px 6px; }
+  .app[data-keyboard-open="true"] .chrome-top-left { margin-left: auto; }
+  .app[data-keyboard-open="true"] .toast {
+    top: calc(max(10px, env(safe-area-inset-top)) + 100px);
+  }
+  /* Export and Poster controls are bottom sheets on phones:
+     full width, thumb reach, scroll inside, safe bottom. */
+  .export-controls {
+    border-radius: 22px 22px 18px 18px;
+    max-height: min(62dvh, calc(100dvh - var(--dock-height, 150px) - 118px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .poster-panel {
+    border-radius: 22px 22px 0 0;
+    overscroll-behavior: contain;
+  }
+}
+/* 412px Androids get the roomier icon; 360px keeps 25px so
+   eight palettes stay readable without crowding. */
+@media (min-width: 400px) and (max-width: 760px) {
+  .dock .dot-face.palette-icon { width: 27px; height: 27px; }
+}
+@media (max-width: 380px) {
+  .dock .dot-face.palette-icon { width: 25px; height: 25px; }
+}
+/* Landscape phones: notch and gesture bar insets bound the
+   dock and chrome, never the artwork. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .chrome-bottom-right.dock {
+    width: min(880px, calc(100dvw - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right))));
+  }
+  .app[data-keyboard-open="true"] .chrome-second-row .visitor-trigger-group {
+    display: none;
+  }
+  .export-controls {
+    max-height: calc(100dvh - var(--dock-height, 58px) - 70px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+/* Low quality: no glass blur anywhere, including panels the
+   v117 block missed, and ambient CSS motion calms but the
+   wind and revolving signatures stay alive. */
+.app[data-quality="low"] .export-controls,
+.app[data-quality="low"] .help-dialog,
+.app[data-quality="low"] .toast,
+.app[data-quality="low"] .poster-toggle-wrap .segmented {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--glass-strong);
+}
+.app[data-quality="low"] .garden-canopy-sway,
+.app[data-quality="low"] .garden-rays { animation-duration: 26s; }
