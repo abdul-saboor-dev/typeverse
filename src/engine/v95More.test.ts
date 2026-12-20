@@ -41,8 +41,8 @@ describe('v95 mobile layout', () => {
     const app = read('../App.tsx');
     const poster = read('../components/Poster.tsx');
     const css = read('../styles.css');
-    expect(app).toContain('linear-gradient(135deg');
-    expect(poster).toContain('linear-gradient(135deg');
+    expect(app).toContain('<PaletteIcon option={option}');
+    expect(poster).toContain('<PaletteIcon option={option}');
     expect(app).not.toContain('linear-gradient(90deg, ${option.page}');
     expect(css).toContain('box-shadow: 0 0 0 1.5px var(--ui-text);');
   });
@@ -56,6 +56,6 @@ describe('v95 mobile layout', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v116';");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v117';");
   });
 });
