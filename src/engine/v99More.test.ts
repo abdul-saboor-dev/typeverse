@@ -70,6 +70,6 @@ describe('v99 flowers: sustained density, silhouette placement', () => {
   });
 
   it('bumps the service worker cache to v99', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v113'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v114'");
   });
 });

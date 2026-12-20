@@ -3929,3 +3929,46 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     bottom: max(8px, env(safe-area-inset-bottom));
   }
 }
+
+/* v114 Bloom themed garden: ambient layers breathe and drift
+   slowly behind the word. Reduced motion stills every layer. */
+.garden-canopy-sway { animation: garden-canopy-sway 16s ease-in-out infinite alternate; }
+@keyframes garden-canopy-sway {
+  from { transform: translateX(-6px); }
+  to { transform: translateX(7px); }
+}
+.garden-hanging-sway {
+  animation: garden-hanging-sway 11s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+}
+@keyframes garden-hanging-sway {
+  from { transform: rotate(-1.1deg); }
+  to { transform: rotate(1.3deg); }
+}
+.garden-rays { animation: garden-rays-breathe 13s ease-in-out infinite alternate; }
+@keyframes garden-rays-breathe {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+.garden-pollen-drift { animation: garden-pollen-drift 15s ease-in-out infinite alternate; }
+@keyframes garden-pollen-drift {
+  from { transform: translate(-9px, 7px); }
+  to { transform: translate(11px, -10px); }
+}
+.garden-petal-drift { animation: garden-petal-drift 19s ease-in-out infinite alternate; }
+@keyframes garden-petal-drift {
+  from { transform: translate(-14px, -8px) rotate(-7deg); }
+  to { transform: translate(16px, 15px) rotate(9deg); }
+}
+.poster-backdrop-line .garden-canopy-sway,
+.poster-backdrop-line .garden-hanging-sway,
+.poster-backdrop-line .garden-rays,
+.poster-backdrop-line .garden-pollen-drift,
+.poster-backdrop-line .garden-petal-drift { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .garden-canopy-sway, .garden-hanging-sway, .garden-rays,
+  .garden-pollen-drift, .garden-petal-drift {
+    animation: none !important;
+  }
+}

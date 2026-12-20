@@ -779,11 +779,19 @@ function Butterfly({ scene, theme, rs, perchIndex, pose, compact = false, pruned
 }
 
 
-/** Signature garden for Themed mode, rendered inside the SVG
- * so stage, Poster and exports match. Rose and leaf glow, the
- * soil horizon and edge pollen are tinted by the selected palette.
- * No dome, arch or trellis lines: Pink asked for those out.
- * Minimal mode is one flat palette rect and no extra nodes. */
+/** Proper themed garden for Themed mode, rendered inside the
+ * SVG so stage, Poster and exports match: layered canopy sky,
+ * a soft sun glow, blurred distant foliage, hanging leaves at
+ * the edges, dappled light, soil shadow, drifting pollen and
+ * petals, vignette and grain, all tinted by palette roles.
+ * The word and roses stay hero: every layer sits at the edges
+ * or behind them at low strength. No dome, arch or trellis
+ * lines. Minimal mode is one flat palette rect, no extra nodes. */
+function gardenLeafPath(length: number, width: number): string {
+  return `M 0 0 C ${f(width)} ${f(length * 0.28)}, ${f(width * 0.72)} ${f(length * 0.78)}, 0 ${f(length)} `
+    + `C ${f(-width * 0.72)} ${f(length * 0.78)}, ${f(-width)} ${f(length * 0.28)}, 0 0 Z`;
+}
+
 const BloomBackdrop = memo(function BloomBackdrop({ theme, rs, viewBox, band, index, quality, backgroundMode }: {
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -801,36 +809,185 @@ const BloomBackdrop = memo(function BloomBackdrop({ theme, rs, viewBox, band, in
     );
   }
   const garden = themedGarden(theme);
-  const styleFactor = 0.78;
   const lightStage = isLightColour(rs.page);
-  const strength = (band ? 0.58 : 1) * styleFactor * (lightStage ? 0.68 : 1);
-  const shift = (index % 3 - 1) * w * 0.045;
-  const pollen = thinParticles(Array.from({ length: 18 }, (_, i) => {
-    const edge = i % 2 === 0;
+  const strength = (band ? 0.6 : 1) * (lightStage ? 0.72 : 1);
+  const shift = (index % 3 - 1) * w * 0.04;
+  const low = quality.tier === 'low';
+  const sunX = x + w * 0.84 + shift;
+  const sunY = y + h * 0.13;
+  const unit = Math.min(w, h * 1.6);
+
+  // Canopy crowns along the top edge, denser at the corners so
+  // the centre above the word stays open sky.
+  const canopy = [0.02, 0.13, 0.26, 0.72, 0.86, 0.99].map((t, i) => ({
+    cx: x + t * w + (i % 2 ? shift : -shift),
+    cy: y - h * (0.05 + (i % 3) * 0.025),
+    rx: w * (0.13 + (i % 3) * 0.025),
+    ry: h * (0.13 + (i % 2) * 0.035),
+  }));
+  // Distant foliage: a scalloped silhouette low in the frame,
+  // blurred into depth behind the soil.
+  const farY = y + h * 0.84;
+  const farPath = `M ${f(x - w * 0.04)} ${f(y + h)} L ${f(x - w * 0.04)} ${f(farY + h * 0.05)} `
+    + [0.08, 0.2, 0.34, 0.48, 0.62, 0.76, 0.9, 1.04].map((t, i) =>
+      `Q ${f(x + (t - 0.06) * w)} ${f(farY - h * (0.018 + (i % 3) * 0.013))} ${f(x + t * w)} ${f(farY + h * 0.04)}`).join(' ')
+    + ` L ${f(x + w * 1.04)} ${f(y + h)} Z`;
+  // Hanging vines frame the left and right edges only.
+  const hanging = [
+    { side: -1, at: 0.035, len: 0.42, sway: 14 },
+    { side: -1, at: 0.1, len: 0.3, sway: -10 },
+    { side: 1, at: 0.965, len: 0.38, sway: -14 },
+    { side: 1, at: 0.9, len: 0.27, sway: 10 },
+  ].slice(0, low ? 2 : 4);
+  const rays = [0, 1, 2, 3].slice(0, low ? 2 : 4).map((i) => {
+    const spread = (i - 1.5) * w * 0.12;
+    return `M ${f(sunX)} ${f(sunY)} L ${f(x + w * 0.24 + spread)} ${f(y + h * 1.02)} `
+      + `L ${f(x + w * 0.34 + spread)} ${f(y + h * 1.02)} Z`;
+  });
+  const dapple = Array.from({ length: 9 }, (_, i) => ({
+    cx: x + (0.14 + ((i * 29 + index * 7) % 72) / 100) * w,
+    cy: y + (0.2 + ((i * 41) % 58) / 100) * h,
+    rx: unit * (0.026 + (i % 3) * 0.012),
+    ry: unit * (0.014 + (i % 2) * 0.008),
+    opacity: 0.012 + (i % 3) * 0.006,
+  }));
+  const pollen = thinParticles(Array.from({ length: 30 }, (_, i) => {
     const t = ((i * 37 + index * 13) % 100) / 100;
+    const edgeBias = i % 3 === 0 ? 0.5 : (i % 2 === 0 ? 0.14 : 0.86);
     return {
-      cx: x + (edge ? 0.035 + (i % 4) * 0.018 : 0.9 + (i % 4) * 0.02) * w,
-      cy: y + (0.08 + t * 0.84) * h,
-      r: 1.1 + (i % 3) * 0.55,
-      opacity: 0.14 + (i % 4) * 0.045,
+      cx: x + (edgeBias + (((i * 17) % 23) - 11) / 100) * w,
+      cy: y + (0.07 + t * 0.84) * h,
+      r: 1 + (i % 3) * 0.55,
+      opacity: 0.12 + (i % 4) * 0.04,
+      delay: -(i * 1.7) % 18,
+      duration: 13 + (i % 5) * 2.4,
     };
   }), quality.particleScale);
+  const petals = thinParticles(Array.from({ length: 11 }, (_, i) => ({
+    cx: x + (0.08 + ((i * 31 + index * 11) % 84) / 100) * w,
+    cy: y + (0.1 + ((i * 43) % 68) / 100) * h,
+    size: unit * (0.012 + (i % 3) * 0.004),
+    angle: (i * 47) % 140 - 70,
+    opacity: 0.2 + (i % 3) * 0.09,
+    delay: -(i * 2.3) % 22,
+    duration: 17 + (i % 4) * 3.5,
+  })), quality.particleScale);
+  const soilSpecks = thinParticles(Array.from({ length: 22 }, (_, i) => ({
+    cx: x + (0.04 + ((i * 41) % 92) / 100) * w,
+    cy: y + (0.92 + ((i * 13) % 7) / 100) * h,
+    r: 1 + (i % 3) * 0.7,
+    opacity: 0.1 + (i % 3) * 0.05,
+  })), quality.particleScale);
+
   return (
     <g aria-hidden="true" data-background-mode="themed" data-layer="backdrop" data-bloom-garden={theme.id}>
-      <rect x={x} y={y} width={w} height={h} fill={`url(#${rs.uid}-garden-base)`} opacity={band ? 0.5 : 1} />
-      <ellipse cx={x + w * 0.12 + shift} cy={y + h * 1.02} rx={w * 0.46} ry={h * 0.34}
-        fill={`url(#${rs.uid}-garden-rose)`} opacity={0.62 * strength} />
-      <ellipse cx={x + w * 0.92 - shift} cy={y - h * 0.04} rx={w * 0.34} ry={h * 0.3}
-        fill={`url(#${rs.uid}-garden-leaf)`} opacity={0.5 * strength} />
-      {/* Low soil horizon only. The dome and trellis lines
-          were removed at Pink's direction; glow stays. */}
-      <path d={`M ${f(x)} ${f(y + h * 0.88)} C ${f(x + w * 0.28)} ${f(y + h * 0.82)}, ${f(x + w * 0.72)} ${f(y + h * 0.94)}, ${f(x + w)} ${f(y + h * 0.86)} L ${f(x + w)} ${f(y + h)} L ${f(x)} ${f(y + h)} Z`}
-        fill={garden.horizon} opacity={0.9 * strength} />
-      {pollen.map((dot, i) => (
-        <circle key={i} cx={f(dot.cx)} cy={f(dot.cy)} r={f(dot.r)}
-          fill={garden.pollen} opacity={dot.opacity * strength} />
-      ))}
-      <rect x={x} y={y} width={w} height={h}
+      <rect data-garden-layer="sky" x={x} y={y} width={w} height={h}
+        fill={`url(#${rs.uid}-garden-sky)`} opacity={band ? 0.55 : 1} />
+      <ellipse cx={x + w * 0.1 + shift} cy={y + h * 1.02} rx={w * 0.46} ry={h * 0.34}
+        fill={`url(#${rs.uid}-garden-rose)`} opacity={0.55 * strength} />
+      <ellipse cx={x + w * 0.94 - shift} cy={y - h * 0.05} rx={w * 0.34} ry={h * 0.3}
+        fill={`url(#${rs.uid}-garden-leaf)`} opacity={0.45 * strength} />
+      <g data-garden-layer="sun">
+        <circle cx={f(sunX)} cy={f(sunY)} r={f(unit * 0.3)}
+          fill={`url(#${rs.uid}-garden-sun)`} opacity={0.8 * strength} />
+        <circle cx={f(sunX)} cy={f(sunY)} r={f(unit * 0.045)}
+          fill={garden.sun} opacity={0.5 * strength} />
+      </g>
+      <g data-garden-layer="rays" className="garden-rays"
+        filter={quality.filters ? `url(#${rs.uid}-garden-blur-md)` : undefined}>
+        {rays.map((d, i) => (
+          <path key={i} d={d} fill={`url(#${rs.uid}-garden-ray)`}
+            opacity={(0.026 - i * 0.004) * strength} />
+        ))}
+      </g>
+      <g data-garden-layer="dapple">
+        {dapple.map((spot, i) => (
+          <ellipse key={i} cx={f(spot.cx)} cy={f(spot.cy)} rx={f(spot.rx)} ry={f(spot.ry)}
+            fill={garden.ray} opacity={spot.opacity * strength}
+            transform={`rotate(-18 ${f(spot.cx)} ${f(spot.cy)})`} />
+        ))}
+      </g>
+      <path data-garden-layer="foliage-far" d={farPath} fill={garden.foliageFar}
+        opacity={0.3 * strength}
+        filter={quality.filters ? `url(#${rs.uid}-garden-blur-lg)` : undefined} />
+      <g data-garden-layer="canopy" className="garden-canopy-sway"
+        filter={quality.filters ? `url(#${rs.uid}-garden-blur-md)` : undefined}>
+        {canopy.map((crown, i) => (
+          <ellipse key={i} cx={f(crown.cx)} cy={f(crown.cy)} rx={f(crown.rx)} ry={f(crown.ry)}
+            fill={i % 2 ? garden.foliageFar : garden.canopy} opacity={0.5 * strength} />
+        ))}
+      </g>
+      <g data-garden-layer="hanging">
+        {hanging.map((vine, i) => {
+          const topX = x + vine.at * w;
+          const len = h * vine.len;
+          const bend = vine.side * -unit * 0.035;
+          return (
+            <g key={i} className="garden-hanging-sway"
+              style={{ animationDelay: `${-i * 2.6}s`, animationDuration: `${9 + i * 1.8}s` }}>
+              <path d={`M ${f(topX)} ${f(y - h * 0.02)} C ${f(topX + bend)} ${f(y + len * 0.4)}, `
+                + `${f(topX - bend)} ${f(y + len * 0.72)}, ${f(topX + bend * 0.6)} ${f(y + len)}`}
+                fill="none" stroke={garden.foliageNear} strokeWidth={Math.max(1.6, unit * 0.004)}
+                strokeLinecap="round" opacity={0.66 * strength} />
+              {[0.18, 0.42, 0.66, 0.9].map((t, j) => (
+                <path key={j}
+                  d={gardenLeafPath(unit * (0.055 - t * 0.018), unit * 0.02)}
+                  fill={j % 2 ? garden.foliageNear : garden.canopy}
+                  opacity={0.72 * strength}
+                  transform={`translate(${f(topX + bend * (1 - t * 1.4))} ${f(y + len * t)}) `
+                    + `rotate(${vine.sway + (j % 2 ? 38 : -38) * vine.side})`} />
+              ))}
+            </g>
+          );
+        })}
+      </g>
+      <g data-garden-layer="soil">
+        <path d={`M ${f(x)} ${f(y + h * 0.89)} C ${f(x + w * 0.28)} ${f(y + h * 0.83)}, ${f(x + w * 0.72)} ${f(y + h * 0.95)}, ${f(x + w)} ${f(y + h * 0.87)} L ${f(x + w)} ${f(y + h)} L ${f(x)} ${f(y + h)} Z`}
+          fill={`url(#${rs.uid}-garden-soil)`} opacity={0.92 * strength} />
+        <ellipse cx={f(x + w * 0.5)} cy={f(y + h * 1.04)} rx={f(w * 0.52)} ry={f(h * 0.16)}
+          fill={garden.soil} opacity={0.5 * strength}
+          filter={quality.filters ? `url(#${rs.uid}-garden-blur-lg)` : undefined} />
+        {soilSpecks.map((dot, i) => (
+          <circle key={i} cx={f(dot.cx)} cy={f(dot.cy)} r={f(dot.r)}
+            fill={garden.pollen} opacity={dot.opacity * strength} />
+        ))}
+      </g>
+      <g data-garden-layer="foliage-near">
+        {[-1, 1].map((side) => (
+          <g key={side}>
+            {[0, 1, 2].map((j) => (
+              <path key={j}
+                d={gardenLeafPath(unit * (0.16 - j * 0.035), unit * 0.045)}
+                fill={garden.foliageNear} opacity={(0.5 - j * 0.09) * strength}
+                transform={`translate(${f(x + (side < 0 ? 0.015 + j * 0.035 : 0.985 - j * 0.035) * w)} ${f(y + h * 1.01)}) `
+                  + `rotate(${180 + side * (24 + j * 17)})`} />
+            ))}
+          </g>
+        ))}
+      </g>
+      <g data-garden-layer="petals">
+        {petals.map((petal, i) => (
+          <g key={i} transform={`translate(${f(petal.cx)} ${f(petal.cy)}) rotate(${petal.angle})`}>
+            <path className="garden-petal-drift"
+              style={{ animationDelay: `${petal.delay}s`, animationDuration: `${petal.duration}s` }}
+              d={gardenLeafPath(petal.size * 2, petal.size)}
+              fill={garden.petal} opacity={petal.opacity * strength} />
+          </g>
+        ))}
+      </g>
+      <g data-garden-layer="pollen">
+        {pollen.map((dot, i) => (
+          <circle key={i} className="garden-pollen-drift"
+            style={{ animationDelay: `${dot.delay}s`, animationDuration: `${dot.duration}s` }}
+            cx={f(dot.cx)} cy={f(dot.cy)} r={f(dot.r)}
+            fill={garden.pollen} opacity={dot.opacity * strength} />
+        ))}
+      </g>
+      {quality.heavyFilters && (
+        <rect data-garden-layer="grain" x={x} y={y} width={w} height={h}
+          filter={`url(#${rs.uid}-garden-grain)`} opacity={0.05 * strength} />
+      )}
+      <rect data-garden-layer="vignette" x={x} y={y} width={w} height={h}
         fill={`url(#${rs.uid}-garden-vignette)`} opacity={band ? 0.55 : 1} />
     </g>
   );
@@ -899,6 +1056,41 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
               <stop offset="52%" stopColor={rs.page} />
               <stop offset="100%" stopColor={garden.horizon} />
             </linearGradient>
+            <linearGradient id={`${uid}-garden-sky`} x1="0.15" y1="0" x2="0.55" y2="1">
+              <stop offset="0%" stopColor={garden.canopy} />
+              <stop offset="34%" stopColor={garden.deep} />
+              <stop offset="68%" stopColor={rs.page} />
+              <stop offset="100%" stopColor={garden.horizon} />
+            </linearGradient>
+            <radialGradient id={`${uid}-garden-sun`}>
+              <stop offset="0%" stopColor={garden.sun} stopOpacity="0.55" />
+              <stop offset="42%" stopColor={garden.sun} stopOpacity="0.2" />
+              <stop offset="100%" stopColor={garden.sun} stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${uid}-garden-ray`} x1="1" y1="0" x2="0.25" y2="1">
+              <stop offset="0%" stopColor={garden.ray} stopOpacity="0.85" />
+              <stop offset="100%" stopColor={garden.ray} stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`${uid}-garden-soil`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={garden.horizon} />
+              <stop offset="100%" stopColor={garden.soil} />
+            </linearGradient>
+            {quality.filters && (
+              <>
+                <filter id={`${uid}-garden-blur-lg`} x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="14" />
+                </filter>
+                <filter id={`${uid}-garden-blur-md`} x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="7" />
+                </filter>
+              </>
+            )}
+            {quality.heavyFilters && (
+              <filter id={`${uid}-garden-grain`}>
+                <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" stitchTiles="stitch" />
+                <feColorMatrix type="saturate" values="0" />
+              </filter>
+            )}
             <radialGradient id={`${uid}-garden-rose`}>
               <stop offset="0%" stopColor={garden.roseGlow} stopOpacity="0.5" />
               <stop offset="58%" stopColor={garden.roseGlow} stopOpacity="0.18" />

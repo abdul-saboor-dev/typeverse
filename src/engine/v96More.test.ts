@@ -50,6 +50,6 @@ describe('v96 credit heading', () => {
   it('credits Abdul Saboor in README and metadata, bumps SW', () => {
     expect(read('../../README.md')).toContain('a project by [Abdul Saboor](https://abdulsaboor.is-a.dev)');
     expect(read('../../index.html')).toContain('content="Abdul Saboor"');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v113';");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v114';");
   });
 });
