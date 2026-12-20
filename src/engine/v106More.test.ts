@@ -25,7 +25,7 @@ describe('v106 Cosmic deep and formation', () => {
     expect(pose.presence).toBeGreaterThan(0.9);
     expect(read('../components/Poster.tsx')).toContain('Spaceship flyby in the saved loop');
     expect(read('../components/CosmicScene.tsx')).toContain('data-craft-visitor');
-    expect(read('../App.tsx')).toContain('Call spaceship visitor');
+    expect(read('../App.tsx')).toContain('Call spaceship or astronaut visitor');
   });
 
   it('heroes are bigger with a clear hierarchy', () => {
@@ -82,6 +82,6 @@ describe('v106 Cosmic deep and formation', () => {
   });
 
   it('service worker is v106', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
   });
 });

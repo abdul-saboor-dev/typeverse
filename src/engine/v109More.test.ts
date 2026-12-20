@@ -24,7 +24,7 @@ describe('v109 layout, no tap effect, neutral slider', () => {
     // Tap only focuses typing; visitor button and Alt+V stay.
     expect(app).toContain('A tap only focuses the hidden input');
     expect(app).toContain('Call butterfly visitor');
-    expect(app).toContain('Call spaceship visitor');
+    expect(app).toContain('Call spaceship or astronaut visitor');
     expect(app).toContain('aria-keyshortcuts="Alt+V"');
     // Drags remain drags.
     expect(app).toContain('pruneAt');
@@ -72,6 +72,6 @@ describe('v109 layout, no tap effect, neutral slider', () => {
   });
 
   it('service worker is v109', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
   });
 });

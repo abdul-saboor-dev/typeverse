@@ -146,6 +146,6 @@ describe('v105 font palettes per world', () => {
   });
 
   it('bumps the service worker cache to v105', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
   });
 });

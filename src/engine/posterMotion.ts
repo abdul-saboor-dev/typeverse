@@ -203,13 +203,17 @@ export function posterVisitorPose(world: WorldId, progress: number): VisitorPose
   const t = ((progress % 1) + 1) % 1;
   const presence = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI);
   if (world === 'cosmic') {
-    const x = -0.14 + 1.28 * t;
-    const y = 0.34 + 0.15 * Math.sin(t * TAU);
+    // Fully out at both ends (ship half width is 0.15 of the
+    // frame) and opaque the whole crossing: it exits the
+    // frame edge, never fades mid frame. The y wander is the
+    // gravity bob: pulled toward the word, then drifting away.
+    const x = -0.2 + 1.4 * t;
+    const y = 0.4 + 0.13 * Math.sin(t * TAU) + 0.04 * Math.sin(t * TAU * 2.7);
     return {
       x, y,
-      angleDeg: 16 * Math.cos(t * TAU),
+      angleDeg: 20 * Math.sin(t * TAU * 0.9),
       flap: Math.sin(t * TAU * 3),
-      presence,
+      presence: 1,
     };
   }
   const x = -0.08 + 1.16 * t;

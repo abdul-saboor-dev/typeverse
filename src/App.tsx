@@ -286,7 +286,7 @@ function stageViewBox(width: number, height: number): StageViewBox {
  * 57.5 percent. Scale is case-aware (see typeFit); width
  * overflow condenses glyphs instead of shrinking type.
  */
-function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, cosmic = false, dockHeight = 104): SceneFit {
+function fitScene(scene: { contentWidth: number; lineCount: number; lineHeight: number }, viewBox: StageViewBox, fitInfo: TypeFit, cosmic = false, dockHeight = 56): SceneFit {
   // Desktop leaves room for the right runner tail. On narrow
   // stages that padding pushed the first letter off the left edge.
   const lineWidth = scene.contentWidth > 0
@@ -614,7 +614,7 @@ export default function App() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
-  const [dockHeight, setDockHeight] = useState(104);
+  const [dockHeight, setDockHeight] = useState(56);
   const toastTimer = useRef<number | undefined>(undefined);
   const toastDeadlineRef = useRef(0);
   const toastRemainingRef = useRef(0);
@@ -2849,7 +2849,7 @@ export default function App() {
   function visitorSummonBlocker(): string | null {
     if (reducedMotion) return 'Reduced motion is on, so visitors stay still';
     if (!state.text.trim()) return isCosmic
-      ? 'Add a word first, then call the spaceship visitor'
+      ? 'Add a word first, then call the visitor'
       : 'Add a word first, then call the butterfly visitor';
     if (!isCosmic && !scene?.butterfly) return 'Grow a rose first, then call the visitor';
     return null;
@@ -2876,13 +2876,18 @@ export default function App() {
     lastVisitorSummonRef.current = Date.now();
     if (isCosmic) {
       window.clearTimeout(craftSummonTimerRef.current);
+      const nextCraftKey = craftKey + 1;
       setCraftSummoned(true);
-      setCraftKey((current) => current + 1);
+      setCraftKey(nextCraftKey);
+      // The crossing animation runs 9s and ends fully out of
+      // the far edge. Removing it early made it vanish
+      // mid screen, so the timer outlasts the animation.
       craftSummonTimerRef.current = window.setTimeout(() => {
         setCraftSummoned(false);
-        setCraftKey((current) => current + 1);
-      }, motionDuration(4700, COSMIC_MOTION.craftSpeed));
-      announce('Spaceship visitor called. Watch it cross the stage');
+      }, motionDuration(9300, COSMIC_MOTION.craftSpeed));
+      announce(nextCraftKey % 2 === 1
+        ? 'Astronaut visitor called. Watch the drift across the stage'
+        : 'Spaceship visitor called. Watch it cross the stage');
       return true;
     }
     if (!duoRef.current) {
@@ -3572,11 +3577,11 @@ export default function App() {
               <button
                 type="button"
                 className="pill visitor-trigger"
-                aria-label={isCosmic ? 'Call spaceship visitor' : 'Call butterfly visitor'}
+                aria-label={isCosmic ? 'Call spaceship or astronaut visitor' : 'Call butterfly visitor'}
                 aria-disabled={Boolean(visitorSummonBlocker())}
                 aria-keyshortcuts="Alt+V"
                 title={visitorSummonBlocker() ?? (isCosmic
-                  ? 'Call the spaceship visitor now (Alt+V)'
+                  ? 'Call a spaceship or astronaut visitor now (Alt+V)'
                   : 'Call the butterfly visitor now (Alt+V)')}
                 onClick={() => { summonVisitor('button'); focusStage(); }}
               >

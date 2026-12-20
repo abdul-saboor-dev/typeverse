@@ -33,9 +33,16 @@ describe('v97 seamless visible loop video', () => {
       }
       const v0 = posterVisitorPose(world, 0);
       const v1 = posterVisitorPose(world, 0.999);
-      expect(v0.presence).toBe(0);
-      expect(v1.presence).toBeLessThan(0.01);
-      expect(Math.abs(v0.y - v1.y)).toBeLessThan(0.01);
+      if (world === 'cosmic') {
+        // Opaque crossing, fully out of frame at both seam ends.
+        expect(v0.presence).toBe(1);
+        expect(v0.x).toBeLessThan(-0.15);
+        expect(v1.x).toBeGreaterThan(1.15);
+      } else {
+        expect(v0.presence).toBe(0);
+        expect(v1.presence).toBeLessThan(0.01);
+        expect(Math.abs(v0.y - v1.y)).toBeLessThan(0.01);
+      }
     }
   });
 
@@ -97,6 +104,6 @@ describe('v97 seamless visible loop video', () => {
   });
 
   it('bumps the service worker cache to v97', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
   });
 });

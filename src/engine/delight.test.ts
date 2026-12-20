@@ -27,7 +27,7 @@ describe('v63 delight', () => {
   });
 
   it('poster visitor restarts by key and empty poster invites', () => {
-    expect(poster).toContain('craftKey={previewNonce * 1000 + visitorLoop}');
+    expect(poster).toContain('craftKey={(previewNonce + visitorLoop) * 2 + (Math.abs(seed) % 2)}');
     expect(poster).toContain('Call butterfly visitor');
     expect(poster).toContain('poster-empty-invite');
     expect(styles).toContain('.poster-empty-invite');
