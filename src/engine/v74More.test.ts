@@ -120,7 +120,7 @@ describe('v74 more', () => {
     }));
     const ghost = html.slice(html.indexOf('data-ghost="true"'));
     for (const id of ids) expect(ghost).toContain(`data-growth-id="${id}"`);
-    expect(ghost).toContain('cosmic-orbit-retract');
+    expect(ghost).not.toContain('cosmic-orbit-retract'); // paths hidden since v112
     expect(ghost).toContain('cosmic-ghost-head');
   });
 

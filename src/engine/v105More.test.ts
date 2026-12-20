@@ -29,7 +29,7 @@ describe('v105 Cosmic solar system', () => {
     expect(SOLAR_SEQUENCE.indexOf('pluto'))
       .toBe(SOLAR_SEQUENCE.indexOf('neptune') + 1);
     const pluto = scene.systems[8];
-    expect(pluto.orbitTilt).toBe(-32);
+    expect(pluto.orbitTilt).toBeLessThan(-36); // steepest tilt in the system
     expect(pluto.radius).toBeLessThan(scene.systems[7].radius);
   });
 
@@ -45,10 +45,10 @@ describe('v105 Cosmic solar system', () => {
       .toBeGreaterThan(byPlanet.get('mercury')!.radius);
     expect(after.systems.filter((s) => s.hero).map((s) => s.planet))
       .toEqual(['earth', 'jupiter', 'saturn', 'neptune']);
-    // Sparse companions: asteroids, moons, one broken star.
+    // Sparse companions: asteroids and moons, no broken stars since v112.
     const companions = after.systems.flatMap((s) => s.companions);
     expect(companions.length).toBeLessThan(after.systems.length);
-    expect(companions.some((c) => c.kind === 'broken-star')).toBe(true);
+    expect(companions.every((c) => c.kind === 'asteroid')).toBe(true);
     expect(companions.every((c) => c.radius < after.systems[4].radius)).toBe(true);
     // Rings only where rings belong.
     expect(after.systems.filter((s) => s.kind === 'ringed')
@@ -59,8 +59,8 @@ describe('v105 Cosmic solar system', () => {
     const scene = generateCosmicScene('Typeverse!', 7);
     const periods = scene.systems.map(revolvePeriod);
     expect(periods.slice(0, 9)).toEqual([...periods.slice(0, 9)].sort((a, b) => a - b));
-    expect(periods[0]).toBeLessThan(6);
-    expect(periods[8]).toBeGreaterThan(14);
+    expect(periods[0]).toBeLessThan(15); // Mercury about 14s since v112
+    expect(periods[8]).toBeGreaterThan(36); // Pluto about 40s
   });
 
   it('renderer carries real features, Sun glimpse, Milky Way, craft', () => {
@@ -68,7 +68,7 @@ describe('v105 Cosmic solar system', () => {
     for (const marker of [
       'data-planet={system.planet}', 'Tombaugh Regio',
       'data-sun-glimpse="true"',
-      'data-spacecraft="true"', 'data-broken-star="true"',
+      'data-spacecraft="true"',
       'data-asteroid="true"', 'milky-band',
     ]) expect(cosmic).toContain(marker);
     // No lines tying planets across the type in main artwork.
@@ -146,6 +146,6 @@ describe('v105 font palettes per world', () => {
   });
 
   it('bumps the service worker cache to v105', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });

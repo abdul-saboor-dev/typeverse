@@ -70,9 +70,20 @@ button:focus-visible {
   overflow: hidden;
   touch-action: pinch-zoom;
   -webkit-touch-callout: none;
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='none' stroke='%23111' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='7' cy='20' r='3.4'/%3E%3Ccircle cx='7' cy='8' r='3.4'/%3E%3Cpath d='M9.5 17.5 L24 5'/%3E%3Cpath d='M9.5 10.5 L24 23'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.1' stroke-linecap='round'%3E%3Ccircle cx='7' cy='20' r='3.4'/%3E%3Ccircle cx='7' cy='8' r='3.4'/%3E%3Cpath d='M9.5 17.5 L24 5'/%3E%3Cpath d='M9.5 10.5 L24 23'/%3E%3C/g%3E%3C/svg%3E") 14 14, crosshair;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Custom cursor per world, each with its own job. Bloom:
+   clear scissors, drag across stems to prune. Cosmic: a
+   small ringed gravity star, moving it gently attracts
+   nearby planets and stars, no scissors anywhere near it.
+   Touch pointers never show either cursor. */
+.stage[data-world="bloom"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Cg fill='none' stroke='%23111' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='22' r='3.6'/%3E%3Ccircle cx='7' cy='8' r='3.6'/%3E%3Cpath d='M10 19.5 L26 4'/%3E%3Cpath d='M10 10.5 L26 26'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='22' r='3.6'/%3E%3Ccircle cx='7' cy='8' r='3.6'/%3E%3Cpath d='M10 19.5 L26 4'/%3E%3Cpath d='M10 10.5 L26 26'/%3E%3C/g%3E%3Ccircle cx='15' cy='15' r='1.6' fill='%23e5484d'/%3E%3C/svg%3E") 15 15, crosshair;
+}
+.stage[data-world="cosmic"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Cellipse cx='15' cy='15' rx='13' ry='5' fill='none' stroke='%23ffd98a' stroke-width='1.8' transform='rotate(-18 15 15)'/%3E%3Ccircle cx='15' cy='15' r='5.2' fill='%237cc4ff' stroke='%23eaf6ff' stroke-width='1.4'/%3E%3Cpath d='M11 13.5 Q15 11.5 19 13.5' fill='none' stroke='%232e7d5b' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='26' cy='6' r='1.7' fill='%23fff3c4'/%3E%3C/svg%3E") 15 15, crosshair;
 }
 
 .bloom-svg {
@@ -83,10 +94,12 @@ button:focus-visible {
   display: block;
 }
 
-/* The scissors cursor covers the whole stage, SVG children
-   included, so pruning reads the same wherever the pointer is. */
+/* The world cursor covers the whole stage, SVG children
+   included, so it reads the same wherever the pointer is. */
 .stage .bloom-svg,
-.stage .bloom-svg * {
+.stage .bloom-svg *,
+.stage svg,
+.stage svg * {
   cursor: inherit;
 }
 
@@ -1674,27 +1687,12 @@ button:focus-visible {
   .poster-square { width: min(92%, calc(100dvh - 112px)); }
 }
 
-/* Cosmic world: orbit paths draw in, planets form and then
-   revolve constantly around the word, moons circle their
-   planet, stars twinkle at seeded phases, and a spaceship
-   visitor crosses in place of the butterfly. No grab effect:
-   dragging does nothing to the artwork. */
-.cosmic-orbit-draw {
-  stroke-dasharray: 1;
-  animation: cosmic-orbit-draw 950ms cubic-bezier(0.45, 0.1, 0.35, 1) both;
-}
-@keyframes cosmic-orbit-draw {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
-}
-.cosmic-orbit-retract {
-  stroke-dasharray: 1;
-  animation: cosmic-orbit-retract 520ms ease-in both;
-}
-@keyframes cosmic-orbit-retract {
-  from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: 1; }
-}
+/* Cosmic world: planets form and then revolve constantly
+   around the word on invisible asymmetrical orbits, moons
+   circle their planet, stars twinkle at seeded phases, and
+   a spaceship or astronaut visitor crosses in place of the
+   butterfly. No orbit path lines, no grab effect: dragging
+   does nothing to the artwork. */
 .cosmic-ghost-head {
   transform-box: fill-box;
   transform-origin: 50% 50%;
@@ -3488,11 +3486,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   from { transform: translateX(-3px); }
   to { transform: translateX(3px); }
 }
-.cosmic-broken-drift { animation: cosmic-broken-drift 13s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 50%; }
-@keyframes cosmic-broken-drift {
-  from { transform: translateY(-5px) rotate(-11deg); }
-  to { transform: translateY(5px) rotate(13deg); }
-}
 .cosmic-corona-ray { animation: cosmic-corona 5.5s ease-in-out infinite alternate; }
 @keyframes cosmic-corona {
   from { opacity: 0.16; }
@@ -3559,7 +3552,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cosmic-spacecraft, .cosmic-craft-summon, .cosmic-astronaut-summon, .cosmic-limb-sway, .cosmic-tether-sway, .cosmic-surface-drift, .cosmic-broken-drift, .cosmic-corona-ray, .cosmic-milky-near {
+  .cosmic-spacecraft, .cosmic-craft-summon, .cosmic-astronaut-summon, .cosmic-limb-sway, .cosmic-tether-sway, .cosmic-surface-drift, .cosmic-corona-ray, .cosmic-milky-near {
     display: none !important;
     animation: none !important;
   }

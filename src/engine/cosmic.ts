@@ -5,19 +5,16 @@ import {
 } from './scene';
 
 /**
- * Cosmic: each letter is a orbit centre. A tilted orbit ring
- * threads the glyph, a banded planet or moon rides the ring, small
- * moons circle the planet, and a straight star-chart segment
- * joins one letter system to the next. Chart geometry only:
- * angular segments between sparkle nodes, never a smooth
- * runner threading the glyphs like Bloom's vine. A space grows nothing: it leaves an
- * orbital gap, and the next letter bridges it with a longer
- * constellation span. Everything is seeded by seed, index and
- * character, so appending a letter never reshuffles the systems
- * already on stage, exactly like Bloom plants.
+ * Cosmic: each letter anchors one solar-system body on an
+ * invisible, asymmetrical orbit. No path line is ever drawn:
+ * the planet itself, weaving around its glyph, carries the
+ * motion. A space grows nothing and leaves an orbital gap.
+ * Everything is seeded by seed, index and character, so
+ * appending a letter never reshuffles systems already on
+ * stage, exactly like Bloom plants.
  */
 
-export type CosmicBodyKind = 'planet' | 'ringed' | 'moon' | 'star' | 'asteroid' | 'broken-star';
+export type CosmicBodyKind = 'planet' | 'ringed' | 'moon' | 'star' | 'asteroid';
 
 /** Our solar system, in order. Typing grows Mercury first,
  * then Venus, Earth, Mars, Jupiter, Saturn, Uranus,
@@ -52,31 +49,31 @@ export interface SolarBodySpec {
 }
 
 export const SOLAR_BODIES: Record<SolarBodyId, SolarBodySpec> = {
-  mercury: { name: 'Mercury', radius: 0.3, period: 4.8, hero: false, moons: 0 },
-  venus: { name: 'Venus', radius: 0.45, period: 5.6, hero: false, moons: 0 },
-  earth: { name: 'Earth', radius: 0.49, period: 6.4, hero: true, moons: 1 },
-  mars: { name: 'Mars', radius: 0.37, period: 7.2, hero: false, moons: 0 },
-  jupiter: { name: 'Jupiter', radius: 0.58, period: 9.2, hero: true, moons: 2 },
-  saturn: { name: 'Saturn', radius: 0.54, period: 10.6, hero: true, moons: 1 },
-  uranus: { name: 'Uranus', radius: 0.46, period: 12.0, hero: false, moons: 0 },
-  neptune: { name: 'Neptune', radius: 0.49, period: 13.4, hero: true, moons: 0 },
-  pluto: { name: 'Pluto', radius: 0.27, period: 15.0, hero: false, moons: 0 },
-  ceres: { name: 'Ceres', radius: 0.24, period: 8.4, hero: false, moons: 0 },
-  eris: { name: 'Eris', radius: 0.25, period: 14.2, hero: false, moons: 0 },
-  haumea: { name: 'Haumea', radius: 0.24, period: 13.6, hero: false, moons: 0 },
-  makemake: { name: 'Makemake', radius: 0.24, period: 13.9, hero: false, moons: 0 },
-  titan: { name: 'Titan', radius: 0.33, period: 10.0, hero: false, moons: 0 },
-  europa: { name: 'Europa', radius: 0.28, period: 8.8, hero: false, moons: 0 },
-  ganymede: { name: 'Ganymede', radius: 0.34, period: 9.6, hero: false, moons: 0 },
-  callisto: { name: 'Callisto', radius: 0.33, period: 10.3, hero: false, moons: 0 },
-  enceladus: { name: 'Enceladus', radius: 0.24, period: 9.0, hero: false, moons: 0 },
-  triton: { name: 'Triton', radius: 0.28, period: 12.6, hero: false, moons: 0 },
-  charon: { name: 'Charon', radius: 0.24, period: 14.6, hero: false, moons: 0 },
-  io: { name: 'Io', radius: 0.29, period: 8.6, hero: false, moons: 0 },
-  rhea: { name: 'Rhea', radius: 0.26, period: 9.9, hero: false, moons: 0 },
-  iapetus: { name: 'Iapetus', radius: 0.27, period: 11.0, hero: false, moons: 0 },
-  oberon: { name: 'Oberon', radius: 0.26, period: 11.8, hero: false, moons: 0 },
-  titania: { name: 'Titania', radius: 0.26, period: 11.5, hero: false, moons: 0 },
+  mercury: { name: 'Mercury', radius: 0.3, period: 14, hero: false, moons: 0 },
+  venus: { name: 'Venus', radius: 0.45, period: 16, hero: false, moons: 0 },
+  earth: { name: 'Earth', radius: 0.49, period: 18.5, hero: true, moons: 1 },
+  mars: { name: 'Mars', radius: 0.37, period: 21, hero: false, moons: 0 },
+  jupiter: { name: 'Jupiter', radius: 0.58, period: 26, hero: true, moons: 2 },
+  saturn: { name: 'Saturn', radius: 0.54, period: 30, hero: true, moons: 1 },
+  uranus: { name: 'Uranus', radius: 0.46, period: 34, hero: false, moons: 0 },
+  neptune: { name: 'Neptune', radius: 0.49, period: 37, hero: true, moons: 0 },
+  pluto: { name: 'Pluto', radius: 0.27, period: 40, hero: false, moons: 0 },
+  ceres: { name: 'Ceres', radius: 0.24, period: 24, hero: false, moons: 0 },
+  eris: { name: 'Eris', radius: 0.25, period: 38, hero: false, moons: 0 },
+  haumea: { name: 'Haumea', radius: 0.24, period: 36, hero: false, moons: 0 },
+  makemake: { name: 'Makemake', radius: 0.24, period: 37, hero: false, moons: 0 },
+  titan: { name: 'Titan', radius: 0.33, period: 28, hero: false, moons: 0 },
+  europa: { name: 'Europa', radius: 0.28, period: 25, hero: false, moons: 0 },
+  ganymede: { name: 'Ganymede', radius: 0.34, period: 27, hero: false, moons: 0 },
+  callisto: { name: 'Callisto', radius: 0.33, period: 29, hero: false, moons: 0 },
+  enceladus: { name: 'Enceladus', radius: 0.24, period: 26, hero: false, moons: 0 },
+  triton: { name: 'Triton', radius: 0.28, period: 35, hero: false, moons: 0 },
+  charon: { name: 'Charon', radius: 0.24, period: 39, hero: false, moons: 0 },
+  io: { name: 'Io', radius: 0.29, period: 24.5, hero: false, moons: 0 },
+  rhea: { name: 'Rhea', radius: 0.26, period: 28.5, hero: false, moons: 0 },
+  iapetus: { name: 'Iapetus', radius: 0.27, period: 31, hero: false, moons: 0 },
+  oberon: { name: 'Oberon', radius: 0.26, period: 33, hero: false, moons: 0 },
+  titania: { name: 'Titania', radius: 0.26, period: 32.5, hero: false, moons: 0 },
 };
 
 export function solarBodyForOrdinal(ordinal: number): SolarBodyId {
@@ -124,6 +121,21 @@ export interface CosmicSystem {
   orbitRx: number;
   orbitRy: number;
   orbitTilt: number;
+  /** How lopsided the invisible orbit is, 0.08 to 0.48. The
+   * radius swells on one side and pinches on the other, so
+   * the path is never a symmetrical ellipse. */
+  orbitEccentricity: number;
+  /** Second and third harmonic radius wobble, 0.03 to 0.1. */
+  orbitWobble: number;
+  orbitWobblePhase: number;
+  /** Angular speed warp: planets hurry through one stretch
+   * of the orbit and linger on another, Kepler style. */
+  orbitSpeedWarp: number;
+  /** Per-planet period multiplier, 0.88 to 1.16. */
+  orbitPeriodScale: number;
+  /** Mostly prograde like the real system; Venus and Uranus
+   * revolve retrograde, as they truly do. */
+  orbitDirection: 1 | -1;
   /** Where the main body sits on its orbit, radians. */
   bodyAngle: number;
   body: Point;
@@ -133,8 +145,6 @@ export interface CosmicSystem {
   tone: 0 | 1 | 2 | 3;
   /** 0 far chart ink to 1 near body: drives size, opacity and parallax. */
   depth: number;
-  /** Most systems show one clean arc; a few carry the full ellipse. */
-  orbitStyle: 'arc' | 'full' | 'none';
   ringScale: number;
   /** Band offsets across the planet disc, -1 to 1. */
   bands: number[];
@@ -209,14 +219,42 @@ export function constellationPath(points: Point[]): string {
   return points.map((point, i) => `${i ? 'L' : 'M'} ${f(point.x)} ${f(point.y)}`).join(' ');
 }
 
-function orbitPoint(anchor: Point, rx: number, ry: number, tiltDeg: number, angle: number): Point {
+interface OrbitShape {
+  eccentricity: number;
+  wobble: number;
+  wobblePhase: number;
+}
+
+/** Point on one planet's invisible orbit. The radius is
+ * modulated by eccentricity plus two wobble harmonics, so
+ * opposite sides sit at different distances and no orbit is
+ * a symmetrical ellipse or a uniform circle. */
+function orbitPoint(
+  anchor: Point, rx: number, ry: number, tiltDeg: number,
+  angle: number, shape?: OrbitShape,
+): Point {
   const tilt = (tiltDeg * Math.PI) / 180;
-  const ex = Math.cos(angle) * rx;
-  const ey = Math.sin(angle) * ry;
+  const swell = shape
+    ? 1
+      + shape.eccentricity * 0.5 * Math.cos(angle - shape.wobblePhase)
+      + shape.wobble * 0.6 * Math.sin(2 * angle + shape.wobblePhase * 1.7)
+      + shape.wobble * 0.33 * Math.sin(3 * angle - shape.wobblePhase)
+    : 1;
+  const ex = Math.cos(angle) * rx * swell;
+  const ey = Math.sin(angle) * ry * swell;
   return {
     x: anchor.x + ex * Math.cos(tilt) - ey * Math.sin(tilt),
     y: anchor.y + ex * Math.sin(tilt) + ey * Math.cos(tilt),
   };
+}
+
+function systemOrbitPoint(system: CosmicSystem, angle: number): Point {
+  return orbitPoint(system.anchor, system.orbitRx, system.orbitRy,
+    system.orbitTilt, angle, {
+      eccentricity: system.orbitEccentricity,
+      wobble: system.orbitWobble,
+      wobblePhase: system.orbitWobblePhase,
+    });
 }
 
 /** Irregular nebula blob: uneven radii smoothed through midpoints,
@@ -246,31 +284,52 @@ function generateSystem(
   const planet = solarBodyForOrdinal(ordinal);
   const spec = SOLAR_BODIES[planet];
   const rng = rngFor(['cosmic-system', seed, anchor.index, anchor.char]);
-  // Orbital weave composition (v110): planets are not stuck
-  // in a line above the text. Each world rides a large faint
-  // ellipse centred on its glyph, and the seeded start angles
-  // scatter the sequence organically around the word: above
-  // the cap line, below the baseline, out over gaps and
-  // edges, varied heights, solar order still reading left to
-  // right because every body stays over its own letter.
-  // Revolving then carries each planet continuously around
-  // its ellipse, weaving front and behind the glyphs, inner
-  // worlds faster than outer ones, never settling static.
-  const WEAVE_ANGLES = [-128, 42, -68, 118, -112, 55, -52, 128, -142];
-  const startDeg = WEAVE_ANGLES[ordinal % WEAVE_ANGLES.length]
+  // Orbital weave composition, asymmetrical since v112:
+  // planets are not stuck in a line above the text and no
+  // orbit path is drawn. Each world rides an invisible,
+  // lopsided orbit offset from its glyph, and the seeded
+  // start angles scatter the sequence organically around the
+  // word: above the cap line, below the baseline, out over
+  // gaps and edges, varied heights, solar order still
+  // reading left to right because every body stays over its
+  // own letter. Pattern tables step by ordinal so no two
+  // neighbours share eccentricity, tilt, axis ratio, wobble
+  // or pace; the seeded jitter keeps repeats from stamping.
+  const WEAVE_ANGLES = [-166, 54, -88, 96, -122, 62, -44, 122, -152];
+  const ECCENTRICITIES = [0.34, 0.2, 0.48, 0.26, 0.38, 0.24, 0.42, 0.28, 0.48];
+  const TILTS = [-26, 15, -9, 32, -20, 6, -34, 19, -42];
+  const AXIS_RATIOS = [1.12, 0.88, 1.05, 1.3, 0.94, 1.14, 0.84, 1.0, 1.34];
+  const WOBBLES = [0.07, 0.03, 0.11, 0.05, 0.095, 0.025, 0.115, 0.045, 0.13];
+  const PERIOD_SCALES = [0.94, 1.0, 0.97, 1.03, 0.95, 1.02, 0.98, 1.05, 1.0];
+  const slot = ordinal % WEAVE_ANGLES.length;
+  const startDeg = WEAVE_ANGLES[slot]
     + Math.floor(ordinal / WEAVE_ANGLES.length) * 24
     + range(rng, -9, 9);
   const orbitCentre: Point = {
-    x: anchor.x + range(rng, -0.06, 0.06) * anchor.width,
-    y: anchor.y - X_HEIGHT * 0.46,
+    x: anchor.x + range(rng, -0.16, 0.16) * anchor.width,
+    y: anchor.y - X_HEIGHT * (Math.sin((startDeg * Math.PI) / 180) > 0
+      ? range(rng, 0.14, 0.27) : range(rng, 0.62, 0.8)),
   };
-  const orbitRx = Math.max(anchor.width * 0.6, X_HEIGHT * 0.54)
-    * range(rng, 0.94, 1.08);
-  const orbitRy = X_HEIGHT * range(rng, 0.88, 1.0);
-  const orbitTilt = planet === 'pluto' ? -32 : range(rng, -13, 13);
+  const orbitRx = Math.min(anchor.width * 0.8,
+    Math.max(anchor.width * 0.66, X_HEIGHT * 0.68)
+    * range(rng, 0.98, 1.12));
+  const orbitRy = Math.min(X_HEIGHT * 1.05,
+    orbitRx * AXIS_RATIOS[slot] * range(rng, 0.94, 1.06));
+  const orbitTilt = TILTS[slot] + range(rng, -6, 6);
+  const orbitEccentricity = Math.min(0.5, Math.max(0.06,
+    ECCENTRICITIES[slot] + range(rng, -0.03, 0.03)));
+  const orbitWobble = WOBBLES[slot] * range(rng, 0.92, 1.08);
+  const orbitWobblePhase = range(rng, 0, Math.PI * 2);
+  const orbitSpeedWarp = range(rng, 0.14, 0.32);
+  const orbitPeriodScale = PERIOD_SCALES[slot] * range(rng, 0.98, 1.02);
+  const orbitDirection: 1 | -1 = planet === 'venus' || planet === 'uranus' ? -1 : 1;
   const bodyAngle = (startDeg * Math.PI) / 180;
-  const body = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, bodyAngle);
-  const below = body.y > anchor.y - X_HEIGHT * 0.46;
+  const body = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, bodyAngle, {
+    eccentricity: orbitEccentricity,
+    wobble: orbitWobble,
+    wobblePhase: orbitWobblePhase,
+  });
+  const below = body.y > orbitCentre.y;
 
   const kind: CosmicBodyKind = planet === 'saturn' || planet === 'uranus'
     ? 'ringed'
@@ -306,14 +365,14 @@ function generateSystem(
   // tapering, so long phrases stay planted like Bloom). They
   // sit on the opposite shelf from the main body, out over the
   // neighbouring gap, and revolve with the system.
-  const companionCount = ordinal % 9 === 8 || ordinal % 7 === 3 ? 1 : 0;
+  const companionCount = ordinal % 7 === 3 ? 1 : 0;
   const companions: CosmicCompanion[] = Array.from(
     { length: companionCount },
     (_, i) => ({
-      kind: (ordinal % 9 === 8 ? 'broken-star' : 'asteroid') as CosmicBodyKind,
+      kind: 'asteroid' as CosmicBodyKind,
       dx: anchor.width * range(rng, 0.42, 0.58),
-      dy: (below ? -1 : 1) * X_HEIGHT * range(rng, 0.95, 1.12),
-      radius: X_HEIGHT * (ordinal % 9 === 8 ? 0.19 : range(rng, 0.07, 0.1)),
+      dy: (below ? -1 : 1) * X_HEIGHT * range(rng, 1.18, 1.38),
+      radius: X_HEIGHT * range(rng, 0.07, 0.1),
       tone: ((anchor.index + i + 1) % 4) as CosmicCompanion['tone'],
       ringTilt: range(rng, -26, -12),
       phase: range(rng, 0, Math.PI * 2),
@@ -341,13 +400,18 @@ function generateSystem(
     orbitRx,
     orbitRy,
     orbitTilt,
+    orbitEccentricity,
+    orbitWobble,
+    orbitWobblePhase,
+    orbitSpeedWarp,
+    orbitPeriodScale,
+    orbitDirection,
     bodyAngle,
     body,
     kind,
     radius,
     tone: ((anchor.index * 3 + Math.floor(rng() * 2)) % 4) as CosmicSystem['tone'],
     depth,
-    orbitStyle: 'full',
     ringScale: planet === 'saturn' ? 1.9 : planet === 'uranus' ? 1.55 : 1,
     bands,
     craters,
@@ -632,30 +696,34 @@ export function cosmicGrowthIds(scene: CosmicScene): string[] {
   ];
 }
 
-/** Constant revolving: the signature Cosmic motion. Each body
- * travels its full tilted orbit around its letter anchor,
- * period about 7.5 to 13 seconds by index, direction
- * alternating in seeded runs so neighbours do not march in
- * lockstep. In two seconds a body covers roughly a sixth to a
- * quarter of its orbit, so the revolving is unmistakable at a
- * glance. Depth cue: bodies swell on the near side of the
- * ellipse and shrink on the far side. Pure maths; the
- * renderer drives DOM transforms from it without
- * re-rendering the scene. */
+/** Constant revolving: the signature Cosmic motion. Each
+ * body travels its invisible asymmetrical orbit around its
+ * letter, inner worlds faster than outer ones, mostly one
+ * shared direction with Venus and Uranus retrograde. The
+ * path is never drawn and never symmetrical: eccentricity,
+ * wobble, tilt, axis ratio, centre offset and speed warp all
+ * differ per planet, so neighbours never march in lockstep.
+ * Depth cue: bodies swell on the near side and shrink on
+ * the far side. Pure maths; the renderer drives DOM
+ * transforms from it without re-rendering the scene. */
 export function revolvePeriod(system: CosmicSystem): number {
-  return SOLAR_BODIES[system.planet].period;
+  return SOLAR_BODIES[system.planet].period * system.orbitPeriodScale;
 }
-export function revolveDirection(_system: CosmicSystem): 1 | -1 {
-  // One shared orbital direction, like the real system.
-  // Pluto distinction is its tilted orbit, not reversal.
-  return 1;
+export function revolveDirection(system: CosmicSystem): 1 | -1 {
+  return system.orbitDirection;
 }
 export function revolvePoint(
   system: CosmicSystem, tSeconds: number,
 ): { x: number; y: number; scale: number; near: boolean } {
+  const progress = tSeconds / revolvePeriod(system);
+  // Speed warp keeps the circuit periodic and home at a full
+  // period, but the planet hurries and lingers unevenly, so
+  // half a period is never the mirror opposite point.
   const angle = system.bodyAngle
-    + revolveDirection(system) * (tSeconds / revolvePeriod(system)) * Math.PI * 2;
-  const point = orbitPoint(system.anchor, system.orbitRx, system.orbitRy, system.orbitTilt, angle);
+    + revolveDirection(system) * (progress * Math.PI * 2
+      + system.orbitSpeedWarp * (Math.sin(progress * Math.PI * 2 + system.orbitWobblePhase)
+        - Math.sin(system.orbitWobblePhase)));
+  const point = systemOrbitPoint(system, angle);
   const near = Math.sin(angle) > 0;
   return { ...point, scale: 1 + Math.sin(angle) * 0.14, near };
 }

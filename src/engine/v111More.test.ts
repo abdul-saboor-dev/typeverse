@@ -90,6 +90,6 @@ describe('v111 slim layout, ship exit, astronaut visitor', () => {
   });
 
   it('service worker is v111', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });

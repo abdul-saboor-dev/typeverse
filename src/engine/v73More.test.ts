@@ -51,7 +51,7 @@ describe('v73 more', () => {
     expect(Math.max(...radii) / Math.min(...radii)).toBeGreaterThan(1.7);
 
     const cosmic = read('../components/CosmicScene.tsx');
-    expect(cosmic).toContain('motionDuration(850, controls.birthSpeed)');
+    expect(cosmic).toContain('motionDuration(780, paint.controls.birthSpeed)'); // orbit draw gone since v112
     expect(cosmic).toContain('delay + 220');
     expect(cosmic).toContain('fill={paint.star}');
     const styles = read('../styles.css');
@@ -63,7 +63,7 @@ describe('v73 more', () => {
     expect(app).toContain("connection?.effectiveType === '3g'");
     const worker = read('../../public/sw.js');
     expect(worker).toContain("connection.effectiveType === '3g'");
-    expect(worker).toContain('typeverse-v111');
+    expect(worker).toContain('typeverse-v112');
   });
 });
 

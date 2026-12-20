@@ -57,10 +57,22 @@ export function posterElementMotion(
   // preview and in the saved loop alike: a base elliptical
   // travel under the preset motion, inner ordinals faster,
   // one full circuit per loop so the seam stays seamless.
+  // Asymmetrical like the stage orbits: axis radii, wobble
+  // and direction vary by ordinal (Venus and Uranus slots
+  // retrograde), so no two neighbours trace the same loop
+  // and no loop is a symmetrical ellipse. Still periodic,
+  // so the saved loop seam stays seamless.
+  const orbitRx = 10 + ((ordinal * 7) % 8);
+  const orbitRy = 6 + ((ordinal * 5) % 7);
+  const orbitDir = ordinal % 9 === 1 || ordinal % 9 === 6 ? -1 : 1;
+  const orbitAngle = phase + orbitDir * (t * TAU
+    + 0.22 * (Math.sin(t * TAU + phase * 1.3) - Math.sin(phase * 1.3)));
+  const orbitSwell = 1 + 0.24 * Math.cos(orbitAngle - phase)
+    + 0.07 * Math.sin(2 * orbitAngle + phase);
   const cosmicOrbit = world === 'cosmic'
     ? {
-      x: 17 * Math.cos(t * TAU + phase),
-      y: 11 * Math.sin(t * TAU + phase),
+      x: orbitRx * orbitSwell * Math.cos(orbitAngle),
+      y: orbitRy * orbitSwell * Math.sin(orbitAngle),
     }
     : { x: 0, y: 0 };
   const finish = (): ElementMotion => {
@@ -73,8 +85,8 @@ export function posterElementMotion(
     if (world === 'cosmic') {
       // Orbit drift: each system travels a small ellipse,
       // moons and rings ride with it, sparkle by scale.
-      m.translateX = 20 * Math.cos(t * TAU + phase);
-      m.translateY = 13 * Math.sin(t * TAU + phase);
+      m.translateX = (orbitRx + 3) * orbitSwell * Math.cos(orbitAngle);
+      m.translateY = (orbitRy + 2) * orbitSwell * Math.sin(orbitAngle);
       m.scale = 1 + 0.09 * wave2;
     } else {
       // Bloom breathe: plants sway from their roots and roses

@@ -72,6 +72,6 @@ describe('v109 layout, no tap effect, neutral slider', () => {
   });
 
   it('service worker is v109', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });

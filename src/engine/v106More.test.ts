@@ -41,10 +41,10 @@ describe('v106 Cosmic deep and formation', () => {
   it('renderer carries deep surface, sky, Sun and craft detail', () => {
     const cosmic = read('../components/CosmicScene.tsx');
     for (const marker of [
-      'terminator', 'ember-glow', 'starlight-text',
+      'terminator', 'starlight-text',
       'galactic-core', 'milky-band',
       'StationCraft', 'ProbeCraft', 'cosmic-craft-summon',
-      'data-broken-star', 'data-sun-glimpse',
+      'data-sun-glimpse',
     ]) {
       expect(cosmic, marker).toContain(marker);
     }
@@ -82,6 +82,6 @@ describe('v106 Cosmic deep and formation', () => {
   });
 
   it('service worker is v106', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });

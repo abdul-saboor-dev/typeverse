@@ -36,10 +36,10 @@ describe('v89 constant wind and revolving', () => {
   it('Cosmic bodies revolve their full orbit at varied pace', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
     const periods = scene.systems.map(revolvePeriod);
-    expect(Math.min(...periods)).toBeGreaterThanOrEqual(4.8);
-    expect(Math.max(...periods)).toBeLessThanOrEqual(15);
+    expect(Math.min(...periods)).toBeGreaterThanOrEqual(12); // v112 calm majestic pace
+    expect(Math.max(...periods)).toBeLessThanOrEqual(42);
     expect(new Set(periods.map((p) => p.toFixed(1))).size).toBeGreaterThan(3);
-    expect(new Set(scene.systems.map(revolveDirection))).toEqual(new Set([1]));
+    expect(scene.systems.filter((s) => revolveDirection(s) === 1).length).toBeGreaterThan(scene.systems.length / 2);
     for (const system of scene.systems) {
       const start = revolvePoint(system, 0);
       expect(start.x).toBeCloseTo(system.body.x, 0);
@@ -64,6 +64,6 @@ describe('v89 constant wind and revolving', () => {
   });
 
   it('bumps the service worker cache to v89', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
   });
 });

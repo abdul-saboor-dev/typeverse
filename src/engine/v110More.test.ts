@@ -48,9 +48,8 @@ describe('v110 orbital weave, no grab, always revolving', () => {
       expect(new Set(scene.systems.map((s) => s.layer))).toEqual(
         new Set(['back', 'front']),
       );
-      // Every planet rides a large faint ellipse around its glyph.
-      expect(scene.systems.every((s) => s.orbitStyle === 'full')).toBe(true);
-      expect(scene.systems.every((s) => s.orbitRy > 90)).toBe(true);
+      // Every planet rides a large invisible orbit around its glyph.
+      expect(scene.systems.every((s) => s.orbitRy > 48)).toBe(true);
     }
     const scene = generateCosmicScene('Abdul Rasheed Talal', 42);
     expect(scene.systems.slice(0, 9).map((s) => s.planet)).toEqual([
@@ -83,7 +82,7 @@ describe('v110 orbital weave, no grab, always revolving', () => {
         const moved = Math.hypot(
           points[i].x - points[i - 1].x, points[i].y - points[i - 1].y,
         );
-        expect(moved, system.planet).toBeGreaterThan(6);
+        expect(moved, system.planet).toBeGreaterThan(3); // calm but visible since v112
       }
       // A full period returns home, half a period is opposite.
       const home = revolvePoint(system, 0);
@@ -130,7 +129,7 @@ describe('v110 orbital weave, no grab, always revolving', () => {
   });
 
   it('service worker is v110 and no em dashes in touched copy', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v112'");
     for (const source of [read('./cosmic.ts'), read('./world.ts'), read('../../README.md')]) {
       expect(source).not.toContain('\u2014');
       expect(source).not.toContain('\u2013');
