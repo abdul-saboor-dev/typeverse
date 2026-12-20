@@ -52,6 +52,6 @@ describe('v94 layout and typeface', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v116';");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v117';");
   });
 });

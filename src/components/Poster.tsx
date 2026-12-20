@@ -39,6 +39,7 @@ import {
 import { loopRecordingSupported, recordLoop } from '../engine/recordLoop';
 import { QUALITY_PROFILES, type QualityProfile } from '../engine/quality';
 import { astronautPlan, astronautPoseAt } from '../engine/astronaut';
+import { PaletteIcon } from './PaletteIcon';
 
 const EMPTY_GHOSTS: never[] = [];
 const EMPTY_POSES: never[] = [];
@@ -1375,14 +1376,7 @@ export function Poster({
                   }}
                   onClick={() => { setExportError(''); onBackgroundChange(id); }}
                 >
-                  <span
-                    className="poster-swatch"
-                    style={{
-                      background: `linear-gradient(135deg, ${option.page} 0 54%, ${option.dotFlower} 54% 80%, ${option.dotVine} 80% 100%)`,
-                      borderColor: 'rgba(0, 0, 0, 0.38)',
-                    }}
-                    aria-hidden="true"
-                  />
+                  <PaletteIcon option={option} world={world} className="poster-swatch" />
                 </button>
               );
             })}

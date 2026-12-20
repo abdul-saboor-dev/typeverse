@@ -39,6 +39,7 @@ import {
   type BackgroundId, type BackgroundMode,
 } from './themes/backgrounds';
 import { undoActionState, wordsActionState } from './engine/panel';
+import { PaletteIcon } from './components/PaletteIcon';
 import {
   QUALITY_PROFILES, browserQualitySignals, initialQualityTier,
   qualityDowngradeDecision, type QualityTier,
@@ -3703,14 +3704,7 @@ export default function App() {
                   }}
                   onClick={() => changeBackground(id)}
                 >
-                  <span
-                    className="dot-face"
-                    style={{
-                      background: `linear-gradient(135deg, ${option.page} 0 54%, ${option.dotFlower} 54% 80%, ${option.dotVine} 80% 100%)`,
-                      borderColor: 'rgba(0, 0, 0, 0.38)',
-                    }}
-                    aria-hidden="true"
-                  />
+                  <PaletteIcon option={option} world={state.world} className="dot-face" />
                 </button>
               );
             })}
