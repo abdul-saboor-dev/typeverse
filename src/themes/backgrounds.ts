@@ -61,6 +61,13 @@ export interface BackgroundTheme {
     roseGlow: string;
     leafGlow: string;
     pollen: string;
+    canopy: string;
+    foliageFar: string;
+    foliageNear: string;
+    sun: string;
+    soil: string;
+    petal: string;
+    ray: string;
   };
   /** Authored signature sky values where a palette has them.
    * Themed mode derives the same motif from palette roles for
@@ -148,6 +155,13 @@ export const BACKGROUNDS: Record<BackgroundId, BackgroundTheme> = {
       roseGlow: '#a51c12',
       leafGlow: '#31479e',
       pollen: '#ffd9c9',
+      canopy: '#1d0a10',
+      foliageFar: '#241016',
+      foliageNear: '#16070c',
+      sun: '#ffb59d',
+      soil: '#18080d',
+      petal: '#ff8a76',
+      ray: '#ffd9c9',
     },
   },
   paper: palette('paper', 'Paper', 'Warm paper, scarlet roses, deep blue vines',
@@ -240,14 +254,25 @@ export type ThemedSky = NonNullable<BackgroundTheme['sky']>;
 export function themedGarden(theme: BackgroundTheme): ThemedGarden {
   if (theme.garden) return theme.garden;
   const light = isLightColour(theme.page);
+  const horizon = light
+    ? mixHex(theme.page, theme.leaf, 0.06)
+    : mixHex(theme.page, theme.leaf, 0.2);
+  const pollen = light
+    ? mixHex(theme.flower, theme.text, 0.12)
+    : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.text);
   return {
     deep: light ? mixHex(theme.page, theme.text, 0.04) : mixHex(theme.page, '#000000', 0.52),
-    horizon: light
-      ? mixHex(theme.page, theme.leaf, 0.06)
-      : mixHex(theme.page, theme.flowerDeep, 0.22),
+    horizon,
     roseGlow: theme.flower,
     leafGlow: theme.vine,
-    pollen: light ? mixHex(theme.flower, theme.text, 0.12) : (relativeLuminance(theme.contour) > 0.12 ? theme.contour : theme.text),
+    pollen,
+    canopy: mixHex(theme.page, theme.leaf, light ? 0.1 : 0.26),
+    foliageFar: mixHex(theme.page, theme.leaf, light ? 0.15 : 0.34),
+    foliageNear: mixHex(theme.page, theme.leaf, light ? 0.22 : 0.46),
+    sun: mixHex(theme.contour, theme.flower, light ? 0.22 : 0.34),
+    soil: light ? mixHex(theme.page, theme.leaf, 0.13) : mixHex(horizon, '#000000', 0.38),
+    petal: mixHex(theme.flower, theme.contour, light ? 0.08 : 0.24),
+    ray: light ? mixHex(theme.page, theme.contour, 0.55) : pollen,
   };
 }
 
