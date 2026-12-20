@@ -52,33 +52,31 @@ describe('keep going v67', () => {
     expect(wrapForFrame('ABDUL SABOOR', '1:1')).toEqual(['ABDUL', 'SABOOR']);
   });
 
-  it('share links omit default and inactive style parameters', () => {
-    const original = encodeSharedState(
+  it('share links omit default crayon parameters and style segment', () => {
+    const plain = encodeSharedState(
       {
         text: 'hi', background: 'rose-noir', seed: 42,
-        style: 'original', styleParams: { spx: 20, crw: 0.018 },
+        style: 'crayon', styleParams: { crw: 0.028 },
       },
-      'https://example.test/typeverse/?style=crayon&spx=9&crw=0.03',
+      'https://example.test/typeverse/?style=cross-stitch&spx=9&crw=0.03',
     );
-    const originalParams = new URL(original).searchParams;
-    expect(originalParams.has('style')).toBe(false);
-    expect(originalParams.has('spx')).toBe(false);
-    expect(originalParams.has('crw')).toBe(false);
-    expect(decodeSharedState(original).style).toBe('original');
+    const plainParams = new URL(plain).searchParams;
+    expect(new URL(plain).pathname).toBe('/bloom/rose-noir');
+    expect(plainParams.has('style')).toBe(false);
+    expect(plainParams.has('spx')).toBe(false);
+    expect(plainParams.has('crw')).toBe(false);
+    expect(decodeSharedState(plain).style).toBe('crayon');
 
-    const stitch = encodeSharedState(
+    const weighted = encodeSharedState(
       {
         text: 'hi', background: 'rose-noir', seed: 42,
-        style: 'cross-stitch', styleParams: { spx: 12.5, crw: 0.03 },
+        style: 'crayon', styleParams: { crw: 0.03 },
       },
       'https://example.test/typeverse/',
     );
-    const stitchParams = new URL(stitch).searchParams;
-    expect(new URL(stitch).pathname).toBe('/bloom/rose-noir/cross-stitch');
-    expect(stitchParams.has('style')).toBe(false);
-    expect(stitchParams.get('spx')).toBe('12.5');
-    expect(stitchParams.has('crw')).toBe(false);
-    expect(decodeSharedState(stitch).styleParams?.spx).toBe(12.5);
+    expect(new URL(weighted).pathname).toBe('/bloom/rose-noir');
+    expect(new URL(weighted).searchParams.get('crw')).toBe('0.030');
+    expect(decodeSharedState(weighted).styleParams?.crw).toBe(0.03);
   });
 
   it('svg exports carry metadata and rasterise at target size', () => {
@@ -133,7 +131,7 @@ describe('keep going v67', () => {
     expect(indexHtml).toContain('hasOwnProperty.call(palettes, key)');
     expect(indexHtml).toContain("noir: '#170a0e'");
     expect(indexHtml).toContain("forest: '#133a2a'");
-    expect(worker).toContain("const CACHE = 'typeverse-v107'");
+    expect(worker).toContain("const CACHE = 'typeverse-v108'");
     expect(worker).toContain('matchCurrentFirst');
     expect(worker).toContain('connection.saveData');
     expect(readme).toContain('Bloom and Cosmic artwork');

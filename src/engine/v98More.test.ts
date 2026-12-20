@@ -33,7 +33,7 @@ describe('v98 slugs', () => {
       old,
     );
     expect(rewritten).toBe(
-      `${BASE}/bloom/butter/crayon/minimal/cormorant`
+      `${BASE}/bloom/butter/minimal/cormorant`
       + '?t=ABDUL+RASHEED+TALAL&seed=2766495091',
     );
     expect(decodeSharedState(rewritten)).toMatchObject({
@@ -57,7 +57,7 @@ describe('v98 slugs', () => {
               {
                 text: 'typeverse', seed: 7, world, background,
                 backgroundMode: 'minimal', style,
-                styleParams: { spx: 12.5, crw: 0.03 }, typeface,
+                styleParams: { crw: 0.03 }, typeface,
               },
               `${BASE}/`,
             );
@@ -102,10 +102,10 @@ describe('v98 slugs', () => {
     expect(decodeSharedState('/ember/ember-night/thread?t=hi'))
       .toMatchObject({
         world: 'cosmic', background: 'void-nebula',
-        style: 'original', retiredWorld: true, retiredStyle: true,
+        style: 'crayon', retiredWorld: true, retiredStyle: true,
       });
     expect(decodeSharedState('/neon-rain?t=hi').world).toBe('cosmic');
-    expect(decodeSharedState('/ocean/ink?t=hi').style).toBe('original');
+    expect(decodeSharedState('/ocean/ink?t=hi').style).toBe('crayon');
     const invalid = decodeSharedState('/bloom/banana?t=hi&seed=2');
     expect(invalid.slugInvalid).toBe(true);
     expect(invalid.text).toBe('hi');
@@ -141,8 +141,8 @@ describe('v98 slugs', () => {
     expect(html).toContain('href="/poster"');
     const sitemap = read('../../public/sitemap.xml');
     for (const path of ['/', '/bloom', '/cosmic', '/poster',
-      '/bloom/butter', '/cosmic/void-nebula', '/bloom/crayon',
-      '/cosmic/cross-stitch']) {
+      '/bloom/butter', '/cosmic/void-nebula', '/bloom/minimal',
+      '/cosmic/minimal']) {
       expect(sitemap).toContain(`<loc>${BASE}${path}</loc>`);
     }
     expect(read('../../public/robots.txt')).toContain('Allow: /');
@@ -151,8 +151,8 @@ describe('v98 slugs', () => {
     expect(manifest.shortcuts.map((s: { url: string }) => s.url))
       .toEqual(['/bloom', '/cosmic', '/poster']);
     expect(read('../../README.md')).toContain(
-      'https://typeverse-hazel.vercel.app/bloom/butter/crayon/minimal/cormorant',
+      '`/bloom/butter/minimal/cormorant`',
     );
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v108'");
   });
 });

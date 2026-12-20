@@ -123,11 +123,11 @@ describe('v64 comfort and performance leftovers', () => {
     expect(app).toContain('flushPendingStyle();');
   });
 
-  it('Poster focus, draft slider and reserved slot are wired', () => {
+  it('Poster focus and draft slider are wired', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('focusPosterWords');
     expect(poster).toContain('sliderDraft');
-    expect(poster).toContain('style-slider-slot');
+    expect(poster).toContain('poster-style-slider');
     expect(poster).toContain('onStyleGestureEnd');
     expect(poster).toContain('shareButtonRef');
   });

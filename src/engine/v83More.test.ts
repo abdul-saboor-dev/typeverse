@@ -100,10 +100,10 @@ describe('v83 more', () => {
       }
     }
     const cosmicScene = read('../components/CosmicScene.tsx');
-    expect(cosmicScene).toContain('mixHex(tone, theme.page, 0.07)');
+    expect(cosmicScene).toContain('crayonSaturate(tone)');
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v108'");
   });
 });

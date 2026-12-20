@@ -2734,7 +2734,7 @@ button:active:not(:disabled),
   .style-selected-name { display: none; }
 }
 
-/* Poster Look carries the same stitch/crayon slider as the
+/* Poster Look carries the same crayon slider as the
    stage, restyled for the dark panel instead of the palette. */
 .poster-style-slider {
   width: 100%;
@@ -3615,4 +3615,13 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     display: none !important;
     animation: none !important;
   }
+}
+
+/* Single crayon indicator where the style switcher used to sit. */
+.style-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  font: inherit;
 }

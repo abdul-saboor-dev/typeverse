@@ -2,7 +2,7 @@ import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, use
 import type { GhostLayer, SceneFit, StageViewBox } from './components/BloomScene';
 import type { CosmicGhostLayer } from './components/CosmicScene';
 import {
-  STYLE_GLYPHS, STYLE_LABELS, STYLE_ORDER, clampStyleParams,
+  STYLE_GLYPHS, STYLE_LABELS, clampStyleParams,
   sliderForStyle, sliderInputValue, sliderParamValue,
   type StyleMode, type StyleParams,
 } from './engine/styleModes';
@@ -381,7 +381,7 @@ function locationPathSearch(): string {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}), posterPreset: 'breathe', typeface: 'playfair', typefaceChosen: false };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'crayon', styleParams: clampStyleParams({}), posterPreset: 'breathe', typeface: 'playfair', typefaceChosen: false };
   }
   const shared = decodeSharedState(locationPathSearch());
   // A shared garden or Poster link always wins. Otherwise a
@@ -409,7 +409,7 @@ function initialState(): Snapshot {
     backgroundMode: shared.backgroundMode ?? draft?.backgroundMode ?? 'themed',
     prunedIds: (shared.text?.trim() ? shared.prunedIds : draft?.prunedIds) ?? [],
     world,
-    styleMode: hasStyleParams ? shared.style ?? 'original' : draft?.style ?? shared.style ?? 'original',
+    styleMode: hasStyleParams ? shared.style ?? 'crayon' : draft?.style ?? shared.style ?? 'crayon',
     styleParams: hasStyleParams ? shared.styleParams ?? clampStyleParams({}) : draft?.styleParams ?? shared.styleParams ?? clampStyleParams({}),
     posterPreset: shared.posterPreset ?? 'breathe',
     // A face the opening world does not offer (a legacy
@@ -470,7 +470,7 @@ export default function App() {
       return 'That typeface retired. Your words opened in Marcellus';
     }
     if (shared.retiredStyle) {
-      return 'That style retired. Your words opened in Original';
+      return 'That style retired. Your words opened in Crayon';
     }
     if (shared.slugInvalid) {
       return 'Part of that link could not be read. Your words opened in the closest look';
@@ -2658,7 +2658,7 @@ export default function App() {
     setCosmicGhosts([]);
     cancelPendingStyle();
     updateWithHistory({ ...state, styleMode: next }, 'style');
-    announce(`${STYLE_LABELS[next]} style selected${next === 'original' ? '' : '. Adjust its slider under the style choices'}`);
+    announce(`${STYLE_LABELS[next]} style selected. Adjust its slider under the style choices`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -2705,7 +2705,7 @@ export default function App() {
     posterEditHistoryRef.current = false;
     if (immediate) {
       cancelPendingStyle();
-      if (next.spx === styleParams.spx && next.crw === styleParams.crw) return;
+      if (next.crw === styleParams.crw) return;
       updateWithHistory({ ...state, styleParams: next });
       return;
     }
@@ -3670,20 +3670,10 @@ export default function App() {
           <div className="style-row">
             <div className="chrome-group chrome-group-right">
               <div className="segmented style-toggle" role="group" aria-label="Style">
-                {STYLE_ORDER.map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={styleMode === id}
-                    aria-label={`${STYLE_LABELS[id]} style`}
-                    title={`${STYLE_LABELS[id]} style${id === 'original' ? ': solid artwork, no slider' : ': slider appears below'}`}
-                    className={styleMode === id ? 'selected' : undefined}
-                    onClick={() => changeStyle(id)}
-                  >
-                    <span aria-hidden="true">{STYLE_GLYPHS[id]}</span>
-                    <span className="style-selected-name" data-selected={styleMode === id || undefined} aria-hidden="true">{id === 'cross-stitch' ? 'stitch' : id}</span>
-                  </button>
-                ))}
+                <span className="style-indicator" aria-label="Crayon style" title="Crayon style: solid wax, slider below">
+                  <span aria-hidden="true">{STYLE_GLYPHS.crayon}</span>
+                  <span className="style-selected-name" data-selected aria-hidden="true">crayon</span>
+                </span>
               </div>
             </div>
           </div>

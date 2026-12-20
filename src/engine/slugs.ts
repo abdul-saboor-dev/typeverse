@@ -9,20 +9,20 @@ import type { PosterPresetId } from './poster';
 
 /** Clean look slugs. Every segment names itself, so defaults
  * can be omitted anywhere and the path stays readable:
- *   /                                    Bloom Rose noir Original
+ *   /                                    Bloom Rose noir Crayon
  *   /cosmic                              Cosmic Void Nebula
- *   /bloom/butter/crayon/minimal/cormorant
- *   /cosmic/lagoon/cross-stitch/spectral/poster/gust
+ *   /bloom/butter/minimal/cormorant
+ *   /cosmic/lagoon/spectral/poster/gust
  * Text, seed, cuts and slider values stay in the query: they
  * are state, not look choices, and text belongs readable.
- * Canonical order is world, palette, style, background mode,
+ * Canonical order is world, palette, background mode,
  * typeface, poster, motion. Parsing accepts any order. */
 
 export const POSTER_MOTION_SLUGS: PosterPresetId[] = [
   'breathe', 'grow-wither', 'typed', 'gust', 'reach', 'scatter', 'visitor',
 ];
 
-const RETIRED_STYLES = new Set(['thread', 'ink', 'pen']);
+const RETIRED_STYLES = new Set(['original', 'cross-stitch', 'dotted', 'thread', 'ink', 'pen']);
 const LEGACY_PALETTES = new Set([
   'noir', 'forest', 'tomato', 'mono', 'ember-night', 'neon-alley', 'deep-reef',
 ]);
@@ -61,12 +61,11 @@ export function parseSlugPath(pathname: string): SlugLook {
     } else if ((BACKGROUND_ORDER as string[]).includes(segment)
       || LEGACY_PALETTES.has(segment)) {
       look.paletteToken = segment;
-    } else if (segment === 'original' || segment === 'cross-stitch'
-      || segment === 'crayon') {
-      look.style = segment;
+    } else if (segment === 'crayon') {
+      look.style = 'crayon';
       look.hasStyleToken = true;
     } else if (RETIRED_STYLES.has(segment)) {
-      look.style = 'original';
+      look.style = 'crayon';
       look.retiredStyle = true;
       look.hasStyleToken = true;
     } else if (segment === 'minimal' || segment === 'themed') {
@@ -112,7 +111,7 @@ export function slugPathForState(state: SlugState): string {
   if (state.backgroundChosen !== false && state.background) {
     segments.push(state.background);
   }
-  if (state.style && state.style !== 'original') segments.push(state.style);
+  // Crayon is the only style and stays implicit in slugs.
   if (state.backgroundMode === 'minimal') segments.push('minimal');
   if (state.typeface
     && (state.typefaceChosen || state.typeface !== signatureTypeface(world))) {

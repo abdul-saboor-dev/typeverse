@@ -63,6 +63,6 @@ describe('v107 Cosmic fix from screenshot rejection', () => {
   });
 
   it('service worker is v107', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v107'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v108'");
   });
 });

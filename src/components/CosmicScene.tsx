@@ -86,7 +86,6 @@ interface Paint {
   tones: string[];
   deepTones: string[];
   crayonW: number;
-  stitchCell: number;
   lightStage: boolean;
   star: string;
   signatureSky: boolean;
@@ -130,11 +129,11 @@ function resolvePaint(
   return {
     mode, uid,
     page: theme.page,
-    text: mode === 'crayon' && relativeLuminance(theme.page) < 0.1 ? '#ffffff' : theme.text,
-    orbit: mode === 'crayon' ? crayonSaturate(theme.vine) : theme.vine,
-    moon: mode === 'crayon' ? crayonSaturate(theme.leaf) : theme.leaf,
-    planet: mode === 'crayon' ? crayonSaturate(theme.flower) : theme.flower,
-    planetDeep: mode === 'crayon' ? crayonSaturate(theme.flowerDeep, 0.22) : theme.flowerDeep,
+    text: relativeLuminance(theme.page) < 0.1 ? '#ffffff' : theme.text,
+    orbit: crayonSaturate(theme.vine),
+    moon: crayonSaturate(theme.leaf),
+    planet: crayonSaturate(theme.flower),
+    planetDeep: crayonSaturate(theme.flowerDeep, 0.22),
     contour: theme.contour,
     // Four body variants from the palette roles only, so every
     // background remaps planets without inventing off-palette hues.
@@ -145,20 +144,14 @@ function resolvePaint(
       mixHex(theme.leaf, theme.vine, 0.3),
       mixHex(theme.flower, theme.flowerDeep, 0.22),
       mixHex(theme.leaf, theme.flower, 0.28),
-    ].map((tone) => (mode === 'crayon' ? crayonSaturate(tone)
-      : lightStage ? mixHex(tone, theme.page, 0.07) : tone)),
+    ].map((tone) => crayonSaturate(tone)),
     deepTones: [
       theme.flowerDeep,
       theme.leaf,
       mixHex(theme.flowerDeep, theme.leaf, 0.45),
       theme.flowerDeep,
-    ].map((tone) => (mode === 'crayon' ? crayonSaturate(tone, 0.22)
-      : lightStage ? mixHex(tone, theme.page, 0.04) : tone)),
+    ].map((tone) => crayonSaturate(tone, 0.22)),
     crayonW: crayonWidth(params.crw, fitScale),
-    // Smooth factor: a step at fitScale 0.6 re-gridded every
-    // stitch on one keystroke.
-    stitchCell: (X_HEIGHT / params.spx) * 1.9
-      * Math.min(1.45, Math.max(1, 0.87 / Math.max(0.2, fitScale))),
     lightStage,
     star: lightStage ? mixHex(theme.vine, theme.page, 0.35) : theme.contour,
     signatureSky: Boolean(theme.sky),
@@ -218,16 +211,11 @@ function orbitMotionStyle(
 }
 
 function bodyFill(paint: Paint, system?: CosmicSystem): string {
-  if (paint.mode === 'cross-stitch') return `url(#${paint.uid}-stitch-planet)`;
   return `url(#${paint.uid}-planet-${system?.tone ?? 0})`;
 }
 
 function bodyStroke(paint: Paint): { stroke: string; strokeWidth: number } {
-  if (paint.mode === 'cross-stitch') {
-    return { stroke: `url(#${paint.uid}-stitch-planet)`, strokeWidth: paint.stitchCell * 0.66 };
-  }
-  if (paint.mode === 'crayon') return { stroke: paint.planet, strokeWidth: paint.crayonW * 0.6 };
-  return { stroke: 'none', strokeWidth: 0 };
+  return { stroke: paint.planet, strokeWidth: paint.crayonW * 0.6 };
 }
 
 /** Natural planet colours, held across every Cosmic
@@ -335,8 +323,7 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
           ))}
         </g>
       )}
-      <circle r={f(r)} fill={base} stroke={paint.mode === 'cross-stitch' ? `url(#${paint.uid}-stitch-planet)` : 'none'}
-        strokeWidth={paint.stitchCell * 0.5} filter={rough} />
+      <circle r={f(r)} fill={base} stroke="none" filter={rough} />
       <clipPath id={clipId}><circle r={f(r)} /></clipPath>
       <g clipPath={`url(#${clipId})`}>
         <g className={drift}>
@@ -506,11 +493,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
     ? Math.max(-3, Math.min(3, (pull.x * 0.018) + (pull.y * 0.008)))
     : 0;
   const delay = Math.min(12, Math.max(0, system.characterIndex - birthStartIndex)) * 75;
-  const orbitPaint = paint.mode === 'cross-stitch'
-    ? { stroke: `url(#${paint.uid}-stitch-orbit)`, strokeWidth: Math.max(2.4, paint.stitchCell * 0.55) }
-    : paint.mode === 'crayon'
-        ? { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.6 }
-        : { stroke: paint.orbit, strokeWidth: 3.3 * (0.35 + 100 / 154) };
+  const orbitPaint = { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.6 };
   const showBody = (part === 'front') === (system.layer === 'front');
   return (
     <g
@@ -845,8 +828,7 @@ const CosmicBackdrop = memo(function CosmicBackdrop({ paint, viewBox, seed, band
     cosmicSkyCache.set(skyKey, sky);
   }
   const { stars, galaxies } = sky;
-  const styleFactor = paint.mode === 'cross-stitch' ? 0.38
-      : paint.mode === 'crayon' ? 0.72 : 0.86;
+  const styleFactor = 0.72;
   const strength = (paint.signatureSky ? 0.5 : 0.36)
     * (paint.lightStage ? 0.58 : 1) * styleFactor
     * (0.25 + 100 / 133);
@@ -1031,7 +1013,7 @@ const CosmicTapRipples = memo(function CosmicTapRipples({ ripples, paint }: { ri
 export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function CosmicScene(
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
-    caretStill, hideCaret, showCaret, caretDim, styleMode = 'original', typeface = 'playfair',
+    caretStill, hideCaret, showCaret, caretDim, styleMode = 'crayon', typeface = 'playfair',
     styleParams = DEFAULT_STYLE_PARAMS, gravityWell = null,
     craftVisitor = false, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     tapRipples = [],
@@ -1178,10 +1160,6 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   const caretAnchor = scene.anchors[scene.anchors.length - 1];
   const caretX = caretAnchor ? caretAnchor.x + (caretAnchor.direction === 'rtl' ? -caretAnchor.width / 2 - 10 : caretAnchor.width / 2 + 10) : 0;
   const caretY = caretAnchor?.y ?? 0;
-  const stitch = (color: string) => (
-    <path d={`M ${f(paint.stitchCell * 0.12)} ${f(paint.stitchCell * 0.12)} L ${f(paint.stitchCell * 0.88)} ${f(paint.stitchCell * 0.88)} M ${f(paint.stitchCell * 0.88)} ${f(paint.stitchCell * 0.12)} L ${f(paint.stitchCell * 0.12)} ${f(paint.stitchCell * 0.88)}`}
-      stroke={color} strokeWidth={Math.max(0.9, paint.stitchCell * 0.34)} strokeLinecap="round" fill="none" />
-  );
   const modeFor = (id: string) => (stillIds.has(id) ? 'still' as const : 'grow' as const);
 
   return (
@@ -1198,33 +1176,12 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       aria-label={artwork && !decorative ? (displayText ? `Cosmic system spelling ${displayText}` : 'Empty orbit, type a word') : undefined}
       xmlns="http://www.w3.org/2000/svg"
       style={{
-        ...(paint.mode === 'cross-stitch' ? { shapeRendering: 'crispEdges' as const } : {}),
         ['--drift-x' as string]: `${6 * controls.drift / 100}px`,
         ['--drift-y' as string]: `${7 * controls.drift / 100}px`,
         ['--drift-rot' as string]: `${0.8 * controls.drift / 100}deg`,
       } as React.CSSProperties}
     >
       <defs>
-        {paint.mode === 'cross-stitch' && (<>
-        <pattern id={`${uid}-stitch-planet`} width={paint.stitchCell} height={paint.stitchCell} patternUnits="userSpaceOnUse">
-          {stitch(paint.planet)}
-        </pattern>
-        <pattern id={`${uid}-stitch-orbit`} width={paint.stitchCell} height={paint.stitchCell} patternUnits="userSpaceOnUse">
-          {stitch(paint.orbit)}
-        </pattern>
-        <pattern id={`${uid}-stitch-text`} width={paint.stitchCell} height={paint.stitchCell} patternUnits="userSpaceOnUse">
-          {stitch(paint.text)}
-        </pattern>
-        <pattern id={`${uid}-stitch-contour`} width={paint.stitchCell} height={paint.stitchCell} patternUnits="userSpaceOnUse">
-          {stitch(paint.contour)}
-        </pattern>
-        <pattern id={`${uid}-stitch-moon`} width={paint.stitchCell} height={paint.stitchCell} patternUnits="userSpaceOnUse">
-          {stitch(paint.contour)}
-        </pattern>
-        <pattern id={`${uid}-aida`} width={paint.stitchCell} height={paint.stitchCell} patternUnits="userSpaceOnUse">
-          <circle cx={paint.stitchCell / 2} cy={paint.stitchCell / 2} r={Math.max(0.55, paint.stitchCell * 0.07)} fill={paint.text} opacity="0.3" />
-        </pattern>
-        </>)}
         {paint.tones.map((tone, i) => (
           <radialGradient key={tone + i} id={`${uid}-nebula-${i}`}>
             <stop offset="0%" stopColor={tone} stopOpacity={paint.lightStage ? 0.34 : 0.42} />
@@ -1352,9 +1309,6 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <CosmicBackdrop paint={paint} viewBox={backdropViewBox} seed={scene.seed}
           band={backdrop === 'band'} index={backdropIndex} />
       )}
-      {paint.mode === 'cross-stitch' && backdrop !== 'none' && (
-        <rect x={viewBox.x} y={backdrop === 'frame' && backdropFrame ? -backdropFrame.top : viewBox.y} width={viewBox.width} height={backdrop === 'frame' && backdropFrame ? backdropFrame.height : viewBox.height} fill={`url(#${uid}-aida)`} data-layer="backdrop" />
-      )}
       {shootingStars && artwork && (
         <g aria-hidden="true" data-export-ignore="true" data-shooting-stars="true">
           {[0, 1].map((slot) => (
@@ -1468,7 +1422,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           // their plants on wrap reflow.
           const transform = `translate(${f(anchor.x)}px, ${f(anchor.y)}px)`;
           const glyphScale = `scale(${fit.condense}, ${glyphY})`;
-          if (paint.mode === 'crayon') {
+          {
             return (
               <g key={anchor.index} aria-hidden="true" style={{ transform }}><g style={{ transform: glyphScale, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
                 <text {...common} x={-paint.crayonW * 0.22} y={paint.crayonW * 0.15} fill={paint.text} stroke={paint.text}
@@ -1479,25 +1433,6 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
               </g></g>
             );
           }
-          const textPaint = paint.mode === 'cross-stitch'
-            ? { fill: `url(#${uid}-stitch-text)`, stroke: `url(#${uid}-stitch-text)`, strokeWidth: paint.stitchCell * 0.58 }
-            : { fill: `url(#${uid}-starlight-text)`, stroke: 'none', strokeWidth: 0 };
-          return (
-            <g key={anchor.index} aria-hidden="true" style={{ transform }}>
-              <g style={{ transform: glyphScale, transition: 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)' }}>
-              {paint.mode === 'original' && (
-                <>
-                  {/* Quiet halo lifts glyphs off the busy sky. */}
-                  <text {...common} fill="none" stroke={paint.sky.deep} strokeWidth="7"
-                    opacity={paint.lightStage ? 0.18 : 0.42}>{glyph}</text>
-                  <text {...common} fill="none" stroke={paint.orbit} strokeWidth="2.4"
-                    opacity={paint.lightStage ? 0.16 : 0.34}>{glyph}</text>
-                </>
-              )}
-              <text {...common} {...textPaint}>{glyph}</text>
-              </g>
-            </g>
-          );
         })}
         <g aria-hidden="true">
           {scene.systems.map((system) => (
