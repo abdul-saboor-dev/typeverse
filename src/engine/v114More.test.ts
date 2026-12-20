@@ -144,6 +144,6 @@ describe('v114 Bloom themed garden background', () => {
 
   it('bumps the service worker to v114', () => {
     expect(readFileSync('public/sw.js', 'utf8'))
-      .toContain("const CACHE = 'typeverse-v123'");
+      .toContain("const CACHE = 'typeverse-v124'");
   });
 });

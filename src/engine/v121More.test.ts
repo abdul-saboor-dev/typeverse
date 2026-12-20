@@ -34,21 +34,15 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 const heads = (text = 'bloom garden') => generateBloomScene(text, 7).plants
   .reduce((sum, plant) => sum + (plant.flower ? 1 : 0) + plant.extraHeads.length, 0);
 
-describe('v121 flower structure', () => {
-  it('every rose head carries layered petals, sepal cup and spiral centre', () => {
+describe('v121 flower structure, superseded by v124 scalloped rose', () => {
+  it('every rose head is a scalloped head with thin swirl and lower wave', () => {
     const html = markup('rose-noir');
     const total = heads();
     expect(total).toBeGreaterThan(4);
-    expect(count(html, 'data-petal="shade"')).toBe(total);
-    expect(count(html, 'data-petal="lit"')).toBe(total);
-    expect(count(html, 'data-petal="inner"')).toBe(total);
-    expect(count(html, 'data-rose-centre="true"')).toBe(total);
-    // Sepals on heads plus buds, so at least one per head.
-    expect(count(html, 'data-sepal="true"')).toBeGreaterThanOrEqual(total);
-    // Petal paths hold one wedge per lobe, combined per layer.
-    const shade = html.match(/data-petal="shade" d="([^"]+)"/)?.[1] ?? '';
-    expect(count(shade, 'M ')).toBeGreaterThanOrEqual(2);
-    expect(shade).not.toMatch(/NaN|Infinity/);
+    expect(count(html, 'data-rose="scalloped"')).toBe(total);
+    expect(count(html, 'data-swirl="true"')).toBe(total);
+    expect(count(html, 'data-lower-contour="true"')).toBe(total);
+    expect(html).not.toContain('data-petal=');
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 
@@ -62,16 +56,16 @@ describe('v121 flower structure', () => {
   it('structure holds on every Bloom palette, light and dark', () => {
     for (const palette of WORLD_PALETTES.bloom) {
       const html = markup(palette);
-      expect(count(html, 'data-petal="inner"'), palette).toBe(heads());
+      expect(count(html, 'data-rose="scalloped"'), palette).toBe(heads());
       expect(html, palette).not.toMatch(/NaN|Infinity/);
     }
   });
 
-  it('low tier keeps petal structure but drops shadow and vein detail', () => {
+  it('low tier keeps scalloped structure but drops shadow and vein detail', () => {
     const low = markup('rose-noir', 'low');
     const high = markup('rose-noir', 'high');
-    expect(count(low, 'data-petal="shade"')).toBe(heads());
-    expect(count(low, 'data-sepal="true"')).toBeGreaterThanOrEqual(heads());
+    expect(count(low, 'data-rose="scalloped"')).toBe(heads());
+    expect(count(low, 'data-swirl="true"')).toBe(heads());
     expect(low).not.toContain('data-artwork-shadow');
     expect(low).not.toContain('data-leaf-veins');
     expect(low).not.toContain('data-leaf-fold');
@@ -82,7 +76,7 @@ describe('v121 flower structure', () => {
   it('long phrases stay finite with structure on every head', () => {
     const text = 'muhammad arsalan mughal ansari and baloch';
     const html = markup('paper', 'balanced', text);
-    expect(count(html, 'data-petal="lit"')).toBe(heads(text));
+    expect(count(html, 'data-rose="scalloped"')).toBe(heads(text));
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 });
