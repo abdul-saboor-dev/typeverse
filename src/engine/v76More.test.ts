@@ -59,7 +59,7 @@ describe('v76 more', () => {
     const app = read('../App.tsx');
     expect(app).toContain('if (event.buttons === 0)');
     expect(app).toContain('Math.min(48, Math.max(1, Math.ceil(segment / 10)))');
-    expect(app).toContain('.chrome-top, .background-controls');
+    expect(app).toContain('.chrome-top, .dock');
     // Prune runner in ab, delete endpoint, retype ac: fresh runner.
     expect(livePrunedIds(['runner-7-0'], 'ab', 'a', 7)).toEqual([]);
     expect(livePrunedIds(['runner-7-0'], 'ab', 'abc', 7)).toEqual(['runner-7-0']);
@@ -100,6 +100,6 @@ describe('v76 more', () => {
     const app = read('../App.tsx');
     expect(app).toContain('setGhosts(dropLive)');
     expect(app).toContain('if (ordinal < letters.length - 1)');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v108'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v109'");
   });
 });

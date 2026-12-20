@@ -17,10 +17,10 @@ const fit = { scale: 0.5, tx: 100, ty: 300, condense: 1, capSquash: 1 };
 describe('v108 crayon only', () => {
   it('offers crayon only, with its slider, in both worlds', () => {
     expect(STYLE_ORDER).toEqual(['crayon']);
-    expect(sliderForStyle('crayon').label).toBe('Crayon');
+    expect(sliderForStyle('crayon').label).toBe('Weight');
     for (const source of [read('../App.tsx'), read('../components/Poster.tsx')]) {
-      expect(source).toContain('style-indicator');
-      expect(source).toContain('Crayon style');
+      expect(source).not.toContain('style-indicator');
+      expect(source).not.toContain('Crayon');
       expect(source).not.toContain('Cross-stitch');
       expect(source).not.toContain('Original style');
     }
@@ -81,7 +81,7 @@ describe('v108 crayon only', () => {
     expect(read('../../public/sitemap.xml')).not.toContain('cross-stitch');
     expect(read('../../public/sitemap.xml')).not.toContain('/crayon');
     expect(read('../../index.html')).not.toContain('cross-stitch');
-    expect(read('../../README.md')).toContain('drawn in **Crayon** only');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v108'");
+    expect(read('../../README.md')).not.toContain('Crayon');
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v109'");
   });
 });

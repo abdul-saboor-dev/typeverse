@@ -144,7 +144,7 @@ describe('v64 comfort and performance leftovers', () => {
     expect(app).toContain('data-palette-id={id}');
     expect(app).toContain('tabIndex={selected ? 0 : -1}');
     expect(app).toContain('inert={helpOpen || exportOpen || undefined}');
-    expect(app).toContain('style-slider-slot');
+    expect(app).toContain('dock-slider-row');
     expect(read('../components/Poster.tsx')).toContain('data-palette-id={id}');
   });
 });

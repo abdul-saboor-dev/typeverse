@@ -42,14 +42,14 @@ export function hintForWorldStyle(world: WorldId, _style: StyleMode, compact = f
     const verb = 'rubs out';
     // Phones need a tap before the keyboard exists, so the
     // compact hint leads with it and stays one line.
-    if (compact) return 'tap, type to grow · tap a rose · drag prune · enter clears';
-    return `type a word to grow · tap a rose · drag to prune · backspace ${verb} · enter clears`;
+    if (compact) return 'tap, type to grow · drag prune · enter clears';
+    return `type a word to grow · drag to prune · backspace ${verb} · enter clears`;
   }
   const verb = 'rubs out';
   // Phones get the short form so the hint stays one line above
   // the dock; the full verbs live in the aria label.
-  if (compact) return 'tap, type to orbit · tap a planet · drag gravity · enter clears';
-  return `type a word to orbit · tap a planet · drag bends gravity · backspace ${verb} · enter clears`;
+  if (compact) return 'tap, type to orbit · drag gravity · enter clears';
+  return `type a word to orbit · drag bends gravity · backspace ${verb} · enter clears`;
 }
 
 /** After the first word the empty stage only needs the

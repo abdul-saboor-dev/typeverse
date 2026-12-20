@@ -22,7 +22,7 @@ import {
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
 import {
-  DEFAULT_STYLE_PARAMS, STYLE_LABELS, clampStyleParams,
+  DEFAULT_STYLE_PARAMS, clampStyleParams,
   sliderForStyle, sliderInputValue, sliderParamValue,
   type StyleMode, type StyleParams,
 } from '../engine/styleModes';
@@ -1139,9 +1139,6 @@ export function Poster({
           <div className="segmented poster-choice-row" role="group" aria-label="World">
             <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
             <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
-          </div>
-          <div className="segmented poster-choice-row" role="group" aria-label="Style">
-            <span className="style-indicator" aria-label="Crayon style" title="Crayon style">{STYLE_LABELS.crayon}</span>
           </div>
           <div className="poster-typeface-bar" role="group" aria-label="Typeface">
             {WORLD_TYPEFACES[world].map((id) => (
