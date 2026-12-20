@@ -35,7 +35,7 @@ describe('Cosmic scene', () => {
     expect(gap.tails.some((tail) => tail.gapMoon)).toBe(true);
     const bridged = generateCosmicScene('bloom g', 5);
     expect(bridged.systems).toHaveLength(6);
-    expect(bridged.links).toHaveLength(0); // v107: no connecting lines
+    expect('links' in bridged).toBe(false); // no connecting lines, dead code removed v120
     expect(bridged.tails.some((tail) => tail.gapMoon)).toBe(false);
   });
 
@@ -49,14 +49,10 @@ describe('Cosmic scene', () => {
       .map((s) => s.planet)).toEqual(['saturn', 'uranus']);
   });
 
-  it('wraps on narrow stages without cross-line constellation links', () => {
+  it('wraps on narrow stages without connecting links', () => {
     const scene = generateCosmicScene('ABDUL SABOOR', 11, undefined, 980);
     expect(scene.lineCount).toBeGreaterThan(1);
-    for (const link of scene.links) {
-      const from = scene.anchors[link.fromIndex];
-      const to = scene.anchors[link.toIndex];
-      expect(from.y).toBe(to.y);
-    }
+    expect('links' in scene).toBe(false);
   });
 
 });

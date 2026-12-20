@@ -25,7 +25,7 @@ describe('v89 constant wind and revolving', () => {
     // It actually moves over time.
     expect(windSway(2, 0, 0).deg).not.toBeCloseTo(windSway(2, 0, 1.1).deg, 1);
     const bloom = read('../components/BloomScene.tsx');
-    expect(bloom).toContain('plant.characterIndex * 0.44');
+    expect(bloom).toContain('plant.characterIndex * 0.355');
     expect(bloom).toContain('leaf-wind');
     const css = read('../styles.css');
     expect(css).toContain('@keyframes garden-sway');
@@ -64,6 +64,6 @@ describe('v89 constant wind and revolving', () => {
   });
 
   it('bumps the service worker cache to v89', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

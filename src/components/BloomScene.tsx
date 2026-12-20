@@ -13,7 +13,7 @@ import {
   type RunnerNode,
   type RunnerSegment,
 } from '../engine/scene';
-import { isLightColour, relativeLuminance, themedGarden, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
+import { isLightColour, relativeLuminance, themedGarden, artworkSeparation, type BackgroundMode, type BackgroundTheme } from '../themes/backgrounds';
 import { DEFAULT_STYLE_PARAMS, crayonSaturate, crayonWidth, paintScale, type StyleMode, type StyleParams } from '../engine/styleModes';
 import { TYPEFACES, type TypefaceId } from '../engine/typefaces';
 import {
@@ -118,6 +118,9 @@ interface RenderStyle {
   flower: string;
   flowerDeep: string;
   contour: string;
+  rim: string;
+  shadow: string;
+  shadowOpacity: number;
   vein: string;
   fitScale: number;
   /** Stroke widths in local units. */
@@ -148,6 +151,7 @@ function resolveRenderStyle(
     page: theme.page, text: theme.text, vine: theme.vine,
     leaf: theme.leaf, flower: theme.flower,
     flowerDeep: theme.flowerDeep, contour: theme.contour,
+    ...artworkSeparation(theme),
     vein: shade(theme.leaf, 0.5),
     fitScale,
     crayonW: crayonWidth(params.crw, fitScale),
@@ -168,7 +172,7 @@ function resolveRenderStyle(
 }
 
 function stemPaint(rs: RenderStyle, _width: number) {
-  return { stroke: rs.vine, strokeWidth: rs.crayonW * 0.62, strokeDasharray: undefined };
+  return { stroke: rs.vine, strokeWidth: rs.crayonW * 0.72, strokeDasharray: undefined };
 }
 
 const f = (n: number) => n.toFixed(1);
@@ -338,21 +342,27 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
         className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
         style={headMotionStyle(rs, mode, birthDelay, direction)}
       >
-        {rs.quality.tier !== 'low' && (
-          <path
-            d={headPath}
-            transform={`translate(${f(radius * 0.05)} ${f(radius * 0.07)}) scale(0.97)`}
-            fill={rs.flowerDeep}
-            opacity="0.55"
-            filter={rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
-          />
-        )}
+        {rs.quality.tier !== 'low' && <path
+          data-artwork-shadow="true"
+          d={headPath}
+          transform={`translate(${f(radius * 0.07)} ${f(radius * 0.1)}) scale(0.98)`}
+          fill={rs.shadow}
+          opacity={rs.shadowOpacity}
+        />}
+        <path
+          d={headPath}
+          transform={`translate(${f(radius * 0.05)} ${f(radius * 0.07)}) scale(0.97)`}
+          fill={rs.flowerDeep}
+          opacity="0.72"
+          filter={rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
+        />
         <path
           d={headPath}
           fill={rs.flower}
           fillOpacity={1}
-          stroke={rs.flower}
-          strokeWidth={rs.crayonW * 0.6}
+          stroke={rs.rim}
+          strokeOpacity={0.55}
+          strokeWidth={rs.crayonW * 0.42}
           filter={rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
         />
         {/* Crayon fills the rose with saturated scribble layers. */}
@@ -419,12 +429,16 @@ function LeafShape({ length, theme, rs, compact = false, phase = 0 }: { length: 
     <>
       {/* Flat vine colour with one hairline centre vein cut in the
           stage colour, so no extra navy hue enters the palette. */}
+      {rs.quality.tier !== 'low' && <path data-artwork-shadow="true" d={blade}
+        transform={`translate(${f(l * 0.035)} ${f(l * 0.045)})`}
+        fill={rs.shadow} opacity={rs.shadowOpacity * 0.8} />}
       <path
         d={blade}
         fill={Math.sin(phase) > 0 ? rs.leaf : rs.vine}
         fillOpacity={1}
-        stroke={rs.leaf}
-        strokeWidth={rs.crayonW * 0.55}
+        stroke={rs.rim}
+        strokeOpacity={0.5}
+        strokeWidth={rs.crayonW * 0.4}
       />
       <path d={blade} fill={`url(#${rs.uid}-crayon-grain)`} />
       {rs.quality.tier !== 'low' && <path
@@ -491,8 +505,9 @@ const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride }
           d={`M ${f(l * 0.04)} ${f(l * 0.36)} C ${f(-l * 0.46)} ${f(l * 0.12)}, ${f(-l * 0.48)} ${f(-l * 0.14)}, ${f(-l * 0.34)} ${f(-l * 0.36)} C ${f(-l * 0.26)} ${f(-l * 0.55)}, ${f(-l * 0.08)} ${f(-l * 0.42)}, ${f(l * 0.07)} ${f(-l * 0.64)} C ${f(l * 0.14)} ${f(-l * 0.46)}, ${f(l * 0.24)} ${f(-l * 0.5)}, ${f(l * 0.29)} ${f(-l * 0.3)} C ${f(l * 0.36)} ${f(-l * 0.1)}, ${f(l * 0.32)} ${f(l * 0.16)}, ${f(l * 0.04)} ${f(l * 0.36)} Z`}
           fill={rs.flower}
           fillOpacity={1}
-          stroke={rs.flower}
-          strokeWidth={rs.crayonW}
+          stroke={rs.rim}
+          strokeOpacity={0.55}
+          strokeWidth={rs.crayonW * 0.5}
         />
       </g>
     </g>
@@ -529,8 +544,11 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
         style={rs.controls.sway > 0 ? {
           // Travelling wind wave: delay steps along the word so
           // the gust passes letter to letter (windSway maths).
-          animationDuration: `${(3.1 + (plant.swayDuration - 3.8) * 0.5) * 100 / rs.controls.sway}s`,
-          animationDelay: `${-(plant.characterIndex * 0.44 + plant.phase * 0.13) * 100 / rs.controls.sway}s`,
+          // One shared period for every plant, phase from the
+          // windSway maths (0.62 rad per letter). Per-plant
+          // periods drifted the travelling wave apart over time.
+          animationDuration: `${3.6 * 100 / rs.controls.sway}s`,
+          animationDelay: `${-(plant.characterIndex * 0.355 - plant.phase * 0.103) * 100 / rs.controls.sway}s`,
         } : { animationName: 'none' }}
       >
         {showBack && (
@@ -810,7 +828,7 @@ const BloomBackdrop = memo(function BloomBackdrop({ theme, rs, viewBox, band, in
   }
   const garden = themedGarden(theme);
   const lightStage = isLightColour(rs.page);
-  const strength = (band ? 0.6 : 1) * (lightStage ? 0.72 : 1);
+  const strength = (band ? 0.55 : 0.88) * (lightStage ? 0.66 : 1);
   const shift = (index % 3 - 1) * w * 0.04;
   const low = quality.tier === 'low';
   const sunX = x + w * 0.84 + shift;

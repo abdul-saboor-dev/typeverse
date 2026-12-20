@@ -1,7 +1,6 @@
 import { forwardRef, memo, useEffect, useId, useMemo, useRef } from 'react';
 import { X_HEIGHT, glyphRuns } from '../engine/scene';
 import {
-  constellationPath,
   revolveDirection,
   revolvePeriod,
   revolvePoint,
@@ -380,12 +379,12 @@ function PlanetBody({ system, paint, mode = 'still' }: { system: CosmicSystem; p
       </g>
       {paint.mode === 'crayon' && <circle r={f(r)} fill={`url(#${paint.uid}-crayon-grain)`} />}
       {/* Thin dark edge seats the disc in space, no halo. */}
-      <circle r={f(r * 0.995)} fill="none" stroke={deep}
-        strokeOpacity={paint.lightStage ? 0.28 : 0.5}
-        strokeWidth={Math.max(1.1, r * 0.035)} />
+      <circle data-planet-edge="true" r={f(r * 0.995)} fill="none" stroke={deep}
+        strokeOpacity={paint.lightStage ? 0.48 : 0.74}
+        strokeWidth={Math.max(1.4, r * 0.052)} />
       {/* Lit limb on the sunward side only. */}
       <path d={`M ${f(-r * 0.72)} ${f(-r * 0.68)} A ${f(r)} ${f(r)} 0 0 0 ${f(-r * 0.72)} ${f(r * 0.68)}`}
-        fill="none" stroke={light} strokeOpacity="0.75"
+        fill="none" stroke={light} strokeOpacity="0.92"
         strokeWidth={Math.max(1.6, r * 0.055)} strokeLinecap="round" />
       {ring && (
         <g transform={`rotate(${f(system.ringTilt)})`}>
@@ -414,15 +413,6 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, birth
   const showBody = (part === 'front') === (system.layer === 'front');
   return (
     <g data-growth-id={system.id}>
-      {part === 'back' && (
-        <>
-          {thinParticles(system.sparks, paint.quality.particleScale).map((spark, i) => (
-            <Sparkle key={i} x={spark.x} y={spark.y} size={spark.size}
-              fill={paint.contour} phase={spark.phase} twinkle={paint.controls.twinkle}
-              still={mode !== 'grow' || paint.quality.tier === 'low'} />
-          ))}
-        </>
-      )}
       {showBody && (
         <g
           data-revolve={system.id}
@@ -1057,18 +1047,21 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   // disappear tiny and soft. Poster preview compresses the
   // journey into its 7s loop. Reduced motion never runs it.
   const astronautSummonStart = useRef<{ key: number; at: number } | null>(null);
+  // Ambient epoch survives effect restarts (summons, quality
+  // changes): resetting it replayed or skipped appearances.
+  const astronautEpochRef = useRef<number | null>(null);
   useEffect(() => {
     if ((!shootingStars && !craftVisitor) || typeof window === 'undefined') return undefined;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     let raf = 0;
-    let start = performance.now();
+    if (astronautEpochRef.current === null) astronautEpochRef.current = performance.now();
     let pausedAt = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       const svg = svgRef.current;
       if (!svg || document.hidden) return;
       const box = viewBoxRef.current;
-      const elapsed = (now - start) / 1000;
+      const elapsed = (now - (astronautEpochRef.current ?? now)) / 1000;
       svg.querySelectorAll<SVGGElement>('[data-astronaut-drift]').forEach((node) => {
         let plan = null as ReturnType<typeof astronautPlan> | null;
         let progress = 0;
@@ -1100,7 +1093,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
     const onVisibility = () => {
       if (document.hidden) { pausedAt = performance.now(); }
       else if (pausedAt) {
-        start += performance.now() - pausedAt;
+        if (astronautEpochRef.current !== null) astronautEpochRef.current += performance.now() - pausedAt;
         if (astronautSummonStart.current) astronautSummonStart.current.at += performance.now() - pausedAt;
         pausedAt = 0;
       }
@@ -1332,11 +1325,11 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           {scene.tails.filter((tail) => tail.gapMoon).map((tail) => (
             <g key={tail.id} data-growth-id={tail.id}>
               {tail.gapMoon ? (
-                <g transform={`translate(${f(tail.gapMoon.x)} ${f(tail.gapMoon.y)})`}>
+                <g transform={`translate(${f(tail.gapMoon.x)} ${f(tail.gapMoon.y)})`}><g className="cosmic-gap-moon">
                   <circle r="17" fill={paint.contour}
                     stroke={paint.moon} strokeWidth="2.4" />
                   <circle cx="5" cy="-4" r="4.5" fill="none" stroke={paint.moon} strokeOpacity="0.7" strokeWidth="2" />
-                </g>
+                </g></g>
               ) : (
                 <g transform={`translate(${f(tail.head.x)} ${f(tail.head.y)}) rotate(${f(tail.headAngle)})`}>
                   <path d="M 0 0 L -64 -14 M 0 0 L -82 1 M 0 0 L -58 17" stroke={`url(#${uid}-gap-tail)`}
@@ -1407,7 +1400,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       {ghosts.map((ghost) => (
         <g key={ghost.key} aria-hidden="true" data-export-ignore="true" data-ghost="true"
           transform={`translate(${f(ghost.fit.tx)} ${f(ghost.fit.ty)}) scale(${ghost.fit.scale})`}>
-          {/* Links and tails retract with their system instead of
+          {/* Tails retract with their system instead of
               popping out while the planets collapse. */}
           {ghost.scene.tails.filter((tail) => ghost.ids.has(tail.id)).map((tail) => (
             <g key={tail.id} data-growth-id={tail.id}>

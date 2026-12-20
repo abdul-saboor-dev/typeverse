@@ -25,7 +25,7 @@ describe('v107 Cosmic fix from screenshot rejection', () => {
     expect(companions.every((c) => c.kind !== 'moon')).toBe(true);
     expect(scene.systems.reduce((n, s) => n + s.moons.length, 0)).toBe(4);
     // No connecting lines anywhere.
-    expect(scene.links).toHaveLength(0);
+    expect('links' in scene).toBe(false);
   });
 
   it('renderer: small Sun glimpse, no halo, no lines, no broken star', () => {
@@ -65,6 +65,6 @@ describe('v107 Cosmic fix from screenshot rejection', () => {
   });
 
   it('service worker is v107', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

@@ -95,6 +95,6 @@ describe('v93 never break inside a word', () => {
   });
 
   it('bumps the service worker cache to v93', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

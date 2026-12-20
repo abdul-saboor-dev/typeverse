@@ -155,25 +155,12 @@ export interface CosmicSystem {
   /** Companion bodies clustered on the opposite shelf: the
    * density Bloom gets from companion heads, in Cosmic form. */
   companions: CosmicCompanion[];
-  /** Small companion stars pinned near the orbit. */
-  sparks: { x: number; y: number; size: number; phase: number }[];
   /** Nebula wash behind this system: an irregular closed blob. */
   nebulaPath: string;
   nebulaTone: 0 | 1;
   layer: 'back' | 'front';
   phase: number;
   delay: number;
-}
-
-export interface ConstellationLink {
-  id: string;
-  fromIndex: number;
-  toIndex: number;
-  /** True when the span bridges one or more spaces (orbital gap). */
-  bridgesGap: boolean;
-  points: Point[];
-  /** Star node sizes at each point. */
-  sizes: number[];
 }
 
 export interface CosmicTail {
@@ -201,7 +188,6 @@ export interface CosmicScene {
   fontSize: number;
   anchors: CharacterAnchor[];
   systems: CosmicSystem[];
-  links: ConstellationLink[];
   tails: CosmicTail[];
   field: FieldStar[];
   contentWidth: number;
@@ -211,11 +197,9 @@ export interface CosmicScene {
 
 const f = (n: number) => n.toFixed(1);
 
-/** Star-chart path: straight segments between nodes, M/L only.
- * No curve commands, so a constellation span can never read
- * as an organic vine. Birth draw and ghost retract animate
- * stroke-dashoffset over the same polyline. */
-export function constellationPath(points: Point[]): string {
+/** Straight span path, M/L only. Used for the gap-moon tail
+ * geometry; no connecting lines are drawn between planets. */
+export function straightSpanPath(points: Point[]): string {
   return points.map((point, i) => `${i ? 'L' : 'M'} ${f(point.x)} ${f(point.y)}`).join(' ');
 }
 
@@ -378,16 +362,6 @@ function generateSystem(
       phase: range(rng, 0, Math.PI * 2),
     }),
   );
-  const sparks = Array.from({ length: 0 }, () => {
-    const angle = range(rng, 0, Math.PI * 2);
-    const point = orbitPoint(orbitCentre, orbitRx, orbitRy, orbitTilt, angle);
-    return {
-      x: point.x + range(rng, -14, 14),
-      y: point.y + range(rng, -14, 14),
-      size: range(rng, 4, 6),
-      phase: range(rng, 0, Math.PI * 2),
-    };
-  });
 
   return {
     id: `cosmic-${seed}-${anchor.index}-${anchor.char}`,
@@ -418,7 +392,6 @@ function generateSystem(
     ringTilt: planet === 'saturn' ? -18 : planet === 'uranus' ? 72 : -14,
     moons,
     companions,
-    sparks,
     nebulaPath: nebulaPath(body, radius * range(rng, 1.45, 1.95), rng),
     nebulaTone: rng() < 0.5 ? 0 : 1,
     // Small and medium bodies weave in front on two of three
@@ -426,42 +399,6 @@ function generateSystem(
     layer: !hero && ordinal % 2 === 0 ? 'front' : 'back',
     phase: range(rng, 0, Math.PI * 2),
     delay: Math.min(anchor.index, 14) * 55,
-  };
-}
-
-function generateLink(from: CosmicSystem, to: CosmicSystem, seed: number, bridgesGap = to.characterIndex - from.characterIndex > 1): ConstellationLink {
-  const rng = rngFor(['cosmic-link', seed, from.characterIndex, from.char, to.char]);
-  const nodes = bridgesGap ? 3 : 2;
-  const points: Point[] = [from.body];
-  const sizes: number[] = [7.5];
-  // Angular chart kinks, not a bowed arc: intermediate nodes sit
-  // near the straight body-to-body line, offset to alternating
-  // sides, so segments meet at visible angles like a plotted
-  // constellation. The old sin-bowed nodes smoothed into an
-  // S-curve that read as Bloom's vine runner.
-  const dx = to.body.x - from.body.x;
-  const dy = to.body.y - from.body.y;
-  const length = Math.max(1, Math.hypot(dx, dy));
-  const perp = { x: -dy / length, y: dx / length };
-  const side = rng() < 0.5 ? -1 : 1;
-  for (let i = 1; i <= nodes; i += 1) {
-    const t = i / (nodes + 1);
-    const offset = side * (i % 2 ? 1 : -1) * range(rng, 15, 30);
-    points.push({
-      x: from.body.x + dx * t + perp.x * offset + range(rng, -6, 6),
-      y: from.body.y + dy * t + perp.y * offset + range(rng, -6, 6),
-    });
-    sizes.push(range(rng, 6.5, 11.5));
-  }
-  points.push(to.body);
-  sizes.push(7.5);
-  return {
-    id: `constellation-${seed}-${from.characterIndex}`,
-    fromIndex: from.characterIndex,
-    toIndex: to.characterIndex,
-    bridgesGap,
-    points,
-    sizes,
   };
 }
 
@@ -473,7 +410,7 @@ function generateTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGa
     x: start.x + side * reach,
     y: start.y + range(rng, -0.5, 0.34) * X_HEIGHT,
   };
-  // One angular kink, straight segments: a plotted chart span
+  // One angular kink, straight segments: a plotted span
   // to the gap moon head, never a curving tendril.
   const kink: Point = {
     x: start.x + side * reach * 0.52,
@@ -481,7 +418,7 @@ function generateTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGa
   };
   return {
     id: `gap-tail-${seed}-${system.characterIndex}-${side}`,
-    path: constellationPath([start, kink, end]),
+    path: straightSpanPath([start, kink, end]),
     head: end,
     headAngle: Math.atan2(end.y - kink.y, end.x - kink.x) * 180 / Math.PI,
     gapMoon: beforeGap ? end : null,
@@ -574,20 +511,7 @@ function cachedSystem(
 }
 
 const shrunkCache = new Map<string, CosmicSystem>();
-const linkCache = new Map<string, ConstellationLink>();
 const tailCache = new Map<string, CosmicTail>();
-
-function cachedLink(from: CosmicSystem, to: CosmicSystem, seed: number, bridgesGap: boolean): ConstellationLink {
-  const key = [seed, from.id, from.body.x.toFixed(2), from.body.y.toFixed(2),
-    to.id, to.body.x.toFixed(2), to.body.y.toFixed(2), bridgesGap].join('|');
-  let hit = linkCache.get(key);
-  if (!hit) {
-    evictOldest(linkCache, 600);
-    hit = generateLink(from, to, seed, bridgesGap);
-    linkCache.set(key, hit);
-  }
-  return hit;
-}
 
 function cachedTail(system: CosmicSystem, seed: number, side: -1 | 1, beforeGap = false): CosmicTail {
   const key = [seed, system.id, system.body.x.toFixed(2), system.body.y.toFixed(2), side, beforeGap].join('|');
@@ -645,10 +569,8 @@ export function generateCosmicScene(
     }
   });
 
-  // v107: no connecting lines anywhere. Sequence and
-  // negative space carry the composition, not chart string.
-  const links: ConstellationLink[] = [];
-
+  // No connecting lines anywhere. Sequence and negative
+  // space carry the composition, not chart string.
   const tails: CosmicTail[] = [];
   if (systems.length > 0) {
     const lines = [...new Set(letterAnchors.map((anchor) => anchor.y))];
@@ -679,7 +601,6 @@ export function generateCosmicScene(
     fontSize: 220,
     anchors,
     systems,
-    links,
     tails,
     field: generateField(seed, contentWidth, lineCount),
     contentWidth,
@@ -691,7 +612,6 @@ export function generateCosmicScene(
 export function cosmicGrowthIds(scene: CosmicScene): string[] {
   return [
     ...scene.systems.map((system) => system.id),
-    ...scene.links.map((link) => link.id),
     ...scene.tails.map((tail) => tail.id),
   ];
 }

@@ -308,8 +308,8 @@ button:focus-visible {
 }
 
 @keyframes chrome-pop {
-  from { opacity: 0; transform: translateY(10px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* Minimal corner chrome: slim 38px monospace pills, hairline
@@ -4701,7 +4701,15 @@ html, body, .app { max-width: 100dvw; overflow-x: clip; }
   .garden-hanging-sway,
   .garden-rays,
   .garden-pollen-drift,
-  .garden-petal-drift {
+  .garden-petal-drift,
+  .cosmic-gap-moon {
     animation: none !important;
   }
+}
+
+/* Gap moon parked in a trailing space breathes gently. */
+.cosmic-gap-moon { animation: cosmic-gap-moon 5.2s ease-in-out infinite alternate; }
+@keyframes cosmic-gap-moon {
+  from { transform: translateY(-3px); }
+  to { transform: translateY(3px); }
 }

@@ -408,3 +408,26 @@ export function backgroundForWorldSwitch(
   if (explicitlyChosen && isPaletteForWorld(current, world)) return current;
   return signatureBackground(world);
 }
+
+/** Separation between artwork and themed background. Dark
+ * stages get a pale rim and deep shadow; light stages get a
+ * deep rim so roses, leaves and planets pop instead of
+ * washing into the garden or sky. Type contrast is untouched. */
+export function artworkSeparation(theme: BackgroundTheme): {
+  rim: string;
+  shadow: string;
+  shadowOpacity: number;
+} {
+  const light = isLightColour(theme.page);
+  return light
+    ? {
+      rim: mixHex(theme.flowerDeep, theme.text, 0.45),
+      shadow: mixHex(theme.leaf, '#000000', 0.35),
+      shadowOpacity: 0.34,
+    }
+    : {
+      rim: mixHex(theme.contour, '#ffffff', 0.35),
+      shadow: '#000000',
+      shadowOpacity: 0.52,
+    };
+}

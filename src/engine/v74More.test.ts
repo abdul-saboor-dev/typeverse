@@ -100,10 +100,9 @@ describe('v74 more', () => {
     expect(ghost).toContain('stem-retract');
   });
 
-  it('retracts Cosmic ghost links and tails with their system', () => {
+  it('retracts Cosmic ghost tails with their system', () => {
     const previous = generateCosmicScene('orbit', 7);
     const ids = new Set([
-      ...previous.links.map((link) => link.id),
       ...previous.tails.map((tail) => tail.id),
     ]);
     const html = renderToStaticMarkup(createElement(CosmicScene, {
