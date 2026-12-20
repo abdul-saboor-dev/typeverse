@@ -64,7 +64,7 @@ describe('live polish v65', () => {
     expect(shouldRunPreloader('?mode=type', false)).toBe(true);
     expect(shouldRunPreloader('?mode=bogus', false)).toBe(true);
     expect(app).toContain("if (shared.mode === 'poster') void loadPoster(true).catch(() => {});");
-    expect(app).toContain('mode, posterPreset, typeface: state.typeface }');
+    expect(app).toContain('mode, posterPreset, typeface: state.typeface, typefaceChosen: state.typefaceChosen }');
     expect(app).toContain('sharedSync, mode, posterPreset]');
   });
 
@@ -118,7 +118,7 @@ describe('live polish v65', () => {
       expect(source).toContain('stay adaptive');
     }
     expect(app).toContain("posterExporting || mode === 'poster'");
-    expect(worker).toContain("const CACHE = 'typeverse-v104'");
+    expect(worker).toContain("const CACHE = 'typeverse-v105'");
     expect(poster).toContain('controlledFullQuality');
     expect(exporter).toContain('controlledFullQuality');
     expect(app).toContain('fullQualityExport');

@@ -122,19 +122,20 @@ describe('v104 Cosmic rehaul', () => {
     expect(below).toBeGreaterThanOrEqual(2);
   });
 
-  it('density over text matches Bloom cluster level and sustains', () => {
+  it('hierarchy is sparse heroes with small companions, sustained', () => {
     const short = generateCosmicScene('Typeverse', 7, undefined, 980);
     const bodies = (scene: ReturnType<typeof generateCosmicScene>) => scene.systems.length
       + scene.systems.reduce((n, s) => n + s.companions.length, 0);
-    expect(bodies(short) / short.systems.length).toBeGreaterThanOrEqual(2.2);
+    expect(bodies(short) / short.systems.length).toBeGreaterThanOrEqual(1.35);
+    expect(bodies(short) / short.systems.length).toBeLessThan(1.8);
     const long = generateCosmicScene('x'.repeat(48), 7, undefined, 980);
-    expect(bodies(long) / long.systems.length).toBeGreaterThanOrEqual(2.2);
+    expect(bodies(long) / long.systems.length).toBeGreaterThanOrEqual(1.35);
     const front = short.systems.filter((s) => s.layer === 'front').length;
-    expect(front).toBeGreaterThanOrEqual(3);
+    expect(front).toBeGreaterThanOrEqual(2);
     const kinds = new Set(short.systems.flatMap((s) => [
       s.kind, ...s.companions.map((c) => c.kind),
     ]));
-    expect(kinds.size).toBe(4);
+    expect(kinds.size).toBeGreaterThanOrEqual(3);
   });
 
   it('constellation stays straight segments', () => {
@@ -158,6 +159,6 @@ describe('v104 Cosmic rehaul', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v104'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
   });
 });

@@ -32,11 +32,11 @@ describe('v80 more', () => {
     expect(front / total).toBeLessThan(0.5);
   });
 
-  it('guarantees companion moons on planets and ringed bodies', () => {
+  it('named moons ride only worlds that have them', () => {
     for (const seed of [1, 7, 42, 99]) {
       const scene = generateCosmicScene('cosmic orbit garden', seed);
       for (const system of scene.systems) {
-        if (system.kind === 'planet' || system.kind === 'ringed') {
+        if (['earth','jupiter','saturn','neptune','pluto'].includes(system.planet)) {
           expect(system.moons.length).toBeGreaterThanOrEqual(1);
           for (const moon of system.moons) {
             expect(moon.radius).toBeGreaterThanOrEqual(X_HEIGHT * 0.079);
@@ -64,7 +64,7 @@ describe('v80 more', () => {
 
   it('falls back to the cached shell on host errors and keeps forced colours', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v104'");
+    expect(worker).toContain("const CACHE = 'typeverse-v105'");
     expect(worker).toContain('if (response && response.ok) return response;');
     const css = read('../styles.css');
     expect(css).toContain('.slider-row:has(.style-slider-slot) { pointer-events: none; }');

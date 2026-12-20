@@ -4,7 +4,7 @@ import { WORLD_PALETTES } from '../themes/backgrounds';
 import { shouldRunPreloader } from './preloader';
 import { parseSlugPath, slugPathForState, withPosterSlug } from './slugs';
 import { STYLE_ORDER } from './styleModes';
-import { TYPEFACE_ORDER } from './typefaces';
+import { TYPEFACE_ORDER, signatureTypeface } from './typefaces';
 import { decodeSharedState, encodeSharedState } from './urlState';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -66,7 +66,7 @@ describe('v98 slugs', () => {
             expect(decoded.background, url).toBe(background);
             expect(decoded.style, url).toBe(style);
             expect(decoded.backgroundMode, url).toBe('minimal');
-            expect(decoded.typeface ?? 'playfair', url).toBe(typeface);
+            expect(decoded.typeface ?? signatureTypeface(world), url).toBe(typeface);
             const parsed = new URL(url);
             for (const key of ['w', 'p', 'style', 'bm', 'f', 'mode', 'motion']) {
               expect(parsed.searchParams.has(key), url).toBe(false);
@@ -153,6 +153,6 @@ describe('v98 slugs', () => {
     expect(read('../../README.md')).toContain(
       'https://typeverse-hazel.vercel.app/bloom/butter/crayon/minimal/cormorant',
     );
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v104'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
   });
 });

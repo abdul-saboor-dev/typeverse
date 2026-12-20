@@ -39,9 +39,14 @@ describe('Cosmic scene', () => {
     expect(bridged.tails.some((tail) => tail.gapMoon)).toBe(false);
   });
 
-  it('guarantees planet, ringed, moon and star variety in a phrase', () => {
-    const kinds = new Set(generateCosmicScene('ABDUL SABOOR', 3).systems.map((system) => system.kind));
-    expect(kinds).toEqual(new Set(['planet', 'ringed', 'moon', 'star']));
+  it('grows real planets in solar order in a phrase', () => {
+    const scene = generateCosmicScene('ABDUL SABOOR', 3);
+    expect(scene.systems.map((system) => system.planet)).toEqual([
+      'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn',
+      'uranus', 'neptune', 'pluto', 'ceres', 'titan',
+    ]);
+    expect(scene.systems.filter((s) => s.kind === 'ringed')
+      .map((s) => s.planet)).toEqual(['saturn', 'uranus']);
   });
 
   it('wraps on narrow stages without cross-line constellation links', () => {
@@ -94,7 +99,7 @@ describe('Cosmic v39 depth and variety', () => {
   it('varies body tones, depths and orbit treatments in one phrase', () => {
     const scene = generateCosmicScene('ABDUL SABOOR', 42);
     expect(new Set(scene.systems.map((system) => system.tone)).size).toBeGreaterThanOrEqual(3);
-    expect(new Set(scene.systems.map((system) => system.orbitStyle)).size).toBe(3);
+    expect(new Set(scene.systems.map((system) => system.orbitStyle)).size).toBeGreaterThanOrEqual(2);
     expect(Math.max(...scene.systems.map((system) => system.depth))
       - Math.min(...scene.systems.map((system) => system.depth))).toBeGreaterThan(0.35);
     expect(scene.field.length).toBeGreaterThan(45);

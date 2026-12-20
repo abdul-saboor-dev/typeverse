@@ -31,7 +31,7 @@ import {
   POSTER_MOTION_COPY, elementMotionTransform, growthOrdinal, posterElementMotion, posterVisitorPose,
 } from '../engine/posterMotion';
 import { embedFontInSvg, fontEmbedCovers, loadFontEmbedCss } from '../engine/fontEmbed';
-import { TYPEFACE_ORDER, TYPEFACES, type TypefaceId } from '../engine/typefaces';
+import { TYPEFACES, WORLD_TYPEFACES, type TypefaceId } from '../engine/typefaces';
 import {
   pruneCloneForLayer, resizeSvgMarkup, stripDeadSvgStyles, withSvgMetadata,
   type SvgExportLayer,
@@ -1122,7 +1122,7 @@ export function Poster({
             ))}
           </div>
           <div className="poster-typeface-bar" role="group" aria-label="Typeface">
-            {TYPEFACE_ORDER.map((id) => (
+            {WORLD_TYPEFACES[world].map((id) => (
               <button key={id} type="button" aria-pressed={typeface === id} className={typeface === id ? 'selected' : undefined} disabled={Boolean(exporting)} title={`${TYPEFACES[id].label} typeface`} aria-label={`${TYPEFACES[id].label} typeface`} onClick={() => onTypefaceChange?.(id)}>
                 <span aria-hidden="true" style={{ fontFamily: TYPEFACES[id].stack, fontWeight: TYPEFACES[id].weight }}>Aa</span>
                 <span aria-hidden="true">{TYPEFACES[id].label}</span>

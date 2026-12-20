@@ -32,7 +32,7 @@ import { guardWorldId, hintForWorldStyle, shortHintForWorld, type WorldId } from
 import { parseSlugPath, withPosterSlug } from './engine/slugs';
 import { prunePointInBounds, pruneTolerancePx, tapSlopPx, viewportFit } from './engine/viewport';
 import { clearGlyphCache, measureGlyphs, setTypefaceReady } from './engine/glyphs';
-import { TYPEFACE_ORDER, TYPEFACES, type TypefaceId } from './engine/typefaces';
+import { TYPEFACE_ORDER, TYPEFACES, WORLD_TYPEFACES, signatureTypeface, typefaceForWorldSwitch, type TypefaceId } from './engine/typefaces';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUNDS, WORLD_PALETTES,
   backgroundForWorldSwitch, isLightColour,
@@ -196,6 +196,9 @@ interface Snapshot {
   /** Typeface rides the snapshot: undo, share links (f=) and
    * the same-tab draft all keep the chosen face. */
   typeface: TypefaceId;
+  /** False until the user or a link picks a face. World
+   * switches then move between signature faces. */
+  typefaceChosen: boolean;
 }
 
 interface PreloaderState {
@@ -264,7 +267,7 @@ function snapshotChangeLabel(previous: Snapshot, current: Snapshot, verb: 'Undon
   if (previous.backgroundMode !== current.backgroundMode) {
     return `${verb}. ${previous.backgroundMode === 'minimal' ? 'Minimal' : 'Themed'} background restored`;
   }
-  if (previous.typeface !== current.typeface) return `${verb}. ${TYPEFACES[previous.typeface].label} typeface restored`;
+  if (previous.typeface !== current.typeface || previous.typefaceChosen !== current.typefaceChosen) return `${verb}. ${TYPEFACES[previous.typeface].label} typeface restored`;
   if (previous.posterPreset !== current.posterPreset) return `${verb}. Poster motion restored`;
   if (previous.styleMode !== current.styleMode) return `${verb}. ${STYLE_LABELS[previous.styleMode]} style restored`;
   if (JSON.stringify(previous.styleParams) !== JSON.stringify(current.styleParams)) return `${verb}. Style setting restored`;
@@ -378,7 +381,7 @@ function locationPathSearch(): string {
 
 function initialState(): Snapshot {
   if (typeof window === 'undefined') {
-    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}), posterPreset: 'breathe', typeface: 'playfair' };
+    return { text: '', seed: DEFAULT_SEED, background: 'rose-noir', backgroundChosen: false, backgroundMode: 'themed', prunedIds: [], world: 'bloom', styleMode: 'original', styleParams: clampStyleParams({}), posterPreset: 'breathe', typeface: 'playfair', typefaceChosen: false };
   }
   const shared = decodeSharedState(locationPathSearch());
   // A shared garden or Poster link always wins. Otherwise a
@@ -409,7 +412,18 @@ function initialState(): Snapshot {
     styleMode: hasStyleParams ? shared.style ?? 'original' : draft?.style ?? shared.style ?? 'original',
     styleParams: hasStyleParams ? shared.styleParams ?? clampStyleParams({}) : draft?.styleParams ?? shared.styleParams ?? clampStyleParams({}),
     posterPreset: shared.posterPreset ?? 'breathe',
-    typeface: shared.typeface ?? draft?.typeface ?? 'playfair',
+    // A face the opening world does not offer (a legacy
+    // Cosmic Outfit link, say) lands on that world signature.
+    typeface: typefaceForWorldSwitch(
+      shared.typeface ?? draft?.typeface ?? signatureTypeface(world),
+      world,
+      Boolean(shared.typefaceChosen ?? draft?.typefaceChosen
+        ?? shared.typeface ?? draft?.typeface),
+    ),
+    typefaceChosen: Boolean(shared.typefaceChosen ?? draft?.typefaceChosen
+      ?? shared.typeface ?? draft?.typeface)
+      && WORLD_TYPEFACES[world].includes(
+        shared.typeface ?? draft?.typeface ?? signatureTypeface(world)),
   };
 }
 
@@ -447,6 +461,10 @@ export default function App() {
     }
     if (shared.paletteMigrated && shared.background) {
       return `That palette retired. Your words opened in ${BACKGROUNDS[shared.background].label}`;
+    }
+    if (shared.typeface && shared.world
+      && !WORLD_TYPEFACES[shared.world].includes(shared.typeface)) {
+      return `That typeface is not in ${shared.world === 'cosmic' ? 'Cosmic' : 'Bloom'}. Your words opened in ${TYPEFACES[signatureTypeface(shared.world)].label}`;
     }
     if (shared.retiredStyle) {
       return 'That style retired. Your words opened in Original';
@@ -808,7 +826,7 @@ export default function App() {
       backgroundChosen: state.backgroundChosen,
       backgroundMode: state.backgroundMode, seed: state.seed,
       style: styleMode, styleParams: pendingStyleRef.current ?? styleParams,
-      prunedIds: state.prunedIds, world: state.world, typeface: state.typeface,
+      prunedIds: state.prunedIds, world: state.world, typeface: state.typeface, typefaceChosen: state.typefaceChosen,
     });
     sessionDraftRef.current = draft;
     // Debounce the storage write off the typing path; the
@@ -861,7 +879,7 @@ export default function App() {
         styleParams: pendingStyleRef.current ?? styleParams,
         prunedIds: sharedSync ? state.prunedIds : [],
         world: state.world, mode, posterPreset,
-        typeface: state.typeface,
+        typeface: state.typeface, typefaceChosen: state.typefaceChosen,
       },
       window.location.href,
     );
@@ -895,7 +913,7 @@ export default function App() {
         style: styleMode, styleParams: pendingStyleRef.current ?? styleParams,
         prunedIds: state.prunedIds, world: state.world,
         mode: exportOpen && exportOrigin === 'poster' ? 'poster' : mode,
-        posterPreset, typeface: state.typeface,
+        posterPreset, typeface: state.typeface, typefaceChosen: state.typefaceChosen,
       },
       window.location.href,
     );
@@ -2677,6 +2695,13 @@ export default function App() {
     cancelPreloader();
     posterEditHistoryRef.current = false;
     if (next === state.typeface) {
+      // Tapping the signature face pins it as an explicit
+      // choice, so a world switch keeps it where offered.
+      if (!state.typefaceChosen) {
+        noteInteraction();
+        updateWithHistory({ ...state, typefaceChosen: true }, 'typeface');
+        announce(`${TYPEFACES[next].label} typeface pinned`);
+      }
       if (mode === 'type') focusStage();
       return;
     }
@@ -2687,7 +2712,7 @@ export default function App() {
     const apply = () => {
       if (typefaceRequestRef.current !== request) return;
       setStillIds(new Set(allGrowthIds(state.text, state.seed)));
-      updateWithHistory({ ...state, typeface: next }, 'typeface');
+      updateWithHistory({ ...state, typeface: next, typefaceChosen: true }, 'typeface');
       announce(`${TYPEFACES[next].label} typeface selected`);
       if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
     };
@@ -2763,8 +2788,14 @@ export default function App() {
     const nextBackground = backgroundForWorldSwitch(
       state.background, world, state.backgroundChosen,
     );
-    updateWithHistory({ ...state, world, background: nextBackground }, 'world');
-    announce(`${world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : 'Bloom world selected. Drag across stems to prune'}${nextBackground !== state.background ? `. ${BACKGROUNDS[nextBackground].label} palette` : ''}`);
+    const nextTypeface = typefaceForWorldSwitch(
+      state.typeface, world, state.typefaceChosen,
+    );
+    if (nextTypeface !== state.typeface) registerTypeface(nextTypeface);
+    updateWithHistory({
+      ...state, world, background: nextBackground, typeface: nextTypeface,
+    }, 'world');
+    announce(`${world === 'cosmic' ? 'Cosmic world selected. Drag to bend gravity' : 'Bloom world selected. Drag across stems to prune'}${nextBackground !== state.background ? `. ${BACKGROUNDS[nextBackground].label} palette` : ''}${nextTypeface !== state.typeface ? `. ${TYPEFACES[nextTypeface].label} typeface` : ''}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -2791,7 +2822,7 @@ export default function App() {
     // Share the seed that lands on stage, not the pre-commit one.
     const shareSeed = seedForNewWord(state.text, shareText, state.seed);
     const url = encodeSharedState(
-      { text: shareText, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: shareSeed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: shareSeed === state.seed ? state.prunedIds : [], world: state.world, mode, posterPreset, typeface: state.typeface },
+      { text: shareText, background: state.background, backgroundChosen: state.backgroundChosen, backgroundMode: state.backgroundMode, seed: shareSeed, style: styleMode, styleParams: effectiveStyleParams, prunedIds: shareSeed === state.seed ? state.prunedIds : [], world: state.world, mode, posterPreset, typeface: state.typeface, typefaceChosen: state.typefaceChosen },
       window.location.href,
     );
     window.history.replaceState(window.history.state, '', url);
@@ -3756,7 +3787,7 @@ export default function App() {
         <div ref={dockRef} className={`chrome-bottom-right dock${chromeClass}`}>
           <div className="chrome-group chrome-group-right background-group">
           <div className="typeface-bar" role="group" aria-label="Typeface">
-            {TYPEFACE_ORDER.map((id) => {
+            {WORLD_TYPEFACES[state.world].map((id) => {
               const face = TYPEFACES[id];
               const selected = id === state.typeface;
               return (
@@ -3774,11 +3805,12 @@ export default function App() {
                   onKeyDown={(event) => {
                     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault();
-                    const index = TYPEFACE_ORDER.indexOf(id);
+                    const palette = WORLD_TYPEFACES[state.world];
+                    const index = palette.indexOf(id);
                     const nextIndex = event.key === 'Home' ? 0
-                      : event.key === 'End' ? TYPEFACE_ORDER.length - 1
-                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + TYPEFACE_ORDER.length) % TYPEFACE_ORDER.length;
-                    const nextId = TYPEFACE_ORDER[nextIndex];
+                      : event.key === 'End' ? palette.length - 1
+                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + palette.length) % palette.length;
+                    const nextId = palette[nextIndex];
                     changeTypeface(nextId);
                     event.currentTarget.parentElement
                       ?.querySelector<HTMLButtonElement>(`[data-typeface-id="${nextId}"]`)

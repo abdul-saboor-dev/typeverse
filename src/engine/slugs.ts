@@ -3,7 +3,7 @@ import {
   type BackgroundId, type BackgroundMode,
 } from '../themes/backgrounds';
 import type { StyleMode } from './styleModes';
-import { isTypefaceId, type TypefaceId } from './typefaces';
+import { isTypefaceId, signatureTypeface, type TypefaceId } from './typefaces';
 import { isRetiredWorldParam, isWorldId, type WorldId } from './world';
 import type { PosterPresetId } from './poster';
 
@@ -93,6 +93,9 @@ export interface SlugState {
   backgroundMode?: BackgroundMode;
   style?: StyleMode;
   typeface?: TypefaceId;
+  /** False keeps the world signature face implicit, so a
+   * world switch still lands on the other signature. */
+  typefaceChosen?: boolean;
   mode?: 'type' | 'poster';
   posterPreset?: PosterPresetId;
 }
@@ -107,7 +110,8 @@ export function slugPathForState(state: SlugState): string {
   }
   if (state.style && state.style !== 'original') segments.push(state.style);
   if (state.backgroundMode === 'minimal') segments.push('minimal');
-  if (state.typeface && state.typeface !== 'playfair') {
+  if (state.typeface
+    && (state.typefaceChosen || state.typeface !== signatureTypeface(world))) {
     segments.push(state.typeface);
   }
   if (state.mode === 'poster') {
@@ -142,6 +146,7 @@ export function withPosterSlug(
     backgroundMode: look.backgroundMode,
     style: look.style,
     typeface: look.typeface,
+    typefaceChosen: look.typeface !== undefined,
     mode: poster ? 'poster' : 'type',
     posterPreset: preset ?? look.posterPreset,
   });

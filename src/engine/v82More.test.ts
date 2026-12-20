@@ -111,7 +111,7 @@ describe('v82 more', () => {
         if (system.layer === 'front') {
           front += 1;
           expect(system.radius).toBeLessThan(X_HEIGHT * 0.52);
-          expect(system.characterIndex % 7).not.toBe(3);
+          expect(system.hero).toBe(false);
         }
       }
     }
@@ -120,6 +120,6 @@ describe('v82 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v104'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
   });
 });

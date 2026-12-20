@@ -41,13 +41,13 @@ describe('v85 denser worlds over type', () => {
     expect(long.leaves).toBeLessThanOrEqual(245); // v99 sustained sprays
   });
 
-  it('Cosmic carries more moons, sparks and front bodies than v84', () => {
+  it('Cosmic hierarchy: named moons, sparse sparks, small front bodies', () => {
     // v84 baseline: Typeverse 10 moons, 16 sparks, 2 front.
     const short = cosmicCounts('Typeverse');
-    // v104: density moved from pale moons to companion bodies.
-    expect(short.moons).toBeGreaterThanOrEqual(12);
-    expect(short.sparks).toBeGreaterThanOrEqual(27);
-    expect(short.front).toBeGreaterThanOrEqual(3);
+    // v105: real moons only, sparkle clip art removed.
+    expect(short.moons).toBeGreaterThanOrEqual(9);
+    expect(short.sparks).toBeLessThanOrEqual(4);
+    expect(short.front).toBeGreaterThanOrEqual(2);
     const long = cosmicCounts(LONG);
     expect(long.moons).toBeLessThanOrEqual(110);
     expect(long.sparks).toBeLessThanOrEqual(150);
@@ -84,6 +84,6 @@ describe('v85 denser worlds over type', () => {
   });
 
   it('bumps the service worker cache past v85', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v104'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v105'");
   });
 });
