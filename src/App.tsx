@@ -226,7 +226,6 @@ function allGrowthIds(text: string, seed: number): string[] {
     // still, so it appeared instantly beside a growing plant.
     if (ordinal < letters.length - 1) {
       ids.push(`runner-${seed}-${index}`);
-      ids.push(`constellation-${seed}-${index}`);
     }
   });
   // Tails sit at per-line visual extremes, which for RTL and
@@ -526,6 +525,15 @@ export default function App() {
   const [perchIndex] = useState(0);
   const [interactionNonce, setInteractionNonce] = useState(0);
   const [chromePop, setChromePop] = useState(false);
+  // Latch: the pop plays exactly once. The preloader interval
+  // used to re-add the class every tick while the 900ms timer
+  // removed it, so chrome faded in and out through backspacing.
+  const chromePoppedRef = useRef(false);
+  const popChromeOnce = useCallback(() => {
+    if (chromePoppedRef.current) return;
+    chromePoppedRef.current = true;
+    setChromePop(true);
+  }, []);
   // Reload on a sentinel entry restores its overlay, so Back
   // closes a visible layer instead of landing on a dead press.
   const [restoredOverlay] = useState(() => initialOverlay(
@@ -1453,11 +1461,11 @@ export default function App() {
     setPreloader((current) => {
       if (current) {
         preloaderLettersRef.current = 0;
-        if (!current.chromeVisible) setChromePop(true);
+        if (!current.chromeVisible) popChromeOnce();
       }
       return null;
     });
-  }, []);
+  }, [popChromeOnce]);
 
   // Preloader, once when the site loads: TYPEVERSE types on a blank
   // stage with no chrome at all. The moment the word is complete the
@@ -1493,7 +1501,7 @@ export default function App() {
           preloaderActiveRef.current = false;
           preloaderSettlingRef.current = true;
         }
-        if (frame.chromeVisible) setChromePop(true);
+        if (frame.chromeVisible) popChromeOnce();
         setPreloader((current) => (current
           ? { letters: frame.letters, phase: frame.phase, chromeVisible: frame.chromeVisible }
           : current));
@@ -1502,7 +1510,7 @@ export default function App() {
     return () => window.clearInterval(timer);
     // Run once on load; letters update through state inside the interval.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducedMotion, cancelPreloader, qualityTier]);
+  }, [reducedMotion, cancelPreloader, qualityTier, popChromeOnce]);
 
   // The chrome pop plays once, when the whole screen appears.
   useEffect(() => {
@@ -1829,7 +1837,7 @@ export default function App() {
     dragRef.current = null;
     cancelPendingStyle();
     setHistory((current) => current.slice(0, -1));
-    setFuture((current) => [...current.slice(-49), state]);
+    setFuture((current) => [...current.slice(-49), currentSnapshot()]);
     // Undo restores instantly: anything coming back is marked still,
     // so its rose does not replay the pop.
     // Id grammar, not a one-line generated scene: wrapped lines
@@ -1860,7 +1868,7 @@ export default function App() {
         moreButtonRef.current?.focus({ preventScroll: true });
       } else focusStage();
     }
-  }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting]);
+  }, [cancelPreloader, history, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting, currentSnapshot]);
 
   const redo = useCallback(() => {
     if (posterExporting) {
@@ -1878,7 +1886,7 @@ export default function App() {
     dragRef.current = null;
     cancelPendingStyle();
     setFuture((current) => current.slice(0, -1));
-    setHistory((current) => [...current.slice(-49), state]);
+    setHistory((current) => [...current.slice(-49), currentSnapshot()]);
     setStillIds(new Set(allGrowthIds(next.text, next.seed)));
     suppressGhostOnce();
     setGhosts([]);
@@ -1889,7 +1897,7 @@ export default function App() {
     setState(next);
     announce(snapshotChangeLabel(next, state, 'Redone'));
     if (mode === 'type') focusStage();
-  }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting]);
+  }, [cancelPreloader, future, state, noteInteraction, focusStage, announce, mode, cancelPendingStyle, posterExporting, currentSnapshot]);
 
   // Latest-handler refs: the listeners register once, instead
   // of tearing down and re-adding on every render (butterfly
@@ -2311,7 +2319,7 @@ export default function App() {
     // of reverting past them or claiming nothing to undo.
     if (!posterEditHistoryRef.current) {
       posterEditHistoryRef.current = true;
-      setHistory((current) => [...current.slice(-49), state]);
+      setHistory((current) => [...current.slice(-49), currentSnapshot()]);
     }
     editBurstRef.current = null;
     // A word edit breaks any look-change burst, like stage
@@ -2563,6 +2571,11 @@ export default function App() {
         scene.plants.filter((plant) => !prunedSet.has(plant.id)).map((plant) => plant.id),
         fit,
       );
+    }
+    if (!reducedMotion && isCosmic && cosmicScene) {
+      // Enter used to vanish planets instantly while Bloom
+      // popped. Collapse them through the ghost layer instead.
+      addCosmicGhost(cosmicScene, cosmicGrowthIds(cosmicScene), fit);
     }
     setCaretDim(false);
     pruneStillIds('', state.seed);
@@ -3181,10 +3194,13 @@ export default function App() {
     const segment = Math.hypot(event.clientX - drag.lastX, event.clientY - drag.lastY);
     const steps = Math.min(48, Math.max(1, Math.ceil(segment / 10)));
     for (let i = 1; i <= steps; i += 1) {
-      const point = toScenePoint(
-        drag.lastX + ((event.clientX - drag.lastX) * i) / steps,
-        drag.lastY + ((event.clientY - drag.lastY) * i) / steps,
-      );
+      const clientX = drag.lastX + ((event.clientX - drag.lastX) * i) / steps;
+      const clientY = drag.lastY + ((event.clientY - drag.lastY) * i) / steps;
+      // Pointer capture keeps samples flowing under the dock
+      // and top chrome; a stem hidden there must not snip.
+      const over = document.elementFromPoint(clientX, clientY);
+      if (over?.closest('.chrome-top, .dock, .more-menu, .hint-full, .hint-compact')) continue;
+      const point = toScenePoint(clientX, clientY);
       if (point) pruneAt(point, drag.pointerType);
     }
     drag.lastX = event.clientX;
@@ -3226,6 +3242,16 @@ export default function App() {
     if (Date.now() - pinchAtRef.current < 400) return;
     inputRef.current?.focus({ preventScroll: true });
   };
+
+  // Canonical and og:url follow the slug route, so sitemap
+  // pages like /cosmic are indexable as themselves instead of
+  // every route canonicalising back to the root.
+  useEffect(() => {
+    const path = window.location.pathname;
+    const url = `https://typeverse-hazel.vercel.app${path === '/' ? '/' : path}`;
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', url);
+    document.querySelector('meta[property="og:url"]')?.setAttribute('content', url);
+  }, [state.world, state.background, mode, posterPreset]);
 
   const chromeVisible = !preloader || preloader.chromeVisible;
   const chromeClass = chromePop ? ' chrome-pop' : '';

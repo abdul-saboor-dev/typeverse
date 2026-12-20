@@ -82,6 +82,6 @@ describe('v108 crayon only', () => {
     expect(read('../../public/sitemap.xml')).not.toContain('/crayon');
     expect(read('../../index.html')).not.toContain('cross-stitch');
     expect(read('../../README.md')).not.toContain('Crayon');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

@@ -51,8 +51,8 @@ describe('v103 wind and revolving tuning', () => {
     expect(css).toContain('.app[data-quality="low"] .leaf-wind {\n  animation-duration: 6s !important;');
     const bloom = read('../components/BloomScene.tsx');
     expect(bloom).toContain('3.4 * controls.sway / 100');
-    expect(bloom).toContain('3.1 + (plant.swayDuration - 3.8) * 0.5');
-    expect(bloom).toContain('plant.characterIndex * 0.44');
+    expect(bloom).toContain('3.6 * 100 / rs.controls.sway');
+    expect(bloom).toContain('plant.characterIndex * 0.355');
   });
 
   it('Cosmic revolving is calm, tall and depth-cued', () => {
@@ -109,6 +109,6 @@ describe('v103 wind and revolving tuning', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

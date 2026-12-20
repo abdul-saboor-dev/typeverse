@@ -21,7 +21,6 @@ function cosmicCounts(text: string) {
   return {
     bodies: scene.systems.length,
     moons: scene.systems.reduce((n, s) => n + s.moons.length, 0),
-    sparks: scene.systems.reduce((n, s) => n + s.sparks.length, 0),
     front: scene.systems.filter((s) => s.layer === 'front').length,
     scene,
   };
@@ -41,16 +40,14 @@ describe('v85 denser worlds over type', () => {
     expect(long.leaves).toBeLessThanOrEqual(245); // v99 sustained sprays
   });
 
-  it('Cosmic hierarchy: named moons, sparse sparks, small front bodies', () => {
+  it('Cosmic hierarchy: named moons, small front bodies', () => {
     // v84 baseline: Typeverse 10 moons, 16 sparks, 2 front.
     const short = cosmicCounts('Typeverse');
     // v105: real moons only, sparkle clip art removed.
     expect(short.moons).toBe(4);
-    expect(short.sparks).toBeLessThanOrEqual(4);
     expect(short.front).toBeGreaterThanOrEqual(2);
     const long = cosmicCounts(LONG);
     expect(long.moons).toBeLessThanOrEqual(110);
-    expect(long.sparks).toBeLessThanOrEqual(150);
   });
 
   it('appending never reshuffles existing elements in either world', () => {
@@ -68,7 +65,6 @@ describe('v85 denser worlds over type', () => {
       expect(cosmicB.systems[i].id).toBe(system.id);
       expect(cosmicB.systems[i].body).toEqual(system.body);
       expect(cosmicB.systems[i].moons.length).toBe(system.moons.length);
-      expect(cosmicB.systems[i].sparks.length).toBe(system.sparks.length);
     });
   });
 
@@ -84,6 +80,6 @@ describe('v85 denser worlds over type', () => {
   });
 
   it('bumps the service worker cache past v85', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

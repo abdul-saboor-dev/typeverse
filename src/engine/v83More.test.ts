@@ -46,13 +46,7 @@ describe('v83 more', () => {
       expect(between).toHaveLength(0);
     }
     const cosmic = generateCosmicScene(text, 7);
-    for (const link of cosmic.links) {
-      const from = cosmic.anchors[link.fromIndex];
-      const to = cosmic.anchors[link.toIndex];
-      const between = cosmic.anchors.filter((a) => a.char.trim()
-        && a.x > Math.min(from.x, to.x) + 1 && a.x < Math.max(from.x, to.x) - 1);
-      expect(between).toHaveLength(0);
-    }
+    expect('links' in cosmic).toBe(false);
   });
 
   it('keeps pure-direction connector pairs identical', () => {
@@ -104,6 +98,6 @@ describe('v83 more', () => {
   });
 
   it('bumps the service worker cache', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

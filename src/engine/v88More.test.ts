@@ -1,37 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  constellationPath, cosmicGrowthIds, generateCosmicScene,
+  cosmicGrowthIds, generateCosmicScene,
 } from './cosmic';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const CURVE = /[CQASTcqast]/;
 
 describe('v88 cosmic has no vines', () => {
-  it('constellation spans are straight chart segments, M/L only', () => {
+  it('no connecting lines, gap spans are straight M/L only', () => {
     for (const text of ['Typeverse', 'bloom garden', 'ABDUL SABOOR', 'orbit ']) {
       const scene = generateCosmicScene(text, 7, undefined, 980);
-      expect(scene.links).toHaveLength(0); // v107: lines removed
-      for (const link of scene.links) {
-        const path = constellationPath(link.points);
-        expect(path).not.toMatch(CURVE);
-        expect(path.startsWith('M ')).toBe(true);
-        expect(path.match(/L /g)).toHaveLength(link.points.length - 1);
-        // Angular kinks: intermediate nodes stay near the straight
-        // body-to-body line instead of bowing into an arc.
-        const [from, ...rest] = link.points;
-        const to = rest[rest.length - 1];
-        const length = Math.hypot(to.x - from.x, to.y - from.y);
-        for (const node of rest.slice(0, -1)) {
-          const cross = Math.abs(
-            (to.x - from.x) * (node.y - from.y)
-            - (to.y - from.y) * (node.x - from.x),
-          ) / Math.max(1, length);
-          expect(cross).toBeLessThan(48);
-        }
-      }
+      expect('links' in scene).toBe(false);
       for (const tail of scene.tails) {
         expect(tail.path).not.toMatch(CURVE);
+        expect(tail.path.startsWith('M ')).toBe(true);
       }
     }
   });
@@ -42,11 +25,11 @@ describe('v88 cosmic has no vines', () => {
     expect(cosmic).not.toContain('data-constellations');
   });
 
-  it('space gap still bridges and growth ids still cover links', () => {
+  it('space gap still bridges and growth ids cover systems', () => {
     const bridged = generateCosmicScene('bloom garden', 5);
-    expect(bridged.links).toHaveLength(0);
+    expect('links' in bridged).toBe(false);
     const ids = cosmicGrowthIds(bridged);
-    for (const link of bridged.links) expect(ids).toContain(link.id);
+    expect(ids.length).toBeGreaterThan(0);
     const gap = generateCosmicScene('bloom ', 5);
     expect(gap.tails.some((tail) => tail.gapMoon)).toBe(true);
   });
@@ -54,13 +37,11 @@ describe('v88 cosmic has no vines', () => {
   it('v105 sparse hierarchy stays', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
     const moons = scene.systems.reduce((sum, s) => sum + s.moons.length, 0);
-    const sparks = scene.systems.reduce((sum, s) => sum + s.sparks.length, 0);
     expect(scene.systems).toHaveLength(9);
     expect(moons).toBe(4); // v107: real moons only, no grey ball clutter
-    expect(sparks).toBeLessThanOrEqual(4);
   });
 
   it('bumps the service worker cache to v88', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

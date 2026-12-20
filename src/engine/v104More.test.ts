@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { generateCosmicScene, constellationPath } from './cosmic';
+import { generateCosmicScene, straightSpanPath } from './cosmic';
 import { X_HEIGHT } from './scene';
 import {
   SHOOTING_STAR_LIMITS, shootingStarPose, shootingStarQuality,
@@ -140,11 +140,12 @@ describe('v104 Cosmic rehaul', () => {
     expect(kinds.size).toBeGreaterThanOrEqual(3);
   });
 
-  it('constellation stays straight segments', () => {
+  it('gap spans stay straight segments', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
-    for (const link of scene.links) {
-      expect(constellationPath(link.points)).not.toMatch(/[CQAS]/);
+    for (const tail of scene.tails) {
+      expect(tail.path).not.toMatch(/[CQAS]/);
     }
+    expect(straightSpanPath([{ x: 0, y: 0 }, { x: 10, y: 5 }])).toBe('M 0.0 0.0 L 10.0 5.0');
     const cosmic = read('../components/CosmicScene.tsx');
     expect(cosmic).toContain('data-companion={companion.kind}');
     expect(cosmic).toContain('system.hero ? 1.12 : 1.02');
@@ -161,6 +162,6 @@ describe('v104 Cosmic rehaul', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v119'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v120'");
   });
 });

@@ -285,6 +285,6 @@ export function elementMotionTransform(
  * gust travel along the word even though back/front layers
  * interleave in the DOM. Falls back to document order. */
 export function growthOrdinal(id: string, fallback: number): number {
-  const match = /^(?:plant|runner|tail|cosmic|constellation|gap-tail)-\d+-(\d+)/.exec(id);
+  const match = /^(?:plant|runner|tail|cosmic|gap-tail)-\d+-(\d+)/.exec(id);
   return match ? Number(match[1]) : fallback;
 }
