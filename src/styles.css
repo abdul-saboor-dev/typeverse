@@ -2201,68 +2201,6 @@ button:focus-visible {
    roses pop, planets pulse, visitors answer. Panel buttons get
    a short tactile press. Every burst is finite, export-ignored
    in the SVG, and still under reduced motion. */
-/* Tap ripples: Bloom wind gust with drifting petals, Cosmic
-   gravity and starlight wave. Soft, premium, no pop burst. */
-.bloom-plant-lean {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: bloom-plant-lean 1500ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-@keyframes bloom-plant-lean {
-  0% { transform: rotate(0deg); }
-  34% { transform: rotate(var(--lean-deg, 1.6deg)); }
-  68% { transform: rotate(calc(var(--lean-deg, 1.6deg) * -0.32)); }
-  100% { transform: rotate(0deg); }
-}
-.cosmic-planet-lean {
-  animation: cosmic-planet-lean 1500ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-@keyframes cosmic-planet-lean {
-  0% { transform: translate(0, 0); }
-  36% { transform: translate(var(--lean-x, 6px), var(--lean-y, 3px)); }
-  72% { transform: translate(calc(var(--lean-x, 6px) * -0.28), calc(var(--lean-y, 3px) * -0.28)); }
-  100% { transform: translate(0, 0); }
-}
-.tap-ripple-wave {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: tap-ripple-wave 1550ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
-}
-@keyframes tap-ripple-wave {
-  0% { opacity: 0.55; transform: scale(0.32); }
-  100% { opacity: 0; transform: scale(2.6); }
-}
-.tap-ripple-petal {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: tap-ripple-petal 1600ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-@keyframes tap-ripple-petal {
-  0% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(0.7); }
-  18% { opacity: 0.92; }
-  72% { opacity: 0.78; }
-  100% {
-    opacity: 0;
-    transform: translate(var(--drift-x, 60px), var(--drift-y, 44px))
-      rotate(var(--drift-rot, 60deg)) scale(1);
-  }
-}
-.tap-ripple-star {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  opacity: 0;
-  animation: tap-ripple-star 1450ms ease-in-out both;
-}
-@keyframes tap-ripple-star {
-  0% { opacity: 0; transform: scale(0.4); }
-  38% { opacity: 0.95; transform: scale(1.25); }
-  100% { opacity: 0; transform: scale(0.7); }
-}
-.app[data-quality="low"] .tap-ripple-petal:nth-of-type(n + 4),
-.app[data-quality="low"] .tap-ripple-star:nth-of-type(n + 5) {
-  display: none;
-}
-
 /* Tactile panel press: a quick dip and settle on every real
    button, palette dot face and poster card. Focus stays visible
    and selected state is never carried by motion alone. */
@@ -2292,10 +2230,6 @@ button:active:not(:disabled),
   100% { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cosmic-planet-lean, .bloom-plant-lean,
-  .tap-ripple-wave,
-  .tap-ripple-petal,
-  .tap-ripple-star,
   .segmented button.selected,
   .background-mode-toggle button.selected,
   .visitor-trigger:active {
@@ -3617,11 +3551,237 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   }
 }
 
-/* Single crayon indicator where the style switcher used to sit. */
-.style-indicator {
-  display: inline-flex;
+
+/* v109 layout: one aligned chrome system. Credit, actions and
+   mode/world/visitor share the top edges; the dock owns
+   typefaces, palettes, Export and the Weight slider in equal
+   44px rows. Nothing floats at its own width or offset. */
+.chrome-top {
+  top: max(12px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  align-items: flex-start;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+.chrome-top .segmented button,
+.chrome-top .pill,
+.chrome-top .visitor-trigger {
+  min-height: 44px;
+}
+.chrome-top-right {
+  display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.8rem;
-  font: inherit;
+  margin-left: auto;
+}
+.chrome-second-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.more-menu button { min-height: 44px; }
+.chrome-bottom-right.dock {
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(560px, calc(100vw - 32px));
+  padding: 8px;
+  border-radius: 20px;
+}
+.dock .background-group { gap: 6px; }
+.dock .typeface-option,
+.dock .background-mode-toggle,
+.dock .theme-dots,
+.dock .theme-dot,
+.dock .export-pill {
+  min-height: 44px;
+  height: 44px;
+}
+.dock-slider-row { width: 100%; }
+.dock .style-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 2px 0 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+  box-sizing: border-box;
+}
+.dock .style-slider > span {
+  flex: 0 0 auto;
+  min-width: 46px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.dock .style-slider input[type="range"] {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+}
+.dock .style-slider output {
+  flex: 0 0 auto;
+  min-width: 42px;
+  text-align: right;
+  font-size: 11.5px;
+}
+.dock .slider-reset {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.poster-action-row .pill,
+.poster-export-row .pill,
+.poster-choice-row button,
+.poster-background-mode,
+.poster-visitor-button,
+.poster-palette-dot,
+.poster-typeface-bar button {
+  min-height: 44px;
+}
+.poster-palette-dot { height: 44px; }
+.export-controls .pill,
+.panel-loading button { min-height: 44px; }
+.toast { top: calc(max(12px, env(safe-area-inset-top)) + 92px); }
+
+@media (max-width: 760px) {
+  .chrome-top {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    display: grid;
+    grid-template-areas:
+      "credit credit"
+      "actions actions"
+      "second second";
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+    column-gap: 6px;
+  }
+  .project-credit { grid-area: credit; }
+  .chrome-top-left { grid-area: actions; justify-self: start; }
+  .chrome-top-right { display: contents; }
+  .chrome-second-row {
+    grid-area: second;
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .chrome-top .segmented button,
+  .chrome-top .pill,
+  .chrome-top .visitor-trigger { min-height: 44px; }
+  .mode-toggle { width: 116px; height: 44px; }
+  .mode-toggle button { min-height: 44px; }
+  .world-toggle button { padding: 0 10px; }
+  .visitor-trigger { width: 44px; min-width: 44px; padding: 0; justify-content: center; }
+  .visitor-label { display: none; }
+  .chrome-bottom-right.dock {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
+  }
+  .dock .background-controls {
+    display: grid;
+    grid-template-areas:
+      "mode export"
+      "palette palette";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .dock .background-mode-toggle { grid-area: mode; justify-self: start; min-width: 92px; }
+  .dock .export-pill { grid-area: export; justify-self: end; min-width: 92px; }
+  .dock .theme-dots {
+    grid-area: palette;
+    width: 100%;
+    height: 44px;
+    justify-content: space-between;
+  }
+  .dock .theme-dot { flex: 1 1 0; min-width: 0; height: 44px; }
+  .hint {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--dock-height, 210px) + 12px);
+  }
+  .toast { top: calc(max(10px, env(safe-area-inset-top)) + 148px); }
+  /* Keyboard open: only mode and Export stay, one 44px row. */
+  .app[data-keyboard-open="true"] .dock .typeface-bar,
+  .app[data-keyboard-open="true"] .dock-slider-row,
+  .app[data-keyboard-open="true"] .dock .theme-dots { display: none; }
+  .app[data-keyboard-open="true"] .dock .background-controls {
+    grid-template-areas: "mode export";
+  }
+}
+@media (max-width: 380px) {
+  .chrome-top { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); }
+  .action-toggle button { padding: 0 7px; font-size: 11.5px; }
+  .mode-toggle { width: 106px; }
+  .world-toggle button { padding: 0 8px; font-size: 11.5px; }
+  .chrome-bottom-right.dock {
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+  }
+  .dock .background-mode-toggle,
+  .dock .export-pill { min-width: 84px; padding: 0 10px; }
+  .dock .dot-face { width: 18px; height: 18px; }
+  .dock .style-slider { padding-left: 10px; gap: 8px; }
+  .dock .style-slider > span { min-width: 42px; }
+  .dock .style-slider output { min-width: 38px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .chrome-top {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .chrome-top-right { display: flex; }
+  .chrome-second-row { width: auto; justify-content: flex-end; }
+  .chrome-bottom-right.dock {
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: min(520px, calc(100vw - 20px));
+    padding: 6px;
+  }
+  .dock .background-controls { display: flex; flex-direction: row; }
+  .dock .theme-dots { flex: 1 1 0; width: auto; }
+  .hint {
+    left: max(12px, env(safe-area-inset-left));
+    right: auto;
+    max-width: 34vw;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--dock-height, 150px) + 10px);
+    text-align: left;
+  }
+  .toast { top: calc(max(8px, env(safe-area-inset-top)) + 84px); }
+}
+
+/* Export card sits above the dock on the same right edge,
+   never over it, at desktop and phone widths. */
+.export-controls {
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--dock-height, 160px) + 12px);
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--dock-height, 160px) - 120px);
+}
+.poster-style-slider { min-height: 44px; }
+.poster-style-slider input[type="range"] { min-height: 44px; }
+@media (max-width: 760px) {
+  .export-controls {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--dock-height, 210px) + 12px);
+    width: min(360px, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--dock-height, 210px) - 150px);
+  }
+  .more-menu { max-width: calc(100vw - 24px); }
+}
+@media (max-width: 380px) {
+  .export-controls {
+    right: max(8px, env(safe-area-inset-right));
+    width: calc(100vw - 16px);
+  }
 }

@@ -10,13 +10,6 @@ export interface StyleParams {
 
 export const STYLE_ORDER: StyleMode[] = ['crayon'];
 
-export const STYLE_LABELS: Record<StyleMode, string> = {
-  crayon: 'Crayon',
-};
-
-export const STYLE_GLYPHS: Record<StyleMode, string> = {
-  crayon: '✎',
-};
 
 export const DEFAULT_STYLE_PARAMS: StyleParams = {
   crw: 0.028,
@@ -168,7 +161,7 @@ export function applyStyleUrl(
 }
 
 export function hintForStyle(_style: StyleMode): string {
-  return 'type a word to grow · tap a rose · drag to prune · backspace rubs out · enter clears';
+  return 'type a word to grow · drag to prune · backspace rubs out · enter clears';
 }
 
 export interface StyleSlider {
@@ -187,10 +180,10 @@ export interface StyleSlider {
   format: (value: number) => string;
 }
 
-/** The crayon weight slider, present in both worlds. */
+/** The texture weight slider, present in both worlds. */
 export function sliderForStyle(_style: StyleMode): StyleSlider {
   return {
-    key: 'crw', label: 'Crayon', ariaLabel: 'Crayon weight',
+    key: 'crw', label: 'Weight', ariaLabel: 'Texture weight',
     showValue: true, reversed: false,
     ...STYLE_RANGES.crw, format: (v) => v.toFixed(3),
   };

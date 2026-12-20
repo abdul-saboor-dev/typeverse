@@ -83,7 +83,7 @@ describe('export and poster trust v61', () => {
     expect(poster).toContain('poster-style-slider');
     expect(poster).toContain('onStyleParamsChange');
     expect(app).toContain('onStyleParamsChange={(next) => handleStyleParamsChange(next)}');
-    expect(app).toContain('Adjust its slider under the style choices');
+    expect(app).toContain('dock-slider-row');
   });
 
   it('esc cancels poster exports and alt shortcuts cannot bypass them', () => {

@@ -2,7 +2,7 @@ import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, use
 import type { GhostLayer, SceneFit, StageViewBox } from './components/BloomScene';
 import type { CosmicGhostLayer } from './components/CosmicScene';
 import {
-  STYLE_GLYPHS, STYLE_LABELS, clampStyleParams,
+  clampStyleParams,
   sliderForStyle, sliderInputValue, sliderParamValue,
   type StyleMode, type StyleParams,
 } from './engine/styleModes';
@@ -52,10 +52,7 @@ import {
   initialOverlay, overlayLayers, reconcileOverlayStack,
   type OverlayEntry, type OverlayLayer,
 } from './engine/navigation';
-import {
-  tapRippleLimit, nearestBloomTap, nearestCosmicTap,
-  isVisitorWord, visitorSummonReady, type TapRipple,
-} from './engine/clickMotion';
+import { isVisitorWord } from './engine/clickMotion';
 
 declare global {
   interface Window {
@@ -269,7 +266,7 @@ function snapshotChangeLabel(previous: Snapshot, current: Snapshot, verb: 'Undon
   }
   if (previous.typeface !== current.typeface || previous.typefaceChosen !== current.typefaceChosen) return `${verb}. ${TYPEFACES[previous.typeface].label} typeface restored`;
   if (previous.posterPreset !== current.posterPreset) return `${verb}. Poster motion restored`;
-  if (previous.styleMode !== current.styleMode) return `${verb}. ${STYLE_LABELS[previous.styleMode]} style restored`;
+  if (previous.styleMode !== current.styleMode) return `${verb}. Look restored`;
   if (JSON.stringify(previous.styleParams) !== JSON.stringify(current.styleParams)) return `${verb}. Style setting restored`;
   if (previous.text !== current.text) return previous.text.trim() ? `${verb}. Previous words restored` : `${verb}. Stage restored`;
   if (previous.seed !== current.seed) return `${verb}. Previous arrangement restored`;
@@ -470,7 +467,7 @@ export default function App() {
       return 'That typeface retired. Your words opened in Marcellus';
     }
     if (shared.retiredStyle) {
-      return 'That style retired. Your words opened in Crayon';
+      return 'That style retired. Your words kept their look';
     }
     if (shared.slugInvalid) {
       return 'Part of that link could not be read. Your words opened in the closest look';
@@ -588,7 +585,6 @@ export default function App() {
   const [butterflyPoses, setButterflyPoses] = useState<ButterflyPose[]>([]);
   const [fallingRoses, setFallingRoses] = useState<FallingRose[]>([]);
   const [popDrops, setPopDrops] = useState<PopDrop[]>([]);
-  const [tapRipples, setTapRipples] = useState<TapRipple[]>([]);
   const [craftSummoned, setCraftSummoned] = useState(false);
   const [craftKey, setCraftKey] = useState(0);
   const [caretDim, setCaretDim] = useState(false);
@@ -635,7 +631,6 @@ export default function App() {
   const dragRef = useRef<{ pointerId: number; pointerType: string; startX: number; startY: number; lastX: number; lastY: number; pruning: boolean; historyPushed: boolean; inputWasActive: boolean } | null>(null);
   const lastPruneAtRef = useRef(0);
   const pinchAtRef = useRef(0);
-  const tapRippleIdRef = useRef(0);
   const tapNonceRef = useRef(0);
   const lastVisitorSummonRef = useRef(0);
   const craftSummonTimerRef = useRef(0);
@@ -1161,7 +1156,6 @@ export default function App() {
       }
       setGhosts([]);
       setCosmicGhosts([]);
-      setTapRipples([]);
       window.clearTimeout(craftSummonTimerRef.current);
       setCraftSummoned(false);
     } else if (toastRemainingRef.current > 0) {
@@ -1800,7 +1794,7 @@ export default function App() {
     setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
-    clearClickMotion();
+    clearVisitorMotion();
     setState(previous);
     announce(snapshotChangeLabel(previous, state, 'Undone'));
     // Final Undo disables its own button; park focus on More
@@ -1838,7 +1832,7 @@ export default function App() {
     setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
-    clearClickMotion();
+    clearVisitorMotion();
     setState(next);
     announce(snapshotChangeLabel(next, state, 'Redone'));
     if (mode === 'type') focusStage();
@@ -1938,7 +1932,7 @@ export default function App() {
         const actions: Record<string, () => void> = {
           b: () => changeWorld('bloom'),
           c: () => changeWorld('cosmic'),
-          e: () => { cancelPreloader(); flushPendingStyle(); clearClickMotion(); setExportOrigin(mode); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
+          e: () => { cancelPreloader(); flushPendingStyle(); clearVisitorMotion(); setExportOrigin(mode); if (mode === 'poster') switchMode('type'); setExportOpen(true); },
           m: () => changeBackgroundMode(state.backgroundMode === 'minimal' ? 'themed' : 'minimal'),
           p: () => switchMode(mode === 'poster' ? 'type' : 'poster'),
           r: regrow,
@@ -2307,7 +2301,7 @@ export default function App() {
     dragRef.current = null;
     setFallingRoses([]);
     setPopDrops([]);
-    clearClickMotion();
+    clearVisitorMotion();
     setGhosts([]);
     setCosmicGhosts([]);
     setGravityWell(null);
@@ -2324,7 +2318,7 @@ export default function App() {
       setSharedSync(true);
     }
     setMode(next);
-    announce(next === 'poster' ? 'Poster studio open. Words, world, style, motion, palette and export are in the panel' : 'Type mode open. Type anywhere on the stage');
+    announce(next === 'poster' ? 'Poster studio open. Words, world, motion, palette and export are in the panel' : 'Type mode open. Type anywhere on the stage');
     // The toggle remounts in a new tree position, so focus fell
     // to body on touch. Park it on the new toggle instead of
     // reopening a dismissed keyboard or losing the SR place.
@@ -2593,7 +2587,7 @@ export default function App() {
     setCosmicGhosts([]);
     setFallingRoses([]);
     setPopDrops([]);
-    clearClickMotion();
+    clearVisitorMotion();
     setBirthStartIndex(0);
     const seed = Math.floor(Math.random() * 0xffffffff) >>> 0;
     pruneStillIds(state.text, seed);
@@ -2658,7 +2652,7 @@ export default function App() {
     setCosmicGhosts([]);
     cancelPendingStyle();
     updateWithHistory({ ...state, styleMode: next }, 'style');
-    announce(`${STYLE_LABELS[next]} style selected. Adjust its slider under the style choices`);
+    announce('Look updated');
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
   };
 
@@ -2754,7 +2748,7 @@ export default function App() {
     setGravityWell(null);
     setFallingRoses([]);
     setPopDrops([]);
-    clearClickMotion();
+    clearVisitorMotion();
     duoRef.current = null;
     setButterflyPoses([]);
     const nextBackground = backgroundForWorldSwitch(
@@ -2854,8 +2848,7 @@ export default function App() {
     return { x: (viewX - fit.tx) / fit.scale, y: (viewY - fit.ty) / fit.scale };
   };
 
-  function clearClickMotion() {
-    setTapRipples([]);
+  function clearVisitorMotion() {
     setCraftSummoned(false);
     window.clearTimeout(craftSummonTimerRef.current);
     craftSummonTimerRef.current = 0;
@@ -2870,12 +2863,12 @@ export default function App() {
     return null;
   }
 
-  function summonVisitor(source: 'button' | 'tap' | 'keyboard' | 'word'): boolean {
+  function summonVisitor(source: 'button' | 'keyboard' | 'word'): boolean {
     if (mode !== 'type' || exportOpen) return false;
     cancelPreloader();
     const blocker = visitorSummonBlocker();
     if (blocker) {
-      if (source !== 'tap') announce(blocker);
+      announce(blocker);
       return false;
     }
     // Spam clicks restart nothing: a visitor already crossing
@@ -2883,7 +2876,7 @@ export default function App() {
     const alreadyVisiting = isCosmic ? craftSummoned
       : butterflyVisitorActive(duoRef.current);
     if (alreadyVisiting && Date.now() - lastVisitorSummonRef.current < 9000) {
-      if (source !== 'tap') announce(isCosmic
+      announce(isCosmic
         ? 'The spaceship is already crossing' : 'The butterfly visitor is already here');
       return false;
     }
@@ -2897,7 +2890,7 @@ export default function App() {
         setCraftSummoned(false);
         setCraftKey((current) => current + 1);
       }, motionDuration(4700, COSMIC_MOTION.craftSpeed));
-      if (source !== 'tap') announce('Spaceship visitor called. Watch it cross the stage');
+      announce('Spaceship visitor called. Watch it cross the stage');
       return true;
     }
     if (!duoRef.current) {
@@ -2909,7 +2902,7 @@ export default function App() {
       duoRef.current, perchesRef.current, boundsRef.current,
     );
     setButterflyPoses(duoPoses(duoRef.current));
-    if (source !== 'tap') announce('Butterfly visitor called. It flies in from the edge');
+    announce('Butterfly visitor called. It flies in from the edge');
     return true;
   }
 
@@ -2925,63 +2918,6 @@ export default function App() {
     // summonVisitor reads current state; text change is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.text, mode, preloader, exportOpen]);
-
-  function addTapRipple(ripple: Omit<TapRipple, 'id'>) {
-    tapRippleIdRef.current += 1;
-    const id = tapRippleIdRef.current;
-    setTapRipples((current) => [
-      ...current.slice(-(tapRippleLimit(qualityTier) - 1)),
-      { ...ripple, id },
-    ]);
-    window.setTimeout(() => {
-      setTapRipples((current) => current.filter((item) => item.id !== id));
-    }, 1750);
-  }
-
-  /** A tap is play, never an edit. Bloom sends a soft wind
-   * gust ripple through the flowers with petals drifting and
-   * settling; Cosmic sends a gentle gravity and starlight
-   * ripple nearby planets lean into. Both call the visitor
-   * occasionally. Drag still owns pruning and gravity, and
-   * typing focus is restored by caller. */
-  function handleStageTap(clientX: number, clientY: number) {
-    if (reducedMotion || preloader || mode !== 'type' || exportOpen) return;
-    const point = toScenePoint(clientX, clientY);
-    if (!point) return;
-    const fitArg = { scale: fit.scale, tx: fit.tx, ty: fit.ty };
-    if (isCosmic) {
-      const target = cosmicScene ? nearestCosmicTap(cosmicScene, point) : null;
-      addTapRipple({
-        world: 'cosmic',
-        x: point.x,
-        y: point.y,
-        radius: target?.radius ?? 54,
-        energy: COSMIC_MOTION.tapRipple / 100,
-        fit: fitArg,
-      });
-      if (target && visitorSummonReady(
-        lastVisitorSummonRef.current, Date.now(), craftSummoned,
-      )) {
-        summonVisitor('tap');
-      }
-      return;
-    }
-    const target = scene ? nearestBloomTap(scene, prunedSet, point) : null;
-    addTapRipple({
-      world: 'bloom',
-      x: point.x,
-      y: point.y,
-      radius: target?.radius ?? 54,
-      energy: BLOOM_MOTION.tapBloom / 100,
-      fit: fitArg,
-    });
-    if (target && visitorSummonReady(
-      lastVisitorSummonRef.current, Date.now(),
-      butterflyVisitorActive(duoRef.current),
-    )) {
-      summonVisitor('tap');
-    }
-  }
 
   const pruneAt = (point: Point, pointerType = 'mouse') => {
     if (preloader || !scene || mode !== 'type' || exportOpen || helpOpen) return;
@@ -3130,7 +3066,7 @@ export default function App() {
     // drag must not prune or bend gravity.
     if (!event.isPrimary || event.button !== 0 || dragRef.current) return;
     if ((event.target as HTMLElement).closest(
-      'button, input, a, .chrome-top, .background-controls, .hint-full, .hint-compact, .more-menu',
+      'button, input, a, .chrome-top, .dock, .hint-full, .hint-compact, .more-menu',
     )) return;
     noteInteraction();
     dragRef.current = {
@@ -3204,9 +3140,8 @@ export default function App() {
       return;
     }
     if (!drag.pruning) {
-      // A tap plays with the artwork, then focuses the hidden
-      // input so typing and the mobile keyboard stay ready.
-      handleStageTap(event.clientX, event.clientY);
+      // A tap only focuses the hidden input so typing and the
+      // mobile keyboard stay ready. No artwork effect.
       inputRef.current?.focus({ preventScroll: true });
     } else if (drag.inputWasActive) {
       // A drag must not close a keyboard that was open before
@@ -3262,7 +3197,7 @@ export default function App() {
         data-mode-toggle="poster"
         aria-pressed={mode === 'poster'}
         className={mode === 'poster' ? 'selected' : undefined}
-        title="Poster studio: words, world, style, motion, palette and export (Alt+P)"
+        title="Poster studio: words, world, motion, palette and export (Alt+P)"
         onMouseEnter={() => { void loadPoster(true).catch(() => {}); }}
         onFocus={() => { void loadPoster(true).catch(() => {}); }}
         onClick={() => switchMode('poster')}
@@ -3272,9 +3207,8 @@ export default function App() {
     </div>
   );
 
-  // The active style slider is its own module: beside the style
-  // glyphs on desktop, a full-width row on phones. It never
-  // replaces or hides the world toggle.
+  // The texture weight slider lives in the dock as its own
+  // full-width row, under typefaces and palettes.
   const activeSlider = sliderForStyle(styleMode);
   const styleSlider = activeSlider ? (() => {
     const value = sliderDraft ?? styleParams[activeSlider.key];
@@ -3426,8 +3360,8 @@ export default function App() {
         data-background-mode={state.backgroundMode}
         data-preloader={preloader ? preloader.phase : 'done'}
         aria-label={isCosmic
-          ? 'Typeverse Cosmic stage. Type to orbit planets, tap a planet to pulse it, drag to bend gravity.'
-          : 'Typeverse Bloom stage. Type to grow flowers, tap a rose to pop it, drag to prune.'}
+          ? 'Typeverse Cosmic stage. Type to orbit planets, drag to bend gravity.'
+          : 'Typeverse Bloom stage. Type to grow flowers, drag to prune.'}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
@@ -3479,7 +3413,6 @@ export default function App() {
           craftKey={craftKey}
           craftSummoned={craftSummoned}
           shootingStars={!preloader && !reducedMotion}
-          tapRipples={tapRipples}
           quality={quality}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
         />
@@ -3510,7 +3443,6 @@ export default function App() {
           showCaret={showStageCaret}
           birthStartIndex={preloader ? Math.max(0, preloader.letters - 1) : birthStartIndex}
           quality={quality}
-          tapRipples={tapRipples}
         />
         ) : null}
         </Suspense></ChunkBoundary>
@@ -3667,17 +3599,6 @@ export default function App() {
         </div>
 
         <div className={`chrome-top-right${chromeClass}`}>
-          <div className="style-row">
-            <div className="chrome-group chrome-group-right">
-              <div className="segmented style-toggle" role="group" aria-label="Style">
-                <span className="style-indicator" aria-label="Crayon style" title="Crayon style: solid wax, slider below">
-                  <span aria-hidden="true">{STYLE_GLYPHS.crayon}</span>
-                  <span className="style-selected-name" data-selected aria-hidden="true">crayon</span>
-                </span>
-              </div>
-            </div>
-          </div>
-          <div className="slider-row">{styleSlider ?? <div className="style-slider-slot" aria-hidden="true" />}</div>
           <div className="chrome-second-row">
             <div className="chrome-group">
               {modeToggle}
@@ -3818,13 +3739,14 @@ export default function App() {
             aria-label={isCosmic ? 'Export system' : 'Export garden'}
             onMouseEnter={() => { void loadExportPanel(true).catch(() => {}); }}
             onFocus={() => { void loadExportPanel(true).catch(() => {}); }}
-            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; setMoreOpen(false); cancelPreloader(); commitComposition(); flushPendingStyle(); clearClickMotion(); setExportOrigin('type'); setExportOpen(true); }}
+            onClick={(event) => { exportReturnFocusRef.current = event.currentTarget; setMoreOpen(false); cancelPreloader(); commitComposition(); flushPendingStyle(); clearVisitorMotion(); setExportOrigin('type'); setExportOpen(true); }}
             title={preloader ? 'Skip the intro and open Export (Alt+E)' : state.text.trim() ? 'Export loop, still or vector (Alt+E)' : 'Open Export. Add a word there before saving (Alt+E)'}
             aria-keyshortcuts="Alt+E"
           >
             Export
           </button>
           </div>
+          <div className="dock-slider-row">{styleSlider}</div>
           </div>
         </div>
         </>
@@ -3956,12 +3878,12 @@ export default function App() {
             </div>
             <p id="typeverse-help-summary">
               Type anywhere on the stage. Space separates words, Backspace removes a letter,
-              and Enter clears. Tap {isCosmic ? 'to send a gravity ripple and call the spaceship' : 'to send a wind gust through the flowers and call the butterfly visitor'}. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
+              and Enter clears. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
             </p>
             <h3>On touch</h3>
             <p className="help-touch">
-              Tap the stage to open the keyboard and type. Tap {isCosmic ? 'a planet' : 'a rose'} to play, drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
-              The dots change background, the glyphs change style, and bloom / cosmic change world. Your words stay put.
+              Tap the stage to open the keyboard and type. Drag to {isCosmic ? 'bend gravity' : 'prune stems'}.
+              The dots change background and bloom / cosmic change world. Your words stay put.
             </p>
             <h3>Shortcuts</h3>
             <dl className="shortcut-list">
@@ -3980,7 +3902,7 @@ export default function App() {
               <div><dt><kbd>Esc</kbd></dt><dd>Close panels, or cancel a running export</dd></div>
             </dl>
             <p className="help-note">
-              World, style and background are independent. Changing one keeps your words.
+              World and background are independent. Changing one keeps your words.
             </p>
           </section>
         </div>

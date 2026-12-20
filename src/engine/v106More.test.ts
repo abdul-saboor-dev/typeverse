@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { generateCosmicScene, SOLAR_BODIES } from './cosmic';
-import { isVisitorWord, tapRippleLimit } from './clickMotion';
+import { isVisitorWord } from './clickMotion';
 import { POSTER_MOTION_COPY, posterVisitorPose } from './posterMotion';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const banned = 'com' + 'et';
 
-describe('v106 Cosmic deep, tap ripples, formation', () => {
+describe('v106 Cosmic deep and formation', () => {
   it('has no trace of the removed visitor anywhere', () => {
     for (const path of [
       '../App.tsx', '../components/CosmicScene.tsx',
@@ -55,25 +55,17 @@ describe('v106 Cosmic deep, tap ripples, formation', () => {
     expect(css).toContain('cosmic-engine-glow');
   });
 
-  it('tap pop and pulse are gone, ripples replace them', () => {
-    const bloom = read('../components/BloomScene.tsx');
-    const cosmic = read('../components/CosmicScene.tsx');
-    const css = read('../styles.css');
-    const app = read('../App.tsx');
+  it('tap effects are gone entirely', () => {
+    const all = read('../components/BloomScene.tsx')
+      + read('../components/CosmicScene.tsx')
+      + read('../styles.css') + read('../App.tsx');
     for (const gone of [
       'flower-tap-pop', 'cosmic-tap-pulse', 'click-burst',
-      'data-tap-pulse', 'tappedPlant', 'tappedSystem',
+      'data-tap-ripple', 'tap-ripple', 'plant-lean', 'planet-lean',
+      'handleStageTap',
     ]) {
-      expect(bloom + cosmic + css + app, gone).not.toContain(gone);
+      expect(all, gone).not.toContain(gone);
     }
-    expect(bloom).toContain('data-tap-ripple="bloom"');
-    expect(bloom).toContain('bloom-plant-lean');
-    expect(bloom).toContain('tap-ripple-petal');
-    expect(cosmic).toContain('data-tap-ripple="cosmic"');
-    expect(cosmic).toContain('cosmic-planet-lean');
-    expect(cosmic).toContain('tap-ripple-star');
-    expect(css).toContain('@keyframes tap-ripple-wave');
-    expect(tapRippleLimit('low')).toBeLessThan(tapRippleLimit('high'));
   });
 
   it('planet formation has no falling particles', () => {
@@ -90,6 +82,6 @@ describe('v106 Cosmic deep, tap ripples, formation', () => {
   });
 
   it('service worker is v106', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v108'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v109'");
   });
 });

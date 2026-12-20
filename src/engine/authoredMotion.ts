@@ -17,7 +17,6 @@ export interface BloomMotion {
   shed: number;
   pruneMotion: number;
   ambient: number;
-  tapBloom: number;
   visitorCall: number;
 }
 
@@ -30,7 +29,6 @@ export interface CosmicMotion {
   birthSpeed: number;
   collapseSpeed: number;
   nebulaDrift: number;
-  tapRipple: number;
   visitorCall: number;
 }
 
@@ -42,7 +40,6 @@ export const BLOOM_MOTION: BloomMotion = {
   shed: 50,
   pruneMotion: 100,
   ambient: 50,
-  tapBloom: 100,
   visitorCall: 100,
 };
 
@@ -55,7 +52,6 @@ export const COSMIC_MOTION: CosmicMotion = {
   birthSpeed: 100,
   collapseSpeed: 100,
   nebulaDrift: 100,
-  tapRipple: 100,
   visitorCall: 100,
 };
 

@@ -22,7 +22,6 @@ import {
 } from '../engine/life';
 import { X_HEIGHT } from '../engine/scene';
 import { QUALITY_PROFILES, thinParticles, type QualityProfile } from '../engine/quality';
-import type { TapRipple } from '../engine/clickMotion';
 import {
   BLOOM_MOTION, motionDelay, motionDuration, type BloomMotion,
 } from '../engine/authoredMotion';
@@ -104,8 +103,6 @@ interface Props {
    * glow, soil horizon and pollen in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
-  /** Transient tap ripples. Stage only, never exported. */
-  tapRipples?: TapRipple[];
 }
 
 /** Resolved crayon rendering: solid wax redraws the same
@@ -502,7 +499,7 @@ const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride }
   );
 });
 
-const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true, compact = false, tapRipple = null }: {
+const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, ambientPhase, birthStartIndex = 0, heads = true, compact = false }: {
   plant: PlantSystem;
   theme: BackgroundTheme;
   rs: RenderStyle;
@@ -514,7 +511,6 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
    * falling rose with drops, only stem and leaves un-grow. */
   heads?: boolean;
   compact?: boolean;
-  tapRipple?: TapRipple | null;
 }) {
   const showBack = layer === 'back';
   const showFront = layer === 'front';
@@ -524,18 +520,10 @@ const PlantLayer = memo(function PlantLayer({ plant, theme, rs, layer, mode, amb
   // used to take about 8 seconds to finish blooming.
   const roseDelay = 320 + Math.min(12, Math.max(0, plant.characterIndex - birthStartIndex)) * 70;
   const stemClass = mode === 'grow' ? 'stem-draw' : mode === 'ungrow' ? 'stem-retract' : undefined;
-  const rippleDistance = tapRipple
-    ? Math.hypot(plant.base.x - tapRipple.x, plant.base.y - 120 - tapRipple.y) : Infinity;
-  const lean = tapRipple && rippleDistance < 620 && mode === 'still';
   const stemStyle = stemMotionStyle(rs, mode);
   return (
     <g data-growth-id={plant.id} transform={`translate(${f(plant.base.x)} ${f(plant.base.y)})`}>
-      <g key={lean ? tapRipple.id : undefined}
-        className={lean ? 'bloom-plant-lean' : undefined}
-        style={lean ? {
-          animationDelay: `${Math.round(rippleDistance * 0.55)}ms`,
-          '--lean-deg': `${(plant.base.x >= tapRipple.x ? 1 : -1) * Math.max(0.6, 2.6 - rippleDistance / 280)}deg`,
-        } as React.CSSProperties : undefined}>
+      <g>
       <g
         className="plant-sway"
         style={rs.controls.sway > 0 ? {
@@ -848,45 +836,8 @@ const BloomBackdrop = memo(function BloomBackdrop({ theme, rs, viewBox, band, in
   );
 });
 
-const BloomTapRipples = memo(function BloomTapRipples({ ripples, rs }: { ripples: TapRipple[]; rs: RenderStyle }) {
-  return (
-    <>
-      {ripples.map((ripple) => (
-        <g
-          key={ripple.id}
-          aria-hidden="true"
-          data-export-ignore="true"
-          data-tap-ripple="bloom"
-          transform={`translate(${f(ripple.fit.tx)} ${f(ripple.fit.ty)}) scale(${ripple.fit.scale})`}
-        >
-          <g transform={`translate(${f(ripple.x)} ${f(ripple.y)})`}>
-            {[0, 1, 2].map((i) => (
-              <ellipse key={i} className="tap-ripple-wave"
-                style={{ animationDelay: `${i * 190}ms` }}
-                rx={f(ripple.radius * 1.5)} ry={f(ripple.radius * 0.62)}
-                fill="none" stroke={i === 1 ? rs.flower : rs.contour}
-                strokeWidth={i === 1 ? 2 : 2.6} />
-            ))}
-            {[[52, 34, 38], [96, 58, 74], [-38, 46, -42], [132, 22, 96], [-84, 70, -78]].map(([dx, dy, rot], i) => (
-              <path key={i} className="tap-ripple-petal"
-                style={{
-                  '--drift-x': `${dx * ripple.energy}px`,
-                  '--drift-y': `${dy * ripple.energy}px`,
-                  '--drift-rot': `${rot}deg`,
-                  animationDelay: `${i * 90}ms`,
-                } as React.CSSProperties}
-                d={`M 0 ${f(-ripple.radius * 0.3)} C ${f(ripple.radius * 0.16)} ${f(-ripple.radius * 0.12)}, ${f(ripple.radius * 0.13)} ${f(ripple.radius * 0.18)}, 0 ${f(ripple.radius * 0.34)} C ${f(-ripple.radius * 0.13)} ${f(ripple.radius * 0.18)}, ${f(-ripple.radius * 0.16)} ${f(-ripple.radius * 0.12)}, 0 ${f(-ripple.radius * 0.3)} Z`}
-                fill={i % 2 ? rs.leaf : rs.flower} opacity="0.88" />
-            ))}
-          </g>
-        </g>
-      ))}
-    </>
-  );
-});
-
 export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomScene(
-  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'crayon', typeface = 'playfair', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high, tapRipples = [] },
+  { scene, theme, prunedIds, stillIds, ghosts, displayText, viewBox, fit, exportFit, caretStill, ambientPhase, ambientCycle, perchIndex, hideCaret, showCaret, styleMode = 'crayon', typeface = 'playfair', styleParams = DEFAULT_STYLE_PARAMS, butterflyPose, butterflyPoses, fallingRoses = [], popDrops = [], caretDim, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high },
   ref,
 ) {
   // The letter and recentring are instant on removal. The removed
@@ -1023,7 +974,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             <Runner key={`${runner.id}-main`} runner={runner} theme={theme} rs={rs} part="main" compact={compact} mode={stillIds.has(runner.id) ? 'still' : 'grow'} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} rs={rs} layer="back" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} tapRipple={tapRipples[tapRipples.length - 1] ?? null} />
+            <PlantLayer key={`${plant.id}-back`} plant={plant} theme={theme} rs={rs} layer="back" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} />
           ))}
         </g>
         {/* One text element per glyph so uppercase can squash
@@ -1076,7 +1027,7 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
             <Runner key={`${runner.id}-front`} runner={runner} theme={theme} rs={rs} part="front" compact={compact} mode={stillIds.has(runner.id) ? 'still' : 'grow'} />
           ))}
           {livePlants.map((plant) => (
-            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} rs={rs} layer="front" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} tapRipple={tapRipples[tapRipples.length - 1] ?? null} />
+            <PlantLayer key={`${plant.id}-front`} plant={plant} theme={theme} rs={rs} layer="front" mode={stillIds.has(plant.id) ? 'still' : 'grow'} ambientPhase={ambientPhase} birthStartIndex={birthStartIndex} compact={compact} />
           ))}
         </g>
         {/* Ambient extra roses and falling drops. Both are idle-only
@@ -1231,7 +1182,6 @@ export const BloomScene = memo(forwardRef<SVGSVGElement, Props>(function BloomSc
           </g>
         </g>
       ))}
-      <BloomTapRipples ripples={tapRipples} rs={rs} />
       {!hideCaret && (showCaret ?? displayText.length === 0) && (
       <g
         aria-hidden="true"

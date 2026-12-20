@@ -56,8 +56,8 @@ describe('touch targets', () => {
 });
 
 describe('discoverability without hover', () => {
-  it('names the selected style and visitor in visible text', () => {
-    expect(app).toContain('className="style-selected-name"');
+  it('names the visitor and slider in visible text', () => {
+    expect(app).not.toContain('style-selected-name');
     expect(app).toContain('className="visitor-label"');
     expect(css).toContain('.theme-dot.selected .dot-face');
     expect(css).toContain('.background-mode-toggle[data-mode="themed"]::before');

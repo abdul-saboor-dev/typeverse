@@ -18,7 +18,6 @@ import {
   COSMIC_MOTION, motionDelay, motionDuration, type CosmicMotion,
 } from '../engine/authoredMotion';
 import type { SceneFit, StageViewBox } from './BloomScene';
-import type { TapRipple } from '../engine/clickMotion';
 import { shootingStarSchedule, shootingStarsAt } from '../engine/shootingStars';
 
 /** Removed Cosmic system lingering while it settles back to its anchor. */
@@ -65,7 +64,6 @@ interface Props {
    * Milky Way, nebula, aurora and stars in palette roles. */
   backgroundMode?: BackgroundMode;
   quality?: QualityProfile;
-  tapRipples?: TapRipple[];
   craftKey?: number;
   craftSummoned?: boolean;
   /** Ambient shooting stars. Stage only: Poster and Export
@@ -474,14 +472,13 @@ function orbitArcPath(system: CosmicSystem, from: number, to: number): string {
   return path.trim();
 }
 
-const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex, tapRipple = null }: {
+const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }: {
   system: CosmicSystem;
   paint: Paint;
   part: 'back' | 'front';
   mode: 'grow' | 'still' | 'ungrow';
   gravityWell: Point | null;
   birthStartIndex: number;
-  tapRipple?: TapRipple | null;
 }) {
   const pull = gravityPull(
     system.body, gravityWell,
@@ -576,18 +573,12 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
                 ? { animationDuration: `${motionDuration(620, paint.controls.collapseSpeed)}ms` }
                 : undefined}
           >
-            <g key={tapRipple && mode === 'still' ? tapRipple.id : undefined}
-              className={mode === 'still' && tapRipple ? 'cosmic-planet-lean' : undefined}
+            <g
               style={{
-                ...(tapRipple && mode === 'still' ? {
-                  '--lean-x': `${Math.max(-12, Math.min(12, (tapRipple.x - system.body.x) * 0.03))}px`,
-                  '--lean-y': `${Math.max(-8, Math.min(8, (tapRipple.y - system.body.y) * 0.02))}px`,
-                  animationDelay: `${Math.round(Math.hypot(system.body.x - tapRipple.x, system.body.y - tapRipple.y) * 0.5)}ms`,
-                } as React.CSSProperties : {}),
-                animationDelay: !tapRipple && paint.controls.drift > 0
+                animationDelay: paint.controls.drift > 0
                   ? `${-system.phase * 100 / paint.controls.drift}s`
                   : undefined,
-                animationDuration: !tapRipple && paint.controls.drift > 0
+                animationDuration: paint.controls.drift > 0
                   ? `${(4.6 + (1 - system.depth) * 4.2) * 100 / paint.controls.drift}s`
                   : undefined,
                 opacity: (paint.lightStage ? 0.93 : 0.96) + system.depth * 0.04,
@@ -976,47 +967,12 @@ const CosmicBackdrop = memo(function CosmicBackdrop({ paint, viewBox, seed, band
   );
 });
 
-const CosmicTapRipples = memo(function CosmicTapRipples({ ripples, paint }: { ripples: TapRipple[]; paint: Paint }) {
-  return (
-    <>
-      {ripples.map((ripple) => (
-        <g
-          key={ripple.id}
-          aria-hidden="true"
-          data-export-ignore="true"
-          data-tap-ripple="cosmic"
-          transform={`translate(${f(ripple.fit.tx)} ${f(ripple.fit.ty)}) scale(${ripple.fit.scale})`}
-        >
-          <g transform={`translate(${f(ripple.x)} ${f(ripple.y)})`}>
-            {[0, 1, 2].map((i) => (
-              <ellipse key={i} className="tap-ripple-wave"
-                style={{ animationDelay: `${i * 210}ms` }}
-                rx={f(ripple.radius * 1.7)} ry={f(ripple.radius * 0.72)}
-                transform="rotate(-12)"
-                fill="none" stroke={i === 1 ? paint.contour : paint.orbit}
-                strokeWidth={i === 1 ? 2 : 2.6} />
-            ))}
-            {[[-120, -54, 9], [-64, -92, 7], [28, -104, 10], [104, -62, 8], [132, 18, 7], [-138, 26, 8]].map(([x, y, size], i) => (
-              <path key={i} className="tap-ripple-star"
-                style={{ animationDelay: `${120 + i * 110}ms` }}
-                d={sparklePath(size)}
-                transform={`translate(${x} ${y})`}
-                fill={paint.contour} />
-            ))}
-          </g>
-        </g>
-      ))}
-    </>
-  );
-});
-
 export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function CosmicScene(
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, caretDim, styleMode = 'crayon', typeface = 'playfair',
     styleParams = DEFAULT_STYLE_PARAMS, gravityWell = null,
     craftVisitor = false, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
-    tapRipples = [],
     craftKey = 0, craftSummoned = false, shootingStars = false,
   },
   ref,
@@ -1392,7 +1348,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
           {scene.systems.map((system) => (
             <SystemLayer key={`${system.id}-back`} system={system} paint={paint} part="back"
-              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapRipple={tapRipples[tapRipples.length - 1] ?? null} />
+              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} />
           ))}
         </g>
         {glyphRuns(scene.anchors).map((run) => {
@@ -1437,7 +1393,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <g aria-hidden="true">
           {scene.systems.map((system) => (
             <SystemLayer key={`${system.id}-front`} system={system} paint={paint} part="front"
-              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} tapRipple={tapRipples[tapRipples.length - 1] ?? null} />
+              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} />
           ))}
         </g>
       </g>
@@ -1487,7 +1443,6 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           <Sparkle x={gravityWell.x} y={gravityWell.y} size={21} fill={paint.contour} still />
         </g>
       )}
-      <CosmicTapRipples ripples={tapRipples} paint={paint} />
       {!hideCaret && (showCaret ?? displayText.length === 0) && (
         <g aria-hidden="true" data-export-ignore="true" className="scene-fit"
           style={{ transform: `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.scale})` }}>

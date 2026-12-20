@@ -33,7 +33,7 @@ describe('Tune removed, authored motion kept', () => {
   it('keeps authored animation pace as internal constants', () => {
     expect(BLOOM_MOTION).toMatchObject({
       growthSpeed: 100, bloomPop: 100, sway: 100, butterflyFlight: 100,
-      shed: 50, ambient: 50, tapBloom: 100, visitorCall: 100,
+      shed: 50, ambient: 50, visitorCall: 100,
     });
     expect(Object.values(COSMIC_MOTION).every((value) => value === 100)).toBe(true);
   });

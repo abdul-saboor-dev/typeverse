@@ -87,11 +87,11 @@ describe('Cosmic world state', () => {
   });
 
   it('names Cosmic verbs and keeps Bloom wording exact', () => {
-    expect(hintForWorldStyle('cosmic', 'crayon')).toContain('tap a planet');
+    expect(hintForWorldStyle('cosmic', 'crayon')).not.toContain('tap a planet');
     expect(hintForWorldStyle('cosmic', 'crayon')).toContain('drag bends gravity');
     expect(hintForWorldStyle('cosmic', 'crayon')).toContain('backspace rubs out');
     expect(hintForWorldStyle('bloom', 'crayon'))
-      .toBe('type a word to grow · tap a rose · drag to prune · backspace rubs out · enter clears');
+      .toBe('type a word to grow · drag to prune · backspace rubs out · enter clears');
   });
 });
 

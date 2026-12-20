@@ -91,10 +91,10 @@ describe('style modes and URL params', () => {
   });
 
   it('gives crayon its slider and backspace verb', () => {
-    expect(sliderForStyle('crayon').label).toBe('Crayon');
-    expect(sliderForStyle('crayon').ariaLabel).toBe('Crayon weight');
+    expect(sliderForStyle('crayon').label).toBe('Weight');
+    expect(sliderForStyle('crayon').ariaLabel).toBe('Texture weight');
     expect(sliderForStyle('crayon').showValue).toBe(true);
-    expect(hintForStyle('crayon')).toContain('type a word to grow · tap a rose · drag to prune · backspace rubs out · enter clears');
+    expect(hintForStyle('crayon')).toContain('type a word to grow · drag to prune · backspace rubs out · enter clears');
   });
 
   it('steps crayon from its left stop', () => {
