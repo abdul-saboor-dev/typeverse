@@ -68,40 +68,25 @@ describe('v125 reference flower structure', () => {
     expect(Math.max(...heads.map((h) => Math.abs(h!.rotation)))).toBeGreaterThan(12);
   });
 
-  it('swirl is a flattened ellipse with a transverse bar past it', () => {
+  it('rosette petals replace swirl, bar and lower wave', () => {
     const html = markup();
-    const swirl = pathPoints(html, 'data-swirl="true"');
-    const bar = pathPoints(html, 'data-swirl-bar="true"');
-    expect(swirl.length).toBeGreaterThan(30);
-    // Flattened: much wider than tall, never a circular target.
-    expect(span(swirl, 'x') / span(swirl, 'y')).toBeGreaterThan(1.7);
-    // Bar extends beyond the spiral toward both edges.
-    expect(span(bar, 'x')).toBeGreaterThan(span(swirl, 'x') * 1.25);
-    // Every head and mini carries swirl, bar and lower wave.
-    const total = count(html, 'data-rose="scalloped"') + count(html, 'data-bud="mini-rose"');
-    expect(count(html, 'data-swirl="true"')).toBe(total);
-    expect(count(html, 'data-swirl-bar="true"')).toBe(total);
-    expect(count(html, 'data-lower-contour="true"')).toBe(total);
+    const heads = count(html, 'data-flower="rosette"');
+    expect(heads).toBeGreaterThan(8);
+    expect(count(html, 'data-petal="outer"')).toBe(heads * 6);
+    expect(count(html, 'data-petal="inner"')).toBe(heads * 5);
+    expect(count(html, 'data-flower-centre="true"')).toBe(heads);
+    for (const gone of ['data-swirl', 'data-lower-contour', 'data-rose="scalloped"']) {
+      expect(html, gone).not.toContain(gone);
+    }
     const source = readFileSync(new URL('../components/BloomScene.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('1.5 + ((Math.abs(Math.round(startDeg)) % 51) / 100)');
     for (const gone of ['petalPaths', 'sepalPath', 'calyxPath', 'data-leaf-fold', 'data-leaf-veins']) {
       expect(source, gone).not.toContain(gone);
     }
   });
 
-  it('lower wave is three shallow U scallops below the swirl', () => {
-    const html = markup();
-    const d = html.match(/<path data-lower-contour="true"[^>]* d="([^"]+)"/)?.[1] ?? '';
-    expect((d.match(/Q/g) ?? []).length).toBe(3);
-    const wave = pathPoints(html, 'data-lower-contour="true"');
-    const swirl = pathPoints(html, 'data-swirl="true"');
-    // Solid band between swirl and wave: wave starts below swirl bottom.
-    expect(Math.min(...wave.map((p) => p.y))).toBeGreaterThan(Math.max(...swirl.map((p) => p.y)));
-  });
-
-  it('small scale is a miniature rose and leaves have one vein', () => {
+  it('small scale is a closed bud and leaves have one vein', () => {
     const html = markup('rose-noir', 'high', 'Abdul Saboor bloom garden roses');
-    expect(count(html, 'data-bud="mini-rose"')).toBeGreaterThan(0);
+    expect(count(html, 'data-bud="closed"')).toBeGreaterThan(0);
     expect(html).not.toContain('data-bud-fold');
     expect(count(html, 'data-leaf-vein="true"')).toBeGreaterThan(4);
     expect(html).not.toMatch(/NaN|Infinity/);
@@ -110,13 +95,13 @@ describe('v125 reference flower structure', () => {
   it('holds on every Bloom palette and at low tier', () => {
     for (const palette of WORLD_PALETTES.bloom) {
       const html = markup(palette, 'high', 'bloom');
-      const total = count(html, 'data-rose="scalloped"') + count(html, 'data-bud="mini-rose"');
-      expect(count(html, 'data-swirl-bar="true"'), palette).toBe(total);
+      const total = count(html, 'data-flower=\"rosette\"');
+      expect(count(html, 'data-flower-centre="true"'), palette).toBe(total);
       expect(html, palette).not.toMatch(/NaN|Infinity/);
     }
     const low = markup('rose-noir', 'low');
     const high = markup('rose-noir', 'high');
-    expect(count(low, 'data-swirl="true"')).toBe(count(high, 'data-swirl="true"'));
+    expect(count(low, 'data-flower-centre="true"')).toBe(count(high, 'data-flower-centre="true"'));
     expect(count(low, '<path')).toBeLessThan(count(high, '<path'));
   });
 
@@ -128,6 +113,6 @@ describe('v125 reference flower structure', () => {
 
   it('service worker is v125', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v125'");
+      .toContain("const CACHE = 'typeverse-v126'");
   });
 });

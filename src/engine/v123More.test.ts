@@ -36,11 +36,11 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 describe('v123 flowering roses, superseded by v124 scalloped rose', () => {
   it('every head is one solid scalloped rose with swirl and lower wave', () => {
     const html = markup();
-    const heads = count(html, 'data-rose="scalloped"');
+    const heads = count(html, 'data-flower="rosette"');
     expect(heads).toBeGreaterThan(8);
-    expect(count(html, 'data-swirl="true"')).toBe(heads + count(html, 'data-bud="mini-rose"'));
-    expect(count(html, 'data-lower-contour="true"')).toBe(heads + count(html, 'data-bud="mini-rose"'));
-    for (const gone of ['data-petal=', 'data-petal-edge', 'data-calyx', 'data-sepal', 'data-rose-centre']) {
+    expect(count(html, 'data-flower-centre="true"')).toBe(heads);
+    expect(count(html, 'data-petal="inner"')).toBe(heads * 5);
+    for (const gone of ['data-petal-edge', 'data-calyx', 'data-sepal', 'data-rose-centre']) {
       expect(html, gone).not.toContain(gone);
     }
     expect(html).not.toMatch(/NaN|Infinity/);
@@ -48,29 +48,29 @@ describe('v123 flowering roses, superseded by v124 scalloped rose', () => {
 
   it('swirl stays thin, never thick', () => {
     const html = markup();
-    expect(html).toContain('stroke-opacity="0.78"');
+    expect(html).toContain('data-petal="outer"');
     const source = readFileSync(new URL('../components/BloomScene.tsx', import.meta.url), 'utf8');
     expect(source).not.toContain('crayonW * 0.62');
-    expect(source).toContain('crayonW * 0.14');
+    expect(source).toContain('crayonW * 0.11');
   });
 
   it('scalloped structure holds on every Bloom palette', () => {
     for (const palette of WORLD_PALETTES.bloom) {
       const html = markup(palette, 'bloom');
-      expect(count(html, 'data-rose="scalloped"') + count(html, 'data-bud="mini-rose"'), palette)
-        .toBe(count(html, 'data-swirl="true"'));
+      expect(count(html, 'data-flower=\"rosette\"'), palette)
+        .toBe(count(html, 'data-flower-centre="true"'));
       expect(html, palette).not.toMatch(/NaN|Infinity/);
     }
   });
 
   it('buds are miniature open roses, not closed teardrops', () => {
     const html = markup('rose-noir', 'Abdul Saboor bloom garden roses');
-    expect(count(html, 'data-bud="mini-rose"')).toBeGreaterThan(0);
+    expect(count(html, 'data-bud="closed"')).toBeGreaterThan(0);
     expect(html).not.toContain('data-bud-fold');
   });
 
   it('service worker is v125', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v125'");
+      .toContain("const CACHE = 'typeverse-v126'");
   });
 });

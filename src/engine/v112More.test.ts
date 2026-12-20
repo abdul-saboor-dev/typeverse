@@ -165,7 +165,7 @@ describe('v112 invisible asymmetrical orbits, no broken star, world cursors, cal
   });
 
   it('service worker is v112 and no em dashes in touched copy', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v125'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v126'");
     for (const source of [
       read('./cosmic.ts'), read('../App.tsx'), read('../../README.md'),
     ]) {

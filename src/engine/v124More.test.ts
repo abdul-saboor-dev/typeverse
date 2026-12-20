@@ -40,15 +40,15 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 describe('v124 scalloped rose, option 4', () => {
   it('every head is one solid scalloped rose, spiral and lower wave only', () => {
     const html = markup();
-    const heads = count(html, 'data-rose="scalloped"');
+    const heads = count(html, 'data-flower="rosette"');
     expect(heads).toBeGreaterThan(8);
-    const minis = count(html, 'data-bud="mini-rose"');
-    expect(count(html, 'data-swirl="true"')).toBe(heads + minis);
-    expect(count(html, 'data-lower-contour="true"')).toBe(heads + minis);
+    const minis = count(html, 'data-bud="closed"');
+    expect(count(html, 'data-flower-centre="true"')).toBe(heads);
+    expect(count(html, 'data-petal="inner"')).toBe(heads * 5);
     // The bacteria layers are gone completely.
     for (const gone of [
-      'data-petal=', 'data-petal-edge', 'data-calyx', 'data-sepal',
-      'data-rose-centre', 'data-bud-petal',
+      'data-petal-edge', 'data-calyx', 'data-sepal',
+      'data-rose-centre',
     ]) {
       expect(html, gone).not.toContain(gone);
     }
@@ -59,31 +59,29 @@ describe('v124 scalloped rose, option 4', () => {
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 
-  it('swirl is present but thin, about 1.5 turns', () => {
+  it('petals are distinct and centre is small, no swirl line', () => {
     const html = markup();
-    const swirl = html.match(/<path data-swirl="true"[^>]*>/)?.[0] ?? '';
-    const width = Number(swirl.match(/stroke-width="([\d.]+)"/)?.[1] ?? 99);
-    expect(width).toBeGreaterThan(0);
-    expect(width).toBeLessThanOrEqual(3);
+    expect(html).not.toContain('data-swirl');
+    expect(count(html, 'data-petal="outer"')).toBe(count(html, 'data-flower="rosette"') * 6);
     const source = readFileSync(new URL('../components/BloomScene.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('turns * 360 * t');
-    expect(source).toContain('crayonW * 0.14');
+    expect(source).toContain('rosettePetals');
+    expect(source).toContain('crayonW * 0.11');
     expect(source).not.toContain('crayonW * 0.62');
   });
 
   it('holds on every Bloom palette and at low tier with fewer nodes', () => {
     for (const palette of WORLD_PALETTES.bloom) {
       const html = markup(palette, 'high', 'bloom');
-      expect(count(html, 'data-rose="scalloped"') + count(html, 'data-bud="mini-rose"'), palette)
-        .toBe(count(html, 'data-swirl="true"'));
+      expect(count(html, 'data-flower=\"rosette\"'), palette)
+        .toBe(count(html, 'data-flower-centre="true"'));
       expect(html, palette).not.toMatch(/NaN|Infinity/);
     }
     const low = markup('rose-noir', 'low');
     const high = markup('rose-noir', 'high');
-    expect(count(low, 'data-rose="scalloped"'))
-      .toBe(count(high, 'data-rose="scalloped"'));
-    expect(count(low, 'data-swirl="true"'))
-      .toBe(count(high, 'data-swirl="true"'));
+    expect(count(low, 'data-flower="rosette"'))
+      .toBe(count(high, 'data-flower="rosette"'));
+    expect(count(low, 'data-flower-centre="true"'))
+      .toBe(count(high, 'data-flower-centre="true"'));
     expect(count(low, '<path')).toBeLessThan(count(high, '<path'));
   });
 
@@ -95,6 +93,6 @@ describe('v124 scalloped rose, option 4', () => {
 
   it('service worker is v125', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v125'");
+      .toContain("const CACHE = 'typeverse-v126'");
   });
 });

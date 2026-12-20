@@ -39,11 +39,11 @@ describe('v121 flower structure, superseded by v124 scalloped rose', () => {
     const html = markup('rose-noir');
     const total = heads();
     expect(total).toBeGreaterThan(4);
-    expect(count(html, 'data-rose="scalloped"')).toBe(total);
-    const minis = count(html, 'data-bud="mini-rose"');
-    expect(count(html, 'data-swirl="true"')).toBe(total + minis);
-    expect(count(html, 'data-lower-contour="true"')).toBe(total + minis);
-    expect(html).not.toContain('data-petal=');
+    expect(count(html, 'data-flower="rosette"')).toBe(total);
+    const minis = count(html, 'data-bud="closed"');
+    expect(count(html, 'data-flower-centre="true"')).toBe(total);
+    expect(count(html, 'data-petal="inner"')).toBe(total * 5);
+    expect(html).toContain('data-petal="outer"');
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 
@@ -58,7 +58,7 @@ describe('v121 flower structure, superseded by v124 scalloped rose', () => {
   it('structure holds on every Bloom palette, light and dark', () => {
     for (const palette of WORLD_PALETTES.bloom) {
       const html = markup(palette);
-      expect(count(html, 'data-rose="scalloped"'), palette).toBe(heads());
+      expect(count(html, 'data-flower="rosette"'), palette).toBe(heads());
       expect(html, palette).not.toMatch(/NaN|Infinity/);
     }
   });
@@ -66,9 +66,9 @@ describe('v121 flower structure, superseded by v124 scalloped rose', () => {
   it('low tier keeps scalloped structure but drops shadow and vein detail', () => {
     const low = markup('rose-noir', 'low');
     const high = markup('rose-noir', 'high');
-    expect(count(low, 'data-rose="scalloped"')).toBe(heads());
-    expect(count(low, 'data-swirl="true"'))
-      .toBe(heads() + count(low, 'data-bud="mini-rose"'));
+    expect(count(low, 'data-flower="rosette"')).toBe(heads());
+    expect(count(low, 'data-flower-centre="true"'))
+      .toBe(heads());
     expect(low).not.toContain('data-artwork-shadow');
     expect(count(low, 'data-leaf-vein="true"')).toBeGreaterThan(0);
     // Node budget: low renders materially fewer paths than high.
@@ -78,7 +78,7 @@ describe('v121 flower structure, superseded by v124 scalloped rose', () => {
   it('long phrases stay finite with structure on every head', () => {
     const text = 'muhammad arsalan mughal ansari and baloch';
     const html = markup('paper', 'balanced', text);
-    expect(count(html, 'data-rose="scalloped"')).toBe(heads(text));
+    expect(count(html, 'data-flower="rosette"')).toBe(heads(text));
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 });

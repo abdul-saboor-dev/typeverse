@@ -116,6 +116,8 @@ interface RenderStyle {
   vine: string;
   leaf: string;
   flower: string;
+  flowerDeep: string;
+  flowerLight: string;
   contour: string;
   rim: string;
   shadow: string;
@@ -136,6 +138,16 @@ function shade(hex: string, factor: number): string {
   return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`;
 }
 
+function mixHex(a: string, b: string, t: number): string {
+  const pa = Number.parseInt(a.slice(1), 16);
+  const pb = Number.parseInt(b.slice(1), 16);
+  if (!Number.isFinite(pa) || !Number.isFinite(pb)) return a;
+  const channel = (shift: number) => Math.round(
+    ((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t,
+  );
+  return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`;
+}
+
 function resolveRenderStyle(
   theme: BackgroundTheme,
   mode: StyleMode,
@@ -149,6 +161,7 @@ function resolveRenderStyle(
     mode, params, uid,
     page: theme.page, text: theme.text, vine: theme.vine,
     leaf: theme.leaf, flower: theme.flower,
+    flowerDeep: theme.flowerDeep, flowerLight: theme.flower,
     contour: theme.contour,
     ...artworkSeparation(theme),
     vein: shade(theme.leaf, 0.5),
@@ -160,12 +173,14 @@ function resolveRenderStyle(
   // Solid wax: saturated flower, vine and leaf on every
   // stage; white type on dark stages at full opacity.
   base.flower = crayonSaturate(theme.flower);
+  base.flowerDeep = crayonSaturate(theme.flowerDeep);
   base.vine = crayonSaturate(theme.vine);
   base.leaf = crayonSaturate(theme.leaf);
   if (relativeLuminance(theme.page) < 0.1) {
     base.text = '#ffffff';
     base.contour = '#fff3e8';
   }
+  base.flowerLight = mixHex(base.flower, base.contour, 0.27);
   return base;
 }
 
@@ -212,132 +227,139 @@ function headMotionStyle(
   };
 }
 
-/** Smooth scalloped rose silhouette: a quadratic spline through the
- * midpoints of uneven lobe and valley points, so every lobe is
- * rounded and no sharp point ever forms. Wider than tall, about
- * 1.2 to 1 once the flower group squashes it. */
-interface LobePoint { x: number; y: number; angle: number; r: number }
+/** Original Bloom rosette, designed for this theme rather than
+ * copied from any reference: six broad outer petals, five inner
+ * petals turned against them, three small heart petals and a
+ * deep centre with pale stamens. Distinct rounded petals read
+ * as a flower instantly, even at phone size, where a scalloped
+ * disc read as a blob. Tonal petal layers carry the crayon
+ * texture and sit inside every palette; no swirl line, no bar,
+ * no lower wave. Seeded lobe values vary each head so no two
+ * flowers are stamps, and existing heads never reshuffle. */
+function petalPath(radius: number, length: number, width: number, lean: number): string {
+  const r = radius;
+  return `M ${f(-r * 0.05)} ${f(-r * 0.04)}`
+    + ` C ${f(-width * 0.92)} ${f(-length * 0.18)}, ${f(-width)} ${f(-length * 0.62)}, ${f(-width * 0.52 + lean)} ${f(-length * 0.9)}`
+    + ` Q ${f(lean)} ${f(-length * 1.02)} ${f(width * 0.52 + lean)} ${f(-length * 0.9)}`
+    + ` C ${f(width)} ${f(-length * 0.62)}, ${f(width * 0.92)} ${f(-length * 0.18)}, ${f(r * 0.05)} ${f(-r * 0.04)}`
+    + ` Q 0 ${f(r * 0.04)} ${f(-r * 0.05)} ${f(-r * 0.04)} Z`;
+}
 
-/** Seeded peak and valley points around a head, shared by the
- * silhouette and the petal layer so petals always land on the
- * lobes that shape the outline. */
-function lobePoints(flower: FlowerSpec, compact = false): LobePoint[] {
+interface PetalSpec {
+  angle: number;
+  length: number;
+  width: number;
+  lean: number;
+  fill: string;
+  ring: 'outer' | 'inner' | 'heart';
+}
+
+function rosettePetals(flower: FlowerSpec, rs: RenderStyle, compact: boolean): PetalSpec[] {
   const radius = flower.diameter / 2;
-  const count = flower.lobes.length;
-  const peakAngle = (i: number) =>
-    (i / count) * Math.PI * 2 - Math.PI / 2 + flower.lobes[i].jitter;
-  return flower.lobes.flatMap((lobe, i) => {
-    const angle = peakAngle(i);
-    const nextAngle = peakAngle((i + 1) % count) + (i === count - 1 ? Math.PI * 2 : 0);
-    const valleyAngle = angle + (nextAngle - angle) * 0.52;
-    // Compact stage: damp the seeded extremes toward round. At
-    // phone scale the full spread flattened into square blobs.
-    const peak = compact ? 0.9 + (lobe.radius - 0.95) * 0.42 : lobe.radius;
-    const valley = compact
-      ? 0.84 + (lobe.radius * lobe.valley - 0.84) * 0.45
-      : lobe.radius * lobe.valley;
-    // Flatter underside: points below centre pull up, so the
-    // head sits like a shallow cloud, not a round disc.
-    const flat = (y: number) => (y > 0 ? y * 0.84 : y);
-    return [
-      { x: Math.cos(angle) * radius * peak, y: flat(Math.sin(angle) * radius * peak), angle, r: peak },
-      { x: Math.cos(valleyAngle) * radius * valley, y: flat(Math.sin(valleyAngle) * radius * valley), angle: valleyAngle, r: valley },
-    ];
-  });
-}
-
-function flowerPath(flower: FlowerSpec, compact = false): string {
-  const points = lobePoints(flower, compact);
-  // Quadratic spline through lobe midpoints with shallow valleys:
-  // a soft scalloped cloud wider than tall. No corner ever forms
-  // because the curve only approaches each peak, never lands on it.
-  const mid = (a: LobePoint, b: LobePoint) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  const start = mid(points[points.length - 1], points[0]);
-  let path = `M ${f(start.x)} ${f(start.y)}`;
-  for (let i = 0; i < points.length; i += 1) {
-    const control = points[i];
-    const end = mid(points[i], points[(i + 1) % points.length]);
-    path += ` Q ${f(control.x)} ${f(control.y)} ${f(end.x)} ${f(end.y)}`;
+  const seed = flower.contours[0];
+  const turn = seed ? seed.start * 0.22 : 0;
+  const vary = (i: number, salt: number) => {
+    const lobe = flower.lobes[(i + salt) % flower.lobes.length];
+    return {
+      jitter: lobe ? lobe.jitter * 26 : 0,
+      lengthScale: lobe ? 0.94 + (lobe.radius - 0.95) * 0.55 : 1,
+      lean: lobe ? (lobe.valley - 0.93) * radius * 0.55 : 0,
+    };
+  };
+  const petals: PetalSpec[] = [];
+  const outerFills = [rs.flower, shade(rs.flower, 0.86), rs.flower, rs.flowerDeep, rs.flower, shade(rs.flower, 0.9)];
+  for (let i = 0; i < 6; i += 1) {
+    const v = vary(i, 0);
+    petals.push({
+      angle: turn + i * 60 + v.jitter,
+      length: radius * (compact ? 0.96 : 1) * v.lengthScale,
+      width: radius * 0.43,
+      lean: v.lean,
+      fill: outerFills[i],
+      ring: 'outer',
+    });
   }
-  return `${path} Z`;
-}
-
-/** Lower wave of the rose: three shallow U scallops in the
- * lower quarter, separate from the swirl with a solid band of
- * head colour between them and below. */
-function lowerWave(radius: number, seedCx = 0, seedCy = 0): string {
-  const sway = seedCx * radius * 0.22;
-  const y = radius * 0.44 + seedCy * radius * 0.18;
-  const dip = radius * 0.15;
-  const x0 = -radius * 0.66 + sway;
-  const x1 = -radius * 0.22 + sway;
-  const x2 = radius * 0.22 + sway;
-  const x3 = radius * 0.66 + sway;
-  return `M ${f(x0)} ${f(y)}`
-    + ` Q ${f((x0 + x1) / 2)} ${f(y + dip)} ${f(x1)} ${f(y)}`
-    + ` Q ${f((x1 + x2) / 2)} ${f(y + dip)} ${f(x2)} ${f(y)}`
-    + ` Q ${f((x2 + x3) / 2)} ${f(y + dip)} ${f(x3)} ${f(y)}`;
-}
-
-/** Flattened elliptical swirl: 1.5 to 2 turns, wider than tall,
- * sitting upper-middle. Outer loop spans about 60 percent of
- * head width and about 40 percent of head height. */
-function spiralPath(radius: number, startDeg: number, cx: number, cy: number): string {
-  const turns = 1.5 + ((Math.abs(Math.round(startDeg)) % 51) / 100);
-  const steps = 56;
-  let spiral = '';
-  for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps;
-    const angle = ((startDeg + turns * 360 * t) * Math.PI) / 180;
-    const grow = 0.14 + 0.86 * t;
-    const rx = radius * 0.6 * grow;
-    const ry = radius * 0.3 * grow;
-    spiral += `${i === 0 ? 'M' : 'L'} ${f(cx + Math.cos(angle) * rx)} ${f(cy + Math.sin(angle) * ry)} `;
+  for (let i = 0; i < 5; i += 1) {
+    const v = vary(i, 2);
+    petals.push({
+      angle: turn + 30 + i * 72 + v.jitter,
+      length: radius * 0.65 * v.lengthScale,
+      width: radius * 0.31,
+      lean: v.lean * 0.7,
+      fill: i % 2 ? rs.flowerLight : rs.flower,
+      ring: 'inner',
+    });
   }
-  return spiral.trim();
+  if (rs.quality.tier !== 'low') {
+    for (let i = 0; i < 3; i += 1) {
+      const v = vary(i, 4);
+      petals.push({
+        angle: turn + 18 + i * 120 + v.jitter,
+        length: radius * 0.37 * v.lengthScale,
+        width: radius * 0.2,
+        lean: radius * 0.02,
+        fill: i === 1 ? rs.flowerDeep : rs.flowerLight,
+        ring: 'heart',
+      });
+    }
+  }
+  return petals;
 }
 
-/** Transverse stroke through the swirl centre, extending past
- * the spiral toward both edges of the head. */
-function swirlBar(radius: number, cx: number, cy: number): string {
-  return `M ${f(cx - radius * 0.84)} ${f(cy + radius * 0.03)}`
-    + ` Q ${f(cx)} ${f(cy - radius * 0.05)} ${f(cx + radius * 0.84)} ${f(cy + radius * 0.02)}`;
-}
-
-/** Whole interior drawing of a head, shared by full roses and
- * miniature roses: elliptical swirl, transverse stroke, lower
- * three-U wave. Nothing else, no petal layers. */
-function RoseInterior({ radius, seed, rs, mode, birthDelay }: {
-  radius: number;
-  seed?: { start: number; cx: number; cy: number };
+function Rosette({ flower, rs, mode, birthDelay, compact = false }: {
+  flower: FlowerSpec;
   rs: RenderStyle;
   mode: GrowthMode;
   birthDelay: number;
+  compact?: boolean;
 }) {
-  const cx = radius * (seed ? seed.cx * 0.35 : 0);
-  const cy = radius * -0.2;
-  const width = Math.max(0.8, Math.min(rs.crayonW * 0.14, radius * 0.045));
-  const contourStyle = (extra: number): React.CSSProperties | undefined => (
-    mode === 'grow'
-      ? {
-        animationDelay: `${motionDelay(birthDelay + BIRTH_TIMING.contourDelayMs + extra, rs.controls.growthSpeed)}ms`,
-        animationDuration: `${motionDuration(BIRTH_TIMING.contourMs, rs.controls.growthSpeed)}ms`,
-      }
-      : mode === 'ungrow'
-        ? { animationDuration: `${motionDuration(90, rs.controls.pruneMotion)}ms` }
-        : undefined
-  );
-  const cls = mode === 'grow' ? 'contour-in' : mode === 'ungrow' ? 'contour-out' : undefined;
+  const radius = flower.diameter / 2;
+  const petals = rosettePetals(flower, rs, compact);
+  const innerStyle: React.CSSProperties | undefined = mode === 'grow'
+    ? {
+      animationDelay: `${motionDelay(birthDelay + BIRTH_TIMING.contourDelayMs, rs.controls.growthSpeed)}ms`,
+      animationDuration: `${motionDuration(BIRTH_TIMING.contourMs, rs.controls.growthSpeed)}ms`,
+    }
+    : undefined;
+  const renderPetal = (petal: PetalSpec, i: number) => {
+    const d = petalPath(radius, petal.length, petal.width, petal.lean);
+    return (
+      <g key={`${petal.ring}-${i}`} transform={`rotate(${f(petal.angle)})`}>
+        <path
+          data-petal={petal.ring}
+          d={d}
+          fill={petal.fill}
+          stroke={rs.flowerDeep}
+          strokeOpacity={0.22}
+          strokeWidth={Math.max(0.7, rs.crayonW * 0.11)}
+        />
+        {petal.ring === 'outer' && rs.quality.tier !== 'low' && (
+          <path d={d} fill={`url(#${rs.uid}-crayon-grain)`} />
+        )}
+      </g>
+    );
+  };
   return (
-    <>
-      <path data-swirl="true" className={cls} pathLength={1} style={contourStyle(0)}
-        d={spiralPath(radius, seed?.start ?? -30, cx, cy)} strokeWidth={width} />
-      <path data-swirl-bar="true" className={cls} pathLength={1} style={contourStyle(40)}
-        d={swirlBar(radius, cx, cy)} strokeWidth={width} />
-      <path data-lower-contour="true" className={cls} pathLength={1}
-        style={contourStyle(BIRTH_TIMING.contourStaggerMs)}
-        d={lowerWave(radius, seed?.cx ?? 0, seed?.cy ?? 0)} strokeWidth={width} />
-    </>
+    <g data-flower="rosette" filter={rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}>
+      {petals.filter((petal) => petal.ring === 'outer').map(renderPetal)}
+      <g className={mode === 'grow' ? 'contour-in' : undefined} style={innerStyle}>
+        {petals.filter((petal) => petal.ring !== 'outer').map(renderPetal)}
+        <circle data-flower-centre="true" r={f(radius * 0.13)} fill={rs.flowerDeep} />
+        {rs.quality.tier !== 'low' && [0, 1, 2, 3, 4].map((i) => {
+          const angle = i * 1.26 + (flower.contours[0]?.start ?? 0) * 0.02;
+          return (
+            <circle
+              key={i}
+              data-stamen="true"
+              cx={f(Math.cos(angle) * radius * 0.065)}
+              cy={f(Math.sin(angle) * radius * 0.065)}
+              r={f(Math.max(0.8, radius * 0.026))}
+              fill={rs.contour}
+            />
+          );
+        })}
+      </g>
+    </g>
   );
 }
 
@@ -362,11 +384,12 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
   const ambientBaseMs = ambientPhase === 'bloom' ? 5500 : ambientPhase === 'wither' ? 6000 : 900;
   const ambientMs = Math.round(ambientBaseMs * 50 / Math.max(10, rs.controls.ambient));
   const radius = flower.diameter / 2;
-  // Option 4 interior: one thin spiral plus one lower wave.
-  const spiralSeed = flower.contours[0];
-  const headPath = flowerPath(flower, compact);
+  // Rosette footprint: near round, a touch wider than tall, so
+  // petals keep their shape instead of flattening into a disc.
+  const headScale = compact ? 0.9 : 1;
+  const headSquash = 0.9 + Math.max(0, Math.min(0.11, flower.squash - 0.69)) * 0.35;
   return (
-    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(${compact ? 0.9 : 1} ${f((compact ? 0.9 : 1) * (compact ? Math.min(0.85, flower.squash + 0.05) : flower.squash))})`}>
+    <g transform={`translate(${f(flower.x)} ${f(flower.y)}) rotate(${f(flower.rotation)}) scale(${headScale} ${f(headScale * headSquash)})`}>
       {/* Ambient idle bloom: roses scale up about 1.4x over 5 to 6
           seconds, hold, then shrink back. Stems and leaves stay. */}
       <g
@@ -385,31 +408,18 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
         className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
         style={headMotionStyle(rs, mode, birthDelay, direction)}
       >
-        {rs.quality.tier !== 'low' && <path
+        {rs.quality.tier !== 'low' && <ellipse
           data-artwork-shadow="true"
-          d={headPath}
-          transform={`translate(${f(radius * 0.07)} ${f(radius * 0.1)}) scale(0.98)`}
+          cx={f(radius * 0.07)}
+          cy={f(radius * 0.1)}
+          rx={f(radius * 0.96)}
+          ry={f(radius * 0.9)}
           fill={rs.shadow}
           opacity={rs.shadowOpacity}
         />}
-        <path
-          data-rose="scalloped"
-          d={headPath}
-          fill={rs.flower}
-          fillOpacity={1}
-          stroke={rs.rim}
-          strokeOpacity={0.42}
-          strokeWidth={rs.crayonW * 0.3}
-          filter={rs.quality.crayonWarp ? `url(#${rs.uid}-rough)` : undefined}
-        />
-        <path d={headPath} fill={`url(#${rs.uid}-crayon-grain)`} />
-        {/* Contours lead the ambient bloom slightly. */}
+        {/* Inner petals and centre lead the ambient bloom slightly. */}
         <g
           data-ambient="true"
-          fill="none"
-          stroke={rs.contour}
-          strokeOpacity={0.78}
-          strokeLinecap="round"
           style={{
             transform: `scale(${ambientOn && !ambientExtra ? 1.02 : 1})`,
             transformBox: 'fill-box',
@@ -417,7 +427,7 @@ const Flower = memo(function Flower({ flower, theme, rs, direction, mode, ambien
             transition: `transform ${Math.round(ambientMs * 0.78)}ms ease-in-out`,
           }}
         >
-          <RoseInterior radius={radius} seed={spiralSeed} rs={rs} mode={mode} birthDelay={birthDelay} />
+          <Rosette flower={flower} rs={rs} mode={mode} birthDelay={birthDelay} compact={compact} />
         </g>
       </g>
       </g>
@@ -501,42 +511,33 @@ const Bud = memo(function Bud({ bud, theme, rs, direction, mode, delayOverride }
   mode: GrowthMode;
   delayOverride?: number;
 }) {
-  // No closed buds: the small scale is a miniature of the same
-  // open scalloped rose, swirl, bar and lower wave included.
-  // Lobes seed from position so a mini never reshuffles.
+  // Closed bud of the same rosette: three wrapped petals over a
+  // leaf calyx, so the small scale reads as a flower about to
+  // open rather than a miniature disc. Seeded from position so
+  // a bud never reshuffles while typing.
   const seed = Math.sin(bud.x * 12.9898 + bud.y * 78.233) * 43758.5453;
   const frac = (n: number) => { const v = Math.sin(seed + n * 17.17) * 24634.63; return v - Math.floor(v); };
-  const diameter = bud.length * 0.92;
-  const mini: FlowerSpec = {
-    x: 0, y: 0, diameter, rotation: 0, squash: 0.72 + frac(9) * 0.1,
-    delay: 0, layer: bud.layer,
-    lobes: Array.from({ length: 5 + Math.floor(frac(10) * 3) }, (_, i) => ({
-      radius: 0.92 + frac(i) * 0.11,
-      jitter: (frac(i + 20) - 0.5) * 0.22,
-      valley: 0.9 + frac(i + 40) * 0.07,
-    })),
-    contours: [{ r: 0.3, start: frac(60) * 360 - 180, sweep: 180, cx: (frac(61) - 0.5) * 0.3, cy: (frac(62) - 0.5) * 0.2, wavy: false }],
-  };
-  const headPath = flowerPath(mini);
+  const length = bud.length * 1.08;
+  const width = length * (0.34 + frac(3) * 0.05);
+  const lean = (frac(4) - 0.5) * length * 0.16;
+  const petal = (scale: number, shift: number) =>
+    `M ${f(shift)} 0 C ${f(shift - width * scale)} ${f(-length * 0.24)}, ${f(shift - width * 0.82 * scale)} ${f(-length * 0.72)}, ${f(shift + lean)} ${f(-length)}`
+    + ` C ${f(shift + width * 0.82 * scale)} ${f(-length * 0.72)}, ${f(shift + width * scale)} ${f(-length * 0.24)}, ${f(shift)} 0 Z`;
+  const sepal = (side: -1 | 1) =>
+    `M 0 ${f(length * 0.04)} C ${f(side * width * 1.05)} ${f(-length * 0.05)}, ${f(side * width * 1.18)} ${f(-length * 0.34)}, ${f(side * width * 0.72)} ${f(-length * 0.52)}`
+    + ` C ${f(side * width * 0.42)} ${f(-length * 0.3)}, ${f(side * width * 0.2)} ${f(-length * 0.12)}, 0 ${f(length * 0.04)} Z`;
   return (
-    <g transform={`translate(${f(bud.x)} ${f(bud.y)}) rotate(${f(bud.rotation)}) scale(1 ${f(mini.squash)})`}>
+    <g transform={`translate(${f(bud.x)} ${f(bud.y + length * 0.42)}) rotate(${f(bud.rotation)})`}>
       <g
         className={mode === 'grow' ? 'flower-grow' : mode === 'ungrow' ? 'flower-ungrow' : undefined}
         style={headMotionStyle(rs, mode, delayOverride ?? 0, direction)}
       >
-        <path
-          data-bud="mini-rose"
-          d={headPath}
-          fill={rs.flower}
-          fillOpacity={1}
-          stroke={rs.rim}
-          strokeOpacity={0.5}
-          strokeWidth={rs.crayonW * 0.28}
-        />
-        <path d={headPath} fill={`url(#${rs.uid}-crayon-grain)`} />
-        <g fill="none" stroke={rs.contour} strokeOpacity={0.78} strokeLinecap="round">
-          <RoseInterior radius={diameter / 2} seed={mini.contours[0]} rs={rs} mode={mode} birthDelay={delayOverride ?? 0} />
-        </g>
+        <path data-bud-sepal="true" d={sepal(-1)} fill={rs.leaf} stroke={rs.rim} strokeOpacity={0.4} strokeWidth={rs.crayonW * 0.18} />
+        <path data-bud-sepal="true" d={sepal(1)} fill={rs.vine} stroke={rs.rim} strokeOpacity={0.4} strokeWidth={rs.crayonW * 0.18} />
+        <path data-bud="closed" d={petal(1, -width * 0.34)} fill={rs.flowerDeep} stroke={rs.flowerDeep} strokeOpacity={0.4} strokeWidth={rs.crayonW * 0.14} />
+        <path data-bud-petal="true" d={petal(1, width * 0.34)} fill={shade(rs.flower, 0.88)} stroke={rs.flowerDeep} strokeOpacity={0.4} strokeWidth={rs.crayonW * 0.14} />
+        <path data-bud-petal="true" d={petal(0.78, 0)} fill={rs.flowerLight} stroke={rs.flowerDeep} strokeOpacity={0.34} strokeWidth={rs.crayonW * 0.12} />
+        {rs.quality.tier !== 'low' && <path d={petal(0.78, 0)} fill={`url(#${rs.uid}-crayon-grain)`} />}
       </g>
     </g>
   );

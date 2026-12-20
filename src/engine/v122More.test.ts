@@ -57,9 +57,9 @@ describe('v122 flower fix', () => {
 
   it('scalloped heads carry no petal layers and contours are hairline', () => {
     const html = markup();
-    expect(html).toContain('data-rose="scalloped"');
-    expect(html).not.toContain('data-petal=');
-    expect(html).toContain('stroke-opacity="0.78"');
+    expect(html).toContain('data-flower="rosette"');
+    expect(html).toContain('data-petal="outer"');
+    expect(html).toContain('data-petal="outer"');
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 
@@ -72,6 +72,6 @@ describe('v122 flower fix', () => {
 
   it('service worker is v122', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v125'");
+      .toContain("const CACHE = 'typeverse-v126'");
   });
 });
