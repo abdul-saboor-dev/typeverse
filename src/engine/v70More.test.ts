@@ -35,12 +35,12 @@ describe('v70 more', () => {
     const css = read('../styles.css');
     expect(css).toContain('-webkit-touch-callout: none');
     expect(css).not.toContain('font-size: 0.55rem');
-    expect(css).toContain('.stage[data-world="cosmic"] { cursor: grab; }');
+    expect(css).not.toContain('cursor: grab'); // v110 grab removed
   });
 
   it('serves the offline shell without hanging on a flaky network', () => {
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v109'");
+    expect(worker).toContain("const CACHE = 'typeverse-v110'");
     expect(worker).toContain('setTimeout(() => resolve(null), 2800)');
     expect(worker).not.toContain('cache.addAll(CORE)');
   });

@@ -28,7 +28,7 @@ describe('v109 layout, no tap effect, neutral slider', () => {
     expect(app).toContain('aria-keyshortcuts="Alt+V"');
     // Drags remain drags.
     expect(app).toContain('pruneAt');
-    expect(app).toContain('gravityWell');
+    expect(app).not.toContain('gravityWell'); // v110 grab removed
   });
 
   it('no explicit crayon in chrome, Poster, help or dock', () => {
@@ -72,6 +72,6 @@ describe('v109 layout, no tap effect, neutral slider', () => {
   });
 
   it('service worker is v109', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v109'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
   });
 });

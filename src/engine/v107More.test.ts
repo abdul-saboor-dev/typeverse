@@ -8,15 +8,17 @@ import { decodeSharedState } from './urlState';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 describe('v107 Cosmic fix from screenshot rejection', () => {
-  it('solar parade reads left to right, first nine above, next below', () => {
+  it('solar order reads left to right, woven above and below (v110)', () => {
     const scene = generateCosmicScene('Abdul Rasheed Talal', 7);
     const xs = scene.systems.map((s) => s.body.x);
     // Sequence x order never reverses against its neighbour.
     for (let i = 1; i < xs.length; i += 1) {
       expect(xs[i]).toBeGreaterThan(xs[i - 1] - 30);
     }
-    expect(scene.systems.slice(0, 9).every((s) => s.body.y < 0)).toBe(true);
-    expect(scene.systems.slice(9, 18).every((s) => s.body.y > 0)).toBe(true);
+    expect(scene.systems.slice(0, 9).some((s) => s.body.y < -70)).toBe(true);
+    expect(scene.systems.slice(0, 9).some((s) => s.body.y > 10)).toBe(true);
+    expect(scene.systems.slice(9, 18).some((s) => s.body.y < -70)).toBe(true);
+    expect(scene.systems.slice(9, 18).some((s) => s.body.y > 10)).toBe(true);
     // Sparse companions, no grey moon-ball clutter.
     const companions = scene.systems.flatMap((s) => s.companions);
     expect(companions.length).toBeLessThanOrEqual(4);
@@ -63,6 +65,6 @@ describe('v107 Cosmic fix from screenshot rejection', () => {
   });
 
   it('service worker is v107', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v109'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
   });
 });

@@ -1,8 +1,7 @@
 import { forwardRef, memo, useEffect, useId, useMemo, useRef } from 'react';
-import { X_HEIGHT, glyphRuns, type Point } from '../engine/scene';
+import { X_HEIGHT, glyphRuns } from '../engine/scene';
 import {
   constellationPath,
-  gravityPull,
   revolveDirection,
   revolvePeriod,
   type CosmicScene as Scene,
@@ -44,8 +43,6 @@ interface Props {
   styleMode?: StyleMode;
   typeface?: TypefaceId;
   styleParams?: StyleParams;
-  /** Active gravity well in local scene coordinates, while dragging. */
-  gravityWell?: Point | null;
   /** Summoned spaceship flyby. Stage and Poster preview only;
    * the saved Poster loop draws it on canvas instead. */
   craftVisitor?: boolean;
@@ -472,37 +469,18 @@ function orbitArcPath(system: CosmicSystem, from: number, to: number): string {
   return path.trim();
 }
 
-const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravityWell, birthStartIndex }: {
+const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, birthStartIndex }: {
   system: CosmicSystem;
   paint: Paint;
   part: 'back' | 'front';
   mode: 'grow' | 'still' | 'ungrow';
-  gravityWell: Point | null;
   birthStartIndex: number;
 }) {
-  const pull = gravityPull(
-    system.body, gravityWell,
-    0.55 + system.depth * 0.85,
-  );
-  const pullDistance = Math.hypot(pull.x, pull.y);
-  const gravityScale = 1 + Math.min(0.045, pullDistance / 2600);
-  const gravityTilt = gravityWell
-    ? Math.max(-3, Math.min(3, (pull.x * 0.018) + (pull.y * 0.008)))
-    : 0;
   const delay = Math.min(12, Math.max(0, system.characterIndex - birthStartIndex)) * 75;
-  const orbitPaint = { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.6 };
+  const orbitPaint = { stroke: paint.orbit, strokeWidth: paint.crayonW * 0.42 };
   const showBody = (part === 'front') === (system.layer === 'front');
   return (
-    <g
-      data-growth-id={system.id}
-      style={{
-        transform: `translate(${f(pull.x)}px, ${f(pull.y)}px) rotate(${f(gravityTilt)}deg) scale(${gravityScale})`,
-        transformOrigin: `${f(system.body.x)}px ${f(system.body.y)}px`,
-        transition: gravityWell
-          ? 'none'
-          : `transform ${motionDuration(650, paint.controls.gravitySpring)}ms cubic-bezier(0.22, ${0.7 + paint.controls.gravitySpring / 200}, 0.36, 1)`,
-      }}
-    >
+    <g data-growth-id={system.id}>
       {part === 'back' && (
         <>
           {system.orbitStyle === 'full' && (
@@ -510,7 +488,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
             cx={f(system.anchor.x)} cy={f(system.anchor.y)}
             rx={f(system.orbitRx)} ry={f(system.orbitRy)}
             transform={`rotate(${f(system.orbitTilt)} ${f(system.anchor.x)} ${f(system.anchor.y)})`}
-            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.3 : 0.26}
+            fill="none" {...orbitPaint} strokeOpacity={paint.lightStage ? 0.2 : 0.15}
             className={mode === 'grow' ? 'cosmic-orbit-draw' : mode === 'ungrow' ? 'cosmic-orbit-retract' : undefined}
             pathLength={1}
             style={orbitMotionStyle(paint.controls, mode, delay)}
@@ -553,7 +531,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
       )}
       {showBody && (
         <g
-          data-revolve={mode === 'still' ? system.id : undefined}
+          data-revolve={mode === 'ungrow' ? undefined : system.id}
           data-char-index={system.characterIndex}
           data-anchor-x={f(system.anchor.x)} data-anchor-y={f(system.anchor.y)}
           data-orbit-rx={f(system.orbitRx)} data-orbit-ry={f(system.orbitRy)}
@@ -658,8 +636,8 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, gravi
  * dark gradient never bands. Light palettes get the same
  * structure at paper strength from their own colour roles.
  */
-// Seeded sky points are pure geometry. Cache them so gravity
-// drags and preview ticks do not regenerate the whole sky.
+// Seeded sky points are pure geometry. Cache them so
+// preview ticks do not regenerate the whole sky.
 const cosmicSkyCache = new Map<string, {
   stars: Array<{ x: number; y: number; r: number; opacity: number; warm: boolean; twinkle: boolean; phase: number }>;
   galaxies: Array<{ x: number; y: number; rx: number; tilt: number; opacity: number }>;
@@ -971,7 +949,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   {
     scene, theme, stillIds, ghosts, displayText, viewBox, fit, exportFit,
     caretStill, hideCaret, showCaret, caretDim, styleMode = 'crayon', typeface = 'playfair',
-    styleParams = DEFAULT_STYLE_PARAMS, gravityWell = null,
+    styleParams = DEFAULT_STYLE_PARAMS,
     craftVisitor = false, birthStartIndex = 0, backdrop = 'full', artwork = true, decorative = false, backdropIndex = 0, backdropFrame, backgroundMode = 'themed', quality = QUALITY_PROFILES.high,
     craftKey = 0, craftSummoned = false, shootingStars = false,
   },
@@ -1299,9 +1277,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <g aria-hidden="true">
           {/* Chart-plate star field, magnitudes and shapes varied. */}
           {thinParticles(scene.field, quality.particleScale).map((star, i) => {
-            const pull = gravityPull(star, gravityWell, 0.12 + star.depth * 0.55);
-            const x = star.x + pull.x;
-            const y = star.y + pull.y;
+            const x = star.x;
+            const y = star.y;
             if (star.shape === 1) {
               return <Sparkle key={i} x={x} y={y} size={star.size} fill={paint.star} phase={star.phase} twinkle={controls.twinkle} still={quality.tier === 'low' || i % 4 !== 0} />;
             }
@@ -1348,7 +1325,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           ))}
           {scene.systems.map((system) => (
             <SystemLayer key={`${system.id}-back`} system={system} paint={paint} part="back"
-              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} />
+              mode={modeFor(system.id)} birthStartIndex={birthStartIndex} />
           ))}
         </g>
         {glyphRuns(scene.anchors).map((run) => {
@@ -1393,7 +1370,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         <g aria-hidden="true">
           {scene.systems.map((system) => (
             <SystemLayer key={`${system.id}-front`} system={system} paint={paint} part="front"
-              mode={modeFor(system.id)} gravityWell={gravityWell} birthStartIndex={birthStartIndex} />
+              mode={modeFor(system.id)} birthStartIndex={birthStartIndex} />
           ))}
         </g>
       </g>
@@ -1417,32 +1394,13 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
           {ghost.scene.systems.filter((system) => ghost.ids.has(system.id)).map((system) => (
             <g key={system.id}>
               <SystemLayer system={system} paint={paint} part="back" mode="ungrow"
-                gravityWell={null} birthStartIndex={0} />
+                birthStartIndex={0} />
               <SystemLayer system={system} paint={paint} part="front" mode="ungrow"
-                gravityWell={null} birthStartIndex={0} />
+                birthStartIndex={0} />
             </g>
           ))}
         </g>
       ))}
-      {/* Gravity well marker while dragging: concentric falloff
-          rings around the pointer, gone on release. */}
-      {gravityWell && (
-        <g aria-hidden="true" data-export-ignore="true" data-gravity-well="true"
-          transform={`translate(${f(fit.tx)} ${f(fit.ty)}) scale(${fit.scale})`}>
-          {[196, 128, 68].map((radius, i) => (
-            <circle key={radius} cx={f(gravityWell.x)} cy={f(gravityWell.y)} r={radius}
-              fill="none" stroke={paint.contour} strokeOpacity={0.2 + i * 0.17}
-              strokeWidth="2.4" strokeDasharray="4 10" className="cosmic-well-ring"
-              style={{ animationDuration: `${7 * 100 / controls.gravitySpring}s` }} />
-          ))}
-          <path d={`M ${f(gravityWell.x - 76)} ${f(gravityWell.y)} A 76 76 0 1 1 ${f(gravityWell.x + 54)} ${f(gravityWell.y + 54)} A 42 42 0 1 0 ${f(gravityWell.x - 24)} ${f(gravityWell.y + 24)}`}
-            fill="none" stroke={paint.contour} strokeOpacity="0.72" strokeWidth="3"
-            strokeLinecap="round" className="cosmic-well-ring"
-            style={{ animationDuration: `${7 * 100 / controls.gravitySpring}s` }} />
-          <circle cx={f(gravityWell.x)} cy={f(gravityWell.y)} r="30" fill={paint.orbit} opacity="0.2" />
-          <Sparkle x={gravityWell.x} y={gravityWell.y} size={21} fill={paint.contour} still />
-        </g>
-      )}
       {!hideCaret && (showCaret ?? displayText.length === 0) && (
         <g aria-hidden="true" data-export-ignore="true" className="scene-fit"
           style={{ transform: `translate(${fit.tx}px, ${fit.ty}px) scale(${fit.scale})` }}>

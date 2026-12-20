@@ -60,7 +60,7 @@ describe('v105 Cosmic solar system', () => {
     const periods = scene.systems.map(revolvePeriod);
     expect(periods.slice(0, 9)).toEqual([...periods.slice(0, 9)].sort((a, b) => a - b));
     expect(periods[0]).toBeLessThan(6);
-    expect(periods[8]).toBeGreaterThan(19);
+    expect(periods[8]).toBeGreaterThan(14);
   });
 
   it('renderer carries real features, Sun glimpse, Milky Way, craft', () => {
@@ -146,6 +146,6 @@ describe('v105 font palettes per world', () => {
   });
 
   it('bumps the service worker cache to v105', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v109'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
   });
 });

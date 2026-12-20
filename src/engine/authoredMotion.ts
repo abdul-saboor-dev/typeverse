@@ -25,7 +25,6 @@ export interface CosmicMotion {
   drift: number;
   twinkle: number;
   craftSpeed: number;
-  gravitySpring: number;
   birthSpeed: number;
   collapseSpeed: number;
   nebulaDrift: number;
@@ -48,7 +47,6 @@ export const COSMIC_MOTION: CosmicMotion = {
   drift: 100,
   twinkle: 100,
   craftSpeed: 100,
-  gravitySpring: 100,
   birthSpeed: 100,
   collapseSpeed: 100,
   nebulaDrift: 100,

@@ -103,23 +103,25 @@ describe('v104 shooting stars', () => {
 });
 
 describe('v104 Cosmic rehaul', () => {
-  it('bodies sit on the silhouette, not embedded in glyphs', () => {
+  it('bodies weave around glyphs, centres clear, not embedded', () => {
     const scene = generateCosmicScene('Typeverse', 7, undefined, 980);
     for (const system of scene.systems) {
       const relY = system.body.y - scene.anchors[system.characterIndex].y;
-      // Above the cap line band or below the baseline.
-      expect(relY < -X_HEIGHT * 1.05 || relY > X_HEIGHT * 0.45).toBe(true);
+      // On the weave ellipse around the glyph: above, below
+      // or out to the side, centre always clear of the disc.
+      expect(Math.hypot(system.body.x - system.anchor.x,
+        system.body.y - system.anchor.y)).toBeGreaterThan(62);
       // Companions cluster on the silhouette too: beside the
       // main body or on the opposite shelf, never in counters.
       for (const companion of system.companions) {
         const companionY = relY + companion.dy;
-        expect(companionY < -X_HEIGHT * 0.95 || companionY > X_HEIGHT * 0.32).toBe(true);
+        expect(companionY < -X_HEIGHT * 0.6 || companionY > X_HEIGHT * 0.1).toBe(true);
       }
     }
     const above = scene.systems.filter((s) => s.body.y < 0).length;
     const below = scene.systems.length - above;
     expect(above).toBeGreaterThan(below);
-    expect(below).toBe(0); // v107 parade: first nine above
+    expect(below).toBeGreaterThanOrEqual(3); // v110 weave: below too
   });
 
   it('hierarchy is sparse heroes with small companions, sustained', () => {
@@ -159,6 +161,6 @@ describe('v104 Cosmic rehaul', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v109'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
   });
 });

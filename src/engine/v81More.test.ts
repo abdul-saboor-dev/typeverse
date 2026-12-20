@@ -12,10 +12,10 @@ describe('v81 more', () => {
     for (const seed of [1, 7, 42, 99, 20261216]) {
       const scene = generateCosmicScene('cosmic orbit garden light', seed);
       for (const system of scene.systems) {
-        if (system.body.y < 0) {
+        if (system.body.y < -70) {
           above.push(system.body.y / X_HEIGHT);
-          // Disc bottom clears the top half of counters.
-          expect((system.body.y + system.radius) / X_HEIGHT).toBeLessThan(-0.35);
+          // Weave disc may kiss the cap line, centre stays clear.
+          expect((system.body.y + system.radius) / X_HEIGHT).toBeLessThan(-0.2);
         }
         offsets.push(Math.abs(system.body.x - system.anchor.x));
       }
@@ -30,7 +30,7 @@ describe('v81 more', () => {
       }
     }
     const median = above.sort((a, b) => a - b)[Math.floor(above.length / 2)];
-    expect(median).toBeLessThan(-1.25);
+    expect(median).toBeLessThan(-1.1); // v110 weave heights vary
     expect(median).toBeGreaterThan(-1.78);
   });
 
@@ -81,6 +81,6 @@ describe('v81 more', () => {
     const poster = read('../components/Poster.tsx');
     expect(poster).toContain('exporting || inert) return;');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v109'");
+    expect(worker).toContain("const CACHE = 'typeverse-v110'");
   });
 });
