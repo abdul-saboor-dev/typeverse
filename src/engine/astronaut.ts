@@ -95,10 +95,10 @@ export function astronautPoseAt(plan: AstronautPlan, progress: number): Astronau
   const travelled = clamp01(
     t + plan.speedWarp * Math.sin(t * Math.PI * 2 + plan.curvePhase) * t * (1 - t) * 4 * 0.25,
   );
-  const fromX = plan.direction === 1 ? -0.07 : 1.07;
+  const fromX = plan.direction === 1 ? -0.14 : 1.14;
   const toX = plan.exit === 'deep'
     ? (plan.direction === 1 ? plan.vanishX : 1 - plan.vanishX)
-    : (plan.direction === 1 ? 1.09 : -0.09);
+    : (plan.direction === 1 ? 1.16 : -0.16);
   const x = fromX + (toX - fromX) * travelled;
   const bob = Math.sin(t * Math.PI * 2 * plan.bobCycles + plan.bobPhase)
     * plan.bobAmp * (1 - t * 0.55);

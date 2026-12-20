@@ -301,7 +301,10 @@ export function Poster({
     onStyleGestureEnd?.();
     // Let the export source repaint with the committed slider
     // value before it is serialised.
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.race([
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      new Promise((resolve) => { window.setTimeout(resolve, 350); }),
+    ]);
     return pending;
   };
   const focusPosterWords = () => {
@@ -865,8 +868,9 @@ export function Poster({
       // Keyframes cap at 48 and 720px so a phone never holds
       // hundreds of full-size bitmaps; the carrier transform
       // and visitor still move at full frame rate on top.
-      const keyframeCount = Math.max(12, Math.min(48, Math.round(durationSeconds * 12)));
-      const keyframeSize = Math.min(exportSize, 720);
+      const keyframeCap = quality.tier === 'low' ? 16 : quality.tier === 'balanced' ? 24 : 48;
+      const keyframeCount = Math.max(12, Math.min(keyframeCap, Math.round(durationSeconds * 12)));
+      const keyframeSize = Math.min(exportSize, quality.tier === 'low' ? 480 : quality.tier === 'balanced' ? 600 : 720);
       const keyframes: HTMLImageElement[] = [];
       setExporting('Loop video, moving elements');
       for (let i = 0; i < keyframeCount; i += 1) {
@@ -1094,7 +1098,22 @@ export function Poster({
         ambientPhase="idle"
         ambientCycle={0}
         perchIndex={options.exportSource ? 0 : frame.perchStep}
-        butterflyPoses={visitor && presetId === 'visitor' && !effectiveSettled && hasWords ? undefined : EMPTY_POSES}
+        butterflyPoses={visitor && presetId === 'visitor' && !effectiveSettled && hasWords
+          ? [(() => {
+              // Real crossing pose from the saved-loop path,
+              // mapped into this line scene. The old fallback
+              // perched one static butterfly for the whole loop.
+              const pose = posterVisitorPose('bloom', progress);
+              return {
+                x: (pose.x * POSTER_SIZE - fit.tx) / fit.scale,
+                y: ((pose.y * POSTER_SIZE - entry.bandTop) - fit.ty) / fit.scale,
+                angle: pose.angleDeg, bank: pose.angleDeg * 0.4,
+                wingOpen: 0.15 + 0.8 * (0.5 + 0.5 * pose.flap),
+                flapHz: 9, mode: 'flight' as const, speed: 140,
+                role: 'visitor' as const, visible: true,
+              };
+            })()]
+          : EMPTY_POSES}
         {...common}
       />
     );
@@ -1195,7 +1214,7 @@ export function Poster({
           <h2 id="poster-world-heading">Look</h2>
           <div className="segmented poster-choice-row" role="group" aria-label="World">
             <button type="button" aria-pressed={world === 'bloom'} className={world === 'bloom' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Bloom: roses, leaves and vines" onClick={() => onWorldChange?.('bloom')}>Bloom</button>
-            <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets, orbits and constellations" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
+            <button type="button" aria-pressed={world === 'cosmic'} className={world === 'cosmic' ? 'selected' : undefined} disabled={Boolean(exporting)} title="Cosmic: planets revolving in the Milky Way" onClick={() => onWorldChange?.('cosmic')}>Cosmic</button>
           </div>
           <div className="poster-typeface-bar" role="group" aria-label="Typeface">
             {WORLD_TYPEFACES[world].map((id) => (
@@ -1291,7 +1310,7 @@ export function Poster({
               className="pill poster-visitor-button"
               disabled={Boolean(exporting)}
               aria-disabled={Boolean(summonBlocker)}
-              aria-label={world === 'cosmic' ? 'Call spaceship visitor' : 'Call butterfly visitor'}
+              aria-label={world === 'cosmic' ? 'Call spaceship or astronaut visitor' : 'Call butterfly visitor'}
               title={summonBlocker ?? (world === 'cosmic'
                 ? 'Call the spaceship. It crosses the preview and the saved loop'
                 : 'Call the butterfly. It crosses the preview and the saved loop')}
@@ -1461,7 +1480,12 @@ export function Poster({
                   top: `${(entry.bandTop / POSTER_SIZE) * 100}%`,
                 }}
               >
-                {renderPosterScene(entry, index, 'artwork', { visitor: true })}
+                {renderPosterScene(entry, index, 'artwork', {
+                  // One visitor for the whole poster, never one
+                  // per wrapped line: only the first line scene
+                  // carries it, crossing the full square width.
+                  visitor: index === 0,
+                })}
               </div>
             ))}
           </div>

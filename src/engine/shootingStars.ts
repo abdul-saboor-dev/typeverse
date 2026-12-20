@@ -107,6 +107,7 @@ export function shootingStarSchedule(
   const events: ShootingStarEvent[] = [];
   // First star arrives soon enough to be noticed, never at load.
   let cursor = range(rng, 1.1, 3.8) * quality.gapScale;
+  let pairUsed = false;
   while (cursor < cycleSeconds - limits.durationMax) {
     const event: ShootingStarEvent = {
       start: cursor,
@@ -121,14 +122,17 @@ export function shootingStarSchedule(
     };
     events.push(event);
     const roll = rng();
-    if (roll < quality.pairChance) {
+    if (!pairUsed && roll < quality.pairChance) {
+      pairUsed = true;
       // A companion follows inside the first flight, offset so
       // the pair reads as one lucky moment, not a volley.
       cursor += range(rng, limits.pairDelayMin, limits.pairDelayMax);
     } else if (roll < quality.pairChance + limits.quietChance) {
+      pairUsed = false;
       cursor += event.duration
         + range(rng, limits.quietMin, limits.quietMax) * quality.gapScale;
     } else {
+      pairUsed = false;
       cursor += event.duration
         + range(rng, limits.gapMin, limits.gapMax) * quality.gapScale;
     }
@@ -153,7 +157,7 @@ export function shootingStarPose(
   const eased = 1 - (1 - progress) ** 1.18;
   const scale = Math.min(1.18, Math.max(0.52, width / 1200));
   const dx = event.direction * event.travel * width;
-  const dy = Math.tan(event.angleDeg * Math.PI / 180) * Math.abs(dx);
+  const dy = Math.min(Math.tan(event.angleDeg * Math.PI / 180) * Math.abs(dx), 0.78 * height);
   const startX = event.direction === 1 ? -0.07 * width : 1.07 * width;
   // Keep the whole flight inside the sky band above the dock:
   // a steep long flight starts higher instead of diving into

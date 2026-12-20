@@ -425,7 +425,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, birth
       )}
       {showBody && (
         <g
-          data-revolve={mode === 'ungrow' ? undefined : system.id}
+          data-revolve={system.id}
           data-char-index={system.characterIndex}
           data-anchor-x={f(system.anchor.x)} data-anchor-y={f(system.anchor.y)}
           data-orbit-rx={f(system.orbitRx)} data-orbit-ry={f(system.orbitRy)}
@@ -462,7 +462,7 @@ const SystemLayer = memo(function SystemLayer({ system, paint, part, mode, birth
                       guide draws. Rigid rotation traced a circle
                       that left the guide and crossed the disc. */}
                   <g transform={`rotate(${f(system.ringTilt + 14)})`}>
-                    <g className={mode === 'still' && paint.controls.orbitSpeed > 0 ? 'cosmic-moon-orbit' : undefined}
+                    <g className={mode !== 'ungrow' && paint.controls.orbitSpeed > 0 ? 'cosmic-moon-orbit' : undefined}
                       style={paint.controls.orbitSpeed > 0 ? {
                         transform: `translate(${f(Math.cos(moon.angle) * moon.distance)}px, ${f(Math.sin(moon.angle) * moon.distance * 0.36)}px)`,
                         '--moon-d': `${f(moon.distance)}px`,
@@ -692,7 +692,7 @@ function Spacecraft({ paint, viewBox, ambient, summoned, craftKey }: {
       )}
       {summoned && !astronaut && (
         <g key={craftKey} data-craft-visitor="true" data-visitor-kind="station"
-          transform={`translate(${f(x - w * 0.16)} ${f(y + h * 0.3)})`}>
+          transform={`translate(${f(x - w * 0.24)} ${f(y + h * 0.3)})`}>
           <g className="cosmic-craft-summon"><g transform="scale(1.1)"><StationCraft /></g></g>
         </g>
       )}
@@ -911,15 +911,23 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
   // direct DOM transforms, no React re-render per frame.
   // Pauses when the tab hides, stills under reduced motion,
   // and low quality revolves slower at half frame rate.
+  // Revolving clock lives in a ref: scene identity changes on
+  // every keystroke, and a fresh start snapped every planet
+  // back to its orbit origin while typing.
+  const revolveClockRef = useRef({ elapsed: 0, last: 0 });
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg || typeof window === 'undefined') return undefined;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    // Decorative scenes (Poster, Export, export source) stay
+    // at authored base transforms: a live wall-clock driver
+    // there made every saved file non-deterministic and broke
+    // loop seams. Poster element motion supplies the orbit.
+    if (decorative) return undefined;
     let raf = 0;
-    let start = performance.now();
-    let pausedAt = 0;
     let frame = 0;
-    const systemsById = new Map(scene.systems.map((system) => [system.id, system]));
+    revolveClockRef.current.last = performance.now();
+    const systemsById = new Map([...scene.systems, ...ghosts.flatMap((ghost) => ghost.scene.systems)].map((system) => [system.id, system]));
     // Gravity cursor: the stage stamps the pointer in scene
     // space while a mouse or pen moves over Cosmic. Nearby
     // planets and stars lean gently toward it and ease back
@@ -952,8 +960,12 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       raf = requestAnimationFrame(tick);
       if (document.hidden) return;
       frame += 1;
+      const clock = revolveClockRef.current;
+      const dt = Math.min(0.1, Math.max(0, (now - clock.last) / 1000));
+      clock.last = now;
+      clock.elapsed += dt * (quality.tier === 'low' ? 1 / 1.6 : 1);
       if (quality.tier === 'low' && frame % 2 === 1) return;
-      const t = (now - start) / 1000;
+      const t = clock.elapsed;
       const nodes = svg.querySelectorAll<SVGGElement>('[data-revolve]');
       nodes.forEach((node) => {
         const system = systemsById.get(node.dataset.revolve ?? '');
@@ -961,7 +973,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
         // Same asymmetrical orbit maths as the engine, so the
         // stage, Poster and Export travel identical paths.
         // The path itself is never drawn.
-        const point = revolvePoint(system, quality.tier === 'low' ? t / 1.6 : t);
+        const point = revolvePoint(system, t);
         const pull = gravityOffset(system.id, point.x, point.y, 460, 20);
         const scale = Number(node.dataset.compactScale) * (1 + (point.scale - 1) * 0.45);
         node.setAttribute('transform', `translate(${(point.x + pull.x).toFixed(1)} ${(point.y + pull.y).toFixed(1)}) scale(${scale.toFixed(3)})`);
@@ -975,8 +987,8 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       });
     };
     const onVisibility = () => {
-      if (document.hidden) { pausedAt = performance.now(); }
-      else if (pausedAt) { start += performance.now() - pausedAt; pausedAt = 0; }
+      // Hidden time never advances the orbit clock.
+      revolveClockRef.current.last = performance.now();
     };
     document.addEventListener('visibilitychange', onVisibility);
     raf = requestAnimationFrame(tick);
@@ -984,7 +996,7 @@ export const CosmicScene = memo(forwardRef<SVGSVGElement, Props>(function Cosmic
       cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [quality.tier, scene]);
+  }, [quality.tier, scene, ghosts, decorative]);
   // Shooting-star driver: a seeded irregular schedule driven
   // by direct DOM transforms on a two-star pool, no React
   // re-render per frame. Pauses while hidden, never runs under

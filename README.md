@@ -53,7 +53,7 @@ Typeverse is a React, Vite and TypeScript application with no heavy runtime depe
 
 ### World and background are separate
 
-- A **world theme** decides what grows, how it moves and how the user interacts with it. Bloom owns flowers, vines, sway and pruning. Cosmic owns planets, orbits, constellations and gravity.
+- A **world theme** decides what grows, how it moves and how the user interacts with it. Bloom owns flowers, vines, sway and pruning. Cosmic owns planets, revolving and gravity.
 - A **background theme** is a palette plus a staging mode. The palette colour is always the base. **Minimal** renders that colour flat, with no backdrop motifs, gradients or sky filters. **Themed** adds Bloom's glow, soil horizon and edge pollen, or Cosmic's Milky Way, dust lane, nebula, aurora, stars and vignette, tinted from the selected palette's flower, vine, leaf and contour roles. Rose noir and Void Nebula keep authored signature values and remain the untouched defaults for Bloom and Cosmic. An explicit palette survives a world switch only when the other world offers it too (Orchid); otherwise the switch lands on that world's signature. The palettes remap the same colour roles for contrast without resetting the text or composition.
 
 Links naming a retired palette, or one from the other world, land on the nearest pleasant palette for the world they open in, with a note saying so. The same wax texture redraws both worlds.
@@ -75,6 +75,6 @@ Share links encode the look as slugs and text and seed in the query, with pruned
 ## Roadmap
 
 1. **Bloom world**: live.
-2. **Cosmic world**: live, planets, constellations, orbits and gravity interaction.
+2. **Cosmic world**: live, planets, revolving and gravity interaction.
 3. **Poster studio**: live, square studio with Settled PNG, loop video and PNG frame zip.
 4. Saved creations and richer word-aware effects.

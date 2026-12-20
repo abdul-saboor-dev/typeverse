@@ -35,7 +35,7 @@ import { clearGlyphCache, measureGlyphs, setTypefaceReady } from './engine/glyph
 import { TYPEFACE_ORDER, TYPEFACES, WORLD_TYPEFACES, signatureTypeface, typefaceForWorldSwitch, type TypefaceId } from './engine/typefaces';
 import {
   BACKGROUND_MODE_LABELS, BACKGROUNDS, WORLD_PALETTES,
-  backgroundForWorldSwitch, isLightColour,
+  backgroundForWorldSwitch, isLightColour, isPaletteForWorld,
   type BackgroundId, type BackgroundMode,
 } from './themes/backgrounds';
 import { undoActionState, wordsActionState } from './engine/panel';
@@ -392,18 +392,21 @@ function initialState(): Snapshot {
   const world = shared.world ?? draft?.world ?? 'bloom';
   const draftBackgroundChosen = draft?.background !== undefined
     && draft.backgroundChosen !== false;
-  const backgroundChosen = shared.background !== undefined
-    || draftBackgroundChosen;
   const hasStyleParams = parseSlugPath(window.location.pathname).hasStyleToken
     || ['style', 's', 'spx', 'crw'].some((key) => params.has(key));
   return {
     // An empty t= is no garden at all: it must not beat the draft.
     text: shared.text?.trim() ? shared.text : draft?.text ?? '',
-    seed: shared.seed ?? draft?.seed ?? DEFAULT_SEED,
+    seed: (shared.text?.trim() || shared.mode === 'poster'
+      ? shared.seed : undefined) ?? draft?.seed ?? DEFAULT_SEED,
     background: shared.background
-      ?? (draftBackgroundChosen ? draft.background : undefined)
+      ?? (draftBackgroundChosen && draft?.background
+        && isPaletteForWorld(draft.background, world)
+        ? draft.background : undefined)
       ?? backgroundForWorldSwitch('rose-noir', world, false),
-    backgroundChosen,
+    backgroundChosen: shared.background !== undefined
+      || (draftBackgroundChosen && Boolean(draft?.background
+        && isPaletteForWorld(draft.background, world))),
     backgroundMode: shared.backgroundMode ?? draft?.backgroundMode ?? 'themed',
     prunedIds: (shared.text?.trim() ? shared.prunedIds : draft?.prunedIds) ?? [],
     world,
@@ -443,6 +446,8 @@ function initialPreloader(): PreloaderState | null {
 
 export default function App() {
   const [state, setState] = useState<Snapshot>(initialState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [history, setHistory] = useState<Snapshot[]>([]);
   // Redo stack, keyboard only (Ctrl+Shift+Z / Ctrl+Y). No new
   // chrome: the undo button stays the one visible control.
@@ -739,7 +744,7 @@ export default function App() {
   }, [displayText, glyphs, stageLineWidth]);
   const fitInfo = useMemo(
     () => typeFit(displayText, naturalWidth, viewport.width, viewport.height, state.typeface, state.world),
-    [displayText, naturalWidth, viewport, state.typeface],
+    [displayText, naturalWidth, viewport, state.typeface, state.world],
   );
   const isCosmic = state.world === 'cosmic';
   // Only the active world generates on each keystroke. The other
@@ -1255,7 +1260,7 @@ export default function App() {
     if ((qualityTier === 'low'
       && qualityCeilingRef.current === 'low')
       || preloader || documentPaused
-      || exportOpen || posterExporting || mode === 'poster') return;
+      || exportOpen || posterExporting) return;
     let raf = 0;
     let timer = 0;
     let cancelled = false;
@@ -1309,7 +1314,7 @@ export default function App() {
   // Idle prefetch only where it is free: never on low quality,
   // which already covers data saver and tiny-memory devices.
   useEffect(() => {
-    if (!quality.prefetch || preloader || mode !== 'type') return;
+    if (!quality.prefetch || quality.tier !== 'high' || preloader || mode !== 'type') return;
     const connection = (navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string };
     }).connection;
@@ -1332,7 +1337,7 @@ export default function App() {
       if (idle !== undefined) window.cancelIdleCallback?.(idle);
       window.clearTimeout(timer);
     };
-  }, [quality.prefetch, preloader, mode]);
+  }, [quality.prefetch, quality.tier, preloader, mode]);
 
   // Load the selected typeface (lazily registered), then
   // re-measure glyphs against the real face. Only a resolved
@@ -1488,12 +1493,10 @@ export default function App() {
           preloaderActiveRef.current = false;
           preloaderSettlingRef.current = true;
         }
-        setPreloader((current) => {
-          if (current && !current.chromeVisible && frame.chromeVisible) setChromePop(true);
-          return current
-            ? { letters: frame.letters, phase: frame.phase, chromeVisible: frame.chromeVisible }
-            : current;
-        });
+        if (frame.chromeVisible) setChromePop(true);
+        setPreloader((current) => (current
+          ? { letters: frame.letters, phase: frame.phase, chromeVisible: frame.chromeVisible }
+          : current));
       }
     }, qualityTier === 'low' ? 80 : qualityTier === 'balanced' ? 50 : 40);
     return () => window.clearInterval(timer);
@@ -1531,7 +1534,10 @@ export default function App() {
     flapHz: 0, mode: 'perch', speed: 0, role: 'lonely', visible: true,
   }] : [];
   useEffect(() => {
-    if (preloader || mode !== 'type' || exportOpen || helpOpen) return;
+    // Help and Export overlay the stage, so the simulation
+    // keeps running beneath them: stopping the clock froze a
+    // butterfly mid-stage with static wings.
+    if (preloader || mode !== 'type') return;
     if (reducedMotion) {
       duoRef.current = null;
       const perch = perchesRef.current[0];
@@ -1571,7 +1577,7 @@ export default function App() {
         // instead of re-rendering the whole garden per frame.
         const interval = poses.length > 0
           && poses.every((pose) => pose.mode === 'perch')
-          ? Math.max(120, qualityRef.current.frameIntervalMs)
+          ? Math.max(66, qualityRef.current.frameIntervalMs)
           // Flying paint re-diffs the whole garden, so cap it
           // below display rate; wing motion stays smooth.
           : Math.max(qualityRef.current.tier === 'low' ? 66 : 33,
@@ -1593,7 +1599,7 @@ export default function App() {
     // Seed only picks the first entry side; the duo then lives
     // across scene changes so nobody teleports.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasButterflyGarden, preloader, mode, reducedMotion, exportOpen, helpOpen]);
+  }, [hasButterflyGarden, preloader, mode, reducedMotion]);
 
   // Toggling reduced motion mid-fall used to freeze roses and
   // drops on stage forever. Clear them instead.
@@ -2036,6 +2042,7 @@ export default function App() {
       // keystroke also lands as typing: fast typers used to lose
       // their first letter to the intro skip.
       if (preloaderActiveRef.current && ((!event.metaKey && !event.ctrlKey && !event.altKey) || isAltGrPrintable(event))) {
+        if (!([...event.key].length === 1 || event.key === 'Backspace' || event.key === 'Enter' || event.key === 'Escape')) return;
         if ([...event.key].length === 1 || event.key === 'Backspace' || event.key === 'Enter' || event.key === 'Escape') {
           event.preventDefault();
           cancelPreloader();
@@ -2064,6 +2071,9 @@ export default function App() {
       if (isRange && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
         'Home', 'End', 'PageUp', 'PageDown', 'Enter'].includes(event.key)) return;
       const onButton = target?.tagName === 'BUTTON';
+      // A focused link owns Enter and Space: activating the
+      // credit must open it, never clear or plant a space.
+      if (target?.closest('a[href]') && (event.key === 'Enter' || event.key === ' ')) return;
       const onMore = Boolean(target?.closest('.more-button, .more-menu'));
       if (event.key === 'Backspace') {
         event.preventDefault();
@@ -2723,8 +2733,12 @@ export default function App() {
     typefaceRequestRef.current = request;
     const apply = () => {
       if (typefaceRequestRef.current !== request) return;
-      setStillIds(new Set(allGrowthIds(state.text, state.seed)));
-      updateWithHistory({ ...state, typeface: next, typefaceChosen: true }, 'typeface');
+      // Current snapshot, not the tap-time closure: typing or
+      // a world switch during the font wait must not revert.
+      const current = stateRef.current;
+      if (!WORLD_TYPEFACES[current.world].includes(next)) return;
+      setStillIds(new Set(allGrowthIds(current.text, current.seed)));
+      updateWithHistory({ ...current, typeface: next, typefaceChosen: true }, 'typeface');
       announce(`${TYPEFACES[next].label} typeface selected`);
       if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
     };
@@ -2805,6 +2819,10 @@ export default function App() {
     if (nextTypeface !== state.typeface) registerTypeface(nextTypeface);
     updateWithHistory({
       ...state, world, background: nextBackground, typeface: nextTypeface,
+      backgroundChosen: state.backgroundChosen
+        && isPaletteForWorld(state.background, world),
+      typefaceChosen: state.typefaceChosen
+        && WORLD_TYPEFACES[world].includes(state.typeface),
     }, 'world');
     announce(`${world === 'cosmic' ? 'Cosmic world selected. Planets keep revolving' : 'Bloom world selected. Drag across stems to prune'}${nextBackground !== state.background ? `. ${BACKGROUNDS[nextBackground].label} palette` : ''}${nextTypeface !== state.typeface ? `. ${TYPEFACES[nextTypeface].label} typeface` : ''}`);
     if (mode === 'type') { focusStage(); window.setTimeout(focusStage, 0); }
@@ -2985,7 +3003,7 @@ export default function App() {
     // finger tolerance, no flower, leaf or
     // bud radius allowances. One snip per crossing, with a short
     // cooldown so one drag cannot strip the whole garden.
-    if (Date.now() - lastSnipAtRef.current < 90) return;
+    if (Date.now() - lastSnipAtRef.current < 30) return;
     const threshold = pruneTolerancePx(pointerType) / (fit.scale * (rect.width / viewBox.width));
     let bestId: string | null = null;
     let bestScore = threshold;
@@ -3111,6 +3129,19 @@ export default function App() {
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
+  useEffect(() => {
+    if (!exportOpen && !helpOpen && mode === 'type' && !reducedMotion) return;
+    const stage = stageRef.current;
+    if (stage) stage.dataset.gravityActive = '0';
+  }, [exportOpen, helpOpen, mode, reducedMotion]);
+  useEffect(() => {
+    const clearGravity = () => {
+      const stage = stageRef.current;
+      if (stage) stage.dataset.gravityActive = '0';
+    };
+    window.addEventListener('blur', clearGravity);
+    return () => window.removeEventListener('blur', clearGravity);
+  }, []);
   const onStagePointerMove = (event: React.PointerEvent<HTMLElement>) => {
     // Cosmic gravity cursor: a moving mouse or pen gently
     // attracts nearby planets and stars. Touch never stamps
@@ -3559,7 +3590,7 @@ export default function App() {
           <div className="segmented action-toggle" role="group" aria-label={isCosmic ? 'System actions' : 'Garden actions'}>
             <button type="button" className="action-primary" onClick={() => { void share(); }} aria-busy={shareBusy} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Share system' : 'Share garden'} title={state.text.trim() ? (isCosmic ? 'Share this exact system (Alt+S)' : 'Share this exact garden (Alt+S)') : 'Add a word first, then share (Alt+S)'} aria-keyshortcuts="Alt+S">{shareBusy ? 'sharing' : shareDone || 'share'}</button>
             <button type="button" onClick={regrow} aria-disabled={!state.text.trim()} aria-label={isCosmic ? 'Regrow system' : 'Regrow garden'} title={wordsActionState(state.text, 'Regrow').enabled ? 'Grow the same words in a new arrangement (Alt+R)' : 'Add a word first, then regrow it (Alt+R)'} aria-keyshortcuts="Alt+R"><span className="action-full">regrow</span><span className="action-short">new</span></button>
-            <button type="button" onClick={undo} disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
+            <button type="button" onClick={undo} aria-disabled={history.length === 0} aria-label="Undo last change" title={`${undoActionState(history.length).reason} (Ctrl+Z)`} aria-keyshortcuts="Control+Z Meta+Z">undo</button>
             <button
               ref={moreButtonRef}
               type="button"
@@ -3662,7 +3693,7 @@ export default function App() {
             <div className="chrome-group chrome-group-right">
               <div className="segmented world-toggle" role="group" aria-label="World">
                 <button type="button" aria-pressed={state.world === 'bloom'} className={state.world === 'bloom' ? 'selected' : undefined} aria-label="Bloom world" title="Bloom world: roses, leaves and vines (Alt+B)" aria-keyshortcuts="Alt+B" onMouseEnter={() => { void loadBloomScene(true).catch(() => {}); }} onFocus={() => { void loadBloomScene(true).catch(() => {}); }} onClick={() => changeWorld('bloom')}>bloom</button>
-                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets, orbits and constellations (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(true).catch(() => {}); }} onFocus={() => { void loadCosmicScene(true).catch(() => {}); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
+                <button type="button" aria-pressed={isCosmic} className={isCosmic ? 'selected' : undefined} aria-label="Cosmic world" title="Cosmic world: planets revolving in the Milky Way (Alt+C)" aria-keyshortcuts="Alt+C" onMouseEnter={() => { void loadCosmicScene(true).catch(() => {}); }} onFocus={() => { void loadCosmicScene(true).catch(() => {}); }} onClick={() => changeWorld('cosmic')}>cosmic</button>
               </div>
             </div>
             <div className="chrome-group chrome-group-right visitor-trigger-group">

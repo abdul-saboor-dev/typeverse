@@ -27,7 +27,7 @@ describe('Tune removed, authored motion kept', () => {
     expect(app).toContain('Call spaceship or astronaut visitor');
     expect(app).toContain('aria-keyshortcuts="Alt+V"');
     expect(poster).toContain('Call butterfly visitor');
-    expect(poster).toContain('Call spaceship visitor');
+    expect(poster).toContain('Call spaceship or astronaut visitor');
   });
 
   it('keeps authored animation pace as internal constants', () => {

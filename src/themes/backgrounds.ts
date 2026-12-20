@@ -311,6 +311,15 @@ const LEGACY_BACKGROUNDS: Record<string, BackgroundId> = {
   'ember-night': 'void-nebula',
   'neon-alley': 'void-nebula',
   'deep-reef': 'void-nebula',
+  // Autumn palettes retired with their world land nearest.
+  'maple-dusk': 'rose-noir',
+  amber: 'butter',
+  cider: 'butter',
+  chestnut: 'rose-noir',
+  ochre: 'butter',
+  russet: 'blush',
+  harvest: 'sage',
+  fog: 'paper',
 };
 
 export function resolveBackgroundId(value: string | null): BackgroundId | null {

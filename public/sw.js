@@ -5,7 +5,7 @@
  * cache name is versioned; the previous version is kept so an
  * already-open tab can still load its lazy world/panel chunks
  * after a deploy. Nothing cross-origin is cached. */
-const CACHE = 'typeverse-v118';
+const CACHE = 'typeverse-v119';
 const CORE = [
   '/',
   '/index.html',
@@ -28,8 +28,8 @@ async function precacheBuildAssets(cache) {
   const response = await fetch('/index.html');
   if (!response.ok) return;
   const html = await response.text();
-  const assets = [...html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)]
-    .map((match) => match[1]);
+  const assets = [...html.matchAll(/(?:src|href)="(\.?\/assets\/[^"]+)"/g)]
+    .map((match) => match[1].replace(/^\./, ''));
   await Promise.all(assets.map((asset) => cache.add(asset).catch(() => {})));
   const entry = assets.find((asset) => asset.endsWith('.js'));
   if (!entry) return;
@@ -106,7 +106,9 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     const network = fetch(request).then((response) => {
       // Never let an error page replace the offline shell.
-      if (response.ok) {
+      const appRoute = /^\/(bloom|cosmic|poster|autumn|ember|neon-rain|neon|ocean)?(\/|$)/.test(url.pathname)
+        && (response.headers.get('content-type') || '').includes('text/html');
+      if (response.ok && appRoute) {
         const copy = response.clone();
         caches.open(CACHE)
           .then((cache) => cache.put('/index.html', copy))

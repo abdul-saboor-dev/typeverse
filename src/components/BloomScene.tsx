@@ -462,7 +462,7 @@ const Leaf = memo(function Leaf({ leaf, theme, rs, mode = 'still', delayOverride
             ? { animationDuration: `${motionDuration(BIRTH_TIMING.unGrowMs, rs.controls.pruneMotion)}ms` }
             : undefined}
       >
-        <g className={mode === 'still' ? 'leaf-wind' : undefined}
+        <g className={mode !== 'ungrow' ? 'leaf-wind' : undefined}
           style={mode === 'still' ? { animationDelay: `${-leaf.phase * 0.7}s`, animationDuration: `${2.2 + (leaf.phase % 1) * 0.9}s` } : undefined}>
           <LeafShape length={leaf.length * (compact ? 0.84 + 0.18 * (0.5 + 0.5 * Math.cos(leaf.phase)) : 1)} theme={theme} rs={rs} compact={compact} phase={leaf.phase} />
         </g>

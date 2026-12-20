@@ -58,7 +58,11 @@ export function parseSlugPath(pathname: string): SlugLook {
       catch { return segment.toLowerCase(); }
     });
   for (const segment of segments) {
-    if (isWorldId(segment)) look.world = segment;
+    if (isWorldId(segment)) {
+      look.world = segment;
+      look.retiredWorld = false;
+      look.retiredTo = undefined;
+    }
     else if (retiredWorldLanding(segment)) {
       look.world = retiredWorldLanding(segment) ?? 'bloom';
       look.retiredWorld = true;
@@ -80,6 +84,7 @@ export function parseSlugPath(pathname: string): SlugLook {
       look.retiredTypeface = true;
     } else if (isTypefaceId(segment)) {
       look.typeface = segment;
+      look.retiredTypeface = false;
     } else if (segment === 'poster') {
       look.poster = true;
     } else if ((POSTER_MOTION_SLUGS as string[]).includes(segment)) {
