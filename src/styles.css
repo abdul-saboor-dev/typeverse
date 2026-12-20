@@ -3498,14 +3498,21 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   from { opacity: 0.16; }
   to { opacity: 0.42; }
 }
-.cosmic-spacecraft-station { animation: cosmic-craft-cross 118s linear -20s infinite both; }
-.cosmic-spacecraft-probe { animation: cosmic-craft-return 142s linear -80s infinite both; }
-.cosmic-craft-summon { animation: cosmic-craft-summon 8.5s cubic-bezier(0.3, 0.1, 0.4, 1) both; }
+.cosmic-spacecraft-station { animation: cosmic-craft-cross 118s linear -7s infinite both; }
+.cosmic-spacecraft-probe { animation: cosmic-craft-return 142s linear -100s infinite both; }
+.cosmic-spacecraft-astronaut { animation: cosmic-astronaut-wander 156s linear -128s infinite both; }
+.cosmic-craft-summon { animation: cosmic-craft-summon 9s linear both; }
+.cosmic-astronaut-summon { animation: cosmic-astronaut-summon 9s linear both; }
 @keyframes cosmic-craft-summon {
-  0% { transform: translateX(0) translateY(0); opacity: 0; }
-  7% { opacity: 1; }
-  88% { opacity: 1; }
-  100% { transform: translateX(124vw) translateY(-46px); opacity: 0; }
+  0% { transform: translateX(0) translateY(0); opacity: 1; }
+  100% { transform: translateX(134vw) translateY(26px); opacity: 1; }
+}
+@keyframes cosmic-astronaut-summon {
+  0% { transform: translateX(0) translateY(0) rotate(-8deg); opacity: 1; }
+  22% { transform: translateX(30vw) translateY(38px) rotate(7deg); opacity: 1; }
+  45% { transform: translateX(60vw) translateY(-16px) rotate(-5deg); opacity: 1; }
+  68% { transform: translateX(90vw) translateY(30px) rotate(9deg); opacity: 1; }
+  100% { transform: translateX(134vw) translateY(-8px) rotate(-4deg); opacity: 1; }
 }
 .cosmic-engine-glow { animation: cosmic-engine-glow 1.6s ease-in-out infinite alternate; }
 @keyframes cosmic-engine-glow { from { opacity: 0.22; } to { opacity: 0.55; } }
@@ -3515,18 +3522,36 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   to { transform: translate(9px, -3px); }
 }
 @keyframes cosmic-craft-cross {
-  0% { transform: translateX(-220px) translateY(0); opacity: 0; }
-  3% { opacity: 1; }
-  17% { transform: translateX(112vw) translateY(18px); opacity: 1; }
-  19% { opacity: 0; }
-  100% { transform: translateX(112vw) translateY(18px); opacity: 0; }
+  0% { transform: translateX(-170px) translateY(0); opacity: 1; }
+  16% { transform: translateX(114vw) translateY(20px); opacity: 1; }
+  16.1% { transform: translateX(114vw) translateY(20px); opacity: 0; }
+  100% { transform: translateX(114vw) translateY(20px); opacity: 0; }
 }
 @keyframes cosmic-craft-return {
-  0% { transform: translateX(220px) translateY(0); opacity: 0; }
-  3% { opacity: 1; }
-  15% { transform: translateX(-112vw) translateY(-16px); opacity: 1; }
-  17% { opacity: 0; }
-  100% { transform: translateX(-112vw) translateY(-16px); opacity: 0; }
+  0% { transform: translateX(150px) translateY(0); opacity: 1; }
+  14% { transform: translateX(-114vw) translateY(-18px); opacity: 1; }
+  14.1% { transform: translateX(-114vw) translateY(-18px); opacity: 0; }
+  100% { transform: translateX(-114vw) translateY(-18px); opacity: 0; }
+}
+@keyframes cosmic-astronaut-wander {
+  0% { transform: translateX(170px) translateY(0) rotate(6deg); opacity: 1; }
+  5% { transform: translateX(-26vw) translateY(42px) rotate(-9deg); opacity: 1; }
+  10% { transform: translateX(-58vw) translateY(-24px) rotate(8deg); opacity: 1; }
+  15% { transform: translateX(-90vw) translateY(34px) rotate(-6deg); opacity: 1; }
+  19% { transform: translateX(-116vw) translateY(-6px) rotate(4deg); opacity: 1; }
+  19.1% { transform: translateX(-116vw) translateY(-6px) rotate(4deg); opacity: 0; }
+  100% { transform: translateX(-116vw) translateY(-6px) rotate(4deg); opacity: 0; }
+}
+.cosmic-limb-sway { animation: cosmic-limb-sway 5.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0%; }
+.cosmic-limb-late { animation-delay: -2.6s; }
+@keyframes cosmic-limb-sway {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(5deg); }
+}
+.cosmic-tether-sway { animation: cosmic-tether-sway 6.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 100% 50%; }
+@keyframes cosmic-tether-sway {
+  from { transform: rotate(-3deg) translateY(-2px); }
+  to { transform: rotate(4deg) translateY(3px); }
 }
 .cosmic-craft-light { animation: cosmic-craft-light 1.9s ease-in-out infinite; }
 @keyframes cosmic-craft-light {
@@ -3534,7 +3559,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cosmic-spacecraft, .cosmic-craft-summon, .cosmic-surface-drift, .cosmic-broken-drift, .cosmic-corona-ray, .cosmic-milky-near {
+  .cosmic-spacecraft, .cosmic-craft-summon, .cosmic-astronaut-summon, .cosmic-limb-sway, .cosmic-tether-sway, .cosmic-surface-drift, .cosmic-broken-drift, .cosmic-corona-ray, .cosmic-milky-near {
     display: none !important;
     animation: none !important;
   }
@@ -3772,5 +3797,166 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .export-controls {
     right: max(8px, env(safe-area-inset-right));
     width: calc(100vw - 16px);
+  }
+}
+
+/* v111 layout refactor: artwork first. Desktop dock is one
+   slim centred bar, about 50px tall, typefaces, themed,
+   palette dots, Weight and Export inline. Top chrome slims
+   to 38px. Phones keep 44px targets in three compact rows. */
+@media (min-width: 761px) {
+  .chrome-top { top: max(10px, env(safe-area-inset-top)); row-gap: 2px; }
+  .chrome-top .segmented button,
+  .chrome-top .pill,
+  .chrome-top .visitor-trigger { min-height: 38px; font-size: 12px; }
+  .project-credit { font-size: 11px; }
+  .project-credit a { min-height: 24px; }
+  .toast { top: calc(max(10px, env(safe-area-inset-top)) + 76px); }
+  .chrome-bottom-right.dock {
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: min(880px, calc(100vw - 32px));
+    padding: 6px 8px;
+    border-radius: 16px;
+  }
+  .dock .background-group {
+    display: grid;
+    grid-template-areas: "type themed dots weight export";
+    grid-template-columns: auto auto minmax(150px, 1fr) 196px auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .dock .background-controls { display: contents; }
+  .dock .typeface-bar { grid-area: type; width: auto; border-radius: 10px; }
+  .dock .typeface-option {
+    flex: 0 0 auto;
+    min-width: 36px;
+    min-height: 38px;
+    height: 38px;
+    padding: 0 6px;
+  }
+  .dock .typeface-option .typeface-name { display: none; }
+  .dock .typeface-option.selected .typeface-name {
+    display: inline;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .dock .typeface-aa { font-size: 15px; }
+  .dock .background-mode-toggle {
+    grid-area: themed;
+    min-width: 72px;
+    min-height: 38px;
+    height: 38px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+  .dock .theme-dots { grid-area: dots; height: 38px; }
+  .dock .theme-dot { height: 38px; }
+  .dock .dot-face { width: 16px; height: 16px; }
+  .dock-slider-row { grid-area: weight; width: auto; }
+  .dock .style-slider {
+    min-height: 38px;
+    height: 38px;
+    gap: 6px;
+    padding: 0 2px 0 10px;
+    border-radius: 10px;
+  }
+  .dock .style-slider > span { min-width: 40px; font-size: 11.5px; }
+  .dock .style-slider input[type="range"] { min-height: 38px; height: 38px; }
+  .dock .style-slider output { min-width: 34px; font-size: 11px; }
+  .dock .slider-reset { flex-basis: 32px; width: 32px; min-width: 32px; min-height: 38px; }
+  .dock .export-pill {
+    grid-area: export;
+    min-width: 72px;
+    min-height: 38px;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+  .hint {
+    left: max(16px, env(safe-area-inset-left));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--dock-height, 50px) + 12px);
+    max-width: 320px;
+  }
+  .export-controls {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--dock-height, 50px) + 10px);
+    max-height: calc(100dvh - var(--dock-height, 50px) - 110px);
+  }
+  .app[data-keyboard-open="true"] .dock .typeface-bar,
+  .app[data-keyboard-open="true"] .dock-slider-row,
+  .app[data-keyboard-open="true"] .dock .theme-dots { display: flex; }
+}
+@media (max-width: 760px) {
+  .chrome-bottom-right.dock {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
+    padding: 6px;
+    border-radius: 16px;
+  }
+  .dock .background-group {
+    display: grid;
+    grid-template-areas:
+      "type type"
+      "mode dots"
+      "weight export";
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+  }
+  .dock .background-controls { display: contents; }
+  .dock .typeface-bar { grid-area: type; width: 100%; }
+  .dock .background-mode-toggle {
+    grid-area: mode;
+    min-width: 84px;
+    min-height: 44px;
+    height: 44px;
+  }
+  .dock .theme-dots { grid-area: dots; width: 100%; height: 44px; }
+  .dock .theme-dot { height: 44px; }
+  .dock .dot-face { width: 17px; height: 17px; }
+  .dock-slider-row { grid-area: weight; width: auto; min-width: 0; }
+  .dock .export-pill {
+    grid-area: export;
+    min-width: 84px;
+    min-height: 44px;
+    height: 44px;
+  }
+  .hint {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--dock-height, 156px) + 10px);
+  }
+  .export-controls {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--dock-height, 156px) + 10px);
+    max-height: calc(100dvh - var(--dock-height, 156px) - 150px);
+  }
+  /* Keyboard open: one 44px row, mode and Export only. */
+  .app[data-keyboard-open="true"] .dock .background-group {
+    grid-template-areas: "mode export";
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+  }
+  .app[data-keyboard-open="true"] .dock .typeface-bar,
+  .app[data-keyboard-open="true"] .dock-slider-row,
+  .app[data-keyboard-open="true"] .dock .theme-dots { display: none; }
+}
+@media (max-width: 380px) {
+  .chrome-bottom-right.dock {
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+  }
+  .dock .background-mode-toggle,
+  .dock .export-pill { min-width: 78px; }
+  .dock .dot-face { width: 16px; height: 16px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 761px) {
+  .chrome-bottom-right.dock {
+    left: 0;
+    right: 0;
+    width: min(880px, calc(100vw - 20px));
+    bottom: max(8px, env(safe-area-inset-bottom));
   }
 }

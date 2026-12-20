@@ -51,7 +51,15 @@ describe('v86 poster element motion and compact panel', () => {
       expect(mid.x).toBeGreaterThan(start.x + 0.4);
       expect(end.x).toBeGreaterThan(mid.x + 0.3);
       expect(mid.presence).toBeGreaterThan(0.9);
-      expect(start.presence).toBeLessThan(0.25);
+      // Cosmic visitor is opaque and fully out at the edges;
+      // the butterfly still fades in from the garden edge.
+      if (world === 'cosmic') {
+        expect(start.presence).toBe(1);
+        expect(start.x).toBeLessThan(-0.1);
+        expect(end.x).toBeGreaterThan(1.1);
+      } else {
+        expect(start.presence).toBeLessThan(0.25);
+      }
     }
   });
 
@@ -89,6 +97,6 @@ describe('v86 poster element motion and compact panel', () => {
   });
 
   it('bumps the service worker cache past v86', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v110'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v111'");
   });
 });

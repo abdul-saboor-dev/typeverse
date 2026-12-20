@@ -49,6 +49,6 @@ describe('v100 anti-slop: no em dash in shipped copy', () => {
 
   it('bumps the service worker cache to v100', () => {
     expect(readFileSync(join(root, 'public/sw.js'), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v110'");
+      .toContain("const CACHE = 'typeverse-v111'");
   });
 });

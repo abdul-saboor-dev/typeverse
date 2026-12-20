@@ -617,7 +617,54 @@ export function Poster({
     context.translate(x, y);
     context.rotate((pose.angleDeg * Math.PI) / 180);
     context.globalAlpha = Math.max(0, Math.min(1, pose.presence * 1.6));
-    if (world === 'cosmic') {
+    if (world === 'cosmic' && Math.abs(seed) % 2 === 1) {
+      // Astronaut visitor in the saved loop: white suit, gold
+      // visor with star reflections, backpack, curling tether.
+      // Opaque the whole crossing, exits the frame edge.
+      const sway = Math.sin(atProgress * Math.PI * 6) * 8 * unit;
+      context.strokeStyle = '#c7d2dc';
+      context.lineWidth = 5 * unit;
+      context.setLineDash([12 * unit, 9 * unit]);
+      context.beginPath();
+      context.moveTo(-24 * unit, 10 * unit);
+      context.bezierCurveTo(-80 * unit, 44 * unit + sway, -96 * unit, -18 * unit, -150 * unit, 6 * unit + sway);
+      context.stroke();
+      context.setLineDash([]);
+      context.fillStyle = '#d5dee7';
+      context.strokeStyle = '#8a97a5';
+      context.lineWidth = 2.4 * unit;
+      context.beginPath(); context.roundRect(-52 * unit, -58 * unit, 48 * unit, 88 * unit, 14 * unit); context.fill(); context.stroke();
+      context.strokeStyle = '#eef2f6';
+      context.lineWidth = 24 * unit;
+      context.lineCap = 'round';
+      context.beginPath(); context.moveTo(-10 * unit, 38 * unit); context.lineTo(-30 * unit, 82 * unit); context.lineTo(-18 * unit, 122 * unit); context.stroke();
+      context.beginPath(); context.moveTo(16 * unit, 38 * unit); context.lineTo(40 * unit, 76 * unit); context.lineTo(64 * unit, 104 * unit); context.stroke();
+      context.fillStyle = '#f4f7fa';
+      context.beginPath(); context.roundRect(-34 * unit, -44 * unit, 72 * unit, 92 * unit, 26 * unit); context.fill();
+      context.strokeStyle = '#8a97a5'; context.lineWidth = 2.4 * unit; context.stroke();
+      context.fillStyle = '#d5dee7';
+      context.beginPath(); context.roundRect(-20 * unit, -20 * unit, 44 * unit, 36 * unit, 8 * unit); context.fill(); context.stroke();
+      context.fillStyle = '#7db8e8';
+      context.beginPath(); context.arc(-6 * unit, -6 * unit, 6 * unit, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#ff7a6b';
+      context.beginPath(); context.arc(10 * unit, -6 * unit, 6 * unit, 0, Math.PI * 2); context.fill();
+      context.strokeStyle = '#eef2f6';
+      context.lineWidth = 23 * unit;
+      context.beginPath(); context.moveTo(-30 * unit, -26 * unit); context.lineTo(-70 * unit, -2 * unit + sway); context.lineTo(-88 * unit, 34 * unit + sway); context.stroke();
+      context.beginPath(); context.moveTo(34 * unit, -26 * unit); context.lineTo(72 * unit, -44 * unit - sway); context.lineTo(98 * unit, -26 * unit - sway); context.stroke();
+      context.fillStyle = '#f4f7fa';
+      context.strokeStyle = '#8a97a5';
+      context.beginPath(); context.arc(4 * unit, -78 * unit, 46 * unit, 0, Math.PI * 2); context.fill(); context.stroke();
+      context.fillStyle = '#d99a2b';
+      context.strokeStyle = '#8a5a12';
+      context.beginPath(); context.ellipse(10 * unit, -76 * unit, 32 * unit, 34 * unit, 0, 0, Math.PI * 2); context.fill(); context.stroke();
+      context.fillStyle = 'rgba(255,225,160,0.9)';
+      context.beginPath(); context.ellipse(0, -90 * unit, 15 * unit, 9 * unit, -0.4, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#fff6dd';
+      for (const [sx, sy] of [[22, -94], [28, -70], [8, -58], [-10, -74]] as const) {
+        context.beginPath(); context.arc(sx * unit, sy * unit, 3 * unit, 0, Math.PI * 2); context.fill();
+      }
+    } else if (world === 'cosmic') {
       // Spaceship flyby in the saved loop: station truss, panel
       // grid, modules, dish, engine glow, blinking lights.
       const blink = 0.35 + 0.65 * Math.abs(pose.flap);
@@ -1023,7 +1070,7 @@ export function Poster({
           ref={ref}
           scene={scene as ReturnType<typeof generateCosmicScene>}
           craftVisitor={visitor && presetId === 'visitor' && !effectiveSettled && hasWords}
-          craftKey={previewNonce * 1000 + visitorLoop}
+          craftKey={(previewNonce + visitorLoop) * 2 + (Math.abs(seed) % 2)}
           craftSummoned={presetId === 'visitor'}
           {...common}
         />

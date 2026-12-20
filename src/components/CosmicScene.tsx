@@ -717,32 +717,80 @@ function ProbeCraft() {
   );
 }
 
+/** Astronaut visitor: white suit, gold visor reflecting stars,
+ * backpack, curling tether, gentle limb sway. The tumble and
+ * gravity wandering live in the crossing keyframes. */
+function AstronautCraft() {
+  return (
+    <g data-astronaut="true">
+      <path d="M -14 6 C -44 22, -58 -8, -84 4 C -104 13, -112 -12, -132 -6"
+        fill="none" stroke="#c7d2dc" strokeWidth="3" strokeLinecap="round"
+        strokeDasharray="7 5" className="cosmic-tether-sway" />
+      <rect x="-30" y="-34" width="30" height="52" rx="9" fill="#d5dee7" stroke="#8a97a5" strokeWidth="1.4" />
+      <rect x="-25" y="-28" width="20" height="12" rx="3" fill="#aab8c4" />
+      <circle cx="-15" cy="-6" r="3" fill="#ff7a6b" className="cosmic-craft-light" />
+      <path d="M -6 22 L -20 48 L -12 72" fill="none" stroke="#eef2f6" strokeWidth="15" strokeLinecap="round" strokeLinejoin="round" className="cosmic-limb-sway" />
+      <path d="M 10 22 L 24 44 L 38 62" fill="none" stroke="#e2e9f0" strokeWidth="15" strokeLinecap="round" strokeLinejoin="round" className="cosmic-limb-sway cosmic-limb-late" />
+      <path d="M -16 74 L -2 74 M 36 64 L 50 58" stroke="#8a97a5" strokeWidth="7" strokeLinecap="round" />
+      <rect x="-20" y="-26" width="42" height="54" rx="16" fill="#f4f7fa" stroke="#8a97a5" strokeWidth="1.5" />
+      <rect x="-12" y="-12" width="26" height="22" rx="5" fill="#d5dee7" stroke="#8a97a5" />
+      <circle cx="-4" cy="-4" r="3.4" fill="#7db8e8" />
+      <circle cx="6" cy="-4" r="3.4" fill="#ff7a6b" />
+      <rect x="-8" y="4" width="18" height="4" rx="2" fill="#8a97a5" />
+      <path d="M -18 -16 L -42 -2 L -52 20" fill="none" stroke="#eef2f6" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" className="cosmic-limb-sway cosmic-limb-late" />
+      <path d="M 20 -16 L 42 -26 L 58 -16" fill="none" stroke="#e2e9f0" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" className="cosmic-limb-sway" />
+      <circle cx="-53" cy="23" r="8" fill="#f4f7fa" stroke="#8a97a5" />
+      <circle cx="61" cy="-15" r="8" fill="#f4f7fa" stroke="#8a97a5" />
+      <circle cx="2" cy="-46" r="27" fill="#f4f7fa" stroke="#8a97a5" strokeWidth="1.6" />
+      <ellipse cx="6" cy="-45" rx="19" ry="20" fill="#d99a2b" stroke="#8a5a12" strokeWidth="1.4" />
+      <ellipse cx="0" cy="-53" rx="9" ry="6" fill="#ffe1a0" opacity="0.85" transform="rotate(-24 0 -53)" />
+      {[[12,-56],[16,-42],[4,-34],[-6,-44]].map(([cx,cy]) => (
+        <path key={`${cx}-${cy}`} d={`M ${cx} ${cy-3} L ${cx+1.4} ${cy-1} L ${cx+3.4} ${cy} L ${cx+1.4} ${cy+1} L ${cx} ${cy+3} L ${cx-1.4} ${cy+1} L ${cx-3.4} ${cy} L ${cx-1.4} ${cy-1} Z`} fill="#fff6dd" />
+      ))}
+      <path d="M -14 -66 A 27 27 0 0 1 18 -66" fill="none" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" opacity="0.8" />
+    </g>
+  );
+}
+
 function Spacecraft({ paint, viewBox, ambient, summoned, craftKey }: {
   paint: Paint; viewBox: StageViewBox; ambient: boolean; summoned: boolean; craftKey: number;
 }) {
   const { x, y, width: w, height: h } = viewBox;
   const low = paint.quality.tier === 'low';
+  // Summoned visitors alternate: sometimes the astronaut drifts
+  // through instead of the station. Both start fully off one
+  // edge, stay opaque, and leave fully out the other edge.
+  const astronaut = craftKey % 2 === 1;
   return (
     <g aria-hidden="true" data-export-ignore="true" data-spacecraft="true">
       {ambient && (
-        <g transform={`translate(${f(x)} ${f(y + h * 0.19)})`}>
+        <g transform={`translate(${f(x)} ${f(y + h * 0.3)})`}>
           <g className="cosmic-spacecraft cosmic-spacecraft-station">
-            <g transform="scale(1.55)"><StationCraft /></g>
+            <g transform="scale(0.95)"><StationCraft /></g>
           </g>
         </g>
       )}
       {ambient && !low && (
-        <g transform={`translate(${f(x + w)} ${f(y + h * 0.84)})`}>
+        <g transform={`translate(${f(x + w)} ${f(y + h * 0.8)})`}>
           <g className="cosmic-spacecraft cosmic-spacecraft-probe">
-            <g transform="scale(-1.3 1.3)"><ProbeCraft /></g>
+            <g transform="scale(-0.85 0.85)"><ProbeCraft /></g>
+          </g>
+        </g>
+      )}
+      {ambient && !low && (
+        <g transform={`translate(${f(x + w)} ${f(y + h * 0.58)})`}>
+          <g className="cosmic-spacecraft cosmic-spacecraft-astronaut">
+            <g transform="scale(-0.9 0.9)"><AstronautCraft /></g>
           </g>
         </g>
       )}
       {summoned && (
-        <g key={craftKey} data-craft-visitor="true"
-          transform={`translate(${f(x - w * 0.16)} ${f(y + h * 0.26)})`}>
-          <g className="cosmic-craft-summon">
-            <g transform="scale(1.95)"><StationCraft /></g>
+        <g key={craftKey} data-craft-visitor="true" data-visitor-kind={astronaut ? 'astronaut' : 'station'}
+          transform={`translate(${f(x - w * 0.16)} ${f(y + h * (astronaut ? 0.42 : 0.3))})`}>
+          <g className={astronaut ? 'cosmic-astronaut-summon' : 'cosmic-craft-summon'}>
+            {astronaut
+              ? <g transform="scale(1)"><AstronautCraft /></g>
+              : <g transform="scale(1.1)"><StationCraft /></g>}
           </g>
         </g>
       )}
