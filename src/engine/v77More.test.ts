@@ -72,6 +72,6 @@ describe('v77 more', () => {
     expect(cosmic).toContain('system.hero ? 1.12 : 1.02');
     expect(cosmic).toContain('M 0 0 L -64 -14');
     const worker = read('../../public/sw.js');
-    expect(worker).toContain("const CACHE = 'typeverse-v120'");
+    expect(worker).toContain("const CACHE = 'typeverse-v121'");
   });
 });
