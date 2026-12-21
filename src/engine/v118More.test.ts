@@ -62,6 +62,6 @@ describe('v118 android and low end', () => {
     const manifest = JSON.parse(read('../../public/manifest.webmanifest'));
     expect(manifest.display).toBe('standalone');
     expect(manifest.launch_handler.client_mode).toBe('focus-existing');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v126'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v127'");
   });
 });

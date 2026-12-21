@@ -82,6 +82,6 @@ describe('v106 Cosmic deep and formation', () => {
   });
 
   it('service worker is v106', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v126'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v127'");
   });
 });
