@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const css = read('../styles.css');
-const v117 = css.slice(css.indexOf('v117 best ever layout'));
+// v127 supersedes phone row heights with 38px visual rows and
+// 44px hit areas; v117 assertions cover the layout before it.
+const v117 = css.slice(css.indexOf('v117 best ever layout'), css.indexOf('v127 Android layout'));
 
 describe('v117 best ever layout', () => {
   it('is the last layout word in the cascade', () => {
@@ -58,6 +60,6 @@ describe('v117 best ever layout', () => {
 
   it('no explicit crayon label and service worker is v117', () => {
     expect(v117.toLowerCase()).not.toContain('crayon');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v126'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v127'");
   });
 });

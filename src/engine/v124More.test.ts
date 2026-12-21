@@ -93,6 +93,6 @@ describe('v124 scalloped rose, option 4', () => {
 
   it('service worker is v125', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v126'");
+      .toContain("const CACHE = 'typeverse-v127'");
   });
 });
