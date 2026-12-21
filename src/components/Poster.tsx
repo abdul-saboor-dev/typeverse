@@ -1232,7 +1232,8 @@ export function Poster({
             const fill = ((inputValue - slider.min) / (slider.max - slider.min)) * 100;
             return (
               <div className="style-slider poster-style-slider">
-                <span>{slider.label}</span>
+                <span className="weight-label">{slider.label}</span>
+                <span className="weight-end weight-end-light" aria-hidden="true" />
                 <input
                   type="range"
                   data-style-param={slider.key}
@@ -1276,7 +1277,7 @@ export function Poster({
                     onStyleGestureEnd?.();
                   }}
                 />
-                <output aria-hidden="true">{slider.format(value)}</output>
+                <span className="weight-end weight-end-bold" aria-hidden="true" />
                 <button
                   type="button"
                   className="slider-reset"

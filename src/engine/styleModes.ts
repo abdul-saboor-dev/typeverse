@@ -170,8 +170,8 @@ export interface StyleSlider {
   label: string;
   /** Full accessible name for the range input. */
   ariaLabel: string;
-  /** Every slider shows its numeric readout, so intensity
-   * changes are visible in the pill as well as on stage. */
+  /** Raw values stay out of the chrome; the filled track
+   * and light/bold ends carry the reading. */
   showValue: boolean;
   reversed: boolean;
   min: number;
@@ -184,8 +184,9 @@ export interface StyleSlider {
 export function sliderForStyle(_style: StyleMode): StyleSlider {
   return {
     key: 'crw', label: 'Weight', ariaLabel: 'Texture weight',
-    showValue: true, reversed: false,
-    ...STYLE_RANGES.crw, format: (v) => v.toFixed(3),
+    showValue: false, reversed: false,
+    ...STYLE_RANGES.crw,
+    format: (v) => `${Math.round(((v - STYLE_RANGES.crw.min) / (STYLE_RANGES.crw.max - STYLE_RANGES.crw.min)) * 100)} percent`,
   };
 }
 

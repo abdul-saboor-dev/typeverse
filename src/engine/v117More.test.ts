@@ -60,6 +60,6 @@ describe('v117 best ever layout', () => {
 
   it('no explicit crayon label and service worker is v117', () => {
     expect(v117.toLowerCase()).not.toContain('crayon');
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v127'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v128'");
   });
 });

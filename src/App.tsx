@@ -3320,7 +3320,8 @@ export default function App() {
           if (sliderKeyboardRef.current) inputRef.current?.focus({ preventScroll: true });
           sliderKeyboardRef.current = false;
         }}>
-        <span>{activeSlider.label}</span>
+        <span className="weight-label">{activeSlider.label}</span>
+        <span className="weight-end weight-end-light" aria-hidden="true" />
         <input
           type="range"
           data-style-param={activeSlider.key}
@@ -3366,7 +3367,7 @@ export default function App() {
             setSliderDraft(null);
           }}
         />
-        <output aria-hidden="true">{activeSlider.format(value)}</output>
+        <span className="weight-end weight-end-bold" aria-hidden="true" />
         <button type="button" className="slider-reset" title={`Reset ${activeSlider.label.toLowerCase()} to its default`} aria-label={`Reset ${activeSlider.label.toLowerCase()} slider`} onClick={(event) => { event.preventDefault(); const defaults = clampStyleParams({}); handleStyleParamsChange({ ...styleParams, [activeSlider.key]: defaults[activeSlider.key] }, true); announce(`${activeSlider.label} reset to ${activeSlider.format(defaults[activeSlider.key])}`); if (viewportRef.current.keyboardOpen) inputRef.current?.focus({ preventScroll: true }); }}><span aria-hidden="true">↺</span></button>
       </div>
     );
