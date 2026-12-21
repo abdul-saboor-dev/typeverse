@@ -4866,3 +4866,112 @@ html, body, .app { max-width: 100dvw; overflow-x: clip; }
   .app .dock .background-group { gap: 5px; }
   .app .hint { display: none; }
 }
+
+/* v128 Weight control: Pink's screenshot showed a floating
+   knob, no visible track, a raw 0.014 readout and an isolated
+   underlined reset. The track is now painted on the input
+   itself (solid fallback first, so older Android Chrome
+   without color-mix still shows it), filled to the thumb,
+   thumb centred on a 6px track, light and bold stroke ends
+   replace the numeric readout, and reset sits inside the
+   same pill as a quiet circular button. */
+.style-slider { gap: 8px; }
+.style-slider .weight-label { flex: 0 0 auto; }
+.dock .style-slider > .weight-label { min-width: 0; }
+.style-slider .weight-end {
+  flex: 0 0 auto;
+  width: 10px;
+  border-radius: 999px;
+  background: var(--ui-text);
+  opacity: 0.75;
+}
+.dock .style-slider > .weight-end { min-width: 0; }
+.style-slider .weight-end-light { height: 2px; }
+.style-slider .weight-end-bold { height: 6px; width: 12px; }
+.style-slider input[type="range"] {
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(to right, var(--ui-text) var(--slider-fill, 0%), rgba(128, 128, 128, 0.45) var(--slider-fill, 0%)) center / 100% 6px no-repeat;
+  background: linear-gradient(to right, var(--ui-text) var(--slider-fill, 0%), color-mix(in srgb, var(--ui-text) 32%, transparent) var(--slider-fill, 0%)) center / 100% 6px no-repeat;
+  border-radius: 999px;
+}
+.style-slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: transparent;
+}
+.style-slider input[type="range"]::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border: 2px solid var(--page-bg, rgba(0, 0, 0, 0.35));
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+.style-slider input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.45);
+}
+.style-slider input[type="range"]::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ui-text);
+}
+.style-slider input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--page-bg, rgba(0, 0, 0, 0.35));
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+.style-slider .slider-reset {
+  position: relative;
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  margin-right: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, 0.18);
+  background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+  text-decoration: none;
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.style-slider .slider-reset::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.style-slider .slider-reset:hover { background: rgba(128, 128, 128, 0.3); }
+.dock .style-slider { padding-right: 3px; }
+.poster-style-slider { padding-right: 6px; }
+.poster-style-slider .slider-reset { min-width: 32px; min-height: 32px; }
+
+@media (max-width: 760px) {
+  /* Remaining screenshot audit: selected palette ring was
+     clipped at the tray edge, and chrome labels must never
+     ellipsise inside their fixed pills. */
+  .app .dock .theme-dots { padding: 0 6px; overflow: visible; }
+  .app .dock .theme-dot.selected .dot-face.palette-icon { transform: scale(1.06); }
+  .app .chrome-top button, .app .dock button {
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .app .dock .style-slider { gap: 6px; padding: 0 3px 0 10px; }
+  .app .dock .style-slider .weight-end-light { width: 8px; }
+  .app .dock .style-slider .weight-end-bold { width: 10px; }
+  .app .dock .slider-reset {
+    flex-basis: 32px;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+    margin-right: 0;
+  }
+}

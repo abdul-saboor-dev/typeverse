@@ -72,7 +72,7 @@ describe('v127 android layout', () => {
   });
 
   it('ships as v127', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v127'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v128'");
     expect(css.indexOf('v127 Android layout'))
       .toBeGreaterThan(css.indexOf('v119 deep audit'));
   });

@@ -71,6 +71,6 @@ describe('v123 flowering roses, superseded by v124 scalloped rose', () => {
 
   it('service worker is v125', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v127'");
+      .toContain("const CACHE = 'typeverse-v128'");
   });
 });

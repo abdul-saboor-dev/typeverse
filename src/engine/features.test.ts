@@ -93,7 +93,7 @@ describe('style modes and URL params', () => {
   it('gives crayon its slider and backspace verb', () => {
     expect(sliderForStyle('crayon').label).toBe('Weight');
     expect(sliderForStyle('crayon').ariaLabel).toBe('Texture weight');
-    expect(sliderForStyle('crayon').showValue).toBe(true);
+    expect(sliderForStyle('crayon').showValue).toBe(false);
     expect(hintForStyle('crayon')).toContain('type a word to grow · drag to prune · backspace rubs out · enter clears');
   });
 
