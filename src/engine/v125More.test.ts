@@ -113,6 +113,6 @@ describe('v125 reference flower structure', () => {
 
   it('service worker is v125', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v128'");
+      .toContain("const CACHE = 'typeverse-v129'");
   });
 });

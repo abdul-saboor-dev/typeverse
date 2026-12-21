@@ -54,7 +54,7 @@ describe('v128 weight control', () => {
   });
 
   it('ships as v128', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v128'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v129'");
     expect(css.indexOf('v128 Weight control'))
       .toBeGreaterThan(css.indexOf('v127 Android layout'));
   });

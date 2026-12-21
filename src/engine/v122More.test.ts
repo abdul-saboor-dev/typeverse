@@ -72,6 +72,6 @@ describe('v122 flower fix', () => {
 
   it('service worker is v122', () => {
     expect(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'))
-      .toContain("const CACHE = 'typeverse-v128'");
+      .toContain("const CACHE = 'typeverse-v129'");
   });
 });

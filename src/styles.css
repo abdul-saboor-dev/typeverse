@@ -4757,7 +4757,7 @@ html, body, .app { max-width: 100dvw; overflow-x: clip; }
   .app .action-toggle button { padding: 0 7px; font-size: 11px; }
   .app .more-button { min-width: 36px; width: 36px; padding: 0; }
   .app .chrome-second-row { gap: 6px; }
-  .app .mode-toggle { flex: 0 0 122px; width: 122px; height: 38px; }
+  .app .mode-toggle { flex: none; width: 122px; height: 38px; }
   .app .mode-toggle button {
     flex: 1 1 0;
     min-width: 0;
@@ -4766,7 +4766,7 @@ html, body, .app { max-width: 100dvw; overflow-x: clip; }
     overflow: visible;
     text-overflow: clip;
   }
-  .app .world-toggle { flex: 1 1 auto; max-width: 168px; height: 38px; }
+  .app .world-toggle { flex: none; max-width: 168px; height: 38px; }
   .app .world-toggle button {
     flex: 1 1 0;
     min-width: 0;
@@ -4973,5 +4973,187 @@ html, body, .app { max-width: 100dvw; overflow-x: clip; }
     height: 32px;
     min-height: 32px;
     margin-right: 0;
+  }
+}
+
+/* v129 toggle fix: Pink's Sage screenshot showed the
+   Type/Poster toggle as a huge white circle with Poster
+   backgroundless and bloom/cosmic displaced. Root cause:
+   the toggle sits inside .chrome-group, a column flex, so
+   v127's flex: 0 0 122px sized its HEIGHT to 122px. The
+   glass container became a circle and the unselected half
+   was transparent over it. No toggle may take a flex basis
+   from a column parent again: groups in the second row are
+   plain blocks, every segmented control has a fixed 38px
+   height with overflow hidden, and both halves carry a
+   solid glass background so neither reads as a gimmick. */
+.app .chrome-second-row {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  height: 38px;
+  max-height: 38px;
+}
+.app .chrome-second-row .chrome-group {
+  display: block;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.app .segmented {
+  flex: none;
+  align-items: stretch;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.22);
+  background: var(--glass-strong);
+}
+.app .segmented button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  border-radius: 0;
+  background: rgba(128, 128, 128, 0.14);
+  background: color-mix(in srgb, var(--page-bg) 82%, transparent);
+  color: var(--ui-text);
+}
+.app .segmented button.selected,
+.app .segmented button.action-primary {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: 700;
+}
+.app .segmented button:focus-visible {
+  outline-offset: -2px;
+}
+/* Hit-area pseudos stay bounded to their own button; the
+   segmented clip means none can paint outside the pill. */
+.app .segmented button::after {
+  content: none;
+}
+.app .chrome-top .mode-toggle,
+.app .poster-toggle-wrap .mode-toggle {
+  flex: none;
+  width: 136px;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+}
+.app .chrome-top .world-toggle {
+  flex: none;
+  height: 38px;
+  max-height: 38px;
+  transform: none;
+  opacity: 1;
+}
+.app .chrome-top .action-toggle {
+  flex: none;
+  height: 38px;
+  max-height: 38px;
+}
+.app .chrome-top .action-toggle button {
+  flex: 0 0 auto;
+  padding: 0 12px;
+}
+.app .chrome-top .visitor-trigger {
+  flex: none;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  background: rgba(128, 128, 128, 0.22);
+  background: var(--glass-strong);
+}
+.app .chrome-top .visitor-trigger::after {
+  inset: -3px 0;
+}
+/* Dock toggles share the same fixed row: Aa bar, themed,
+   palette tray, Weight and Export all 38px, clipped, with
+   solid backgrounds on selected and unselected alike. */
+.app .dock .typeface-bar {
+  display: flex;
+  align-items: stretch;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.16);
+  background: color-mix(in srgb, var(--page-bg) 78%, transparent);
+}
+.app .dock .typeface-option {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  background: transparent;
+  color: var(--ui-text);
+}
+.app .dock .typeface-option.selected {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+}
+.app .dock .background-mode-toggle,
+.app .dock .export-pill {
+  flex: none;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.2);
+  background: var(--glass-strong);
+  color: var(--ui-text);
+}
+.app .dock .export-pill {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: 700;
+}
+.app .dock .theme-dots,
+.app .dock .theme-dot,
+.app .dock .style-slider,
+.app .dock .style-slider input[type="range"] {
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+}
+.app .dock .typeface-option::after,
+.app .dock .background-mode-toggle::after,
+.app .dock .export-pill::after {
+  inset: -3px 0;
+}
+@media (max-width: 760px) {
+  .app .chrome-top .mode-toggle,
+  .app .poster-toggle-wrap .mode-toggle {
+    width: 122px;
+  }
+  .app .chrome-top .world-toggle {
+    width: auto;
+    max-width: 168px;
+  }
+  .app .chrome-top .world-toggle button {
+    flex: 1 1 0;
+    padding: 0 10px;
+  }
+  .app .chrome-top .action-toggle button {
+    padding: 0 8px;
+  }
+  .app .chrome-top .visitor-trigger {
+    width: 38px;
+    min-width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+@media (max-width: 380px) {
+  .app .chrome-top .mode-toggle,
+  .app .poster-toggle-wrap .mode-toggle {
+    width: 112px;
+  }
+  .app .chrome-top .action-toggle button {
+    padding: 0 6px;
   }
 }

@@ -128,6 +128,6 @@ describe('v120 autonomous best pass', () => {
     const css = read('../styles.css');
     expect(css).toContain('.cosmic-gap-moon');
     expect(css).toContain('@keyframes cosmic-gap-moon');
-    expect(read('../../public/sw.js')).toContain('typeverse-v128');
+    expect(read('../../public/sw.js')).toContain('typeverse-v129');
   });
 });

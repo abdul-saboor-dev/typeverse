@@ -162,6 +162,6 @@ describe('v104 Cosmic rehaul', () => {
   });
 
   it('bumps the service worker cache to v104', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v128'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v129'");
   });
 });

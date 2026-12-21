@@ -42,6 +42,6 @@ describe('v88 cosmic has no vines', () => {
   });
 
   it('bumps the service worker cache to v88', () => {
-    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v128'");
+    expect(read('../../public/sw.js')).toContain("const CACHE = 'typeverse-v129'");
   });
 });
